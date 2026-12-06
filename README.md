@@ -10,7 +10,7 @@ Flutter web + Supabase, deploy lên Cloudflare Workers (`web-lien-doan`).
 - **Quản trị viên** (đăng nhập email/mật khẩu) – thêm câu lạc bộ, cấp/thu hồi mã xác nhận có hạn, quản lý giải đấu và nội dung thi đấu, xem/xóa mọi đăng ký.
 
 ## Cài đặt máy chủ (Supabase)
-1. Chạy migration trong `supabase/migrations/` (SQL editor hoặc `supabase db push`).
+1. Chạy lần lượt các migration trong `supabase/migrations/` (SQL editor hoặc `supabase db push`). Project Supabase mới không tự cấp quyền bảng cho `anon`/`authenticated`, các migration đã cấp sẵn.
 2. Authentication → Providers: bật **Email** và **Anonymous sign-ins** (câu lạc bộ đăng nhập ẩn danh rồi nhập mã).
 3. Tạo tài khoản quản trị (Authentication → Users → Add user), rồi chạy:
    ```sql
@@ -31,7 +31,7 @@ cd presentation && flutter run -d chrome --dart-define-from-file=../env.json
 
 ## Deploy
 Push lên `main` → GitHub Actions kiểm tra, build và deploy lên Cloudflare Worker `web-lien-doan`. Cần khai báo trong repo GitHub (Settings → Secrets and variables → Actions):
-- Variables: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
+- Variables (hoặc Secrets): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
 - Secret: `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers")
 
 ## Kiểm tra

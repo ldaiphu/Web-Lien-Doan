@@ -28,12 +28,13 @@ jobs:
         working-directory: data
       - run: flutter test
         working-directory: presentation
-      # SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY are repository variables (Settings → Secrets and variables → Actions → Variables).
-      # The publishable key is public by design; data is protected by RLS.
+      # SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY come from repository Variables or Secrets
+      # (Settings → Secrets and variables → Actions). The publishable key is public by design;
+      # data is protected by RLS.
       - run: >
           flutter build web --release --base-href /
-          --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }}
-          --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
+          --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         working-directory: presentation
       # Needs repository secret CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers").
       - uses: cloudflare/wrangler-action@v3
