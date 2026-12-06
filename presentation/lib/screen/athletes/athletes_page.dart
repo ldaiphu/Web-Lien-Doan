@@ -1,0 +1,236 @@
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:presentation/screen/athletes/athlete_dialogs.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/common.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+/// Club athlete profiles (club code required; admins see every club).
+class AthletesPage extends StatefulWidget {
+  const AthletesPage({super.key});
+
+  @override
+  State<AthletesPage> createState() => _AthletesPageState();
+}
+
+class _AthletesPageState extends State<AthletesPage> {
+  final _search = TextEditingController();
+  String? _belt;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete(Athlete a) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Xác nhận xóa',
+      message: 'Xóa hồ sơ gốc của ${a.fullName}? Các lượt đăng ký giải đã lưu vẫn được giữ. Thao tác không thể hoàn tác.',
+    );
+    if (!ok || !mounted) return;
+    await runWithFeedback(context, () => AppScope.read(context).deleteAthlete(a), success: 'Đã xóa hồ sơ.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    if (state.restoring) return const Center(child: CircularProgressIndicator());
+    if (!state.hasDataAccess) {
+      return const PageBody(children: [
+        AppPageHeader(eyebrow: 'Liên đoàn Karate Lâm Đồng', title: 'Hồ sơ'),
+        SizedBox(height: 24),
+        ClubGate(message: 'Nhập mã xác nhận do quản trị viên cung cấp để xem và thao tác với hồ sơ của câu lạc bộ bạn.'),
+      ]);
+    }
+
+    final all = state.visibleAthletes;
+    final belts = {for (final a in all) ?a.beltRank}.toList()..sort(compareVi);
+    final query = _search.text;
+    final items = all.where((a) {
+      if (_belt != null && a.beltRank != _belt) return false;
+      final text = [a.fullName, '${a.birthYear}', a.phone, a.beltRank, a.gender, state.clubName(a.clubId), a.beltCertificateNo]
+          .whereType<String>()
+          .join(' ');
+      return searchMatches(text, query);
+    }).toList();
+    final showClub = state.isAdmin && state.adminClubId == null;
+    final phone = isPhone(context);
+
+    return PageBody(children: [
+      AppPageHeader(
+        eyebrow: 'Liên đoàn Karate Lâm Đồng',
+        title: 'Hồ sơ',
+        subtitle: 'Hồ sơ võ sinh của câu lạc bộ: ảnh, cấp đai và chứng nhận.',
+        trailing: AppButton(label: 'Thêm hồ sơ', icon: Icons.add_rounded, onPressed: () => showAthleteForm(context)),
+      ),
+      const SizedBox(height: 20),
+      const ClubBar(),
+      const SizedBox(height: 20),
+      ResponsiveGrid(columns: phone ? 1 : 3, children: [
+        AppStatCard(label: 'Tổng hồ sơ', value: '${all.length}', icon: Icons.people_outline_rounded),
+        AppStatCard(
+          label: 'Câu lạc bộ',
+          value: showClub ? '${{for (final a in all) a.clubId}.length}' : state.clubName(state.activeClubId),
+          textValue: !showClub,
+          icon: Icons.apartment_outlined,
+        ),
+        AppStatCard(
+          label: 'Có chứng nhận cấp đai',
+          value: '${all.where((a) => a.isCertified).length}',
+          icon: Icons.workspace_premium_outlined,
+          red: true,
+        ),
+      ]),
+      const SizedBox(height: 26),
+      AppPanel(
+        padding: EdgeInsets.zero,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.all(18),
+            child: Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              SizedBox(
+                width: phone ? double.infinity : 320,
+                child: AppTextField(
+                  controller: _search,
+                  hint: 'Tìm theo tên, năm sinh, số điện thoại…',
+                  prefixIcon: Icons.search_rounded,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              SizedBox(
+                width: phone ? double.infinity : 200,
+                child: AppDropdown<String?>(
+                  value: _belt,
+                  hint: 'Tất cả cấp đai',
+                  items: [(null, 'Tất cả cấp đai'), for (final b in belts) (b, b)],
+                  onChanged: (v) => setState(() => _belt = v),
+                ),
+              ),
+              Text('${items.length} / ${all.length} hồ sơ', style: AppTextStyle.small),
+            ]),
+          ),
+          const Divider(height: 1, color: UIColor.line),
+          if (items.isEmpty)
+            AppEmptyState(
+              icon: Icons.person_search_outlined,
+              title: all.isEmpty ? 'Chưa có hồ sơ' : 'Không tìm thấy hồ sơ',
+              message: all.isEmpty ? 'Nhấn “Thêm hồ sơ” để bắt đầu.' : 'Thử thay đổi từ khóa hoặc bộ lọc.',
+            )
+          else if (phone)
+            Column(children: [for (final a in items) _AthleteTile(athlete: a, showClub: showClub, onDelete: _delete)])
+          else
+            AppTable(
+              minWidth: 980,
+              columnWidths: const {0: FixedColumnWidth(76), 9: FixedColumnWidth(140)},
+              columns: [
+                'Ảnh',
+                'Họ và tên',
+                'Năm sinh',
+                'Số điện thoại',
+                'Câu lạc bộ',
+                'Giới tính',
+                'Cấp đai',
+                'Ảnh chứng nhận',
+                'Chứng nhận cấp đai',
+                'Thao tác',
+              ],
+              rows: [
+                for (final a in items)
+                  [
+                    StorageImage(path: a.portraitPath, width: 36, height: 48, radius: 4),
+                    Text(a.fullName, style: AppTextStyle.bodyStrong),
+                    Text('${a.birthYear}'),
+                    Text(a.phone ?? '—'),
+                    Text(state.clubName(a.clubId)),
+                    Text(a.gender ?? '—'),
+                    Align(alignment: Alignment.centerLeft, child: AppPill(a.beltRank ?? '—')),
+                    StorageImage(path: a.certificatePath, width: 34, height: 48, fit: BoxFit.contain, radius: 2),
+                    Text(_certText(a)),
+                    _RowActions(athlete: a, onDelete: _delete),
+                  ],
+              ],
+            ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+String _certText(Athlete a) {
+  final parts = [
+    if (a.beltCertificateNo?.trim().isNotEmpty ?? false) a.beltCertificateNo!.trim(),
+    if (a.beltCertificateDate != null) formatDate(a.beltCertificateDate),
+  ];
+  return parts.isEmpty ? '—' : parts.join(' · ');
+}
+
+class _RowActions extends StatelessWidget {
+  final Athlete athlete;
+  final ValueChanged<Athlete> onDelete;
+
+  const _RowActions({required this.athlete, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        AppIconButton(icon: Icons.visibility_outlined, tooltip: 'Xem chi tiết', onPressed: () => showAthleteDetail(context, athlete)),
+        AppIconButton(icon: Icons.edit_outlined, tooltip: 'Chỉnh sửa', onPressed: () => showAthleteForm(context, athlete: athlete)),
+        AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa', onPressed: () => onDelete(athlete)),
+      ]);
+}
+
+/// Phone layout: one card-like row per athlete.
+class _AthleteTile extends StatelessWidget {
+  final Athlete athlete;
+  final bool showClub;
+  final ValueChanged<Athlete> onDelete;
+
+  const _AthleteTile({required this.athlete, required this.showClub, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final a = athlete;
+    final sub = [
+      '${a.birthYear}',
+      ?a.gender,
+      if (showClub) state.clubName(a.clubId),
+      ?a.phone,
+    ].join(' · ');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: UIColor.lineSoft))),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        StorageImage(path: a.portraitPath, width: 48, height: 64, radius: 5),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(a.fullName, style: AppTextStyle.bodyStrong),
+            const SizedBox(height: 3),
+            Text(sub, style: AppTextStyle.small),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              AppPill(a.beltRank ?? 'Chưa có cấp đai'),
+              if (a.isCertified) const AppPill('Có chứng nhận', red: true),
+            ]),
+          ]),
+        ),
+        PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert_rounded, size: 20, color: UIColor.iconMuted),
+          onSelected: (v) => switch (v) {
+            'view' => showAthleteDetail(context, a),
+            'edit' => showAthleteForm(context, athlete: a),
+            _ => onDelete(a),
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'view', child: Text('Xem chi tiết')),
+            PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
+            PopupMenuItem(value: 'delete', child: Text('Xóa')),
+          ],
+        ),
+      ]),
+    );
+  }
+}

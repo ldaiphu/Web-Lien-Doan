@@ -1,0 +1,12 @@
+// Cloudflare Worker serving the Flutter web build as static assets.
+// Dashboard: https://dash.cloudflare.com/1944b3fbb5db30e4c38f70ad43d85197/workers/services/view/web-lien-doan/production
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "web-lien-doan",
+  "account_id": "1944b3fbb5db30e4c38f70ad43d85197",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./presentation/build/web",
+    "not_found_handling": "single-page-application"
+  }
+}

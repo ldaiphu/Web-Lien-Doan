@@ -1,0 +1,31 @@
+name: presentation
+description: Web Liên đoàn Karate Lâm Đồng — hồ sơ võ sinh, vận động viên và đăng ký giải đấu.
+publish_to: none
+version: 1.0.0+1
+resolution: workspace
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  data:
+    path: ../data
+  image_picker: ^1.1.2
+  supabase_flutter: ^2.10.0
+  ui_kit:
+    path: ../ui_kit
+  web: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/

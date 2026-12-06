@@ -1,0 +1,60 @@
+import 'package:flutter/material.dart';
+
+/// Shared color palette, taken from the federation's Canva design.
+class UIColor {
+  // brand
+  static const ink = Color(0xFF183039);
+  static const red = Color(0xFFC8463D);
+  static const redDark = Color(0xFFAD382F);
+  static const redSoft = Color(0xFFFFF0ED);
+  static const redText = Color(0xFFA6372E);
+  static const redLine = Color(0xFFE4D2CF);
+  static const focus = Color(0xFFE88C76);
+
+  // sidebar
+  static const sidebar = Color(0xFF18323A);
+  static const sidebarActive = Color(0xFF29464D);
+  static const sidebarText = Color(0xFFB5C6C8);
+  static const sidebarMuted = Color(0xFF9EB3B5);
+  static const sidebarLabel = Color(0xFF839DA1);
+  static const sidebarLine = Color(0x33FFFFFF);
+  static const brandRing = Color(0xFFE8B7A7);
+
+  // background & surfaces
+  static const page = Color(0xFFF7F8F6);
+  static const white = Color(0xFFFFFFFF);
+  static const surfaceSoft = Color(0xFFFBFCFB);
+  static const iconBg = Color(0xFFF1F5F3);
+  static const iconFg = Color(0xFF4B7572);
+  static const overlay = Color(0xB810252A);
+  static const shadow = Color(0x0D1C3435);
+  static const gateTint = Color(0xCCE8EEEB);
+  static const heroFadeStrong = Color(0xC7F7F8F6);
+  static const heroFadeWeak = Color(0x2EF7F8F6);
+  static const transparent = Color(0x00000000);
+
+  // text
+  static const text = Color(0xFF183039);
+  static const textBody = Color(0xFF56676D);
+  static const textLabel = Color(0xFF42575C);
+  static const textMuted = Color(0xFF73818A);
+  static const textFaint = Color(0xFF89969B);
+  static const iconMuted = Color(0xFF8B999B);
+
+  // borders
+  static const line = Color(0xFFE7E9E7);
+  static const lineSoft = Color(0xFFEDF0EE);
+  static const inputLine = Color(0xFFDFE4E3);
+  static const dashed = Color(0xFFCBD5D1);
+
+  // status
+  static const success = Color(0xFF286E4A);
+  static const successSoft = Color(0xFFEAF5EE);
+  static const pillText = Color(0xFF39845C);
+  static const warning = Color(0xFFA86B32);
+
+  // athlete card
+  static const cardInk = Color(0xFF153744);
+  static const cardBg = Color(0xFFEAF6FB);
+  static const cardInfoBg = Color(0xEBFFFFFF);
+}

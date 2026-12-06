@@ -1,0 +1,26 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:presentation/utils/format.dart';
+
+void main() {
+  test('parseDate accepts dd/mm/yyyy and ISO, rejects impossible dates', () {
+    expect(parseDate('05/03/2027'), DateTime(2027, 3, 5));
+    expect(parseDate('5/3/2027'), DateTime(2027, 3, 5));
+    expect(parseDate('2027-03-05'), DateTime(2027, 3, 5));
+    expect(parseDate('31/02/2027'), isNull);
+    expect(parseDate('abc'), isNull);
+    expect(parseDate(''), isNull);
+  });
+
+  test('formatDateRange shows a range for multi-day tournaments', () {
+    expect(formatDateRange(DateTime(2027, 3, 12), 1), '12/03/2027 · 1 ngày');
+    expect(formatDateRange(DateTime(2027, 3, 30), 3), '30/03/2027 – 01/04/2027 · 3 ngày');
+  });
+
+  test('search ignores Vietnamese diacritics and case', () {
+    expect(foldVietnamese('Lâm Đồng'), 'lam dong');
+    expect(searchMatches('Trần Thị Bình', 'binh'), isTrue);
+    expect(searchMatches('Trần Thị Bình', 'BÌNH'), isTrue);
+    expect(searchMatches('Trần Thị Bình', 'an'), isTrue); // "Trần" contains "an"
+    expect(searchMatches('Trần Thị Bình', 'cuong'), isFalse);
+  });
+}
