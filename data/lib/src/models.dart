@@ -101,8 +101,26 @@ class Tournament {
   final DateTime startDate;
   final int days;
   final List<String> categories;
+  final String? location;
 
-  const Tournament({this.id, required this.name, required this.startDate, required this.days, required this.categories});
+  /// Number of the federation's decision organising the tournament.
+  final String? decisionNo;
+
+  /// After this moment clubs can no longer change registrations (null = open).
+  final DateTime? registrationDeadline;
+  final String? description;
+
+  const Tournament({
+    this.id,
+    required this.name,
+    required this.startDate,
+    required this.days,
+    required this.categories,
+    this.location,
+    this.decisionNo,
+    this.registrationDeadline,
+    this.description,
+  });
 
   factory Tournament.fromJson(Map<String, dynamic> j) => Tournament(
         id: j['id'] as String,
@@ -110,6 +128,10 @@ class Tournament {
         startDate: DateTime.parse(j['start_date'] as String),
         days: j['days'] as int,
         categories: (j['categories'] as List).cast<String>(),
+        location: j['location'] as String?,
+        decisionNo: j['decision_no'] as String?,
+        registrationDeadline: _date(j['registration_deadline']),
+        description: j['description'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -117,7 +139,18 @@ class Tournament {
         'start_date': toSqlDate(startDate),
         'days': days,
         'categories': categories,
+        'location': _blankToNull(location),
+        'decision_no': _blankToNull(decisionNo),
+        'registration_deadline': registrationDeadline?.toUtc().toIso8601String(),
+        'description': _blankToNull(description),
       };
+
+  bool isOpenAt(DateTime now) => registrationDeadline == null || !now.isAfter(registrationDeadline!);
+
+  /// Clubs may still register / change registrations.
+  bool get isOpen => isOpenAt(DateTime.now());
+
+  DateTime get endDate => startDate.add(Duration(days: days - 1));
 }
 
 class Registration {
@@ -195,17 +228,22 @@ class TournamentStats {
       TournamentStats(clubs: j['clubs'] as int, male: j['male'] as int, female: j['female'] as int);
 }
 
-/// Club unlocked by the current browser session.
+/// Club the current session acts for: a coach (HLV) account or an access-code session.
 class ClubAccess {
   final String clubId;
   final String clubName;
-  final DateTime expiresAt;
 
-  const ClubAccess({required this.clubId, required this.clubName, required this.expiresAt});
+  /// When the access code stops working (null for coach accounts).
+  final DateTime? expiresAt;
+
+  /// Coach name (null for access-code sessions).
+  final String? coachName;
+
+  const ClubAccess({required this.clubId, required this.clubName, this.expiresAt, this.coachName});
 
   factory ClubAccess.fromJson(Map<String, dynamic> j) => ClubAccess(
         clubId: j['id'] as String,
         clubName: j['name'] as String,
-        expiresAt: DateTime.parse(j['code_expires_at'] as String),
+        expiresAt: _date(j['code_expires_at']),
       );
 }

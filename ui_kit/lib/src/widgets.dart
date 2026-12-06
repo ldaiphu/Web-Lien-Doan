@@ -219,7 +219,13 @@ class AppOutlineButton extends StatelessWidget {
         else if (icon != null)
           Icon(icon, size: compact ? 14 : 16, color: color),
         if (loading || icon != null) const SizedBox(width: 7),
-        Text(label, style: AppTextStyle.buttonOutline.copyWith(color: color, fontSize: compact ? 11.5 : 13)),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.buttonOutline.copyWith(color: color, fontSize: compact ? 11.5 : 13),
+          ),
+        ),
       ]),
     );
   }

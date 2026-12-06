@@ -2,20 +2,33 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:data/src/errors.dart';
+import 'package:data/src/federation_models.dart';
 import 'package:data/src/models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Who the current browser session is.
-enum SessionRole { none, club, admin }
+/// - club: a coach (HLV) account or an access-code session, acting for one club;
+/// - staff: a federation account with a [StaffRole].
+enum SessionRole { none, club, staff }
 
 class SessionInfo {
   final SessionRole role;
   final ClubAccess? club;
   final String? email;
+  final StaffRole? staffRole;
 
-  const SessionInfo({required this.role, this.club, this.email});
+  const SessionInfo({required this.role, this.club, this.email, this.staffRole});
 
   static const none = SessionInfo(role: SessionRole.none);
+}
+
+/// File picked in a form (document upload).
+class PickedFile {
+  final Uint8List bytes;
+  final String name;
+  final String mimeType;
+
+  const PickedFile(this.bytes, this.name, this.mimeType);
 }
 
 /// All server operations used by the UI. Kept abstract so widgets can be tested with a fake.
@@ -23,7 +36,18 @@ abstract class LienDoanRepository {
   Future<SessionInfo> restoreSession();
   Future<ClubAccess> claimClub(String code);
   Future<void> releaseClub();
-  Future<SessionInfo> adminSignIn(String email, String password);
+
+  /// Email/password sign-in for coaches and staff; the role comes from the server.
+  Future<SessionInfo> signIn(String email, String password);
+
+  /// Creates a coach account bound to the club of [clubCode]; returns the club name.
+  Future<String> registerCoach({
+    required String email,
+    required String password,
+    required String fullName,
+    String? phone,
+    required String clubCode,
+  });
   Future<void> signOut();
 
   Future<OverviewStats> overviewStats();
@@ -55,6 +79,44 @@ abstract class LienDoanRepository {
 
   /// Short-lived URLs for private images, keyed by storage path.
   Future<Map<String, String>> imageUrls(Iterable<String> paths);
+
+  // staff (master)
+  Future<List<StaffMember>> staff();
+  Future<void> createStaff(String email, String password, StaffRole role);
+  Future<void> setStaffRole(String userId, StaffRole role);
+  Future<void> removeStaff(String userId);
+  Future<void> resetStaffPassword(String userId, String password);
+
+  // coaches
+  Future<List<Coach>> coaches();
+  Future<void> updateCoach(String userId, {bool? active, String? clubId});
+  Future<void> removeCoach(String userId);
+
+  // news
+  Future<List<Post>> posts();
+  Future<void> savePost(Post post);
+  Future<void> deletePost(Post post);
+  Future<String> uploadPublicImage(Uint8List bytes, String mimeType);
+  String publicImageUrl(String path);
+
+  // belt exams
+  Future<List<BeltExam>> beltExams();
+  Future<void> saveBeltExam(BeltExam exam);
+  Future<void> deleteBeltExam(String id);
+  Future<List<BeltExamEntry>> beltExamEntries();
+  Future<void> saveBeltExamEntry(BeltExamEntry entry);
+  Future<void> deleteBeltExamEntry(String id);
+
+  // achievements
+  Future<List<Achievement>> achievements();
+  Future<void> saveAchievement(Achievement achievement);
+  Future<void> deleteAchievement(String id);
+
+  // documents
+  Future<List<ClubDocument>> documents();
+  Future<void> sendDocument(ClubDocument meta, PickedFile file);
+  Future<void> deleteDocument(ClubDocument doc);
+  Future<String?> documentUrl(String path);
 }
 
 class SupabaseLienDoanRepository implements LienDoanRepository {
@@ -78,21 +140,31 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   // ------------------------------------------------------------ session
 
   @override
-  Future<SessionInfo> restoreSession() => _guard(() async {
-        final user = _db.auth.currentUser;
-        if (user == null) return SessionInfo.none;
-        if (!user.isAnonymous && await _isAdmin()) {
-          return SessionInfo(role: SessionRole.admin, email: user.email);
-        }
-        final club = await _myClub();
-        return club == null ? SessionInfo.none : SessionInfo(role: SessionRole.club, club: club);
-      });
+  Future<SessionInfo> restoreSession() => _guard(_currentSession);
 
-  Future<bool> _isAdmin() async {
-    final uid = _db.auth.currentUser?.id;
-    if (uid == null) return false;
-    final rows = await _db.from('admins').select('user_id').eq('user_id', uid);
-    return rows.isNotEmpty;
+  Future<SessionInfo> _currentSession() async {
+    final user = _db.auth.currentUser;
+    if (user == null) return SessionInfo.none;
+    if (!user.isAnonymous) {
+      final role = StaffRole.parse(await _db.rpc('staff_role'));
+      if (role != null) return SessionInfo(role: SessionRole.staff, email: user.email, staffRole: role);
+      final coach = await _db.rpc('my_coach') as List;
+      if (coach.isNotEmpty) {
+        final c = coach.first as Map<String, dynamic>;
+        if (c['active'] != true) return SessionInfo.none;
+        return SessionInfo(
+          role: SessionRole.club,
+          email: user.email,
+          club: ClubAccess(
+            clubId: c['club_id'] as String,
+            clubName: c['club_name'] as String,
+            coachName: c['full_name'] as String?,
+          ),
+        );
+      }
+    }
+    final club = await _myClub();
+    return club == null ? SessionInfo.none : SessionInfo(role: SessionRole.club, club: club);
   }
 
   Future<ClubAccess?> _myClub() async {
@@ -116,14 +188,34 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<SessionInfo> adminSignIn(String email, String password) => _guard(() async {
+  Future<SessionInfo> signIn(String email, String password) => _guard(() async {
         if (_db.auth.currentUser != null) await _db.auth.signOut();
         await _db.auth.signInWithPassword(email: email.trim(), password: password);
-        if (!await _isAdmin()) {
+        final session = await _currentSession();
+        if (session.role == SessionRole.none) {
           await _db.auth.signOut();
-          throw const AppException('Tài khoản này không có quyền quản trị.');
+          throw const AppException('Tài khoản chưa được gắn với câu lạc bộ hoặc đã bị khóa. Vui lòng liên hệ liên đoàn.');
         }
-        return SessionInfo(role: SessionRole.admin, email: _db.auth.currentUser?.email);
+        return session;
+      });
+
+  @override
+  Future<String> registerCoach({
+    required String email,
+    required String password,
+    required String fullName,
+    String? phone,
+    required String clubCode,
+  }) =>
+      _guard(() async {
+        final res = await _db.functions.invoke('register-coach', body: {
+          'email': email.trim(),
+          'password': password,
+          'full_name': fullName.trim(),
+          'phone': phone?.trim(),
+          'club_code': clubCode.trim(),
+        });
+        return (res.data as Map)['club_name'] as String;
       });
 
   @override
@@ -150,8 +242,9 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<Club>> clubs() => _guard(() async {
-        final rows = await _db.from('clubs').select().order('name');
-        return rows.map(Club.fromJson).toList();
+        // Access codes only come back for master/admin (and a club's own code).
+        final rows = await _db.rpc('list_clubs') as List;
+        return rows.cast<Map<String, dynamic>>().map(Club.fromJson).toList();
       });
 
   @override
@@ -295,4 +388,199 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
     }
     return result;
   }
+  // ------------------------------------------------------------ staff (master)
+
+  Future<Map<String, dynamic>> _staffAction(Map<String, dynamic> body) async {
+    final res = await _db.functions.invoke('manage-staff', body: body);
+    return (res.data as Map).cast<String, dynamic>();
+  }
+
+  @override
+  Future<List<StaffMember>> staff() => _guard(() async {
+        final rows = await _db.rpc('list_staff') as List;
+        return rows.cast<Map<String, dynamic>>().map(StaffMember.fromJson).toList();
+      });
+
+  @override
+  Future<void> createStaff(String email, String password, StaffRole role) => _guard(
+      () => _staffAction({'action': 'create', 'email': email.trim(), 'password': password, 'role': role.value}));
+
+  @override
+  Future<void> setStaffRole(String userId, StaffRole role) =>
+      _guard(() => _staffAction({'action': 'set_role', 'user_id': userId, 'role': role.value}));
+
+  @override
+  Future<void> removeStaff(String userId) => _guard(() => _staffAction({'action': 'remove', 'user_id': userId}));
+
+  @override
+  Future<void> resetStaffPassword(String userId, String password) =>
+      _guard(() => _staffAction({'action': 'reset_password', 'user_id': userId, 'password': password}));
+
+  // ------------------------------------------------------------ coaches
+
+  @override
+  Future<List<Coach>> coaches() => _guard(() async {
+        final rows = await _db.rpc('list_coaches') as List;
+        return rows.cast<Map<String, dynamic>>().map(Coach.fromJson).toList();
+      });
+
+  @override
+  Future<void> updateCoach(String userId, {bool? active, String? clubId}) => _guard(() => _db.from('club_members').update({
+        'active': ?active,
+        'club_id': ?clubId,
+      }).eq('user_id', userId));
+
+  @override
+  Future<void> removeCoach(String userId) => _guard(() => _db.from('club_members').delete().eq('user_id', userId));
+
+  // ------------------------------------------------------------ news
+
+  static const publicBucket = 'public-media';
+
+  @override
+  Future<List<Post>> posts() => _guard(() async {
+        final rows = await _db.from('posts').select().order('pinned', ascending: false).order('created_at', ascending: false);
+        return rows.map(Post.fromJson).toList();
+      });
+
+  @override
+  Future<void> savePost(Post p) => _guard(() => p.id == null
+      ? _db.from('posts').insert(p.toJson())
+      : _db.from('posts').update(p.toJson()).eq('id', p.id!));
+
+  @override
+  Future<void> deletePost(Post p) => _guard(() async {
+        await _db.from('posts').delete().eq('id', p.id!);
+        if (p.coverPath != null) {
+          try {
+            await _db.storage.from(publicBucket).remove([p.coverPath!]);
+          } catch (_) {
+            // A leftover cover image is harmless.
+          }
+        }
+      });
+
+  @override
+  Future<String> uploadPublicImage(Uint8List bytes, String mimeType) => _guard(() async {
+        final path = 'posts/${_randomId()}.${_imageExt(mimeType)}';
+        await _db.storage.from(publicBucket).uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mimeType));
+        return path;
+      });
+
+  @override
+  String publicImageUrl(String path) => _db.storage.from(publicBucket).getPublicUrl(path);
+
+  // ------------------------------------------------------------ belt exams
+
+  @override
+  Future<List<BeltExam>> beltExams() => _guard(() async {
+        final rows = await _db.from('belt_exams').select().order('exam_date', ascending: false);
+        return rows.map(BeltExam.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveBeltExam(BeltExam e) => _guard(() => e.id == null
+      ? _db.from('belt_exams').insert(e.toJson())
+      : _db.from('belt_exams').update(e.toJson()).eq('id', e.id!));
+
+  @override
+  Future<void> deleteBeltExam(String id) => _guard(() => _db.from('belt_exams').delete().eq('id', id));
+
+  @override
+  Future<List<BeltExamEntry>> beltExamEntries() => _guard(() async {
+        final rows = await _db.from('belt_exam_entries').select().order('full_name');
+        return rows.map(BeltExamEntry.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveBeltExamEntry(BeltExamEntry e) => _guard(() => e.id == null
+      ? _db.from('belt_exam_entries').insert(e.toJson())
+      : _db.from('belt_exam_entries').update(e.toJson()).eq('id', e.id!));
+
+  @override
+  Future<void> deleteBeltExamEntry(String id) => _guard(() => _db.from('belt_exam_entries').delete().eq('id', id));
+
+  // ------------------------------------------------------------ achievements
+
+  @override
+  Future<List<Achievement>> achievements() => _guard(() async {
+        final rows = await _db.from('achievements').select().order('achieved_on', ascending: false);
+        return rows.map(Achievement.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveAchievement(Achievement a) => _guard(() => a.id == null
+      ? _db.from('achievements').insert(a.toJson())
+      : _db.from('achievements').update(a.toJson()).eq('id', a.id!));
+
+  @override
+  Future<void> deleteAchievement(String id) => _guard(() => _db.from('achievements').delete().eq('id', id));
+
+  // ------------------------------------------------------------ documents
+
+  static const documentsBucket = 'documents';
+
+  @override
+  Future<List<ClubDocument>> documents() => _guard(() async {
+        final rows = await _db.from('documents').select().order('created_at', ascending: false);
+        return rows.map(ClubDocument.fromJson).toList();
+      });
+
+  @override
+  Future<void> sendDocument(ClubDocument meta, PickedFile file) => _guard(() async {
+        final folder = meta.clubId ?? 'federation';
+        final dot = file.name.lastIndexOf('.');
+        final ext = dot >= 0 ? file.name.substring(dot + 1).toLowerCase() : 'bin';
+        final path = '$folder/${_randomId()}.$ext';
+        await _db.storage
+            .from(documentsBucket)
+            .uploadBinary(path, file.bytes, fileOptions: FileOptions(contentType: file.mimeType));
+        try {
+          await _db.from('documents').insert({
+            ...ClubDocument(
+              clubId: meta.clubId,
+              toFederation: meta.toFederation,
+              kind: meta.kind,
+              examId: meta.examId,
+              tournamentId: meta.tournamentId,
+              title: meta.title,
+              filePath: path,
+              fileName: file.name,
+              mimeType: file.mimeType,
+              sizeBytes: file.bytes.length,
+            ).toJson(),
+          });
+        } catch (_) {
+          await _db.storage.from(documentsBucket).remove([path]);
+          rethrow;
+        }
+      });
+
+  @override
+  Future<void> deleteDocument(ClubDocument d) => _guard(() async {
+        await _db.from('documents').delete().eq('id', d.id!);
+        try {
+          await _db.storage.from(documentsBucket).remove([d.filePath]);
+        } catch (_) {
+          // The row is gone; an orphaned file is harmless.
+        }
+      });
+
+  @override
+  Future<String?> documentUrl(String path) => _guard(() async {
+        try {
+          return await _db.storage.from(documentsBucket).createSignedUrl(path, 600);
+        } catch (_) {
+          return null;
+        }
+      });
+
+  String _randomId() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+
+  static String _imageExt(String mimeType) => switch (mimeType) {
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'image/gif' => 'gif',
+        _ => 'jpg',
+      };
 }

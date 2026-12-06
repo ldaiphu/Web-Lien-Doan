@@ -57,4 +57,28 @@ class UIColor {
   static const cardInk = Color(0xFF153744);
   static const cardBg = Color(0xFFEAF6FB);
   static const cardInfoBg = Color(0xEBFFFFFF);
+
+  // karate belts (kyu / dan)
+  static const beltWhite = Color(0xFFF3F1EA);
+  static const beltYellow = Color(0xFFE9C243);
+  static const beltOrange = Color(0xFFE2843A);
+  static const beltRed = Color(0xFFC8463D);
+  static const beltGreen = Color(0xFF3E8C58);
+  static const beltBlue = Color(0xFF2F69B0);
+  static const beltPurple = Color(0xFF7550A0);
+  static const beltBrown = Color(0xFF7A4A2B);
+  static const beltBlack = Color(0xFF1D2224);
+  static const beltNone = Color(0xFFD5DCDA);
+
+  // medals
+  static const medalGold = Color(0xFFD4A017);
+  static const medalSilver = Color(0xFF9AA5AD);
+  static const medalBronze = Color(0xFFB46A3C);
+  static const medalMerit = Color(0xFF4B7572);
+
+  // camera capture
+  static const cameraStage = Color(0xFF0F1D22);
+  static const cameraDim = Color(0x8C0F1D22);
+  static const cameraGuide = Color(0xE6FFFFFF);
+  static const cameraGuideSoft = Color(0x59FFFFFF);
 }

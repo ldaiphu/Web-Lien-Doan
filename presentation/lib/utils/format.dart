@@ -55,3 +55,17 @@ String foldVietnamese(String s) {
 
 /// Vietnamese-aware sort key.
 int compareVi(String a, String b) => foldVietnamese(a).compareTo(foldVietnamese(b));
+
+/// "820 KB", "1,4 MB".
+String formatBytes(int? bytes) {
+  if (bytes == null) return '';
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} KB';
+  return '${(bytes / 1024 / 1024).toStringAsFixed(1).replaceAll('.', ',')} MB';
+}
+
+/// "HLV Nguyễn A" — without doubling the prefix when the name already has it.
+String coachTitle(String name) {
+  final n = name.trim();
+  return foldVietnamese(n).startsWith('hlv') ? n : 'HLV $n';
+}

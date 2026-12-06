@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Scrollable page body with responsive padding, the global notice and load errors.
@@ -76,38 +77,87 @@ class GatePanel extends StatelessWidget {
       );
 }
 
-/// "Xác nhận câu lạc bộ" form: unlocks the club pages with the club's access code.
-class ClubGate extends StatefulWidget {
+/// Sign-in / coach sign-up card shown where data needs an account.
+/// Visitors browse public pages freely; this appears only on data pages.
+class AccessGate extends StatefulWidget {
   final String message;
 
-  const ClubGate({super.key, required this.message});
+  /// Start on the coach sign-up tab.
+  final bool register;
+
+  /// Federation login only (no coach sign-up tab).
+  final bool staffOnly;
+
+  /// Called after a successful sign-in / sign-up (e.g. to close a dialog).
+  final VoidCallback? onDone;
+
+  /// Shows a close button (dialog use).
+  final VoidCallback? onClose;
+
+  const AccessGate({
+    super.key,
+    required this.message,
+    this.register = false,
+    this.staffOnly = false,
+    this.onDone,
+    this.onClose,
+  });
 
   @override
-  State<ClubGate> createState() => _ClubGateState();
+  State<AccessGate> createState() => _AccessGateState();
 }
 
-class _ClubGateState extends State<ClubGate> {
+class _AccessGateState extends State<AccessGate> {
+  late bool _register = widget.register && !widget.staffOnly;
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
   final _code = TextEditingController();
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    _code.dispose();
+    for (final c in [_email, _password, _name, _phone, _code]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (_code.text.trim().isEmpty) {
-      setState(() => _error = 'Vui lòng nhập mã xác nhận.');
+    final email = _email.text.trim(), password = _password.text;
+    String? problem;
+    if (email.isEmpty || password.isEmpty) problem = 'Vui lòng nhập email và mật khẩu.';
+    if (_register) {
+      if (_name.text.trim().isEmpty) problem = 'Vui lòng nhập họ và tên HLV.';
+      if (password.length < 8) problem ??= 'Mật khẩu cần ít nhất 8 ký tự.';
+      if (_code.text.trim().length < 6) problem ??= 'Vui lòng nhập mã câu lạc bộ do liên đoàn cấp.';
+    }
+    if (problem != null) {
+      setState(() => _error = problem);
       return;
     }
     setState(() {
       _busy = true;
       _error = null;
     });
+    final state = AppScope.read(context);
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      await AppScope.read(context).claimClub(_code.text);
+      if (_register) {
+        final club = await state.registerCoach(
+          email: email,
+          password: password,
+          fullName: _name.text,
+          phone: _phone.text,
+          clubCode: _code.text,
+        );
+        messenger.showSnackBar(SnackBar(content: Text('Đã tạo tài khoản HLV cho câu lạc bộ $club.')));
+      } else {
+        await state.signIn(email, password);
+      }
+      widget.onDone?.call();
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
     } finally {
@@ -116,31 +166,211 @@ class _ClubGateState extends State<ClubGate> {
   }
 
   @override
-  Widget build(BuildContext context) => GatePanel(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text('Xác nhận câu lạc bộ', style: AppTextStyle.h3.copyWith(fontSize: 17)),
-          const SizedBox(height: 8),
-          Text(widget.message, style: AppTextStyle.body.copyWith(color: UIColor.textMuted)),
-          const SizedBox(height: 14),
-          AppTextField(
-            label: 'Mã xác nhận',
-            controller: _code,
-            obscure: true,
-            onSubmitted: (_) => _submit(),
+  Widget build(BuildContext context) {
+    Widget tab(bool register, String label) {
+      final selected = _register == register;
+      return Expanded(
+        child: Material(
+          color: selected ? UIColor.white : UIColor.transparent,
+          borderRadius: BorderRadius.circular(8),
+          elevation: selected ? 1 : 0,
+          shadowColor: UIColor.shadow,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() {
+              _register = register;
+              _error = null;
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: AppTextStyle.label.copyWith(color: selected ? UIColor.ink : UIColor.textMuted),
+              ),
+            ),
           ),
+        ),
+      );
+    }
+
+    return GatePanel(
+      child: AutofillGroup(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Text(
+                widget.staffOnly ? 'Đăng nhập liên đoàn' : (_register ? 'Đăng ký tài khoản HLV' : 'Đăng nhập để tiếp tục'),
+                style: AppTextStyle.h3.copyWith(fontSize: 17),
+              ),
+            ),
+            if (widget.onClose != null)
+              IconButton(
+                onPressed: widget.onClose,
+                tooltip: 'Đóng',
+                icon: const Icon(Icons.close_rounded, size: 18, color: UIColor.textMuted),
+                style: IconButton.styleFrom(backgroundColor: UIColor.iconBg, fixedSize: const Size(32, 32)),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            _register
+                ? 'Huấn luyện viên dùng mã câu lạc bộ do liên đoàn cấp để tạo tài khoản, sau đó tự nhập hồ sơ, đăng ký thi đai và giải đấu.'
+                : widget.message,
+            style: AppTextStyle.body.copyWith(color: UIColor.textMuted),
+          ),
+          if (!widget.staffOnly) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
+              child: Row(children: [tab(false, 'Đăng nhập'), tab(true, 'Đăng ký HLV')]),
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (_register) ...[
+            AppTextField(label: 'Họ và tên HLV *', controller: _name, maxLength: 120, autofillHints: const [AutofillHints.name]),
+            const SizedBox(height: 12),
+            AppTextField(
+              label: 'Số điện thoại',
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              maxLength: 30,
+              autofillHints: const [AutofillHints.telephoneNumber],
+            ),
+            const SizedBox(height: 12),
+          ],
+          AppTextField(
+            label: _register ? 'Email *' : 'Email',
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+          ),
+          const SizedBox(height: 12),
+          AppTextField(
+            label: _register ? 'Mật khẩu * (ít nhất 8 ký tự)' : 'Mật khẩu',
+            controller: _password,
+            obscure: true,
+            autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
+            onSubmitted: _register ? null : (_) => _submit(),
+          ),
+          if (_register) ...[
+            const SizedBox(height: 12),
+            AppTextField(label: 'Mã câu lạc bộ *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 10),
             Text(_error!, style: AppTextStyle.muted.copyWith(color: UIColor.redText)),
           ],
           const SizedBox(height: 14),
-          AppButton(label: 'Xác nhận', loading: _busy, onPressed: _submit),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppButton(
+              label: _register ? 'Tạo tài khoản HLV' : 'Đăng nhập',
+              icon: _register ? Icons.person_add_alt_1_outlined : Icons.login_rounded,
+              loading: _busy,
+              onPressed: _submit,
+            ),
+          ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Sign-in / coach sign-up as a popup, from anywhere (sidebar, home page).
+Future<void> showAccessDialog(BuildContext context, {bool register = false}) => showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: UIColor.transparent,
+        surfaceTintColor: UIColor.transparent,
+        elevation: 0,
+        insetPadding: EdgeInsets.all(isPhone(ctx) ? 8 : 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: SingleChildScrollView(
+            child: AccessGate(
+              message: 'Huấn luyện viên và cán bộ liên đoàn đăng nhập bằng email và mật khẩu đã đăng ký.',
+              register: register,
+              onDone: () => Navigator.of(ctx).pop(),
+              onClose: () => Navigator.of(ctx).pop(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+/// dd/mm/yyyy text field with a calendar button. Empty is allowed unless [required].
+class DateField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+  final bool required;
+  final DateTime? firstDate;
+  final DateTime? lastDate;
+
+  const DateField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.required = false,
+    this.firstDate,
+    this.lastDate,
+  });
+
+  Future<void> _pick(BuildContext context) async {
+    final now = DateTime.now();
+    final first = firstDate ?? DateTime(now.year - 80);
+    final last = lastDate ?? DateTime(now.year + 5, 12, 31);
+    var initial = parseDate(controller.text) ?? now;
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
+    final d = await showDatePicker(context: context, firstDate: first, lastDate: last, initialDate: initial);
+    if (d != null) controller.text = formatDate(d);
+  }
+
+  @override
+  Widget build(BuildContext context) => AppField(
+        label: label,
+        child: TextFormField(
+          controller: controller,
+          style: AppTextStyle.input,
+          keyboardType: TextInputType.datetime,
+          validator: (v) {
+            final t = v?.trim() ?? '';
+            if (t.isEmpty) return required ? 'Vui lòng chọn ngày.' : null;
+            return parseDate(t) == null ? 'Ngày không hợp lệ (dd/mm/yyyy).' : null;
+          },
+          decoration: appInputDecoration(hint: 'dd/mm/yyyy').copyWith(
+            suffixIcon: IconButton(
+              tooltip: 'Chọn ngày',
+              icon: const Icon(Icons.calendar_month_outlined, size: 18, color: UIColor.iconMuted),
+              onPressed: () => _pick(context),
+            ),
+          ),
+        ),
       );
 }
 
-/// Bar shown on club pages: which club is unlocked, plus "Thoát" (or a club picker for admins).
+/// "Còn 5 ngày" / "Hạn chót hôm nay" / "Đã khóa đăng ký" pill for a registration deadline.
+class DeadlinePill extends StatelessWidget {
+  final DateTime? deadline;
+
+  const DeadlinePill(this.deadline, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = deadline;
+    if (d == null) return const AppPill('Đang mở đăng ký');
+    final now = DateTime.now();
+    if (now.isAfter(d)) return const AppPill('Đã khóa đăng ký', red: true);
+    final days = d.toLocal().difference(now).inHours ~/ 24;
+    return AppPill(days < 1 ? 'Hạn chót hôm nay' : 'Còn $days ngày đăng ký', red: days < 3);
+  }
+}
+
+/// Bar shown on club pages: who is signed in for which club (or a club picker for staff).
 class ClubBar extends StatelessWidget {
-  /// Admins may choose "all clubs" on list pages but must pick one to register.
+  /// Staff may choose "all clubs" on list pages but must pick one to register.
   final bool allowAllForAdmin;
 
   const ClubBar({super.key, this.allowAllForAdmin = true});
@@ -148,14 +378,14 @@ class ClubBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    if (state.isAdmin) {
+    if (state.isStaff) {
       return AppPanel(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Wrap(spacing: 14, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           const Icon(Icons.admin_panel_settings_outlined, size: 18, color: UIColor.iconFg),
-          Text('Quản trị viên đang xem:', style: AppTextStyle.bodyStrong),
+          Text('${state.staffRole?.label ?? 'Quản trị'} đang xem:', style: AppTextStyle.bodyStrong),
           SizedBox(
-            width: 280,
+            width: isPhone(context) ? double.infinity : 280,
             child: AppDropdown<String?>(
               value: state.adminClubId,
               hint: allowAllForAdmin ? 'Tất cả câu lạc bộ' : 'Chọn câu lạc bộ',
@@ -166,28 +396,38 @@ class ClubBar extends StatelessWidget {
               onChanged: state.selectAdminClub,
             ),
           ),
+          if (state.isViewer) const AppPill('Chỉ xem', red: true),
         ]),
       );
     }
     final club = state.session.club!;
+    final coach = club.coachName;
     return AppPanel(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
         Row(mainAxisSize: MainAxisSize.min, children: [
-          const AppIconBadge(Icons.verified_user_outlined, size: 30),
+          AppIconBadge(coach != null ? Icons.sports_martial_arts_rounded : Icons.verified_user_outlined, size: 30),
           const SizedBox(width: 10),
           Flexible(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(club.clubName, style: AppTextStyle.bodyStrong),
-              Text('Mã có hiệu lực đến ${formatDateTime(club.expiresAt)}', style: AppTextStyle.small),
+              Text(
+                coach != null
+                    ? '${coachTitle(coach)}${state.session.email == null ? '' : ' · ${state.session.email}'}'
+                    : 'Mã có hiệu lực đến ${formatDateTime(club.expiresAt)}',
+                style: AppTextStyle.small,
+              ),
             ]),
           ),
         ]),
         AppOutlineButton(
-          label: 'Thoát câu lạc bộ',
+          label: 'Đăng xuất',
           icon: Icons.logout_rounded,
           compact: true,
-          onPressed: () => AppScope.read(context).releaseClub(),
+          onPressed: () {
+            final s = AppScope.read(context);
+            coach != null ? s.signOut() : s.releaseClub();
+          },
         ),
       ]),
     );
@@ -203,6 +443,9 @@ class StorageImage extends StatelessWidget {
   final String placeholder;
   final double radius;
 
+  /// Shown instead of the text placeholder when there is no image (or it fails to load).
+  final Widget? fallback;
+
   const StorageImage({
     super.key,
     required this.path,
@@ -211,6 +454,7 @@ class StorageImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.placeholder = '—',
     this.radius = 5,
+    this.fallback,
   });
 
   @override
@@ -218,7 +462,8 @@ class StorageImage extends StatelessWidget {
     final state = AppScope.of(context);
     final url = path == null ? null : state.imageUrls[path];
     if (path != null && url == null) state.loadImageUrls([path!]);
-    if (url == null) return AppImagePlaceholder(width: width, height: height, text: placeholder);
+    final missing = fallback ?? AppImagePlaceholder(width: width, height: height, text: placeholder);
+    if (url == null) return missing;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: Image.network(
@@ -226,13 +471,14 @@ class StorageImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
-        errorBuilder: (_, _, _) => AppImagePlaceholder(width: width, height: height, text: placeholder),
+        errorBuilder: (_, _, _) => missing,
       ),
     );
   }
 }
 
-/// Image chooser with a fixed-ratio preview (3×4 portrait or A4 certificate).
+/// Image chooser with a fixed-ratio preview (3×4 portrait or A4 certificate):
+/// pick a file or take a photo with the camera.
 class ImagePickField extends StatelessWidget {
   final String label;
   final String frameText;
@@ -243,6 +489,9 @@ class ImagePickField extends StatelessWidget {
   final ValueChanged<PickedImage> onPicked;
   final VoidCallback onRemove;
   final String? note;
+
+  /// Framing used by the "Chụp ảnh" button.
+  final CameraGuide camera;
 
   const ImagePickField({
     super.key,
@@ -255,9 +504,20 @@ class ImagePickField extends StatelessWidget {
     required this.onPicked,
     required this.onRemove,
     this.note,
+    this.camera = CameraGuide.portrait,
   });
 
   static const _maxBytes = 5 * 1024 * 1024;
+
+  Future<void> _takePhoto(BuildContext context) async {
+    final photo = await takePhoto(context, camera);
+    if (photo == null || !context.mounted) return;
+    if (photo.bytes.length > _maxBytes) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ảnh quá lớn (tối đa 5 MB).')));
+      return;
+    }
+    onPicked(photo);
+  }
 
   Future<void> _pick(BuildContext context) async {
     final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1400, maxHeight: 1800, imageQuality: 85);
@@ -299,7 +559,14 @@ class ImagePickField extends StatelessWidget {
           preview,
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             AppOutlineButton(
-              label: hasImage ? 'Chọn ảnh khác' : 'Chọn ảnh',
+              label: hasImage ? 'Chụp lại' : 'Chụp ảnh',
+              icon: Icons.photo_camera_outlined,
+              compact: true,
+              onPressed: () => _takePhoto(context),
+            ),
+            const SizedBox(height: 8),
+            AppOutlineButton(
+              label: hasImage ? 'Chọn ảnh khác' : 'Chọn từ máy',
               icon: Icons.upload_outlined,
               compact: true,
               onPressed: () => _pick(context),

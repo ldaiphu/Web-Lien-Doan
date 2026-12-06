@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:data/src/errors.dart';
+import 'package:data/src/federation_models.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/repository.dart';
 
@@ -20,7 +21,16 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> releaseClub() async {}
   @override
-  Future<SessionInfo> adminSignIn(String email, String password) => _fail();
+  Future<SessionInfo> signIn(String email, String password) => _fail();
+  @override
+  Future<String> registerCoach({
+    required String email,
+    required String password,
+    required String fullName,
+    String? phone,
+    required String clubCode,
+  }) =>
+      _fail();
   @override
   Future<void> signOut() async {}
   @override
@@ -63,4 +73,56 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> removeImages(List<String> paths) async {}
   @override
   Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {};
+  @override
+  Future<List<StaffMember>> staff() => _fail();
+  @override
+  Future<void> createStaff(String email, String password, StaffRole role) => _fail();
+  @override
+  Future<void> setStaffRole(String userId, StaffRole role) => _fail();
+  @override
+  Future<void> removeStaff(String userId) => _fail();
+  @override
+  Future<void> resetStaffPassword(String userId, String password) => _fail();
+  @override
+  Future<List<Coach>> coaches() => _fail();
+  @override
+  Future<void> updateCoach(String userId, {bool? active, String? clubId}) => _fail();
+  @override
+  Future<void> removeCoach(String userId) => _fail();
+  @override
+  Future<List<Post>> posts() async => const [];
+  @override
+  Future<void> savePost(Post post) => _fail();
+  @override
+  Future<void> deletePost(Post post) => _fail();
+  @override
+  Future<String> uploadPublicImage(Uint8List bytes, String mimeType) => _fail();
+  @override
+  String publicImageUrl(String path) => '';
+  @override
+  Future<List<BeltExam>> beltExams() async => const [];
+  @override
+  Future<void> saveBeltExam(BeltExam exam) => _fail();
+  @override
+  Future<void> deleteBeltExam(String id) => _fail();
+  @override
+  Future<List<BeltExamEntry>> beltExamEntries() => _fail();
+  @override
+  Future<void> saveBeltExamEntry(BeltExamEntry entry) => _fail();
+  @override
+  Future<void> deleteBeltExamEntry(String id) => _fail();
+  @override
+  Future<List<Achievement>> achievements() => _fail();
+  @override
+  Future<void> saveAchievement(Achievement achievement) => _fail();
+  @override
+  Future<void> deleteAchievement(String id) => _fail();
+  @override
+  Future<List<ClubDocument>> documents() => _fail();
+  @override
+  Future<void> sendDocument(ClubDocument meta, PickedFile file) => _fail();
+  @override
+  Future<void> deleteDocument(ClubDocument doc) => _fail();
+  @override
+  Future<String?> documentUrl(String path) async => null;
 }

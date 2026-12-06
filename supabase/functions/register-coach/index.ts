@@ -1,0 +1,75 @@
+// Public sign-up for coaches (HLV): creates a confirmed account bound to the
+// club whose current access code the coach provides (codes are issued by the
+// federation in "Quản trị viên"). No confirmation email is needed: the code is
+// the proof of membership.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function reply(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply(405, { error: "method_not_allowed" });
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return reply(400, { error: "bad_request" });
+  }
+  const email = String(body.email ?? "").trim().toLowerCase();
+  const password = String(body.password ?? "");
+  const fullName = String(body.full_name ?? "").trim();
+  const phone = String(body.phone ?? "").trim();
+  const code = String(body.club_code ?? "").trim();
+
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: "invalid_email" });
+  if (password.length < 8) return reply(400, { error: "weak_password" });
+  if (fullName.length < 1 || fullName.length > 120) return reply(400, { error: "invalid_name" });
+  if (phone.length > 30) return reply(400, { error: "invalid_phone" });
+  if (code.length < 6) return reply(400, { error: "invalid_code" });
+
+  const svc = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data: club } = await svc
+    .from("clubs")
+    .select("id, name")
+    .eq("access_code", code)
+    .gt("code_expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (!club) return reply(400, { error: "invalid_code" });
+
+  const { data: existing } = await svc.rpc("auth_user_id_by_email", { p_email: email });
+  if (existing) return reply(409, { error: "email_exists" });
+
+  const { data: created, error } = await svc.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName, role: "coach" },
+  });
+  if (error || !created.user) {
+    return reply(400, { error: error?.code === "weak_password" ? "weak_password" : "create_failed" });
+  }
+
+  const { error: linkError } = await svc.from("club_members").insert({
+    user_id: created.user.id,
+    club_id: club.id,
+    full_name: fullName,
+    phone: phone || null,
+  });
+  if (linkError) {
+    await svc.auth.admin.deleteUser(created.user.id);
+    return reply(400, { error: "create_failed" });
+  }
+  return reply(200, { club_name: club.name });
+});

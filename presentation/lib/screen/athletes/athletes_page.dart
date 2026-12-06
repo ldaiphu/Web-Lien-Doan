@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -17,6 +18,9 @@ class AthletesPage extends StatefulWidget {
 class _AthletesPageState extends State<AthletesPage> {
   final _search = TextEditingController();
   String? _belt;
+
+  /// Profile cards with portraits (default) or the Canva-style table / phone list.
+  bool _cards = true;
 
   @override
   void dispose() {
@@ -42,7 +46,9 @@ class _AthletesPageState extends State<AthletesPage> {
       return const PageBody(children: [
         AppPageHeader(eyebrow: 'Liên đoàn Karate Lâm Đồng', title: 'Hồ sơ'),
         SizedBox(height: 24),
-        ClubGate(message: 'Nhập mã xác nhận do quản trị viên cung cấp để xem và thao tác với hồ sơ của câu lạc bộ bạn.'),
+        AccessGate(
+          message: 'Huấn luyện viên đăng nhập để xem và cập nhật hồ sơ võ sinh của câu lạc bộ; cán bộ liên đoàn đăng nhập để xem toàn bộ.',
+        ),
       ]);
     }
 
@@ -56,7 +62,8 @@ class _AthletesPageState extends State<AthletesPage> {
           .join(' ');
       return searchMatches(text, query);
     }).toList();
-    final showClub = state.isAdmin && state.adminClubId == null;
+    final showClub = state.isStaff && state.adminClubId == null;
+    final canEdit = state.canEdit;
     final phone = isPhone(context);
 
     return PageBody(children: [
@@ -64,7 +71,7 @@ class _AthletesPageState extends State<AthletesPage> {
         eyebrow: 'Liên đoàn Karate Lâm Đồng',
         title: 'Hồ sơ',
         subtitle: 'Hồ sơ võ sinh của câu lạc bộ: ảnh, cấp đai và chứng nhận.',
-        trailing: AppButton(label: 'Thêm hồ sơ', icon: Icons.add_rounded, onPressed: () => showAthleteForm(context)),
+        trailing: canEdit ? AppButton(label: 'Thêm hồ sơ', icon: Icons.add_rounded, onPressed: () => showAthleteForm(context)) : null,
       ),
       const SizedBox(height: 20),
       const ClubBar(),
@@ -110,6 +117,7 @@ class _AthletesPageState extends State<AthletesPage> {
                 ),
               ),
               Text('${items.length} / ${all.length} hồ sơ', style: AppTextStyle.small),
+              _ViewToggle(cards: _cards, listLabel: phone ? 'Danh sách' : 'Bảng', onChanged: (v) => setState(() => _cards = v)),
             ]),
           ),
           const Divider(height: 1, color: UIColor.line),
@@ -119,8 +127,32 @@ class _AthletesPageState extends State<AthletesPage> {
               title: all.isEmpty ? 'Chưa có hồ sơ' : 'Không tìm thấy hồ sơ',
               message: all.isEmpty ? 'Nhấn “Thêm hồ sơ” để bắt đầu.' : 'Thử thay đổi từ khóa hoặc bộ lọc.',
             )
+          else if (_cards)
+            Padding(
+              padding: EdgeInsets.all(phone ? 12 : 18),
+              child: LayoutBuilder(builder: (context, c) {
+                final spacing = phone ? 10.0 : 15.0;
+                final columns = (c.maxWidth / (phone ? 165 : 200)).floor().clamp(2, 8);
+                final width = ((c.maxWidth - spacing * (columns - 1)) / columns).floorToDouble();
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: [
+                    for (final a in items)
+                      AthleteProfileCard(
+                        athlete: a,
+                        width: width,
+                        showClub: showClub,
+                        onOpen: () => showAthleteDetail(context, a),
+                        onEdit: canEdit ? () => showAthleteForm(context, athlete: a) : null,
+                        onDelete: canEdit ? () => _delete(a) : null,
+                      ),
+                  ],
+                );
+              }),
+            )
           else if (phone)
-            Column(children: [for (final a in items) _AthleteTile(athlete: a, showClub: showClub, onDelete: _delete)])
+            Column(children: [for (final a in items) _AthleteTile(athlete: a, showClub: showClub, onDelete: canEdit ? _delete : null)])
           else
             AppTable(
               minWidth: 980,
@@ -146,10 +178,10 @@ class _AthletesPageState extends State<AthletesPage> {
                     Text(a.phone ?? '—'),
                     Text(state.clubName(a.clubId)),
                     Text(a.gender ?? '—'),
-                    Align(alignment: Alignment.centerLeft, child: AppPill(a.beltRank ?? '—')),
+                    Align(alignment: Alignment.centerLeft, child: BeltBadge(a.beltRank)),
                     StorageImage(path: a.certificatePath, width: 34, height: 48, fit: BoxFit.contain, radius: 2),
                     Text(_certText(a)),
-                    _RowActions(athlete: a, onDelete: _delete),
+                    _RowActions(athlete: a, onDelete: canEdit ? _delete : null),
                   ],
               ],
             ),
@@ -169,15 +201,19 @@ String _certText(Athlete a) {
 
 class _RowActions extends StatelessWidget {
   final Athlete athlete;
-  final ValueChanged<Athlete> onDelete;
+
+  /// Null for read-only roles.
+  final ValueChanged<Athlete>? onDelete;
 
   const _RowActions({required this.athlete, required this.onDelete});
 
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         AppIconButton(icon: Icons.visibility_outlined, tooltip: 'Xem chi tiết', onPressed: () => showAthleteDetail(context, athlete)),
-        AppIconButton(icon: Icons.edit_outlined, tooltip: 'Chỉnh sửa', onPressed: () => showAthleteForm(context, athlete: athlete)),
-        AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa', onPressed: () => onDelete(athlete)),
+        if (onDelete != null) ...[
+          AppIconButton(icon: Icons.edit_outlined, tooltip: 'Chỉnh sửa', onPressed: () => showAthleteForm(context, athlete: athlete)),
+          AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa', onPressed: () => onDelete!(athlete)),
+        ],
       ]);
 }
 
@@ -185,7 +221,7 @@ class _RowActions extends StatelessWidget {
 class _AthleteTile extends StatelessWidget {
   final Athlete athlete;
   final bool showClub;
-  final ValueChanged<Athlete> onDelete;
+  final ValueChanged<Athlete>? onDelete;
 
   const _AthleteTile({required this.athlete, required this.showClub, required this.onDelete});
 
@@ -212,7 +248,7 @@ class _AthleteTile extends StatelessWidget {
             Text(sub, style: AppTextStyle.small),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [
-              AppPill(a.beltRank ?? 'Chưa có cấp đai'),
+              BeltBadge(a.beltRank),
               if (a.isCertified) const AppPill('Có chứng nhận', red: true),
             ]),
           ]),
@@ -222,14 +258,59 @@ class _AthleteTile extends StatelessWidget {
           onSelected: (v) => switch (v) {
             'view' => showAthleteDetail(context, a),
             'edit' => showAthleteForm(context, athlete: a),
-            _ => onDelete(a),
+            _ => onDelete?.call(a),
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'view', child: Text('Xem chi tiết')),
-            PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
-            PopupMenuItem(value: 'delete', child: Text('Xóa')),
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'view', child: Text('Xem chi tiết')),
+            if (onDelete != null) ...const [
+              PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
+              PopupMenuItem(value: 'delete', child: Text('Xóa')),
+            ],
           ],
         ),
+      ]),
+    );
+  }
+}
+
+/// "Thẻ | Bảng" switch above the athlete list.
+class _ViewToggle extends StatelessWidget {
+  final bool cards;
+  final String listLabel;
+  final ValueChanged<bool> onChanged;
+
+  const _ViewToggle({required this.cards, required this.listLabel, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(bool value, IconData icon, String label) {
+      final selected = cards == value;
+      return Material(
+        color: selected ? UIColor.white : UIColor.transparent,
+        borderRadius: BorderRadius.circular(7),
+        elevation: selected ? 1 : 0,
+        shadowColor: UIColor.shadow,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(7),
+          onTap: () => onChanged(value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 16, color: selected ? UIColor.red : UIColor.iconMuted),
+              const SizedBox(width: 6),
+              Text(label, style: AppTextStyle.label.copyWith(color: selected ? UIColor.ink : UIColor.textMuted)),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(9)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        option(true, Icons.grid_view_rounded, 'Thẻ'),
+        option(false, Icons.table_rows_outlined, listLabel),
       ]),
     );
   }

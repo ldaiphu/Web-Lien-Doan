@@ -2,29 +2,70 @@ import 'dart:typed_data';
 
 import 'package:data/data.dart';
 
-/// In-memory repository for widget tests.
+/// In-memory repository for widget tests. Accounts (password [password]):
+/// master / viewer staff, and a coach of club c1.
 class FakeRepository implements LienDoanRepository {
   static const validCode = 'CLB123456';
-  static const adminEmail = 'admin@example.com';
-  static const adminPassword = 'secret123';
+  static const password = 'secret123';
+  static const masterEmail = 'master@example.com';
+  static const viewerEmail = 'viewer@example.com';
+  static const coachEmail = 'coach@example.com';
 
   SessionInfo session = SessionInfo.none;
+
+  /// email → (role, club id, coach name)
+  final users = <String, (StaffRole?, String?, String?)>{
+    masterEmail: (StaffRole.master, null, null),
+    viewerEmail: (StaffRole.viewer, null, null),
+    coachEmail: (null, 'c1', 'Phạm Huấn Luyện'),
+  };
+
   final clubList = <Club>[
     Club(id: 'c1', name: 'Quang Trung Karate', accessCode: validCode, codeExpiresAt: DateTime(2099)),
     const Club(id: 'c2', name: 'Karate Center'),
   ];
   final athleteList = <Athlete>[
-    const Athlete(id: 'a1', clubId: 'c1', fullName: 'Nguyễn Văn An', birthYear: 2010, gender: 'Nam', beltRank: 'Đai xanh'),
+    const Athlete(id: 'a1', clubId: 'c1', fullName: 'Nguyễn Văn An', birthYear: 2010, gender: 'Nam', beltRank: 'Đai xanh dương 5 Kyu'),
     const Athlete(id: 'a2', clubId: 'c1', fullName: 'Trần Thị Bình', birthYear: 2012, gender: 'Nữ', beltCertificateNo: 'CN-01'),
     const Athlete(id: 'a3', clubId: 'c2', fullName: 'Lê Văn Cường', birthYear: 2009, gender: 'Nam'),
   ];
   final tournamentList = <Tournament>[
-    Tournament(id: 't1', name: 'Giải vô địch các CLB năm 2027', startDate: DateTime(2027, 3, 12), days: 2, categories: const ['Kata cá nhân nam', 'Kumite cá nhân nữ']),
+    Tournament(
+      id: 't1',
+      name: 'Giải vô địch các CLB năm 2099',
+      startDate: DateTime(2099, 3, 12),
+      days: 2,
+      categories: const ['Kata cá nhân nam', 'Kumite cá nhân nữ'],
+      location: 'Nhà thi đấu Đà Lạt',
+      decisionNo: '25/QĐ-LĐ',
+    ),
+    Tournament(
+      id: 't0',
+      name: 'Giải trẻ đã khóa',
+      startDate: DateTime(2099, 1, 5),
+      days: 1,
+      categories: const ['Kata cá nhân nữ'],
+      registrationDeadline: DateTime(2020),
+    ),
   ];
   final registrationList = <Registration>[];
+  final postList = <Post>[
+    Post(id: 'p1', title: 'Thông báo kỳ thi thăng đai quý I', summary: 'Hạn nộp hồ sơ trước 20/02.', category: PostCategory.beltExam, pinned: true, createdAt: DateTime(2026, 12, 1)),
+    Post(id: 'p2', title: 'Tập huấn trọng tài tháng 12', category: PostCategory.event, createdAt: DateTime(2026, 11, 20)),
+  ];
+  final examList = <BeltExam>[
+    BeltExam(id: 'e1', name: 'Kỳ thi thăng đai quý I/2099', examDate: DateTime(2099, 2, 25), location: 'Đà Lạt'),
+  ];
+  final entryList = <BeltExamEntry>[];
+  final achievementList = <Achievement>[
+    Achievement(id: 'x1', athleteId: 'a1', clubId: 'c1', eventName: 'Giải trẻ 2026', medal: Medal.gold, achievedOn: DateTime(2026, 5, 2), verified: true),
+  ];
+  final documentList = <ClubDocument>[];
+  var _id = 100;
 
   String? get _club => session.club?.clubId;
-  bool get _admin => session.role == SessionRole.admin;
+  bool get _staff => session.role == SessionRole.staff;
+  String _next(String prefix) => '$prefix${_id++}';
 
   @override
   Future<SessionInfo> restoreSession() async => session;
@@ -33,7 +74,7 @@ class FakeRepository implements LienDoanRepository {
   Future<ClubAccess> claimClub(String code) async {
     final club = clubList.where((c) => c.accessCode == code.trim() && c.hasActiveCode).firstOrNull;
     if (club == null) throw const AppException('Mã không hợp lệ hoặc đã hết hạn.');
-    final access = ClubAccess(clubId: club.id, clubName: club.name, expiresAt: club.codeExpiresAt!);
+    final access = ClubAccess(clubId: club.id, clubName: club.name, expiresAt: club.codeExpiresAt);
     session = SessionInfo(role: SessionRole.club, club: access);
     return access;
   }
@@ -42,9 +83,32 @@ class FakeRepository implements LienDoanRepository {
   Future<void> releaseClub() async => session = SessionInfo.none;
 
   @override
-  Future<SessionInfo> adminSignIn(String email, String password) async {
-    if (email != adminEmail || password != adminPassword) throw const AppException('Email hoặc mật khẩu không đúng.');
-    return session = const SessionInfo(role: SessionRole.admin, email: adminEmail);
+  Future<SessionInfo> signIn(String email, String password) async {
+    final user = users[email.trim()];
+    if (user == null || password != FakeRepository.password) throw const AppException('Email hoặc mật khẩu không đúng.');
+    final (role, clubId, coach) = user;
+    if (role != null) return session = SessionInfo(role: SessionRole.staff, email: email, staffRole: role);
+    final club = clubList.firstWhere((c) => c.id == clubId);
+    return session = SessionInfo(
+      role: SessionRole.club,
+      email: email,
+      club: ClubAccess(clubId: club.id, clubName: club.name, coachName: coach),
+    );
+  }
+
+  @override
+  Future<String> registerCoach({
+    required String email,
+    required String password,
+    required String fullName,
+    String? phone,
+    required String clubCode,
+  }) async {
+    final club = clubList.where((c) => c.accessCode == clubCode.trim() && c.hasActiveCode).firstOrNull;
+    if (club == null) throw const AppException('Mã câu lạc bộ không đúng hoặc đã hết hạn.');
+    if (users.containsKey(email)) throw const AppException('Email này đã có tài khoản.');
+    users[email] = (null, club.id, fullName);
+    return club.name;
   }
 
   @override
@@ -68,11 +132,11 @@ class FakeRepository implements LienDoanRepository {
   }
 
   @override
-  Future<List<Club>> clubs() async => _admin ? [...clubList] : clubList.where((c) => c.id == _club).toList();
+  Future<List<Club>> clubs() async => _staff ? [...clubList] : clubList.where((c) => c.id == _club).toList();
 
   @override
   Future<Club> createClub(String name) async {
-    final c = Club(id: 'c${clubList.length + 1}', name: name);
+    final c = Club(id: _next('c'), name: name);
     clubList.add(c);
     return c;
   }
@@ -87,13 +151,12 @@ class FakeRepository implements LienDoanRepository {
   Future<void> deleteClub(String id) async {}
 
   @override
-  Future<List<Athlete>> athletes({String? clubId}) async =>
-      athleteList.where((a) => _admin || a.clubId == _club).toList();
+  Future<List<Athlete>> athletes({String? clubId}) async => athleteList.where((a) => _staff || a.clubId == _club).toList();
 
   @override
   Future<Athlete> saveAthlete(Athlete athlete) async {
     final saved = Athlete(
-      id: athlete.id ?? 'a${athleteList.length + 1}',
+      id: athlete.id ?? _next('a'),
       clubId: athlete.clubId,
       fullName: athlete.fullName.trim(),
       birthYear: athlete.birthYear,
@@ -117,12 +180,12 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<List<Registration>> registrations({String? clubId}) async =>
-      registrationList.where((r) => _admin || r.clubId == _club).toList();
+      registrationList.where((r) => _staff || r.clubId == _club).toList();
 
   @override
   Future<void> saveRegistration(Registration r) async {
     registrationList.add(Registration(
-      id: 'r${registrationList.length + 1}',
+      id: _next('r'),
       tournamentId: r.tournamentId,
       clubId: r.clubId,
       athleteId: r.athleteId,
@@ -143,4 +206,91 @@ class FakeRepository implements LienDoanRepository {
   Future<void> removeImages(List<String> paths) async {}
   @override
   Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {};
+
+  // ---------------------------------------------------------------- staff & coaches
+
+  @override
+  Future<List<StaffMember>> staff() async => [
+        for (final MapEntry(key: email, value: (role, _, _)) in users.entries)
+          if (role != null) StaffMember(userId: 'u-$email', email: email, role: role),
+      ];
+  @override
+  Future<void> createStaff(String email, String password, StaffRole role) async => users[email] = (role, null, null);
+  @override
+  Future<void> setStaffRole(String userId, StaffRole role) async {}
+  @override
+  Future<void> removeStaff(String userId) async {}
+  @override
+  Future<void> resetStaffPassword(String userId, String password) async {}
+
+  @override
+  Future<List<Coach>> coaches() async => [
+        for (final MapEntry(key: email, value: (role, club, name)) in users.entries)
+          if (role == null) Coach(userId: 'u-$email', email: email, fullName: name!, clubId: club!, active: true),
+      ];
+  @override
+  Future<void> updateCoach(String userId, {bool? active, String? clubId}) async {}
+  @override
+  Future<void> removeCoach(String userId) async {}
+
+  // ---------------------------------------------------------------- news, exams, achievements, documents
+
+  @override
+  Future<List<Post>> posts() async => [...postList];
+  @override
+  Future<void> savePost(Post post) async {
+    postList.removeWhere((p) => p.id == post.id);
+    postList.insert(0, Post(id: post.id ?? _next('p'), title: post.title, category: post.category, pinned: post.pinned));
+  }
+
+  @override
+  Future<void> deletePost(Post post) async => postList.removeWhere((p) => p.id == post.id);
+  @override
+  Future<String> uploadPublicImage(Uint8List bytes, String mimeType) async => 'news/x.jpg';
+  @override
+  String publicImageUrl(String path) => 'https://example.invalid/$path';
+
+  @override
+  Future<List<BeltExam>> beltExams() async => [...examList];
+  @override
+  Future<void> saveBeltExam(BeltExam exam) async {}
+  @override
+  Future<void> deleteBeltExam(String id) async {}
+  @override
+  Future<List<BeltExamEntry>> beltExamEntries() async => entryList.where((e) => _staff || e.clubId == _club).toList();
+  @override
+  Future<void> saveBeltExamEntry(BeltExamEntry entry) async {
+    entryList.removeWhere((e) => e.id != null && e.id == entry.id);
+    entryList.add(BeltExamEntry(
+      id: entry.id ?? _next('n'),
+      examId: entry.examId,
+      clubId: entry.clubId,
+      athleteId: entry.athleteId,
+      fullName: entry.fullName,
+      birthYear: entry.birthYear,
+      gender: entry.gender,
+      currentBelt: entry.currentBelt,
+      targetBelt: entry.targetBelt,
+      result: entry.result,
+    ));
+  }
+
+  @override
+  Future<void> deleteBeltExamEntry(String id) async => entryList.removeWhere((e) => e.id == id);
+
+  @override
+  Future<List<Achievement>> achievements() async => achievementList.where((a) => _staff || a.clubId == _club).toList();
+  @override
+  Future<void> saveAchievement(Achievement achievement) async {}
+  @override
+  Future<void> deleteAchievement(String id) async {}
+
+  @override
+  Future<List<ClubDocument>> documents() async => [...documentList];
+  @override
+  Future<void> sendDocument(ClubDocument meta, PickedFile file) async {}
+  @override
+  Future<void> deleteDocument(ClubDocument doc) async {}
+  @override
+  Future<String?> documentUrl(String path) async => null;
 }

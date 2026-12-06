@@ -23,4 +23,11 @@ void main() {
     expect(searchMatches('Trần Thị Bình', 'an'), isTrue); // "Trần" contains "an"
     expect(searchMatches('Trần Thị Bình', 'cuong'), isFalse);
   });
+
+  test('coachTitle adds the HLV prefix once, formatBytes is human readable', () {
+    expect(coachTitle('Nguyễn An'), 'HLV Nguyễn An');
+    expect(coachTitle(' HLV Lê Bình '), 'HLV Lê Bình');
+    expect(formatBytes(2048), '2 KB');
+    expect(formatBytes(1536 * 1024), '1,5 MB');
+  });
 }

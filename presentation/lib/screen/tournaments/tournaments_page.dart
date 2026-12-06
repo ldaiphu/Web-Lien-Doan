@@ -2,11 +2,14 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/document_widgets.dart';
+import 'package:presentation/widgets/export_buttons.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Tournaments list + athlete registration for the unlocked club.
+/// Public tournament schedule; registration (login required) below it.
 class TournamentsPage extends StatefulWidget {
   const TournamentsPage({super.key});
 
@@ -59,6 +62,12 @@ class _TournamentsPageState extends State<TournamentsPage> {
     Scrollable.ensureVisible(_formAnchor.currentContext!, duration: const Duration(milliseconds: 300));
   }
 
+  /// Chosen tournament, else the first one still open for registration, else the first one.
+  Tournament? _selected(AppState state) =>
+      state.tournamentById(_tournamentId) ??
+      state.tournaments.where((t) => t.isOpen).firstOrNull ??
+      state.tournaments.firstOrNull;
+
   void _useAthlete(String? id) {
     final a = AppScope.read(context).athleteById(id);
     setState(() {
@@ -98,6 +107,13 @@ class _TournamentsPageState extends State<TournamentsPage> {
       });
       return;
     }
+    if (_selected(state) == null) {
+      setState(() {
+        _status = 'Vui lòng chọn giải đấu.';
+        _statusError = true;
+      });
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _saving = true;
@@ -107,7 +123,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
       await state.saveRegistration(
         Registration(
           id: _editingId,
-          tournamentId: _tournamentId,
+          tournamentId: _selected(state)?.id,
           clubId: clubId,
           athleteId: _athleteId,
           fullName: _name.text,
@@ -118,7 +134,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
         ),
         portrait: _photo,
       );
-      final keepTournament = _tournamentId;
+      final keepTournament = _selected(state)?.id;
       _reset();
       setState(() {
         _tournamentId = keepTournament;
@@ -150,84 +166,114 @@ class _TournamentsPageState extends State<TournamentsPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     if (state.restoring) return const Center(child: CircularProgressIndicator());
-    if (!state.hasDataAccess) {
-      return const PageBody(children: [
-        AppPageHeader(eyebrow: 'Liên đoàn Karate Lâm Đồng', title: 'Giải đấu & đăng ký tham gia'),
-        SizedBox(height: 24),
-        ClubGate(message: 'Nhập mã xác nhận do quản trị viên cung cấp để xem giải đấu và đăng ký hồ sơ thuộc câu lạc bộ bạn.'),
-      ]);
-    }
     final phone = isPhone(context);
+    final selected = _selected(state);
+    final locked = selected != null && !selected.isOpen && !state.canManage;
+    final canChange = state.canEdit && !locked;
     return PageBody(children: [
       const AppPageHeader(
         eyebrow: 'Liên đoàn Karate Lâm Đồng',
         title: 'Giải đấu & đăng ký tham gia',
-        subtitle: 'Chọn giải đấu, nhập thông tin vận động viên và nội dung thi đấu.',
+        subtitle: 'Lịch thi đấu theo quyết định của liên đoàn. Câu lạc bộ đăng ký vận động viên trước hạn chót; hết hạn trang tự khóa.',
       ),
-      const SizedBox(height: 20),
-      const ClubBar(),
-      const SizedBox(height: 24),
+      const SizedBox(height: 22),
       if (state.tournaments.isEmpty)
         const AppPanel(
           child: AppEmptyState(
             icon: Icons.emoji_events_outlined,
             title: 'Chưa có giải đấu',
-            message: 'Quản trị viên chưa mở giải đấu nào.',
+            message: 'Liên đoàn chưa công bố giải đấu nào.',
           ),
         )
       else
-        ResponsiveGrid(
-          columns: phone ? 1 : (MediaQuery.sizeOf(context).width > 1300 ? 3 : 2),
-          children: [for (final t in state.tournaments) _TournamentCard(tournament: t, onRegister: () => _pickTournament(t.id!))],
-        ),
-      const SizedBox(height: 22),
-      AppPanel(
-        key: _formAnchor,
-        padding: EdgeInsets.all(phone ? 18 : 24),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(_editingId == null ? 'Đăng ký vận động viên' : 'Sửa đăng ký', style: AppTextStyle.h2),
-          const SizedBox(height: 6),
-          Text(
-            'Có thể chọn hồ sơ có sẵn để điền nhanh. Một vận động viên có thể đăng ký nhiều nội dung trong cùng giải.',
-            style: AppTextStyle.muted,
+        LayoutBuilder(builder: (context, c) {
+          final columns = c.maxWidth >= 1100 ? 3 : (c.maxWidth >= 640 ? 2 : 1);
+          final w = (c.maxWidth - (columns - 1) * 15) / columns;
+          return Wrap(spacing: 15, runSpacing: 15, children: [
+            for (final t in state.tournaments)
+              SizedBox(
+                width: w,
+                child: TournamentCard(tournament: t, selected: t.id == selected?.id, onRegister: () => _pickTournament(t.id!)),
+              ),
+          ]);
+        }),
+      const SizedBox(height: 26),
+      if (!state.hasDataAccess)
+        KeyedSubtree(
+          key: _formAnchor,
+          child: const AccessGate(
+            message: 'Huấn luyện viên đăng nhập để đăng ký vận động viên kèm ảnh chân dung, gửi danh sách có chữ ký và tạo thẻ VĐV.',
           ),
-          const SizedBox(height: 20),
-          _form(state),
-          if (_status != null) ...[const SizedBox(height: 14), AppNotice(_status!, error: _statusError)],
-          const SizedBox(height: 16),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            AppButton(
-              label: _editingId == null ? 'Đăng ký' : 'Lưu thay đổi',
-              icon: Icons.how_to_reg_outlined,
-              loading: _saving,
-              onPressed: _submit,
+        )
+      else ...[
+        const ClubBar(),
+        const SizedBox(height: 18),
+        AppPanel(
+          key: _formAnchor,
+          padding: EdgeInsets.all(phone ? 18 : 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(_editingId == null ? 'Đăng ký vận động viên' : 'Sửa đăng ký', style: AppTextStyle.h2),
+            const SizedBox(height: 6),
+            Text(
+              'Có thể chọn hồ sơ có sẵn để điền nhanh. Một vận động viên có thể đăng ký nhiều nội dung trong cùng giải.',
+              style: AppTextStyle.muted,
             ),
-            if (_editingId != null) AppOutlineButton(label: 'Hủy sửa', onPressed: _reset),
+            const SizedBox(height: 20),
+            AppDropdown<String>(
+              label: 'Giải đấu *',
+              value: selected?.id,
+              hint: 'Chọn giải đấu',
+              items: [for (final t in state.tournaments) (t.id!, '${t.name}${t.isOpen ? '' : ' (đã khóa)'}')],
+              onChanged: (v) => setState(() {
+                _tournamentId = v;
+                _category = null;
+              }),
+            ),
+            if (locked) ...[
+              const SizedBox(height: 16),
+              AppNotice(
+                'Giải đã hết hạn đăng ký lúc ${formatDateTime(selected.registrationDeadline)}. '
+                'Trang đăng ký đã tự động khóa; liên hệ liên đoàn nếu cần điều chỉnh.',
+                error: true,
+              ),
+            ] else if (!state.canEdit) ...[
+              const SizedBox(height: 16),
+              const AppNotice('Tài khoản chỉ xem: không thể thêm hoặc sửa đăng ký.'),
+            ] else ...[
+              const SizedBox(height: 16),
+              _form(state, selected),
+              if (_status != null) ...[const SizedBox(height: 14), AppNotice(_status!, error: _statusError)],
+              const SizedBox(height: 16),
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                AppButton(
+                  label: _editingId == null ? 'Đăng ký' : 'Lưu thay đổi',
+                  icon: Icons.how_to_reg_outlined,
+                  loading: _saving,
+                  onPressed: _submit,
+                ),
+                if (_editingId != null) AppOutlineButton(label: 'Hủy sửa', onPressed: _reset),
+              ]),
+            ],
+            _RegisteredList(
+              tournamentId: selected?.id,
+              onEdit: canChange ? _edit : null,
+              onDelete: canChange ? _delete : null,
+            ),
           ]),
-          _RegisteredList(onEdit: _edit, onDelete: _delete),
-        ]),
-      ),
+        ),
+        if (selected != null) ...[
+          const SizedBox(height: 18),
+          _SignedListPanel(tournament: selected),
+        ],
+      ],
     ]);
   }
 
-  Widget _form(AppState state) {
-    final tournament = state.tournamentById(_tournamentId);
+  Widget _form(AppState state, Tournament? tournament) {
     final clubAthletes = state.activeClubId == null ? <Athlete>[] : state.visibleAthletes;
     return Form(
       key: _formKey,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        AppDropdown<String>(
-          label: 'Giải đấu *',
-          value: _tournamentId,
-          hint: 'Chọn giải đấu',
-          items: [for (final t in state.tournaments) (t.id!, t.name)],
-          validator: (v) => v == null ? 'Vui lòng chọn giải đấu.' : null,
-          onChanged: (v) => setState(() {
-            _tournamentId = v;
-            _category = null;
-          }),
-        ),
-        const SizedBox(height: 16),
         FormRow(children: [
           AppDropdown<String?>(
             label: 'Chọn hồ sơ có sẵn (không bắt buộc)',
@@ -305,44 +351,127 @@ class _TournamentsPageState extends State<TournamentsPage> {
   }
 }
 
-class _TournamentCard extends StatelessWidget {
+/// Public card of one tournament: dates, decision, place, deadline and categories.
+class TournamentCard extends StatelessWidget {
   final Tournament tournament;
+  final bool selected;
   final VoidCallback onRegister;
 
-  const _TournamentCard({required this.tournament, required this.onRegister});
+  const TournamentCard({super.key, required this.tournament, this.selected = false, required this.onRegister});
 
   @override
-  Widget build(BuildContext context) => AppPanel(
-        padding: const EdgeInsets.all(22),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(formatDateRange(tournament.startDate, tournament.days), style: AppTextStyle.meta),
-          const SizedBox(height: 9),
-          Text(tournament.name, style: AppTextStyle.h3.copyWith(fontSize: 16)),
-          const SizedBox(height: 9),
-          Text('${tournament.categories.length} nội dung thi đấu', style: AppTextStyle.muted),
-          const SizedBox(height: 8),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final c in tournament.categories.take(4)) AppPill(c),
-            if (tournament.categories.length > 4) AppPill('+${tournament.categories.length - 4}'),
+  Widget build(BuildContext context) {
+    final t = tournament;
+    Widget line(IconData icon, String text) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 15, color: UIColor.iconMuted),
+            const SizedBox(width: 7),
+            Expanded(child: Text(text, style: AppTextStyle.small.copyWith(color: UIColor.textBody))),
           ]),
-          const SizedBox(height: 14),
-          AppButton(label: 'Đăng ký', icon: Icons.arrow_forward_rounded, onPressed: onRegister),
+        );
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: UIColor.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: selected ? UIColor.red : UIColor.line, width: selected ? 1.5 : 1),
+        boxShadow: const [BoxShadow(color: UIColor.shadow, blurRadius: 18, offset: Offset(0, 5))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(formatDateRange(t.startDate, t.days), style: AppTextStyle.meta)),
+          DeadlinePill(t.registrationDeadline),
         ]),
-      );
+        const SizedBox(height: 9),
+        Text(t.name, style: AppTextStyle.h3.copyWith(fontSize: 16)),
+        if (t.decisionNo != null) line(Icons.gavel_rounded, 'Quyết định số ${t.decisionNo}'),
+        if (t.location != null) line(Icons.place_outlined, t.location!),
+        if (t.registrationDeadline != null) line(Icons.timer_outlined, 'Hạn đăng ký: ${formatDateTime(t.registrationDeadline)}'),
+        if (t.description != null) ...[
+          const SizedBox(height: 8),
+          Text(t.description!, maxLines: 3, overflow: TextOverflow.ellipsis, style: AppTextStyle.muted),
+        ],
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final c in t.categories.take(4)) AppPill(c),
+          if (t.categories.length > 4) AppPill('+${t.categories.length - 4} nội dung'),
+        ]),
+        const SizedBox(height: 14),
+        t.isOpen
+            ? AppButton(label: 'Đăng ký vận động viên', icon: Icons.arrow_forward_rounded, onPressed: onRegister)
+            : AppOutlineButton(label: 'Xem danh sách đã đăng ký', icon: Icons.list_alt_rounded, onPressed: onRegister),
+      ]),
+    );
+  }
+}
+
+/// Export the club's list for this tournament and send the signed copy back to the federation.
+class _SignedListPanel extends StatelessWidget {
+  final Tournament tournament;
+
+  const _SignedListPanel({required this.tournament});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final clubId = state.activeClubId;
+    final docs = state.documents
+        .where((d) => d.kind == DocumentKind.tournamentList && d.tournamentId == tournament.id && (clubId == null || d.clubId == clubId))
+        .toList();
+    return AppPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AppSectionHeader(
+          title: 'Danh sách có chữ ký HLV',
+          note: state.isClub
+              ? '1. Xuất danh sách Word/Excel · 2. In, HLV ký tên · 3. Chụp hoặc quét rồi gửi lại cho liên đoàn.'
+              : 'Bản danh sách các câu lạc bộ đã ký và gửi cho giải này.',
+          trailing: ExportButtons(
+            table: () => tournamentExport(state, tournament, clubId: clubId),
+            fileName: exportFileName(['danh sach thi dau', tournament.name, if (clubId != null) state.clubName(clubId)]),
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (state.isClub)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: UploadDocumentButton(
+              label: 'Gửi danh sách đã ký',
+              meta: ClubDocument(
+                clubId: clubId,
+                toFederation: true,
+                kind: DocumentKind.tournamentList,
+                tournamentId: tournament.id,
+                title: 'Danh sách thi đấu – ${tournament.name}',
+                fileName: '',
+              ),
+            ),
+          ),
+        if (docs.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(state.isClub ? 'Chưa gửi bản có chữ ký nào cho giải này.' : 'Chưa có câu lạc bộ nào gửi.', style: AppTextStyle.muted),
+          )
+        else
+          for (final d in docs) DocumentTile(doc: d),
+      ]),
+    );
+  }
 }
 
 /// Registrations of the active club, grouped per person per tournament.
 class _RegisteredList extends StatelessWidget {
-  final ValueChanged<Registration> onEdit;
-  final ValueChanged<Registration> onDelete;
+  final String? tournamentId;
+  final ValueChanged<Registration>? onEdit;
+  final ValueChanged<Registration>? onDelete;
 
-  const _RegisteredList({required this.onEdit, required this.onDelete});
+  const _RegisteredList({required this.tournamentId, this.onEdit, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final groups = <String, List<Registration>>{};
-    for (final r in state.visibleRegistrations) {
+    for (final r in state.visibleRegistrations.where((r) => tournamentId == null || r.tournamentId == tournamentId)) {
       groups.putIfAbsent(r.personKey, () => []).add(r);
     }
     if (groups.isEmpty) return const SizedBox();
@@ -366,10 +495,10 @@ class _RegisteredList extends StatelessWidget {
 
 class _PersonRow extends StatelessWidget {
   final List<Registration> group;
-  final ValueChanged<Registration> onEdit;
-  final ValueChanged<Registration> onDelete;
+  final ValueChanged<Registration>? onEdit;
+  final ValueChanged<Registration>? onDelete;
 
-  const _PersonRow({required this.group, required this.onEdit, required this.onDelete});
+  const _PersonRow({required this.group, this.onEdit, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -413,8 +542,8 @@ class _PersonRow extends StatelessWidget {
                       Text('Đăng ký ${formatDate(r.createdAt?.toLocal())}', style: AppTextStyle.small),
                     ]),
                   ),
-                  AppOutlineButton(label: 'Sửa', compact: true, onPressed: () => onEdit(r)),
-                  AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => onDelete(r)),
+                  if (onEdit != null) AppOutlineButton(label: 'Sửa', compact: true, onPressed: () => onEdit!(r)),
+                  if (onDelete != null) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => onDelete!(r)),
                 ]),
               ),
           ]),

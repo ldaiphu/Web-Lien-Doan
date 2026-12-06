@@ -40,12 +40,68 @@ void main() {
     expect(a.personKey, b.personKey);
   });
 
-  test('Tournament serializes date and categories', () {
-    final t = Tournament(name: ' Giải A ', startDate: DateTime(2027, 3, 12), days: 3, categories: const ['Kata']);
-    expect(t.toJson(), {'name': 'Giải A', 'start_date': '2027-03-12', 'days': 3, 'categories': ['Kata']});
+  test('Tournament serializes date, categories and blank optional fields as null', () {
+    final t = Tournament(name: ' Giải A ', startDate: DateTime(2027, 3, 12), days: 3, categories: const ['Kata'], location: '  ');
+    expect(t.toJson(), {
+      'name': 'Giải A',
+      'start_date': '2027-03-12',
+      'days': 3,
+      'categories': ['Kata'],
+      'location': null,
+      'decision_no': null,
+      'registration_deadline': null,
+      'description': null,
+    });
+    expect(t.endDate, DateTime(2027, 3, 14));
+  });
+
+  test('registration deadline closes a tournament and an exam after the moment passes', () {
+    final deadline = DateTime.utc(2027, 3, 1, 16, 59, 59);
+    final t = Tournament(name: 'A', startDate: DateTime(2027, 3, 12), days: 1, categories: const ['K'], registrationDeadline: deadline);
+    expect(t.isOpenAt(deadline), isTrue);
+    expect(t.isOpenAt(deadline.add(const Duration(seconds: 1))), isFalse);
+    expect(t.toJson()['registration_deadline'], '2027-03-01T16:59:59.000Z');
+    final e = BeltExam(name: 'Thi', examDate: DateTime(2027, 3, 5), registrationDeadline: deadline);
+    expect(e.isOpenAt(DateTime.utc(2027, 3, 2)), isFalse);
+    expect(Tournament(name: 'B', startDate: DateTime(2027), days: 1, categories: const ['K']).isOpen, isTrue);
+  });
+
+  test('federation models parse their database values', () {
+    expect(StaffRole.parse('master'), StaffRole.master);
+    expect(StaffRole.parse('boss'), isNull);
+    expect(PostCategory.parse('thi_dai'), PostCategory.beltExam);
+    expect(Medal.parse('silver').label, 'Huy chương Bạc');
+    final doc = ClubDocument.fromJson({
+      'id': 'd1',
+      'club_id': null,
+      'direction': 'to_club',
+      'kind': 'exam_decision',
+      'exam_id': 'e1',
+      'tournament_id': null,
+      'title': 'Quyết định',
+      'file_path': 'federation/x.pdf',
+      'file_name': 'qd.pdf',
+      'mime_type': 'application/pdf',
+      'size_bytes': 2048,
+      'created_at': '2026-12-06T10:00:00Z',
+    });
+    expect(doc.toFederation, isFalse);
+    expect(doc.kind, DocumentKind.examDecision);
+    expect(doc.toJson()['direction'], 'to_club');
+    final entry = BeltExamEntry(examId: 'e1', clubId: 'c1', fullName: ' An ', birthYear: 2010, targetBelt: 'Đai tím', currentBelt: ' ');
+    expect(entry.toJson()['full_name'], 'An');
+    expect(entry.toJson()['current_belt'], isNull);
+    expect(entry.copyWith(result: ExamResult.passed).toJson()['result'], 'passed');
   });
 
   group('AppException.from', () {
+    test('maps Edge Function error codes', () {
+      final e = AppException.from(const FunctionException(status: 409, details: {'error': 'email_exists'}));
+      expect(e.message, contains('đã có tài khoản'));
+      final unknown = AppException.from(const FunctionException(status: 500, details: 'boom'));
+      expect(unknown.message, contains('Vui lòng thử lại'));
+    });
+
     test('maps duplicate registration', () {
       final e = AppException.from(const PostgrestException(
         message: 'duplicate key value violates unique constraint "registrations_unique_entry"',
