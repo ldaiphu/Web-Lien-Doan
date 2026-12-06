@@ -20,4 +20,4 @@ Workspace packages:
 - Every schema change goes into a new file in `supabase/migrations/`; keep RLS on for every table.
 - Before reporting done: `flutter analyze` (root) + `flutter test` in `data/` and `presentation/`; for UI changes also `flutter build web --release` and check phone + desktop widths.
 - Run locally: `cd presentation && flutter run -d chrome --dart-define-from-file=../env.json`.
-- Push: `GIT_SSH_COMMAND="ssh -i ~/.ssh/id_rsa4 -o IdentitiesOnly=yes" git push origin main` (repo `ldaiphu/Web-Lien-Doan`; push as GitHub account binhhoit, a collaborator; author `binhhoit@gmail.com`). GitHub Actions builds and deploys to the Cloudflare Worker `web-lien-doan`.
+- Push: `GIT_SSH_COMMAND="ssh -i ~/.ssh/id_rsa4 -o IdentitiesOnly=yes" git push origin main` (repo `ldaiphu/Web-Lien-Doan`; push as GitHub account binhhoit, a collaborator; author `binhhoit@gmail.com`). GitHub Actions builds and deploys to the Cloudflare Worker `hoso` (https://hoso.<account subdomain>.workers.dev).
