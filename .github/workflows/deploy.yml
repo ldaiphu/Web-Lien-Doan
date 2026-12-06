@@ -40,5 +40,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           # Wrangler 4 supports assets-only Workers and wrangler.jsonc.
-          wranglerVersion: "4"
+          wranglerVersion: "4.171.0"
           command: deploy
