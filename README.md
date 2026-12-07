@@ -1,6 +1,6 @@
 # Liên đoàn Karate Lâm Đồng — Web hồ sơ võ sinh, thi thăng đai & giải đấu
 
-Flutter web + Supabase, deploy lên Cloudflare Workers (worker `hoso` → `https://hoso.<tên-miền-con-tài-khoản>.workers.dev`).
+Flutter web + Supabase, deploy lên Cloudflare Pages (project `karatelamdong` → https://karatelamdong.pages.dev).
 
 ## Chức năng
 Khách vào thẳng **Trang chủ**; chỉ những chỗ xem hồ sơ hoặc dữ liệu mới yêu cầu đăng nhập (popup hoặc khung đăng nhập ngay trên trang).
@@ -52,9 +52,9 @@ cd presentation && flutter run -d chrome --dart-define-from-file=../env.json
 `env.json` đã nằm trong `.gitignore`. Camera chỉ chạy trên `https` hoặc `localhost`.
 
 ## Deploy
-Push lên `main` → GitHub Actions kiểm tra, build và deploy lên Cloudflare Worker `hoso`. Cần khai báo trong repo GitHub (Settings → Secrets and variables → Actions):
+Push lên `main` → GitHub Actions kiểm tra, build và deploy lên Cloudflare Pages project `karatelamdong` (lần chạy đầu tự tạo project). Cần khai báo trong repo GitHub (Settings → Secrets and variables → Actions):
 - Variables (hoặc Secrets): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
-- Secret: `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"; dán đúng token, không kèm khoảng trắng, dấu nháy hay chữ `Bearer`)
+- Secret: `CLOUDFLARE_API_TOKEN` có quyền **Account → Cloudflare Pages → Edit** (dán đúng token, không kèm khoảng trắng, dấu nháy hay chữ `Bearer`)
 
 ## Kiểm tra
 ```bash

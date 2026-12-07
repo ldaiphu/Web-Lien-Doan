@@ -8,6 +8,27 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
+/// The round federation badge on a thin white ring, like the printed emblem.
+class FederationLogo extends StatelessWidget {
+  final double size;
+
+  const FederationLogo({super.key, required this.size});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * 0.03),
+        decoration: const BoxDecoration(color: UIColor.white, shape: BoxShape.circle),
+        child: Image.asset(
+          'assets/images/logo.png',
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
+        ),
+      );
+}
+
 /// Scrollable page body with responsive padding, the global notice and load errors.
 class PageBody extends StatelessWidget {
   final List<Widget> children;

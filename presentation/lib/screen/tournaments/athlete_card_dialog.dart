@@ -12,6 +12,11 @@ import 'package:ui_kit/ui_kit.dart';
 const double _cardW = 359;
 const double _cardH = 510;
 
+/// Emblem position on athlete_card_bg.png (627 × 799 px), as fractions of the card.
+const double _logoCenterX = 125.75 / 627;
+const double _logoCenterY = 119.75 / 799;
+const double _logoSize = 88;
+
 /// Shows the printable athlete card for one person's registrations in a tournament.
 Future<void> showAthleteCard(BuildContext context, List<Registration> group) =>
     showDialog(context: context, builder: (_) => _AthleteCardDialog(group: group));
@@ -69,6 +74,13 @@ class _AthleteCardDialogState extends State<_AthleteCardDialog> {
         child: Stack(children: [
           const Positioned.fill(child: ColoredBox(color: UIColor.cardBg)),
           Positioned.fill(child: Image.asset('assets/images/athlete_card_bg.png', fit: BoxFit.fill)),
+          // The background carries a redrawn emblem; cover it with the official one, kept round
+          // (the background is stretched to the card ratio, so its own badge is slightly oval).
+          Positioned(
+            left: _cardW * _logoCenterX - _logoSize / 2,
+            top: _cardH * _logoCenterY - _logoSize / 2,
+            child: const FederationLogo(size: _logoSize),
+          ),
           Positioned(
             left: _cardW * 0.07,
             right: _cardW * 0.07,

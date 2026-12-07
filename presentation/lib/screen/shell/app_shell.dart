@@ -67,7 +67,7 @@ class AppShell extends StatelessWidget {
         surfaceTintColor: UIColor.transparent,
         titleSpacing: 0,
         title: Row(children: [
-          const _Logo(size: 32),
+          const FederationLogo(size: 36),
           const SizedBox(width: 10),
           Expanded(
             child: Text('LIÊN ĐOÀN KARATE LÂM ĐỒNG', style: AppTextStyle.brand, overflow: TextOverflow.ellipsis),
@@ -108,28 +108,6 @@ void _signOut(AppState state) => state.isClub && state.session.club?.coachName =
     ? state.releaseClub()
     : state.signOut();
 
-class _Logo extends StatelessWidget {
-  final double size;
-
-  const _Logo({required this.size});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: UIColor.white,
-          borderRadius: BorderRadius.circular(size * 0.3),
-          border: Border.all(color: UIColor.brandRing, width: 2),
-        ),
-        padding: const EdgeInsets.all(2),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(size * 0.25),
-          child: Image.asset('assets/images/logo.png', fit: BoxFit.contain),
-        ),
-      );
-}
-
 /// Dark navigation column with brand, links and footer.
 class Sidebar extends StatelessWidget {
   final bool inDrawer;
@@ -148,7 +126,7 @@ class Sidebar extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 4, 10, 24),
         child: Row(children: [
-          const _Logo(size: 43),
+          const FederationLogo(size: 48),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

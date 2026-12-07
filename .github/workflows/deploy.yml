@@ -1,4 +1,4 @@
-name: Deploy to Cloudflare Workers
+name: Deploy to Cloudflare Pages
 
 on:
   push:
@@ -11,6 +11,11 @@ permissions:
 concurrency:
   group: deploy
   cancel-in-progress: true
+
+env:
+  # Cloudflare Pages project → https://karatelamdong.pages.dev
+  PAGES_PROJECT: karatelamdong
+  WRANGLER: wrangler@4.171.0
 
 jobs:
   deploy:
@@ -36,10 +41,22 @@ jobs:
           --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         working-directory: presentation
-      # Needs repository secret CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers").
-      - uses: cloudflare/wrangler-action@v3
+      - uses: actions/setup-node@v5
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Wrangler 4 supports assets-only Workers and wrangler.jsonc.
-          wranglerVersion: "4.171.0"
-          command: deploy
+          node-version: 22
+      # Needs repository secret CLOUDFLARE_API_TOKEN with permission Account → Cloudflare Pages → Edit.
+      # Pages serves index.html for unknown paths (no 404.html), which suits the single-page app.
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 1944b3fbb5db30e4c38f70ad43d85197
+        run: |
+          # Create the project on the first run; "already exists" is fine afterwards.
+          if ! out=$(npx --yes "$WRANGLER" pages project create "$PAGES_PROJECT" --production-branch=main 2>&1); then
+            echo "$out"
+            echo "$out" | grep -qi "already exists" || exit 1
+          else
+            echo "$out"
+          fi
+          npx --yes "$WRANGLER" pages deploy presentation/build/web \
+            --project-name="$PAGES_PROJECT" --branch=main --commit-dirty=true
