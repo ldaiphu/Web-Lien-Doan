@@ -36,7 +36,7 @@ void main() {
     expect(find.text('Tập huấn trọng tài tháng 12'), findsOneWidget);
     expect(find.text('Lịch sắp tới'), findsOneWidget);
     expect(find.text('Kỳ thi thăng đai quý I/2099'), findsOneWidget);
-    for (final label in ['Trang chủ', 'Tổng quan', 'Giải đấu', 'Thi thăng đai', 'Hồ sơ võ sinh', 'Văn bản', 'Quản trị viên']) {
+    for (final label in ['Trang chủ', 'Tổng quan', 'Giải đấu', 'Thi thăng đai', 'Liên hệ', 'Hồ sơ võ sinh', 'Văn bản', 'Quản trị viên']) {
       expect(find.descendant(of: find.byType(Sidebar), matching: find.text(label)), findsOneWidget);
     }
   });
@@ -202,6 +202,67 @@ void main() {
     await tester.tap(find.text('Tổng quan'));
     await tester.pumpAndSettle();
     expect(find.text('Tổng hồ sơ'), findsOneWidget);
+  });
+
+  testWidgets('contact page is public: office, club directory, area filter and search', (tester) async {
+    await _pump(tester, FakeRepository());
+    await _openNav(tester, 'Liên hệ');
+    expect(find.text('Nhà thi đấu tỉnh, Đà Lạt'), findsOneWidget);
+    expect(find.text('Gọi văn phòng'), findsOneWidget);
+    expect(find.text('Quang Trung Karate'), findsOneWidget);
+    expect(find.text('Karate Center'), findsOneWidget);
+    expect(find.text('CLB Đang Ẩn'), findsNothing);
+    expect(find.text('0913 123 456'), findsOneWidget);
+    expect(find.text('Phụ trách: HLV Phạm Huấn Luyện'), findsOneWidget);
+    expect(find.text('Zalo'), findsOneWidget);
+    expect(find.text('Chưa cập nhật số điện thoại'), findsOneWidget); // Karate Center
+    expect(find.byTooltip('Cập nhật thông tin liên hệ'), findsNothing);
+    expect(find.text('Sửa thông tin'), findsNothing);
+
+    await tester.tap(find.text('Bảo Lộc (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quang Trung Karate'), findsNothing);
+    expect(find.text('Karate Center'), findsOneWidget);
+
+    await tester.tap(find.text('Tất cả (2)'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'quang trung');
+    await tester.pumpAndSettle();
+    expect(find.text('Quang Trung Karate'), findsOneWidget);
+    expect(find.text('Karate Center'), findsNothing);
+  });
+
+  testWidgets('a coach updates only their own club contact; admin sees hidden clubs', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Liên hệ');
+    expect(find.byTooltip('Cập nhật thông tin liên hệ'), findsOneWidget); // own club only
+
+    await tester.tap(find.byTooltip('Cập nhật thông tin liên hệ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hiện trong danh bạ công khai'), findsNothing); // admin only
+    final fields = find.descendant(of: find.byType(AppDialog), matching: find.byType(TextFormField));
+    await tester.enterText(fields.at(3), 'abc');
+    await tester.tap(_button('Lưu thông tin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Số điện thoại chưa đúng (8–12 chữ số).'), findsOneWidget);
+
+    await tester.enterText(fields.at(3), '0987 654 321');
+    await tester.tap(_button('Lưu thông tin'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(repo.contactList.first.phone, '0987 654 321');
+    expect(find.text('0987 654 321'), findsOneWidget);
+
+    await state.signOut();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(find.text('CLB Đang Ẩn'), findsOneWidget);
+    expect(find.text('Đang ẩn khỏi danh bạ'), findsOneWidget);
+    expect(find.byTooltip('Cập nhật thông tin liên hệ'), findsNWidgets(3));
+    expect(find.text('Sửa thông tin'), findsOneWidget);
+    expect(find.text('Xuất danh bạ:'), findsOneWidget);
   });
 
   testWidgets('exports contain only the requested club', (tester) async {

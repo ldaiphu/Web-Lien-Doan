@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
 import 'package:data/src/models.dart';
@@ -117,6 +118,14 @@ abstract class LienDoanRepository {
   Future<void> sendDocument(ClubDocument meta, PickedFile file);
   Future<void> deleteDocument(ClubDocument doc);
   Future<String?> documentUrl(String path);
+
+  // contact page (public read)
+  Future<List<ClubContact>> clubDirectory();
+
+  /// Contact fields of one club: master/admin for any club, a coach for their own.
+  Future<void> updateClubContact(ClubContact contact);
+  Future<FederationInfo> federationInfo();
+  Future<void> saveFederationInfo(FederationInfo info);
 }
 
 class SupabaseLienDoanRepository implements LienDoanRepository {
@@ -574,6 +583,28 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           return null;
         }
       });
+
+  // ------------------------------------------------------------ contact page
+
+  @override
+  Future<List<ClubContact>> clubDirectory() => _guard(() async {
+        final rows = await _db.rpc('club_directory') as List;
+        return rows.cast<Map<String, dynamic>>().map(ClubContact.fromJson).toList();
+      });
+
+  @override
+  Future<void> updateClubContact(ClubContact c) => _guard(() => _db.rpc('update_club_contact', params: c.toParams()));
+
+  @override
+  Future<FederationInfo> federationInfo() => _guard(() async {
+        final row = await _db.from('federation_info').select().eq('id', 1).maybeSingle();
+        return row == null ? FederationInfo.empty : FederationInfo.fromJson(row);
+      });
+
+  @override
+  Future<void> saveFederationInfo(FederationInfo info) => _guard(() => _db
+      .from('federation_info')
+      .update({...info.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
 
   String _randomId() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 

@@ -1,0 +1,290 @@
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/contact.dart';
+import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/common.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+Future<void> showClubContactDialog(BuildContext context, ClubContact contact) =>
+    showDialog(context: context, builder: (_) => _ClubContactDialog(contact: contact));
+
+Future<void> showFederationInfoDialog(BuildContext context, FederationInfo info) =>
+    showDialog(context: context, builder: (_) => _FederationInfoDialog(info: info));
+
+String? _phoneError(String? v) {
+  final t = v?.trim() ?? '';
+  if (t.isEmpty) return null;
+  return phoneNumbers(t).isEmpty ? 'Số điện thoại chưa đúng (8–12 chữ số).' : null;
+}
+
+String? _emailError(String? v) {
+  final t = v?.trim() ?? '';
+  return t.isEmpty || isValidEmail(t) ? null : 'Email chưa đúng.';
+}
+
+String? _linkError(String? v) {
+  final t = v?.trim() ?? '';
+  return t.isEmpty || isValidLink(t) ? null : 'Liên kết phải bắt đầu bằng https://';
+}
+
+/// Shared shell: form, privacy note, cancel / save buttons with a spinner.
+class _ContactForm extends StatelessWidget {
+  final GlobalKey<FormState> formKey;
+  final List<Widget> children;
+
+  const _ContactForm({required this.formKey, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Form(
+        key: formKey,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 16), children[i]],
+          const SizedBox(height: 16),
+          Text(
+            'Thông tin này hiển thị công khai trên trang Liên hệ. Chỉ nhập số điện thoại, email của người đã đồng ý công khai.',
+            style: AppTextStyle.small,
+          ),
+        ]),
+      );
+}
+
+// ------------------------------------------------------------------ club
+
+class _ClubContactDialog extends StatefulWidget {
+  final ClubContact contact;
+
+  const _ClubContactDialog({required this.contact});
+
+  @override
+  State<_ClubContactDialog> createState() => _ClubContactDialogState();
+}
+
+class _ClubContactDialogState extends State<_ClubContactDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _area = TextEditingController(text: widget.contact.area);
+  late final _address = TextEditingController(text: widget.contact.address);
+  late final _phone = TextEditingController(text: widget.contact.phone);
+  late final _email = TextEditingController(text: widget.contact.email);
+  late final _person = TextEditingController(text: widget.contact.contactPerson);
+  late final _schedule = TextEditingController(text: widget.contact.schedule);
+  late final _map = TextEditingController(text: widget.contact.mapUrl);
+  late final _facebook = TextEditingController(text: widget.contact.facebookUrl);
+  late bool _listed = widget.contact.listed;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in [_area, _address, _phone, _email, _person, _schedule, _map, _facebook]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    final state = AppScope.read(context);
+    final updated = widget.contact.copyWith(
+      area: _area.text,
+      address: _address.text,
+      phone: _phone.text,
+      email: _email.text,
+      contactPerson: _person.text,
+      schedule: _schedule.text,
+      mapUrl: _map.text,
+      facebookUrl: _facebook.text,
+      listed: _listed,
+    );
+    setState(() => _saving = true);
+    final ok = await runWithFeedback(context, () => state.saveClubContact(updated), success: 'Đã cập nhật thông tin ${widget.contact.name}.');
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final areas = {for (final c in state.directory) ?c.area}.toList()..sort(compareVi);
+    return AppDialog(
+      title: 'Thông tin liên hệ',
+      subtitle: widget.contact.name,
+      body: _ContactForm(formKey: _form, children: [
+        FormRow(children: [
+          AppTextField(label: 'Khu vực', controller: _area, hint: 'VD: Đà Lạt, Bảo Lộc, Đức Trọng', maxLength: 80),
+          AppTextField(label: 'Người phụ trách', controller: _person, hint: 'VD: HLV Nguyễn Văn A', maxLength: 120),
+        ]),
+        if (areas.isNotEmpty)
+          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('Khu vực đã có:', style: AppTextStyle.small),
+            for (final a in areas)
+              ActionChip(
+                label: Text(a, style: AppTextStyle.small.copyWith(color: UIColor.textLabel)),
+                backgroundColor: UIColor.iconBg,
+                side: const BorderSide(color: UIColor.line),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => _area.text = a),
+              ),
+          ]),
+        AppTextField(
+          label: 'Địa chỉ tập luyện',
+          controller: _address,
+          hint: 'Số nhà, đường, phường/xã (VD: Nhà văn hóa phường 1, Đà Lạt)',
+          prefixIcon: Icons.place_outlined,
+          maxLength: 300,
+        ),
+        FormRow(children: [
+          AppTextField(
+            label: 'Số điện thoại',
+            controller: _phone,
+            hint: 'VD: 0913 123 456',
+            prefixIcon: Icons.call_outlined,
+            keyboardType: TextInputType.phone,
+            maxLength: 60,
+            validator: _phoneError,
+          ),
+          AppTextField(
+            label: 'Email',
+            controller: _email,
+            hint: 'Không bắt buộc',
+            prefixIcon: Icons.mail_outline_rounded,
+            keyboardType: TextInputType.emailAddress,
+            maxLength: 120,
+            validator: _emailError,
+          ),
+        ]),
+        AppTextField(
+          label: 'Lịch tập',
+          controller: _schedule,
+          hint: 'VD: Thứ 2, 4, 6 · 17:30–19:00',
+          prefixIcon: Icons.schedule_rounded,
+          maxLength: 300,
+        ),
+        FormRow(children: [
+          AppTextField(
+            label: 'Link Google Maps',
+            controller: _map,
+            hint: 'Không bắt buộc, dán link chia sẻ vị trí',
+            maxLength: 500,
+            validator: _linkError,
+          ),
+          AppTextField(
+            label: 'Facebook / Fanpage',
+            controller: _facebook,
+            hint: 'Không bắt buộc',
+            maxLength: 300,
+            validator: _linkError,
+          ),
+        ]),
+        if (state.canManage)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _listed,
+            onChanged: (v) => setState(() => _listed = v),
+            title: Text('Hiện trong danh bạ công khai', style: AppTextStyle.bodyStrong),
+            subtitle: Text('Tắt để ẩn câu lạc bộ khỏi trang Liên hệ (dữ liệu vẫn giữ nguyên).', style: AppTextStyle.small),
+          ),
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
+        AppButton(label: 'Lưu thông tin', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------------ federation office
+
+class _FederationInfoDialog extends StatefulWidget {
+  final FederationInfo info;
+
+  const _FederationInfoDialog({required this.info});
+
+  @override
+  State<_FederationInfoDialog> createState() => _FederationInfoDialogState();
+}
+
+class _FederationInfoDialogState extends State<_FederationInfoDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.info.officeName);
+  late final _address = TextEditingController(text: widget.info.address);
+  late final _phone = TextEditingController(text: widget.info.phone);
+  late final _email = TextEditingController(text: widget.info.email);
+  late final _hours = TextEditingController(text: widget.info.workingHours);
+  late final _map = TextEditingController(text: widget.info.mapUrl);
+  late final _facebook = TextEditingController(text: widget.info.facebookUrl);
+  late final _website = TextEditingController(text: widget.info.websiteUrl);
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _address, _phone, _email, _hours, _map, _facebook, _website]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    final state = AppScope.read(context);
+    final info = FederationInfo(
+      officeName: _name.text,
+      address: _address.text,
+      phone: _phone.text,
+      email: _email.text,
+      workingHours: _hours.text,
+      mapUrl: _map.text,
+      facebookUrl: _facebook.text,
+      websiteUrl: _website.text,
+    );
+    setState(() => _saving = true);
+    final ok = await runWithFeedback(context, () => state.saveFederationInfo(info), success: 'Đã cập nhật thông tin văn phòng liên đoàn.');
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        title: 'Văn phòng liên đoàn',
+        subtitle: 'Hiển thị ở đầu trang Liên hệ',
+        body: _ContactForm(formKey: _form, children: [
+          AppTextField(label: 'Tên hiển thị', controller: _name, hint: 'Liên đoàn Karate tỉnh Lâm Đồng', maxLength: 160),
+          AppTextField(label: 'Địa chỉ văn phòng', controller: _address, prefixIcon: Icons.place_outlined, maxLength: 300),
+          FormRow(children: [
+            AppTextField(
+              label: 'Điện thoại',
+              controller: _phone,
+              prefixIcon: Icons.call_outlined,
+              keyboardType: TextInputType.phone,
+              maxLength: 60,
+              validator: _phoneError,
+            ),
+            AppTextField(
+              label: 'Email',
+              controller: _email,
+              prefixIcon: Icons.mail_outline_rounded,
+              keyboardType: TextInputType.emailAddress,
+              maxLength: 120,
+              validator: _emailError,
+            ),
+          ]),
+          AppTextField(
+            label: 'Giờ làm việc',
+            controller: _hours,
+            hint: 'VD: Thứ 2 – Thứ 6 · 7:30–11:30, 13:30–17:00',
+            prefixIcon: Icons.schedule_rounded,
+            maxLength: 200,
+          ),
+          AppTextField(label: 'Link Google Maps', controller: _map, hint: 'Không bắt buộc', maxLength: 500, validator: _linkError),
+          FormRow(children: [
+            AppTextField(label: 'Fanpage Facebook', controller: _facebook, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
+            AppTextField(label: 'Website', controller: _website, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
+          ]),
+        ]),
+        actions: [
+          AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
+          AppButton(label: 'Lưu thông tin', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
+        ],
+      );
+}

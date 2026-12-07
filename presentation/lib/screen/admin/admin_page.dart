@@ -4,6 +4,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_content.dart';
 import 'package:presentation/screen/admin/admin_events.dart';
+import 'package:presentation/screen/contact/contact_dialogs.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
@@ -327,6 +328,7 @@ class _ClubRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final c = club;
+    final contact = state.contactFor(c.id);
     final status = c.accessCode == null
         ? const AppPill('Chưa cấp mã', red: true)
         : c.hasActiveCode
@@ -349,6 +351,10 @@ class _ClubRow extends StatelessWidget {
               '${state.coaches.where((x) => x.clubId == c.id).length} tài khoản HLV',
               style: AppTextStyle.small,
             ),
+            if (contact != null && contact.hasContact)
+              Text([?contact.phone, ?contact.address].join(' · '), style: AppTextStyle.small)
+            else
+              Text('Chưa có địa chỉ, số điện thoại trong danh bạ', style: AppTextStyle.small.copyWith(color: UIColor.warning)),
             const SizedBox(height: 5),
             Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               if (c.accessCode != null) SelectableText('Mã: ${c.accessCode}', style: AppTextStyle.small.copyWith(fontWeight: FontWeight.w700)),
@@ -359,6 +365,13 @@ class _ClubRow extends StatelessWidget {
             AppOutlineButton(label: 'Đặt mã', compact: true, onPressed: () => onCode(c)),
             if (c.accessCode != null) AppOutlineButton(label: 'Thu hồi', compact: true, onPressed: () => onRevoke(c)),
             AppOutlineButton(label: 'Đổi tên', compact: true, onPressed: () => onRename(c)),
+            if (contact != null)
+              AppOutlineButton(
+                label: 'Liên hệ',
+                icon: Icons.contact_phone_outlined,
+                compact: true,
+                onPressed: () => showClubContactDialog(context, contact),
+              ),
             AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => onDelete(c)),
           ]),
         ],

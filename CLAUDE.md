@@ -1,6 +1,6 @@
 # web-lien-doan — Liên đoàn Karate Lâm Đồng (Flutter web + Supabase)
 
-Rebuilt from the Canva site https://karatelamdong.my.canva.site/ (the reference design). Pages: Trang chủ, Tổng quan (public stats), Hồ sơ (club athlete profiles), Giải đấu (tournaments + registrations, athlete card), Quản trị viên (clubs & access codes, tournaments, all registrations).
+Rebuilt from the Canva site https://karatelamdong.my.canva.site/ (the reference design). Pages: Trang chủ, Tổng quan (public stats), Liên hệ (public federation office + club directory), Hồ sơ (club athlete profiles), Giải đấu (tournaments + registrations, athlete card), Quản trị viên (clubs & access codes, tournaments, all registrations).
 
 Workspace packages:
 - `ui_kit/` — `UIColor`, `AppTextStyle` (Be Vietnam Pro bundled, `package: 'ui_kit'`), responsive helpers (`isWide` >= 900 sidebar, `isPhone` < 700), widgets `App*`.
@@ -9,7 +9,7 @@ Workspace packages:
 - `supabase/migrations/` — schema, RLS, RPCs, storage bucket. Source of truth for the backend.
 
 ## Access model
-- Anonymous visitors: tournaments + `overview_stats` / `tournament_stats` RPCs only.
+- Anonymous visitors: tournaments, posts, belt exams, `federation_info` + `overview_stats` / `tournament_stats` / `club_directory` RPCs only (the directory never returns access codes).
 - Club: anonymous Supabase sign-in, then `claim_club(code)`; RLS (`current_club_id()`) limits rows and storage folder `<club_id>/` to that club until the code changes/expires.
 - Admin: real Supabase Auth user listed in `public.admins`.
 

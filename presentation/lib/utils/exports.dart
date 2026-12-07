@@ -124,3 +124,42 @@ ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
     signers: _signers(clubId),
   );
 }
+
+/// Club directory (contact page), grouped by area then name.
+ExportTable contactsExport(AppState s) {
+  final list = [...s.directory]
+    ..sort((a, b) {
+      final c = compareVi(a.area ?? '~', b.area ?? '~');
+      return c != 0 ? c : compareVi(a.name, b.name);
+    });
+  return ExportTable(
+    title: 'Danh bạ câu lạc bộ trực thuộc',
+    subtitle: 'Cập nhật ngày ${formatDate(DateTime.now())}',
+    columns: const [
+      ExportColumn('STT', width: 6, center: true),
+      ExportColumn('Câu lạc bộ', width: 24),
+      ExportColumn('Khu vực', width: 14),
+      ExportColumn('Địa chỉ tập luyện', width: 34),
+      ExportColumn('Điện thoại', width: 16),
+      ExportColumn('Người phụ trách', width: 20),
+      ExportColumn('Lịch tập', width: 24),
+      ExportColumn('Email', width: 22),
+      ExportColumn('Số võ sinh', width: 10, center: true),
+    ],
+    rows: [
+      for (final (i, c) in list.indexed)
+        [
+          i + 1,
+          c.listed ? c.name : '${c.name} (đang ẩn)',
+          c.area ?? '',
+          c.address ?? '',
+          c.phone ?? '',
+          c.contactPerson ?? '',
+          c.schedule ?? '',
+          c.email ?? '',
+          c.athletes,
+        ],
+    ],
+    signers: const ['Người lập biểu', 'Liên đoàn Karate Lâm Đồng'],
+  );
+}

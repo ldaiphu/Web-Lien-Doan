@@ -33,6 +33,10 @@ class AppException implements Exception {
       if (m.contains('result_admin_only')) return const AppException('Chỉ liên đoàn mới được nhập kết quả thi.');
       if (m.contains('last_master')) return const AppException('Phải còn ít nhất một tài khoản quản trị tối cao.');
       if (m.contains('not_master')) return const AppException('Chỉ quản trị tối cao mới thực hiện được thao tác này.');
+      if (m.contains('not_allowed_contact')) {
+        return const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
+      }
+      if (m.contains('club_not_found')) return const AppException('Không tìm thấy câu lạc bộ.');
       switch (error.code) {
         case '23505':
           if (m.contains('registrations_unique_entry')) {

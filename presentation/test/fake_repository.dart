@@ -61,6 +61,25 @@ class FakeRepository implements LienDoanRepository {
     Achievement(id: 'x1', athleteId: 'a1', clubId: 'c1', eventName: 'Giải trẻ 2026', medal: Medal.gold, achievedOn: DateTime(2026, 5, 2), verified: true),
   ];
   final documentList = <ClubDocument>[];
+  final contactList = <ClubContact>[
+    const ClubContact(
+      id: 'c1',
+      name: 'Quang Trung Karate',
+      area: 'Đà Lạt',
+      address: '12 Quang Trung, phường Xuân Hương, Đà Lạt',
+      phone: '0913 123 456',
+      contactPerson: 'HLV Phạm Huấn Luyện',
+      schedule: 'Thứ 2, 4, 6 · 17:30–19:00',
+      athletes: 2,
+    ),
+    const ClubContact(id: 'c2', name: 'Karate Center', area: 'Bảo Lộc', athletes: 1),
+    const ClubContact(id: 'c3', name: 'CLB Đang Ẩn', listed: false),
+  ];
+  FederationInfo federation = const FederationInfo(
+    address: 'Nhà thi đấu tỉnh, Đà Lạt',
+    phone: '0263 3822 222',
+    workingHours: 'Thứ 2 – Thứ 6',
+  );
   var _id = 100;
 
   String? get _club => session.club?.clubId;
@@ -293,4 +312,28 @@ class FakeRepository implements LienDoanRepository {
   Future<void> deleteDocument(ClubDocument doc) async {}
   @override
   Future<String?> documentUrl(String path) async => null;
+
+  // ---------------------------------------------------------------- contact page
+
+  bool get _admin => session.staffRole == StaffRole.master || session.staffRole == StaffRole.admin;
+
+  @override
+  Future<List<ClubContact>> clubDirectory() async =>
+      contactList.where((c) => c.listed || _staff || c.id == _club).toList();
+
+  @override
+  Future<void> updateClubContact(ClubContact contact) async {
+    if (!_admin && contact.id != _club) throw const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
+    final i = contactList.indexWhere((c) => c.id == contact.id);
+    contactList[i] = contact.copyWith(listed: _admin ? contact.listed : contactList[i].listed);
+  }
+
+  @override
+  Future<FederationInfo> federationInfo() async => federation;
+
+  @override
+  Future<void> saveFederationInfo(FederationInfo info) async {
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    federation = info;
+  }
 }

@@ -61,5 +61,12 @@ Future<PickedFile?> pickFile({String accept = ''}) {
   return done.future;
 }
 
-/// Opens [url] in a new tab (used for signed download links).
-void openUrl(String url) => web.window.open(url, '_blank');
+/// Opens [url] in a new tab (download links, maps, Facebook). `tel:` and `mailto:`
+/// links are handed to the phone / mail app without leaving an empty tab behind.
+void openUrl(String url) {
+  if (url.startsWith('tel:') || url.startsWith('mailto:')) {
+    web.window.location.href = url;
+  } else {
+    web.window.open(url, '_blank');
+  }
+}

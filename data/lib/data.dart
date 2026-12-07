@@ -1,6 +1,7 @@
 library;
 
 export 'src/config.dart';
+export 'src/contact_models.dart';
 export 'src/errors.dart';
 export 'src/export.dart';
 export 'src/federation_models.dart';

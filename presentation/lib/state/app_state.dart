@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:presentation/utils/format.dart';
 
 /// Pages reachable from the sidebar.
-enum AppPage { home, overview, athletes, tournaments, exams, documents, admin }
+enum AppPage { home, overview, athletes, tournaments, exams, documents, contact, admin }
 
 /// Image chosen in a form, not uploaded yet.
 class PickedImage {
@@ -41,6 +41,11 @@ class AppState extends ChangeNotifier {
   List<ClubDocument> documents = [];
   List<Coach> coaches = [];
   List<StaffMember> staffMembers = [];
+
+  /// Public contact page: club directory (hidden clubs only for staff / the club itself)
+  /// and the federation office.
+  List<ClubContact> directory = [];
+  FederationInfo federation = FederationInfo.empty;
   final Map<String, String> imageUrls = {};
   final Set<String> _pendingUrls = {};
   final Set<String> _failedUrls = {};
@@ -191,10 +196,18 @@ class AppState extends ChangeNotifier {
           session = latest;
         }
       }
-      final public = await Future.wait([repo.tournaments(), repo.posts(), repo.beltExams()]);
+      final public = await Future.wait([
+        repo.tournaments(),
+        repo.posts(),
+        repo.beltExams(),
+        repo.clubDirectory(),
+        repo.federationInfo(),
+      ]);
       tournaments = public[0] as List<Tournament>;
       posts = public[1] as List<Post>;
       beltExams = public[2] as List<BeltExam>;
+      directory = (public[3] as List<ClubContact>)..sort((a, b) => compareVi(a.name, b.name));
+      federation = public[4] as FederationInfo;
       if (hasDataAccess) {
         final results = await Future.wait([
           repo.clubs(),
@@ -242,6 +255,7 @@ class AppState extends ChangeNotifier {
     documents = [];
     coaches = [];
     staffMembers = [];
+    directory = [for (final c in directory) if (c.listed) c];
     imageUrls.clear();
     _failedUrls.clear();
     adminClubId = null;
@@ -532,6 +546,21 @@ class AppState extends ChangeNotifier {
   // ------------------------------------------------------------ documents
 
   Future<void> sendDocument(ClubDocument meta, PickedFile file) => _run(() => repo.sendDocument(meta, file));
+
+  // ------------------------------------------------------------ contact page
+
+  /// Master/admin edit every club; a club session edits its own contact details.
+  bool canEditContact(String clubId) => canManage || (isClub && session.club?.clubId == clubId);
+
+  ClubContact? contactFor(String? clubId) {
+    for (final c in directory) {
+      if (c.id == clubId) return c;
+    }
+    return null;
+  }
+
+  Future<void> saveClubContact(ClubContact c) => _run(() => repo.updateClubContact(c));
+  Future<void> saveFederationInfo(FederationInfo f) => _run(() => repo.saveFederationInfo(f));
   Future<void> deleteDocument(ClubDocument d) => _run(() => repo.deleteDocument(d));
   Future<String?> documentUrl(ClubDocument d) => repo.documentUrl(d.filePath);
 }

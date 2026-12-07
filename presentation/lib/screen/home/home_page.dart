@@ -93,6 +93,7 @@ class _Hero extends StatelessWidget {
             Wrap(spacing: 10, runSpacing: 10, children: [
               AppButton(label: 'Lịch giải đấu', icon: Icons.emoji_events_outlined, onPressed: () => state.go(AppPage.tournaments)),
               AppOutlineButton(label: 'Thi thăng đai', icon: Icons.workspace_premium_outlined, onPressed: () => state.go(AppPage.exams)),
+              AppOutlineButton(label: 'Tìm câu lạc bộ', icon: Icons.contact_phone_outlined, onPressed: () => state.go(AppPage.contact)),
               if (!state.hasDataAccess)
                 AppOutlineButton(
                   label: 'Đăng ký tài khoản HLV',

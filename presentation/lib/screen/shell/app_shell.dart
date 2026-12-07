@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_page.dart';
 import 'package:presentation/screen/athletes/athletes_page.dart';
+import 'package:presentation/screen/contact/contact_page.dart';
 import 'package:presentation/screen/documents/documents_page.dart';
 import 'package:presentation/screen/exams/exams_page.dart';
 import 'package:presentation/screen/home/home_page.dart';
@@ -19,6 +20,7 @@ const _navGroups = [
       (AppPage.overview, Icons.grid_view_outlined, 'Tổng quan'),
       (AppPage.tournaments, Icons.emoji_events_outlined, 'Giải đấu'),
       (AppPage.exams, Icons.workspace_premium_outlined, 'Thi thăng đai'),
+      (AppPage.contact, Icons.contact_phone_outlined, 'Liên hệ'),
     ]
   ),
   (
@@ -45,6 +47,7 @@ class AppShell extends StatelessWidget {
         AppPage.tournaments => const TournamentsPage(),
         AppPage.exams => const ExamsPage(),
         AppPage.documents => const DocumentsPage(),
+        AppPage.contact => const ContactPage(),
         AppPage.admin => const AdminPage(),
       };
 

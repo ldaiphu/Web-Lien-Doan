@@ -123,5 +123,49 @@ void main() {
     test('maps unknown errors to a network message', () {
       expect(AppException.from(Exception('boom')).message, contains('Không thể kết nối'));
     });
+
+    test('maps a coach editing another club contact', () {
+      final e = AppException.from(const PostgrestException(message: 'not_allowed_contact', code: '42501'));
+      expect(e.message, contains('câu lạc bộ mình'));
+    });
+  });
+
+  group('contact page', () {
+    test('ClubContact parses the directory row and builds RPC params', () {
+      final c = ClubContact.fromJson({
+        'id': 'c1',
+        'name': 'Quang Trung Karate',
+        'area': 'Đà Lạt',
+        'address': ' 12 Quang Trung ',
+        'phone': '0913 123 456',
+        'email': '',
+        'contact_person': null,
+        'schedule': 'Thứ 2, 4, 6',
+        'map_url': null,
+        'facebook_url': null,
+        'listed': false,
+        'athletes': 7,
+        'updated_at': '2026-12-07T01:00:00Z',
+      });
+      expect(c.address, '12 Quang Trung');
+      expect(c.email, isNull);
+      expect(c.listed, isFalse);
+      expect(c.athletes, 7);
+      expect(c.hasContact, isTrue);
+      final p = c.copyWith(email: 'clb@example.com', address: '').toParams();
+      expect(p['p_club'], 'c1');
+      expect(p['p_email'], 'clb@example.com');
+      expect(p['p_address'], isNull); // blank clears the field
+      expect(p['p_listed'], isFalse);
+    });
+
+    test('FederationInfo is empty until something is entered', () {
+      expect(FederationInfo.empty.isEmpty, isTrue);
+      final f = FederationInfo.fromJson({'id': 1, 'phone': '0263 3822 222', 'office_name': ' '});
+      expect(f.isEmpty, isFalse);
+      expect(f.officeName, isNull);
+      expect(f.toJson()['phone'], '0263 3822 222');
+      expect(f.toJson().containsKey('updated_at'), isFalse);
+    });
   });
 }

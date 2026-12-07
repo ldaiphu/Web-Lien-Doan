@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
 import 'package:data/src/models.dart';
@@ -125,4 +126,12 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> deleteDocument(ClubDocument doc) => _fail();
   @override
   Future<String?> documentUrl(String path) async => null;
+  @override
+  Future<List<ClubContact>> clubDirectory() async => const [];
+  @override
+  Future<void> updateClubContact(ClubContact contact) => _fail();
+  @override
+  Future<FederationInfo> federationInfo() async => FederationInfo.empty;
+  @override
+  Future<void> saveFederationInfo(FederationInfo info) => _fail();
 }

@@ -10,14 +10,15 @@ Khách vào thẳng **Trang chủ**; chỉ những chỗ xem hồ sơ hoặc d�
 - **Giải đấu** – lịch giải công khai (số quyết định, địa điểm, hạn đăng ký). Sau khi đăng nhập: đăng ký VĐV kèm ảnh chân dung, **thẻ VĐV** (PNG 9,5 × 13,5 cm), xuất danh sách Word/Excel, gửi bản danh sách có chữ ký HLV. Hết hạn đăng ký thì trang tự khóa (RLS cũng chặn ở máy chủ).
 - **Thi thăng đai** – lịch thi công khai. HLV chọn nhanh võ sinh từ hồ sơ (tự gợi ý đai kế tiếp), xuất danh sách, gửi đơn có chữ ký, nhận quyết định thăng đai; quản trị chấm kết quả Đạt/Không đạt.
 - **Hồ sơ võ sinh** – thẻ hồ sơ có ảnh (chụp trực tiếp bằng camera hoặc chọn từ máy), màu đai, chứng nhận cấp đai, **thành tích thi đấu** (huy chương; thành tích do liên đoàn nhập được đánh dấu đã xác nhận).
+- **Liên hệ** (công khai) – văn phòng liên đoàn (địa chỉ, điện thoại, email, giờ làm việc, bản đồ) và danh bạ câu lạc bộ: khu vực, địa chỉ tập, số điện thoại, người phụ trách, lịch tập; tìm kiếm, lọc theo khu vực, nút Gọi / Zalo / Chỉ đường. Quản trị sửa mọi câu lạc bộ (ẩn/hiện, xuất danh bạ Excel/Word), HLV tự cập nhật câu lạc bộ của mình.
 - **Văn bản** – hộp thư giữa câu lạc bộ và liên đoàn (PDF, ảnh, Word, Excel ≤ 10 MB): quyết định, đơn đăng ký, danh sách có chữ ký.
 - **Quản trị viên** – các tab: Câu lạc bộ & HLV (mã đăng ký, khóa/chuyển/gỡ tài khoản HLV), Giải đấu (hạn đăng ký, khóa ngay/mở lại), Thi thăng đai (tạo kỳ thi, cập nhật đai cho võ sinh đạt), Tin tức, Xuất dữ liệu (danh sách võ sinh CLB, danh sách thi đai, danh sách thi đấu — Excel `.xlsx` và Word `.docx` có quốc hiệu và ô chữ ký), Tài khoản quản trị.
 
 ## Phân quyền
 | Vai trò | Cách có | Quyền |
 |---|---|---|
-| Khách | — | Trang chủ, tổng quan, lịch giải đấu và kỳ thi |
-| HLV | Tự đăng ký bằng email + **mã câu lạc bộ** do liên đoàn cấp (Edge Function `register-coach`) | Dữ liệu của câu lạc bộ mình: hồ sơ, đăng ký giải, danh sách thi đai, văn bản |
+| Khách | — | Trang chủ, tổng quan, lịch giải đấu và kỳ thi, trang Liên hệ |
+| HLV | Tự đăng ký bằng email + **mã câu lạc bộ** do liên đoàn cấp (Edge Function `register-coach`) | Dữ liệu của câu lạc bộ mình: hồ sơ, đăng ký giải, danh sách thi đai, văn bản, thông tin liên hệ |
 | Người xem (`viewer`) | Master tạo | Xem mọi câu lạc bộ và xuất danh sách, không sửa |
 | Quản trị viên (`admin`) | Master tạo | Toàn quyền dữ liệu: xem, sửa, xóa hồ sơ; giải đấu; thi đai; tin tức; văn bản |
 | Quản trị tối cao (`master`) | Bootstrap bằng SQL | Như admin + tạo/đổi vai trò/gỡ tài khoản quản trị (Edge Function `manage-staff`); luôn phải còn ít nhất một master |
