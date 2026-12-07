@@ -1,19 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
+import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/verify/certificate_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:ui_kit/ui_kit.dart';
+
+/// Stand-alone pages opened by link instead of the app shell:
+/// `/xac-nhan/<code>` (certificate QR code) and `/trao-huy/<tournament>?nd=<category>`
+/// (podium on a second screen). `?xac-nhan=` / `?trao-huy=` work too on hosts without SPA fallback.
+Widget homeFor(Uri uri) {
+  final parts = uri.pathSegments.where((p) => p.isNotEmpty).toList();
+  String? param(String name) {
+    final i = parts.indexOf(name);
+    if (i >= 0 && i + 1 < parts.length) return parts[i + 1];
+    final q = uri.queryParameters[name];
+    return (q == null || q.isEmpty) ? null : q;
+  }
+
+  final code = param('xac-nhan');
+  if (code != null) return CertificatePage(code: code);
+  final tournament = param('trao-huy');
+  if (tournament != null) return PodiumScreen(tournamentId: tournament, category: uri.queryParameters['nd']);
+  return const AppShell();
+}
 
 class LienDoanApp extends StatelessWidget {
   final AppState state;
 
-  const LienDoanApp({super.key, required this.state});
+  /// Address the app was opened with (defaults to the shell).
+  final Uri? location;
+
+  const LienDoanApp({super.key, required this.state, this.location});
 
   @override
   Widget build(BuildContext context) => AppScope(
         state: state,
         child: MaterialApp(
-          title: 'Liên đoàn Karate Lâm Đồng',
+          title: 'Liên đoàn Karate tỉnh Lâm Đồng',
           debugShowCheckedModeBanner: false,
           locale: const Locale('vi'),
           supportedLocales: const [Locale('vi'), Locale('en')],
@@ -25,7 +49,7 @@ class LienDoanApp extends StatelessWidget {
             dividerColor: UIColor.line,
             tooltipTheme: TooltipThemeData(textStyle: AppTextStyle.small.copyWith(color: UIColor.white)),
           ),
-          home: const AppShell(),
+          home: location == null ? const AppShell() : homeFor(location!),
         ),
       );
 }

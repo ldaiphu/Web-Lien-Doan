@@ -1,0 +1,308 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart' show siteOrigin;
+import 'package:presentation/utils/format.dart';
+import 'package:presentation/utils/web_frame.dart';
+import 'package:presentation/widgets/athlete_widgets.dart';
+import 'package:presentation/widgets/common.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+/// "Vàng", "Bạc", "Đồng" for places 1–4 (two bronzes).
+String placeLabel(int place) => switch (place) { 1 => 'Vàng', 2 => 'Bạc', _ => 'Đồng' };
+
+Color placeColor(int place) => medalColor(place == 1 ? Medal.gold : (place == 2 ? Medal.silver : Medal.bronze));
+
+// ------------------------------------------------------------------ live statistics
+
+/// Real-time numbers of one tournament for federation staff (refreshed with the app's poll).
+class TournamentLiveStats extends StatefulWidget {
+  final Tournament tournament;
+
+  const TournamentLiveStats({super.key, required this.tournament});
+
+  @override
+  State<TournamentLiveStats> createState() => _TournamentLiveStatsState();
+}
+
+class _TournamentLiveStatsState extends State<TournamentLiveStats> {
+  TournamentStats? _stats;
+  DateTime? _at;
+  int _tick = -1;
+  String? _loadedFor;
+
+  Future<void> _load() async {
+    final id = widget.tournament.id!;
+    try {
+      final s = await AppScope.read(context).tournamentStats(id);
+      if (mounted && widget.tournament.id == id) {
+        setState(() {
+          _stats = s;
+          _at = DateTime.now();
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    if (_tick != state.pollTick || _loadedFor != widget.tournament.id) {
+      if (_loadedFor != widget.tournament.id) _stats = null;
+      _tick = state.pollTick;
+      _loadedFor = widget.tournament.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
+    final s = _stats;
+    String n(int? v) => v?.toString() ?? '…';
+    final cols = isPhone(context) ? 2 : 4;
+    final categories = s == null ? const <MapEntry<String, int>>[] : (s.byCategory.entries.toList()..sort((a, b) => compareVi(a.key, b.key)));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      AppSectionHeader(
+        title: 'Số liệu trực tiếp · ${widget.tournament.name}',
+        note: _at == null ? 'Đang tải…' : 'Tự cập nhật mỗi phút · lần cuối ${formatDateTime(_at)}',
+        trailing: AppOutlineButton(label: 'Làm mới', icon: Icons.refresh_rounded, compact: true, onPressed: _load),
+      ),
+      const SizedBox(height: 14),
+      ResponsiveGrid(columns: cols, children: [
+        AppStatCard(label: 'Đơn vị tham gia', value: n(s?.clubs), icon: Icons.apartment_outlined),
+        AppStatCard(label: 'VĐV Nam / Nữ', value: s == null ? '…' : '${s.male} / ${s.female}', icon: Icons.people_outline_rounded),
+        AppStatCard(label: 'Huấn luyện viên', value: n(s?.coaches), icon: Icons.badge_outlined),
+        AppStatCard(label: 'Lượt đăng ký nội dung', value: n(s?.entries), icon: Icons.format_list_numbered_rounded, red: true),
+      ]),
+      if (categories.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        AppPanel(
+          padding: const EdgeInsets.all(16),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in categories) AppPill('${widget.tournament.categoryLabel(e.key)}: ${e.value}'),
+          ]),
+        ),
+      ],
+    ]);
+  }
+}
+
+// ------------------------------------------------------------------ public results
+
+Future<void> showResultsDialog(BuildContext context, Tournament t) => showDialog(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: 'Kết quả thi đấu',
+        subtitle: t.name,
+        maxWidth: 880,
+        body: ResultsBoard(tournament: t),
+        actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(ctx).pop())],
+      ),
+    );
+
+/// Medal table of a tournament: per category, gold, silver and two bronzes.
+class ResultsBoard extends StatelessWidget {
+  final Tournament tournament;
+
+  const ResultsBoard({super.key, required this.tournament});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final results = state.resultsOf(tournament.id);
+    if (results.isEmpty) {
+      return const AppEmptyState(icon: Icons.military_tech_outlined, title: 'Chưa có kết quả', message: 'Kết quả sẽ được công bố sau khi thi đấu.');
+    }
+    final categories = [for (final c in tournament.categories) if (results.any((r) => r.category == c)) c];
+    for (final r in results) {
+      if (!categories.contains(r.category)) categories.add(r.category);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final c in categories) ...[
+        Text(tournament.categoryLabel(c), style: AppTextStyle.h3),
+        const SizedBox(height: 8),
+        for (final r in results.where((r) => r.category == c)) _ResultRow(r),
+        const SizedBox(height: 16),
+      ],
+    ]);
+  }
+}
+
+class _ResultRow extends StatelessWidget {
+  final TournamentResult r;
+
+  const _ResultRow(this.r);
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        Icon(Icons.military_tech_rounded, size: 28, color: placeColor(r.place)),
+        const SizedBox(width: 8),
+        SizedBox(width: 44, child: Text(placeLabel(r.place), style: AppTextStyle.bodyStrong)),
+        StorageImage(path: r.portraitPath, width: 36, height: 48, radius: 4),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(r.fullName, style: AppTextStyle.bodyStrong),
+            Text(r.clubName ?? state.clubName(r.clubId), style: AppTextStyle.small),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ podium (second screen)
+
+/// Address of the podium screen for [tournamentId], opened in a second window.
+String podiumUrl(String tournamentId, [String? category]) =>
+    '${siteOrigin()}/trao-huy/$tournamentId${category == null ? '' : '?nd=${Uri.encodeQueryComponent(category)}'}';
+
+/// Shows [category] of [tournamentId] on the podium screen (opening it when needed).
+void projectPodium(String tournamentId, String category, {bool open = false}) {
+  if (open) openWindow(podiumUrl(tournamentId, category), 'karate-podium');
+  broadcastPodium(jsonEncode({'t': tournamentId, 'c': category}));
+}
+
+/// Full-screen podium: four places with portrait, name and club, for a projector
+/// or a second monitor. The results page switches the category remotely.
+class PodiumScreen extends StatefulWidget {
+  final String tournamentId;
+  final String? category;
+
+  const PodiumScreen({super.key, required this.tournamentId, this.category});
+
+  @override
+  State<PodiumScreen> createState() => _PodiumScreenState();
+}
+
+class _PodiumScreenState extends State<PodiumScreen> {
+  late String? _category = widget.category;
+  late final void Function() _stop;
+  Timer? _reload;
+
+  @override
+  void initState() {
+    super.initState();
+    _stop = listenPodium((m) {
+      try {
+        final j = jsonDecode(m) as Map<String, dynamic>;
+        if (j['t'] == widget.tournamentId) {
+          setState(() => _category = j['c'] as String?);
+          AppScope.read(context).refresh();
+        }
+      } catch (_) {}
+    });
+    // Results may be corrected during the ceremony.
+    _reload = Timer.periodic(const Duration(seconds: 30), (_) => AppScope.read(context).refresh());
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    _reload?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = state.tournamentById(widget.tournamentId);
+    final results = state.resultsOf(widget.tournamentId);
+    final categories = [for (final c in t?.categories ?? const <String>[]) if (results.any((r) => r.category == c)) c];
+    final category = _category ?? categories.firstOrNull;
+    TournamentResult? at(int place) => results.where((r) => r.category == category && r.place == place).firstOrNull;
+    return Scaffold(
+      backgroundColor: UIColor.sidebar,
+      body: SafeArea(
+        child: LayoutBuilder(builder: (context, c) {
+          final unit = (c.maxWidth / 1280).clamp(0.45, 1.6);
+          Widget step(int place, double height) {
+            final r = at(place);
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10 * unit),
+                child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  Container(
+                    padding: EdgeInsets.all(4 * unit),
+                    decoration: BoxDecoration(color: placeColor(place), borderRadius: BorderRadius.circular(12 * unit)),
+                    child: StorageImage(
+                      path: r?.portraitPath,
+                      width: 150 * unit,
+                      height: 200 * unit,
+                      radius: 9 * unit,
+                      placeholder: r == null ? '—' : r.fullName,
+                    ),
+                  ),
+                  SizedBox(height: 10 * unit),
+                  Text(
+                    r?.fullName ?? '—',
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: AppTextStyle.h2.copyWith(color: UIColor.white, fontSize: 26 * unit),
+                  ),
+                  Text(
+                    r == null ? '' : (r.clubName ?? state.clubName(r.clubId)),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: AppTextStyle.body.copyWith(color: UIColor.sidebarText, fontSize: 18 * unit),
+                  ),
+                  SizedBox(height: 12 * unit),
+                  Container(
+                    height: height * unit,
+                    width: double.infinity,
+                    alignment: Alignment.topCenter,
+                    padding: EdgeInsets.only(top: 14 * unit),
+                    decoration: BoxDecoration(
+                      color: placeColor(place),
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(10 * unit)),
+                    ),
+                    child: Column(children: [
+                      Text(place == 4 ? '3' : '$place', style: AppTextStyle.banner.copyWith(fontSize: 46 * unit, color: UIColor.white)),
+                      Text('HUY CHƯƠNG ${placeLabel(place).toUpperCase()}',
+                          style: AppTextStyle.eyebrow.copyWith(color: UIColor.white, fontSize: 14 * unit)),
+                    ]),
+                  ),
+                ]),
+              ),
+            );
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(30 * unit, 24 * unit, 30 * unit, 0),
+            child: Column(children: [
+              Row(children: [
+                FederationLogo(size: 70 * unit),
+                SizedBox(width: 16 * unit),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG', style: AppTextStyle.brand.copyWith(fontSize: 18 * unit)),
+                    Text(t?.name ?? 'Đang tải…', style: AppTextStyle.h1.copyWith(color: UIColor.white, fontSize: 30 * unit)),
+                  ]),
+                ),
+              ]),
+              SizedBox(height: 18 * unit),
+              Text(
+                category == null ? 'Chưa có kết quả' : (t?.categoryLabel(category) ?? category).toUpperCase(),
+                textAlign: TextAlign.center,
+                style: AppTextStyle.banner.copyWith(color: UIColor.brandRing, fontSize: 34 * unit),
+              ),
+              Expanded(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  step(2, 170),
+                  step(1, 220),
+                  step(3, 120),
+                  step(4, 120),
+                ]),
+              ),
+            ]),
+          );
+        }),
+      ),
+    );
+  }
+}

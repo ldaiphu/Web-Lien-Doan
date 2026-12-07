@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/state/app_state.dart';
@@ -23,6 +24,7 @@ class NewsAdmin extends StatefulWidget {
 class _NewsAdminState extends State<NewsAdmin> {
   final _formKey = GlobalKey<FormState>();
   final _title = TextEditingController();
+  final _link = TextEditingController();
   final _summary = TextEditingController();
   final _body = TextEditingController();
   final _eventDate = TextEditingController();
@@ -36,14 +38,14 @@ class _NewsAdminState extends State<NewsAdmin> {
 
   @override
   void dispose() {
-    for (final c in [_title, _summary, _body, _eventDate]) {
+    for (final c in [_title, _link, _summary, _body, _eventDate]) {
       c.dispose();
     }
     super.dispose();
   }
 
   void _reset() {
-    for (final c in [_title, _summary, _body, _eventDate]) {
+    for (final c in [_title, _link, _summary, _body, _eventDate]) {
       c.clear();
     }
     setState(() {
@@ -58,6 +60,7 @@ class _NewsAdminState extends State<NewsAdmin> {
 
   void _edit(Post p) {
     _title.text = p.title;
+    _link.text = p.linkUrl ?? '';
     _summary.text = p.summary ?? '';
     _body.text = p.body ?? '';
     _eventDate.text = p.eventDate == null ? '' : formatDate(p.eventDate);
@@ -95,6 +98,7 @@ class _NewsAdminState extends State<NewsAdmin> {
       coverPath: p == null ? _existingCover : p.coverPath,
       pinned: pinned ?? p?.pinned ?? _pinned,
       published: published ?? p?.published ?? _published,
+      linkUrl: p == null ? _link.text.trim() : p.linkUrl,
     );
   }
 
@@ -137,9 +141,22 @@ class _NewsAdminState extends State<NewsAdmin> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             AppSectionHeader(
               title: _editing == null ? 'Đăng bản tin' : 'Chỉnh sửa bản tin',
-              note: 'Hiển thị ở trang chủ: thông báo nhanh, sự kiện hằng tháng, bài viết về kỳ thi thăng đai và giải đấu.',
+              note: 'Dán link bài đăng trên Fanpage Facebook: bấm vào tiêu đề ở trang chủ sẽ mở bài viết trên Facebook.',
             ),
             const SizedBox(height: 18),
+            AppTextField(
+              label: 'Link bài viết Facebook *',
+              controller: _link,
+              maxLength: 500,
+              hint: 'https://www.facebook.com/…/posts/…',
+              keyboardType: TextInputType.url,
+              validator: (v) {
+                final t = v?.trim() ?? '';
+                if (t.isEmpty) return 'Dán link bài viết trên Fanpage.';
+                return RegExp(r'^https?://', caseSensitive: false).hasMatch(t) ? null : 'Link phải bắt đầu bằng https://';
+              },
+            ),
+            const SizedBox(height: 16),
             FormRow(children: [
               AppTextField(
                 label: 'Tiêu đề *',
@@ -156,16 +173,16 @@ class _NewsAdminState extends State<NewsAdmin> {
             ]),
             const SizedBox(height: 16),
             FormRow(children: [
-              AppTextField(label: 'Tóm tắt (hiện trên thẻ tin)', controller: _summary, maxLength: 500),
+              AppTextField(label: 'Mô tả ngắn (không bắt buộc)', controller: _summary, maxLength: 500),
               DateField(label: 'Ngày diễn ra (nếu là sự kiện)', controller: _eventDate),
             ]),
             const SizedBox(height: 16),
             AppField(
-              label: 'Nội dung',
+              label: 'Nội dung (không bắt buộc, nội dung chính nằm ở bài Facebook)',
               child: TextFormField(
                 controller: _body,
-                minLines: 5,
-                maxLines: 14,
+                minLines: 2,
+                maxLines: 8,
                 maxLength: 20000,
                 style: AppTextStyle.input,
                 buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
@@ -241,6 +258,8 @@ class _NewsAdminState extends State<NewsAdmin> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(p.title, style: AppTextStyle.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis),
                           Text('${p.category.label} · ${postDate(p)}', style: AppTextStyle.small),
+                          if (p.linkUrl != null)
+                            Text(p.linkUrl!, style: AppTextStyle.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                           const SizedBox(height: 4),
                           Wrap(spacing: 6, children: [
                             if (p.pinned) const AppPill('Đã ghim'),
@@ -256,7 +275,7 @@ class _NewsAdminState extends State<NewsAdmin> {
                         compact: true,
                         onPressed: () => runWithFeedback(context, () => state.savePost(_post(from: p, pinned: !p.pinned))),
                       ),
-                      AppOutlineButton(label: 'Xem', compact: true, onPressed: () => showPostDialog(context, p)),
+                      AppOutlineButton(label: 'Xem', compact: true, onPressed: () => openPost(context, p)),
                       AppOutlineButton(label: 'Sửa', compact: true, onPressed: () => _edit(p)),
                       AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => _delete(p)),
                     ]),
@@ -327,8 +346,8 @@ class _ExportAdminState extends State<ExportAdmin> {
     final cards = [
       card(
         Icons.people_outline_rounded,
-        'Danh sách võ sinh CLB',
-        'Họ tên, năm sinh, cấp đai, số và ngày cấp chứng nhận.',
+        'Danh sách thành viên CLB',
+        'Họ tên, chức vụ, năm sinh, cấp đai, số và ngày cấp chứng nhận.',
         [
           AppDropdown<String?>(
             label: 'Câu lạc bộ',
@@ -340,13 +359,13 @@ class _ExportAdminState extends State<ExportAdmin> {
         state.athletes.where((a) => _athleteClub == null || a.clubId == _athleteClub).length,
         ExportButtons(
           table: () => athletesExport(state, clubId: _athleteClub),
-          fileName: exportFileName(['danh sach vo sinh', _athleteClub == null ? 'tat ca clb' : state.clubName(_athleteClub)]),
+          fileName: exportFileName(['danh sach thanh vien', _athleteClub == null ? 'tat ca clb' : state.clubName(_athleteClub)]),
         ),
       ),
       card(
         Icons.workspace_premium_outlined,
         'Danh sách thi đai',
-        'Võ sinh dự thi theo kỳ thi: đai hiện tại, đai dự thi, kết quả.',
+        'Thí sinh theo kỳ thi: đai hiện tại, đai thi lên, kết quả.',
         [
           AppDropdown<String>(
             label: 'Kỳ thi',
@@ -368,7 +387,7 @@ class _ExportAdminState extends State<ExportAdmin> {
       card(
         Icons.emoji_events_outlined,
         'Danh sách thi đấu',
-        'Vận động viên đăng ký theo giải, sắp theo nội dung thi đấu.',
+        'Vận động viên và huấn luyện viên đăng ký theo giải, sắp theo nội dung thi đấu.',
         [
           AppDropdown<String>(
             label: 'Giải đấu',
@@ -403,13 +422,89 @@ class _ExportAdminState extends State<ExportAdmin> {
   }
 }
 
-// ------------------------------------------------------------------ staff accounts (master)
+// ------------------------------------------------------------------ passwords
 
-String _randomPassword() {
+String randomPassword() {
   const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   final r = Random.secure();
   return List.generate(12, (_) => chars[r.nextInt(chars.length)]).join();
 }
+
+/// Shows a login and its new password once; nothing is stored, so the master copies it now.
+Future<void> showCredentialsDialog(BuildContext context, {required String login, required String password}) => showDialog(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: 'Thông tin đăng nhập',
+        subtitle: 'Mật khẩu chỉ hiển thị một lần. Gửi riêng cho người dùng; họ có thể tự đổi mật khẩu sau khi đăng nhập.',
+        maxWidth: 480,
+        body: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
+          child: SelectableText('Tên đăng nhập: $login\nMật khẩu: $password', style: AppTextStyle.bodyStrong.copyWith(fontSize: 15)),
+        ),
+        actions: [
+          AppOutlineButton(
+            label: 'Sao chép',
+            icon: Icons.copy_rounded,
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: 'Tên đăng nhập: $login\nMật khẩu: $password'));
+              ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Đã sao chép.')));
+            },
+          ),
+          AppButton(label: 'Đã ghi lại', onPressed: () => Navigator.of(ctx).pop()),
+        ],
+      ),
+    );
+
+/// Master sets a new password for a staff or club account, then sees it once.
+Future<void> showResetPasswordDialog(BuildContext context, {required String userId, required String login}) async {
+  final controller = TextEditingController(text: randomPassword());
+  final form = GlobalKey<FormState>();
+  final password = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AppDialog(
+      title: 'Đặt lại mật khẩu',
+      subtitle: 'Tài khoản $login. Mật khẩu cũ sẽ không dùng được nữa.',
+      maxWidth: 480,
+      body: Form(
+        key: form,
+        child: AppField(
+          label: 'Mật khẩu mới (ít nhất 8 ký tự)',
+          child: Row(children: [
+            Expanded(
+              child: AppTextField(
+                controller: controller,
+                maxLength: 72,
+                validator: (v) => (v ?? '').length < 8 ? 'Mật khẩu cần ít nhất 8 ký tự.' : null,
+              ),
+            ),
+            const SizedBox(width: 8),
+            AppIconButton(icon: Icons.casino_outlined, tooltip: 'Tạo ngẫu nhiên', onPressed: () => controller.text = randomPassword()),
+          ]),
+        ),
+      ),
+      actions: [
+        AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(ctx).pop()),
+        AppButton(
+          label: 'Đặt mật khẩu',
+          icon: Icons.key_outlined,
+          onPressed: () {
+            if (form.currentState!.validate()) Navigator.of(ctx).pop(controller.text);
+          },
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (password == null || !context.mounted) return;
+  final ok = await runWithFeedback(context, () => AppScope.read(context).resetPassword(userId, password));
+  if (ok && context.mounted) await showCredentialsDialog(context, login: login, password: password);
+}
+
+// ------------------------------------------------------------------ staff accounts (master)
+
+/// At most two masters ("Master 1", "Master 2").
+const int kMaxMasters = 2;
 
 class StaffAdmin extends StatefulWidget {
   const StaffAdmin({super.key});
@@ -419,161 +514,199 @@ class StaffAdmin extends StatefulWidget {
 }
 
 class _StaffAdminState extends State<StaffAdmin> {
-  final _email = TextEditingController();
-  final _password = TextEditingController(text: _randomPassword());
-  StaffRole _role = StaffRole.admin;
+  final _form = GlobalKey<FormState>();
+  final _login = TextEditingController();
+  final _password = TextEditingController(text: randomPassword());
+  StaffRole _role = StaffRole.board;
   bool _saving = false;
 
   @override
   void dispose() {
-    _email.dispose();
+    _login.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  Future<void> _showCredentials(String email, String password) => showDialog(
-        context: context,
-        builder: (ctx) => AppDialog(
-          title: 'Thông tin đăng nhập',
-          subtitle: 'Gửi riêng cho người dùng; họ nên đổi mật khẩu sau lần đăng nhập đầu.',
-          maxWidth: 460,
-          body: SelectableText('Email: $email\nMật khẩu: $password', style: AppTextStyle.bodyStrong.copyWith(fontSize: 15)),
-          actions: [AppButton(label: 'Đã ghi lại', onPressed: () => Navigator.of(ctx).pop())],
-        ),
-      );
-
   Future<void> _create() async {
-    final email = _email.text.trim(), password = _password.text;
-    if (!email.contains('@') || password.length < 8) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nhập email hợp lệ và mật khẩu ít nhất 8 ký tự.'), backgroundColor: UIColor.redText),
-      );
-      return;
-    }
+    if (!_form.currentState!.validate()) return;
+    final login = _login.text.trim().toLowerCase(), password = _password.text;
     setState(() => _saving = true);
-    final ok = await runWithFeedback(context, () => AppScope.read(context).createStaff(email, password, _role));
+    final ok = await runWithFeedback(
+      context,
+      () => AppScope.read(context).createStaff(login, password, _role),
+      success: 'Đã tạo tài khoản ${_role.label}.',
+    );
     if (mounted) setState(() => _saving = false);
     if (!ok || !mounted) return;
-    await _showCredentials(email, password);
-    _email.clear();
-    _password.text = _randomPassword();
-  }
-
-  Future<void> _resetPassword(StaffMember m) async {
-    final password = _randomPassword();
-    final ok = await confirmDialog(
-      context,
-      title: 'Đặt lại mật khẩu',
-      message: 'Tạo mật khẩu mới cho ${m.email}? Mật khẩu cũ sẽ không dùng được nữa.',
-      confirmLabel: 'Đặt lại',
-    );
-    if (!ok || !mounted) return;
-    final done = await runWithFeedback(context, () => AppScope.read(context).resetStaffPassword(m.userId, password));
-    if (done && mounted) await _showCredentials(m.email, password);
+    await showCredentialsDialog(context, login: login, password: password);
+    _login.clear();
+    _password.text = randomPassword();
   }
 
   Future<void> _remove(StaffMember m) async {
     final ok = await confirmDialog(
       context,
-      title: 'Gỡ quyền quản trị',
-      message: 'Gỡ quyền của ${m.email}? Tài khoản sẽ không vào được trang quản trị nữa.',
-      confirmLabel: 'Gỡ quyền',
+      title: 'Xóa tài khoản quản trị',
+      message: 'Xóa quyền của ${m.login} (${AppScope.read(context).staffLabel(m)})? '
+          'Tài khoản sẽ không đăng nhập vào khu quản trị được nữa.',
+      confirmLabel: 'Xóa',
     );
     if (!ok || !mounted) return;
-    await runWithFeedback(context, () => AppScope.read(context).removeStaff(m.userId), success: 'Đã gỡ quyền.');
+    await runWithFeedback(context, () => AppScope.read(context).removeStaff(m.userId), success: 'Đã xóa tài khoản.');
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final me = state.session.email;
+    final masters = state.staffMembers.where((m) => m.role == StaffRole.master).length;
+    final roles = [if (masters < kMaxMasters) StaffRole.master, ...StaffRole.lower];
+    if (!roles.contains(_role)) _role = StaffRole.board;
+    final members = [...state.staffMembers]..sort((a, b) {
+        final r = StaffRole.values.indexOf(a.role).compareTo(StaffRole.values.indexOf(b.role));
+        if (r != 0) return r;
+        final slot = (a.masterSlot ?? 9).compareTo(b.masterSlot ?? 9);
+        return slot != 0 ? slot : compareVi(a.login, b.login);
+      });
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppPanel(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const AppSectionHeader(
-            title: 'Thêm tài khoản quản trị',
-            note: 'Chỉ quản trị tối cao (master) tạo, đổi vai trò hoặc gỡ quyền. Email đã có tài khoản sẽ được cấp vai trò mới.',
-          ),
-          const SizedBox(height: 18),
-          FormRow(children: [
-            AppTextField(label: 'Email', controller: _email, keyboardType: TextInputType.emailAddress),
-            AppField(
-              label: 'Mật khẩu ban đầu',
-              child: Row(children: [
-                Expanded(child: AppTextField(controller: _password, maxLength: 72)),
-                const SizedBox(width: 8),
-                Tooltip(
-                  message: 'Tạo mật khẩu ngẫu nhiên',
-                  child: AppOutlineButton(label: '', icon: Icons.casino_outlined, onPressed: () => _password.text = _randomPassword()),
-                ),
-              ]),
+        child: Form(
+          key: _form,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const AppSectionHeader(
+              title: 'Tạo tài khoản quản trị',
+              note: 'Chỉ Master vào được trang này. Master đặt tên đăng nhập và mật khẩu cho các tài khoản cấp dưới; '
+                  'mật khẩu không được lưu lại, quên thì đặt lại mật khẩu mới.',
             ),
-            AppDropdown<StaffRole>(
-              label: 'Vai trò',
-              value: _role,
-              items: [for (final r in StaffRole.values) (r, r.label)],
-              onChanged: (v) => setState(() => _role = v ?? StaffRole.admin),
+            const SizedBox(height: 18),
+            FormRow(children: [
+              AppTextField(
+                label: 'Tên đăng nhập *',
+                controller: _login,
+                maxLength: 120,
+                hint: 'VD: ketoan01 (hoặc một email)',
+                validator: (v) {
+                  final t = (v ?? '').trim().toLowerCase();
+                  if (t.isEmpty) return 'Nhập tên đăng nhập.';
+                  if (t.contains('@')) return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t) ? null : 'Email không hợp lệ.';
+                  return isValidUsername(t) ? null : '3–32 ký tự: chữ không dấu, số, dấu chấm, gạch ngang.';
+                },
+              ),
+              AppField(
+                label: 'Mật khẩu ban đầu *',
+                child: Row(children: [
+                  Expanded(
+                    child: AppTextField(
+                      controller: _password,
+                      maxLength: 72,
+                      validator: (v) => (v ?? '').length < 8 ? 'Ít nhất 8 ký tự.' : null,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AppIconButton(
+                    icon: Icons.casino_outlined,
+                    tooltip: 'Tạo mật khẩu ngẫu nhiên',
+                    onPressed: () => _password.text = randomPassword(),
+                  ),
+                ]),
+              ),
+              AppDropdown<StaffRole>(
+                label: 'Vai trò',
+                value: _role,
+                items: [for (final r in roles) (r, r == StaffRole.master ? 'Master ${masters + 1}' : r.label)],
+                onChanged: (v) => setState(() => _role = v ?? StaffRole.board),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Text(_role.description, style: AppTextStyle.small),
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AppButton(label: 'Tạo tài khoản', icon: Icons.person_add_alt_1_outlined, loading: _saving, onPressed: _create),
             ),
           ]),
-          const SizedBox(height: 8),
-          Text(_role.description, style: AppTextStyle.small),
-          const SizedBox(height: 14),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AppButton(label: 'Tạo tài khoản', icon: Icons.person_add_alt_1_outlined, loading: _saving, onPressed: _create),
-          ),
-        ]),
+        ),
       ),
       const SizedBox(height: 18),
       AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AppSectionHeader(title: 'Cán bộ liên đoàn', note: '${state.staffMembers.length} tài khoản'),
-          for (final m in state.staffMembers)
-            Container(
-              margin: const EdgeInsets.only(top: 10),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 10,
-                children: [
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    AppIconBadge(
-                      m.role == StaffRole.master ? Icons.shield_outlined : Icons.admin_panel_settings_outlined,
-                      red: m.role == StaffRole.master,
-                      size: 36,
-                    ),
-                    const SizedBox(width: 10),
-                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${m.email}${m.email == me ? ' (bạn)' : ''}', style: AppTextStyle.bodyStrong),
-                      Text('Đăng nhập gần nhất ${formatDateTime(m.lastSignInAt)}', style: AppTextStyle.small),
-                    ]),
-                  ]),
-                  Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    SizedBox(
-                      width: 190,
-                      child: AppDropdown<StaffRole>(
-                        value: m.role,
-                        items: [for (final r in StaffRole.values) (r, r.label)],
-                        onChanged: m.email == me
-                            ? null
-                            : (r) => runWithFeedback(
-                                  context,
-                                  () => state.setStaffRole(m.userId, r!),
-                                  success: 'Đã đổi vai trò của ${m.email}.',
-                                ),
-                      ),
-                    ),
-                    AppOutlineButton(label: 'Đặt lại mật khẩu', compact: true, onPressed: () => _resetPassword(m)),
-                    if (m.email != me) AppOutlineButton(label: 'Gỡ quyền', compact: true, danger: true, onPressed: () => _remove(m)),
-                  ]),
-                ],
-              ),
+          AppSectionHeader(
+            title: 'Tài khoản quản trị',
+            note: '${members.length} tài khoản · $masters/$kMaxMasters Master',
+          ),
+          if (masters > kMaxMasters) ...[
+            const SizedBox(height: 12),
+            AppNotice(
+              'Đang có $masters tài khoản Master, tối đa $kMaxMasters. Hãy chuyển bớt tài khoản sang vai trò khác.',
+              error: true,
             ),
+          ],
+          const SizedBox(height: 4),
+          for (final m in members) _StaffRow(member: m, me: m.email == me, masters: masters, onRemove: () => _remove(m)),
         ]),
       ),
     ]);
+  }
+}
+
+class _StaffRow extends StatelessWidget {
+  final StaffMember member;
+  final bool me;
+  final int masters;
+  final VoidCallback onRemove;
+
+  const _StaffRow({required this.member, required this.me, required this.masters, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final m = member;
+    final master = m.role == StaffRole.master;
+    final roles = [if (master || masters < kMaxMasters) StaffRole.master, ...StaffRole.lower];
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 10,
+        children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            AppIconBadge(master ? Icons.shield_outlined : Icons.admin_panel_settings_outlined, red: master, size: 36),
+            const SizedBox(width: 10),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text('${m.login}${me ? ' (bạn)' : ''}', style: AppTextStyle.bodyStrong),
+                AppPill(state.staffLabel(m), red: master),
+              ]),
+              Text('Đăng nhập gần nhất ${formatDateTime(m.lastSignInAt)}', style: AppTextStyle.small),
+            ]),
+          ]),
+          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            if (!me)
+              SizedBox(
+                width: 190,
+                child: AppDropdown<StaffRole>(
+                  value: m.role,
+                  items: [for (final r in roles) (r, r.label)],
+                  onChanged: (r) {
+                    if (r == null || r == m.role) return;
+                    runWithFeedback(context, () => state.setStaffRole(m.userId, r), success: 'Đã đổi vai trò của ${m.login}.');
+                  },
+                ),
+              ),
+            AppOutlineButton(
+              label: 'Đặt lại mật khẩu',
+              icon: Icons.key_outlined,
+              compact: true,
+              onPressed: () => showResetPasswordDialog(context, userId: m.userId, login: m.login),
+            ),
+            if (!me) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: onRemove),
+          ]),
+        ],
+      ),
+    );
   }
 }

@@ -1,0 +1,843 @@
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
+import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
+import 'package:presentation/utils/files.dart';
+import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+const String _regulationAccept = '.pdf,.doc,.docx';
+const String _imageAccept = '.png,.jpg,.jpeg,.webp';
+const int _maxFileBytes = 10 * 1024 * 1024;
+
+/// Same tournament with another registration deadline (everything else kept).
+Tournament withDeadline(Tournament t, DateTime? deadline) => Tournament(
+      id: t.id,
+      name: t.name,
+      startDate: t.startDate,
+      days: t.days,
+      categories: t.categories,
+      location: t.location,
+      decisionNo: t.decisionNo,
+      registrationDeadline: deadline,
+      description: t.description,
+      categoryAges: t.categoryAges,
+      regulationPath: t.regulationPath,
+      regulationName: t.regulationName,
+      athleteCardPath: t.athleteCardPath,
+      coachCardPath: t.coachCardPath,
+      resultsPublishedAt: t.resultsPublishedAt,
+    );
+
+// ------------------------------------------------------------------ age group picker
+
+bool _sameAge(AgeGroup a, AgeGroup b) => a.name == b.name && a.minAge == b.minAge && a.maxAge == b.maxAge;
+
+/// "Lứa tuổi" dropdown: none, the presets, or a custom range typed in a small dialog.
+class AgeGroupDropdown extends StatelessWidget {
+  final String? label;
+  final AgeGroup? value;
+  final ValueChanged<AgeGroup?> onChanged;
+
+  const AgeGroupDropdown({super.key, this.label = 'Lứa tuổi', required this.value, required this.onChanged});
+
+  static const _none = 'none';
+  static const _custom = 'custom';
+  static const _current = 'current';
+
+  @override
+  Widget build(BuildContext context) {
+    final v = value;
+    final preset = v == null ? -1 : kAgeGroupPresets.indexWhere((p) => _sameAge(p, v));
+    final key = v == null ? _none : (preset >= 0 ? 'p$preset' : _current);
+    return AppDropdown<String>(
+      label: label,
+      value: key,
+      items: [
+        (_none, 'Mọi lứa tuổi'),
+        for (final (i, p) in kAgeGroupPresets.indexed) ('p$i', p.label),
+        if (key == _current) (_current, v!.label),
+        (_custom, 'Tùy chỉnh lứa tuổi…'),
+      ],
+      onChanged: (k) async {
+        if (k == null || k == key) return;
+        if (k == _none) return onChanged(null);
+        if (k == _custom) {
+          final custom = await showCustomAgeDialog(context, v);
+          if (custom != null) onChanged(custom);
+          return;
+        }
+        if (k.startsWith('p')) onChanged(kAgeGroupPresets[int.parse(k.substring(1))]);
+      },
+    );
+  }
+}
+
+/// Name plus minimum / maximum age (each optional).
+Future<AgeGroup?> showCustomAgeDialog(BuildContext context, AgeGroup? initial) async {
+  final name = TextEditingController(text: initial?.name);
+  final min = TextEditingController(text: initial?.minAge?.toString());
+  final max = TextEditingController(text: initial?.maxAge?.toString());
+  final form = GlobalKey<FormState>();
+  String? age(String? v) {
+    final t = v?.trim() ?? '';
+    if (t.isEmpty) return null;
+    final n = int.tryParse(t);
+    return (n == null || n < 3 || n > 99) ? '3–99' : null;
+  }
+
+  final result = await showDialog<AgeGroup>(
+    context: context,
+    builder: (ctx) => AppDialog(
+      title: 'Lứa tuổi tùy chỉnh',
+      subtitle: 'Tuổi tính theo năm sinh trong năm thi đấu.',
+      maxWidth: 480,
+      body: Form(
+        key: form,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppTextField(label: 'Tên lứa tuổi', controller: name, maxLength: 60, hint: 'VD: U14'),
+          const SizedBox(height: 14),
+          FormRow(children: [
+            AppTextField(label: 'Từ tuổi', controller: min, maxLength: 2, keyboardType: TextInputType.number, validator: age),
+            AppTextField(label: 'Đến tuổi', controller: max, maxLength: 2, keyboardType: TextInputType.number, validator: age),
+          ]),
+        ]),
+      ),
+      actions: [
+        AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(ctx).pop()),
+        AppButton(
+          label: 'Chọn',
+          onPressed: () {
+            if (!form.currentState!.validate()) return;
+            final lo = int.tryParse(min.text.trim()), hi = int.tryParse(max.text.trim());
+            if (lo != null && hi != null && lo > hi) {
+              ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('"Từ tuổi" phải nhỏ hơn "Đến tuổi".')));
+              return;
+            }
+            Navigator.of(ctx).pop(AgeGroup(name.text.trim(), minAge: lo, maxAge: hi));
+          },
+        ),
+      ],
+    ),
+  );
+  name.dispose();
+  min.dispose();
+  max.dispose();
+  return result;
+}
+
+// ------------------------------------------------------------------ tournaments
+
+class TournamentsAdmin extends StatefulWidget {
+  const TournamentsAdmin({super.key});
+
+  @override
+  State<TournamentsAdmin> createState() => _TournamentsAdminState();
+}
+
+class _TournamentsAdminState extends State<TournamentsAdmin> {
+  final _name = TextEditingController();
+  final _date = TextEditingController();
+  final _days = TextEditingController(text: '1');
+  final _category = TextEditingController();
+  final _search = TextEditingController();
+  final _location = TextEditingController();
+  final _decision = TextEditingController();
+  final _deadline = TextEditingController();
+  final _description = TextEditingController();
+  AgeGroup? _newAge;
+  List<String> _categories = [];
+  Map<String, AgeGroup> _ages = {};
+
+  /// Saved category name → its current name, for renames of existing categories.
+  Map<String, String> _renames = {};
+  Tournament? _editing;
+  PickedFile? _regulation;
+  bool _clearRegulation = false;
+  PickedImage? _athleteCard;
+  PickedImage? _coachCard;
+  bool _clearAthleteCard = false;
+  bool _clearCoachCard = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _date, _days, _category, _search, _location, _decision, _deadline, _description]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _reset() {
+    for (final c in [_name, _date, _category, _location, _decision, _deadline, _description]) {
+      c.clear();
+    }
+    _days.text = '1';
+    setState(() {
+      _categories = [];
+      _ages = {};
+      _renames = {};
+      _newAge = null;
+      _editing = null;
+      _regulation = null;
+      _clearRegulation = false;
+      _athleteCard = null;
+      _coachCard = null;
+      _clearAthleteCard = false;
+      _clearCoachCard = false;
+    });
+  }
+
+  void _edit(Tournament t) {
+    _reset();
+    _name.text = t.name;
+    _date.text = formatDate(t.startDate);
+    _days.text = '${t.days}';
+    _location.text = t.location ?? '';
+    _decision.text = t.decisionNo ?? '';
+    _description.text = t.description ?? '';
+    _deadline.text = t.registrationDeadline == null ? '' : formatDate(t.registrationDeadline!.toLocal());
+    setState(() {
+      _editing = t;
+      _categories = [...t.categories];
+      _ages = {...t.categoryAges};
+      _renames = {for (final c in t.categories) c: c};
+    });
+  }
+
+  void _addCategory() {
+    final c = _category.text.trim();
+    if (c.isEmpty) return;
+    if (_categories.contains(c)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nội dung này đã có.')));
+      return;
+    }
+    setState(() {
+      _categories = [..._categories, c];
+      if (_newAge != null) _ages[c] = _newAge!;
+    });
+    _category.clear();
+  }
+
+  Future<void> _editCategory(String c) async {
+    final result = await showDialog<(String, AgeGroup?)>(
+      context: context,
+      builder: (_) => _CategoryDialog(name: c, age: _ages[c], taken: _categories.where((x) => x != c).toSet()),
+    );
+    if (result == null || !mounted) return;
+    final (name, age) = result;
+    setState(() {
+      _categories = [for (final x in _categories) x == c ? name : x];
+      _ages.remove(c);
+      if (age != null) _ages[name] = age;
+      for (final e in _renames.entries.toList()) {
+        if (e.value == c) _renames[e.key] = name;
+      }
+    });
+  }
+
+  void _removeCategory(String c) => setState(() {
+        _categories = _categories.where((x) => x != c).toList();
+        _ages.remove(c);
+        _renames.removeWhere((_, v) => v == c);
+      });
+
+  Future<void> _pickRegulation() async {
+    final f = await pickFile(accept: _regulationAccept);
+    if (f == null || !mounted) return;
+    if (f.bytes.length > _maxFileBytes) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tệp quá lớn (tối đa 10 MB).')));
+      return;
+    }
+    setState(() {
+      _regulation = f;
+      _clearRegulation = false;
+    });
+  }
+
+  Future<PickedImage?> _pickImage() async {
+    final f = await pickFile(accept: _imageAccept);
+    if (f == null || !mounted) return null;
+    if (f.bytes.length > 5 * 1024 * 1024) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ảnh quá lớn (tối đa 5 MB).')));
+      return null;
+    }
+    return PickedImage(f.bytes, f.mimeType);
+  }
+
+  Future<void> _save() async {
+    final date = parseDate(_date.text);
+    final days = int.tryParse(_days.text.trim());
+    final deadlineDay = parseDate(_deadline.text);
+    if (_name.text.trim().isEmpty || date == null || days == null || days < 1 || days > 365 || _categories.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Nhập tên, ngày bắt đầu, số ngày (1–365) và thêm ít nhất một nội dung thi đấu.'),
+        backgroundColor: UIColor.redText,
+      ));
+      return;
+    }
+    if (_deadline.text.trim().isNotEmpty && deadlineDay == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Hạn đăng ký không hợp lệ (dd/mm/yyyy).'),
+        backgroundColor: UIColor.redText,
+      ));
+      return;
+    }
+    setState(() => _saving = true);
+    final state = AppScope.read(context);
+    final old = _editing;
+    final ok = await runWithFeedback(
+      context,
+      () async {
+        var regulationPath = _clearRegulation ? null : old?.regulationPath;
+        var regulationName = _clearRegulation ? null : old?.regulationName;
+        if (_regulation != null) {
+          regulationPath = await state.uploadRegulation(_regulation!);
+          regulationName = _regulation!.name;
+        }
+        final athleteCard = _athleteCard != null
+            ? await state.uploadCardTemplate(_athleteCard!)
+            : (_clearAthleteCard ? null : old?.athleteCardPath);
+        final coachCard = _coachCard != null
+            ? await state.uploadCardTemplate(_coachCard!)
+            : (_clearCoachCard ? null : old?.coachCardPath);
+        await state.saveTournament(
+          Tournament(
+            id: old?.id,
+            name: _name.text,
+            startDate: date,
+            days: days,
+            categories: _categories,
+            location: _location.text,
+            decisionNo: _decision.text,
+            description: _description.text,
+            registrationDeadline: endOfDay(deadlineDay),
+            categoryAges: {
+              for (final c in _categories)
+                if (_ages[c] != null) c: _ages[c]!,
+            },
+            regulationPath: regulationPath,
+            regulationName: regulationName,
+            athleteCardPath: athleteCard,
+            coachCardPath: coachCard,
+          ),
+          renames: {
+            for (final e in _renames.entries)
+              if (e.key != e.value) e.key: e.value,
+          },
+        );
+      },
+      success: old != null ? 'Đã cập nhật giải đấu.' : 'Đã thêm giải đấu.',
+    );
+    if (ok) _reset();
+    if (mounted) setState(() => _saving = false);
+  }
+
+  Future<void> _delete(Tournament t) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Xóa giải đấu',
+      message: 'Xóa ${t.name}? Các đăng ký đã lưu vẫn còn và hiển thị với nhãn "Giải đấu đã xóa".',
+    );
+    if (!ok || !mounted) return;
+    await runWithFeedback(context, () => AppScope.read(context).deleteTournament(t.id!), success: 'Đã xóa giải đấu.');
+    if (_editing?.id == t.id) _reset();
+  }
+
+  Widget _cardSlot({
+    required String label,
+    required PickedImage? picked,
+    required String? saved,
+    required ValueChanged<PickedImage> onPicked,
+    required VoidCallback onClear,
+  }) {
+    final state = AppScope.of(context);
+    final Widget preview = picked != null
+        ? Image.memory(picked.bytes, width: 95, height: 135, fit: BoxFit.cover)
+        : saved != null
+            ? Image.network(state.publicImageUrl(saved), width: 95, height: 135, fit: BoxFit.cover)
+            : const AppImagePlaceholder(width: 95, height: 135, text: 'Mẫu\nmặc định');
+    return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+      ClipRRect(borderRadius: BorderRadius.circular(6), child: preview),
+      const SizedBox(width: 10),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(label, style: AppTextStyle.label),
+        const SizedBox(height: 8),
+        AppOutlineButton(
+          label: picked != null || saved != null ? 'Đổi phôi' : 'Tải phôi lên',
+          icon: Icons.upload_rounded,
+          compact: true,
+          onPressed: () async {
+            final img = await _pickImage();
+            if (img != null) onPicked(img);
+          },
+        ),
+        if (picked != null || saved != null) ...[
+          const SizedBox(height: 6),
+          AppOutlineButton(label: 'Dùng mẫu mặc định', compact: true, danger: true, onPressed: onClear),
+        ],
+      ]),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final list = state.tournaments.where((t) => searchMatches(t.name, _search.text)).toList();
+    final old = _editing;
+    final regulationLabel = _regulation?.name ?? (_clearRegulation ? null : old?.regulationName ?? (old?.regulationPath == null ? null : 'Điều lệ đã tải'));
+    return AppPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AppSectionHeader(
+          title: old == null ? 'Tạo giải đấu' : 'Chỉnh sửa giải đấu',
+          note: 'Theo quyết định tổ chức của liên đoàn. Sau hạn đăng ký, trang đăng ký của câu lạc bộ tự khóa.',
+        ),
+        const SizedBox(height: 18),
+        FormRow(children: [
+          AppTextField(label: 'Tên giải đấu *', controller: _name, maxLength: 200),
+          AppTextField(label: 'Số quyết định tổ chức', controller: _decision, maxLength: 100, hint: 'VD: 25/QĐ-LĐKLĐ'),
+        ]),
+        const SizedBox(height: 16),
+        FormRow(children: [
+          DateField(label: 'Ngày bắt đầu thi đấu *', controller: _date),
+          AppTextField(label: 'Số ngày thi đấu *', controller: _days, keyboardType: TextInputType.number, maxLength: 3),
+          DateField(label: 'Hạn đăng ký (hết ngày)', controller: _deadline),
+        ]),
+        const SizedBox(height: 16),
+        FormRow(children: [
+          AppTextField(label: 'Địa điểm', controller: _location, maxLength: 200),
+          AppTextField(label: 'Ghi chú cho câu lạc bộ', controller: _description, maxLength: 2000),
+        ]),
+        const SizedBox(height: 16),
+        AppField(
+          label: 'File điều lệ giải (PDF, Word)',
+          child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            AppOutlineButton(
+              label: regulationLabel == null ? 'Tải file điều lệ lên' : 'Đổi file điều lệ',
+              icon: Icons.upload_file_rounded,
+              compact: true,
+              onPressed: _pickRegulation,
+            ),
+            if (regulationLabel != null) ...[
+              Text(regulationLabel, style: AppTextStyle.small.copyWith(color: UIColor.ink)),
+              AppIconButton(
+                icon: Icons.close_rounded,
+                tooltip: 'Bỏ điều lệ',
+                onPressed: () => setState(() {
+                  _regulation = null;
+                  _clearRegulation = true;
+                }),
+              ),
+            ] else
+              Text('Chưa có điều lệ', style: AppTextStyle.small),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        AppField(
+          label: 'Phôi thẻ của giải (ảnh dọc 9,5 × 13,5 cm, để trống vùng ảnh và thông tin)',
+          child: Wrap(spacing: 24, runSpacing: 14, children: [
+            _cardSlot(
+              label: 'Thẻ vận động viên',
+              picked: _athleteCard,
+              saved: _clearAthleteCard ? null : old?.athleteCardPath,
+              onPicked: (img) => setState(() {
+                _athleteCard = img;
+                _clearAthleteCard = false;
+              }),
+              onClear: () => setState(() {
+                _athleteCard = null;
+                _clearAthleteCard = true;
+              }),
+            ),
+            _cardSlot(
+              label: 'Thẻ huấn luyện viên',
+              picked: _coachCard,
+              saved: _clearCoachCard ? null : old?.coachCardPath,
+              onPicked: (img) => setState(() {
+                _coachCard = img;
+                _clearCoachCard = false;
+              }),
+              onClear: () => setState(() {
+                _coachCard = null;
+                _clearCoachCard = true;
+              }),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        AppField(
+          label: 'Nội dung thi đấu và lứa tuổi',
+          child: LayoutBuilder(builder: (context, c) {
+            final name = AppTextField(
+              controller: _category,
+              hint: 'VD: Kata cá nhân nam',
+              maxLength: 200,
+              onSubmitted: (_) => _addCategory(),
+            );
+            final age = AgeGroupDropdown(label: null, value: _newAge, onChanged: (a) => setState(() => _newAge = a));
+            final add = AppOutlineButton(label: 'Thêm', icon: Icons.add_rounded, onPressed: _addCategory);
+            if (c.maxWidth < 560) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                name,
+                const SizedBox(height: 8),
+                age,
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerLeft, child: add),
+              ]);
+            }
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 3, child: name),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: age),
+              const SizedBox(width: 8),
+              add,
+            ]);
+          }),
+        ),
+        const SizedBox(height: 10),
+        if (_categories.isEmpty)
+          Text('Chưa có nội dung nào.', style: AppTextStyle.small)
+        else ...[
+          Text('Bấm vào nội dung để đổi tên hoặc lứa tuổi.', style: AppTextStyle.small),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final c in _categories)
+              InputChip(
+                label: Text(
+                  _ages[c] == null ? c : '$c · ${_ages[c]!.label}',
+                  style: AppTextStyle.small.copyWith(color: UIColor.ink),
+                ),
+                avatar: const Icon(Icons.edit_outlined, size: 15, color: UIColor.iconMuted),
+                backgroundColor: UIColor.iconBg,
+                side: const BorderSide(color: UIColor.line),
+                deleteIcon: const Icon(Icons.close_rounded, size: 15),
+                onPressed: () => _editCategory(c),
+                onDeleted: () => _removeCategory(c),
+              ),
+          ]),
+        ],
+        const SizedBox(height: 16),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          AppButton(label: old == null ? 'Tạo giải đấu' : 'Lưu thay đổi', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
+          if (old != null) AppOutlineButton(label: 'Hủy chỉnh sửa', onPressed: _reset),
+        ]),
+        const SizedBox(height: 20),
+        const Divider(height: 1, color: UIColor.line),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: 320,
+          child: AppTextField(
+            controller: _search,
+            hint: 'Tìm giải đấu',
+            prefixIcon: Icons.search_rounded,
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        if (list.isEmpty)
+          Padding(padding: const EdgeInsets.only(top: 12), child: Text('Không có giải đấu phù hợp.', style: AppTextStyle.muted))
+        else
+          for (final t in list) _TournamentRow(tournament: t, onEdit: () => _edit(t), onDelete: () => _delete(t)),
+      ]),
+    );
+  }
+}
+
+class _TournamentRow extends StatelessWidget {
+  final Tournament tournament;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _TournamentRow({required this.tournament, required this.onEdit, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = tournament;
+    final regs = state.registrations.where((r) => r.tournamentId == t.id).toList();
+    final results = state.resultsOf(t.id).length;
+    return Container(
+      margin: const EdgeInsets.only(top: 9),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 10,
+        children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t.name, style: AppTextStyle.bodyStrong),
+            const SizedBox(height: 4),
+            Text(
+              '${formatDateRange(t.startDate, t.days)} · ${t.categories.length} nội dung · '
+              '${regs.where((r) => !r.isCoach).length} lượt VĐV · ${regs.where((r) => r.isCoach).length} HLV',
+              style: AppTextStyle.small,
+            ),
+            const SizedBox(height: 5),
+            Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              DeadlinePill(t.registrationDeadline),
+              if (t.regulationPath != null) const AppPill('Có điều lệ'),
+              if (t.athleteCardPath != null || t.coachCardPath != null) const AppPill('Phôi thẻ riêng'),
+              if (results > 0) AppPill('$results huy chương'),
+              if (t.resultsPublishedAt != null) const AppPill('Đã cập nhật vào hồ sơ'),
+            ]),
+          ]),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            AppOutlineButton(
+              label: 'Kết quả & trao huy chương',
+              icon: Icons.military_tech_outlined,
+              compact: true,
+              onPressed: () => showDialog(context: context, builder: (_) => ResultsEditorDialog(tournamentId: t.id!)),
+            ),
+            LockButton(open: t.isOpen, onLock: (deadline) => AppScope.read(context).saveTournament(withDeadline(t, deadline))),
+            AppOutlineButton(label: 'Chỉnh sửa', compact: true, onPressed: onEdit),
+            AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: onDelete),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// Renames a category and changes its age group.
+class _CategoryDialog extends StatefulWidget {
+  final String name;
+  final AgeGroup? age;
+  final Set<String> taken;
+
+  const _CategoryDialog({required this.name, required this.age, required this.taken});
+
+  @override
+  State<_CategoryDialog> createState() => _CategoryDialogState();
+}
+
+class _CategoryDialogState extends State<_CategoryDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.name);
+  late AgeGroup? _age = widget.age;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        title: 'Sửa nội dung thi đấu',
+        subtitle: 'Đổi tên cũng cập nhật các đăng ký và kết quả đã có của nội dung này khi lưu giải đấu.',
+        maxWidth: 520,
+        body: Form(
+          key: _form,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppTextField(
+              label: 'Tên nội dung *',
+              controller: _name,
+              maxLength: 200,
+              validator: (v) {
+                final t = v?.trim() ?? '';
+                if (t.isEmpty) return 'Không được để trống.';
+                return widget.taken.contains(t) ? 'Đã có nội dung cùng tên.' : null;
+              },
+            ),
+            const SizedBox(height: 16),
+            AgeGroupDropdown(value: _age, onChanged: (a) => setState(() => _age = a)),
+          ]),
+        ),
+        actions: [
+          AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
+          AppButton(
+            label: 'Xong',
+            onPressed: () {
+              if (_form.currentState!.validate()) Navigator.of(context).pop((_name.text.trim(), _age));
+            },
+          ),
+        ],
+      );
+}
+
+// ------------------------------------------------------------------ results
+
+/// Four medal rows per category (gold, silver, two bronzes) picked from the registrations,
+/// the second-screen podium, and "Cập nhật thành tích vào hồ sơ" with the QR certificate list.
+class ResultsEditorDialog extends StatefulWidget {
+  final String tournamentId;
+
+  const ResultsEditorDialog({super.key, required this.tournamentId});
+
+  @override
+  State<ResultsEditorDialog> createState() => _ResultsEditorDialogState();
+}
+
+class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
+  String? _category;
+  bool _screenOpen = false;
+  bool _publishing = false;
+
+  Future<void> _set(Tournament t, String category, int place, TournamentResult? current, String? registrationId) async {
+    final state = AppScope.read(context);
+    if (registrationId == null) {
+      if (current?.id != null) await runWithFeedback(context, () => state.deleteResult(current!.id!));
+      return;
+    }
+    final r = state.registrations.firstWhere((x) => x.id == registrationId);
+    await runWithFeedback(
+      context,
+      () => state.saveResult(
+        TournamentResult(
+          tournamentId: t.id!,
+          category: category,
+          place: place,
+          registrationId: r.id,
+          athleteId: r.athleteId,
+          clubId: r.clubId,
+          fullName: r.fullName,
+        ),
+        id: current?.id,
+      ),
+    );
+  }
+
+  void _project(Tournament t, String category) {
+    projectPodium(t.id!, category, open: !_screenOpen);
+    setState(() => _screenOpen = true);
+  }
+
+  Future<void> _publish(Tournament t) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Cập nhật thành tích vào hồ sơ',
+      message: 'Ghi huy chương vào hồ sơ thành viên của các VĐV đạt giải ${t.name} và cấp giấy chứng nhận có mã QR?',
+      confirmLabel: 'Cập nhật',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _publishing = true);
+    final state = AppScope.read(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final n = await state.publishTournamentResults(t.id!);
+      messenger.showSnackBar(SnackBar(content: Text('Đã cập nhật $n thành tích và cấp giấy chứng nhận.')));
+      if (mounted) await _certificates(state.tournamentById(t.id) ?? t);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
+  }
+
+  Future<void> _certificates(Tournament t) => showExportPreview(
+        context,
+        table: tournamentCertificatesExport(AppScope.read(context), t),
+        fileName: exportFileName(['giay chung nhan', t.name]),
+        initial: ExportFormat.excel,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = state.tournamentById(widget.tournamentId);
+    if (t == null) {
+      return AppDialog(title: 'Kết quả thi đấu', body: Text('Không tìm thấy giải đấu.', style: AppTextStyle.muted));
+    }
+    final results = state.resultsOf(t.id);
+    final category = t.categories.contains(_category) ? _category! : t.categories.firstOrNull;
+    final regs = state.registrations
+        .where((r) => r.tournamentId == t.id && r.category == category && !r.isCoach && r.id != null)
+        .toList()
+      ..sort((a, b) => compareVi(a.fullName, b.fullName));
+    int filled(String c) => results.where((r) => r.category == c).length;
+    return AppDialog(
+      title: 'Kết quả thi đấu',
+      subtitle: '${t.name} · mỗi nội dung 4 huy chương: Vàng, Bạc, Đồng, Đồng',
+      maxWidth: 760,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (t.categories.isEmpty)
+          Text('Giải đấu chưa có nội dung thi đấu.', style: AppTextStyle.muted)
+        else ...[
+          AppDropdown<String>(
+            label: 'Nội dung',
+            value: category,
+            items: [for (final c in t.categories) (c, '${t.categoryLabel(c)}  (${filled(c)}/4)')],
+            onChanged: (v) => setState(() => _category = v),
+          ),
+          const SizedBox(height: 14),
+          if (regs.isEmpty)
+            const AppNotice('Nội dung này chưa có vận động viên đăng ký.')
+          else
+            for (final place in const [1, 2, 3, 4]) _placeRow(t, category!, place, results, regs),
+          const SizedBox(height: 14),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            AppButton(
+              label: _screenOpen ? 'Chiếu nội dung này lên màn hình 2' : 'Mở màn hình 2 (bục trao huy chương)',
+              icon: Icons.connected_tv_rounded,
+              onPressed: category == null ? null : () => _project(t, category),
+            ),
+            AppOutlineButton(
+              label: 'Sao chép link màn hình 2',
+              icon: Icons.link_rounded,
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: podiumUrl(t.id!, category)));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Đã sao chép. Mở link trên máy chiếu / màn hình thứ hai.')),
+                );
+              },
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            'Màn hình 2 hiện ảnh, tên VĐV và đơn vị trên 4 bục. Kéo cửa sổ sang màn hình thứ hai rồi bấm F11 để toàn màn hình; '
+            'chọn nội dung khác ở đây rồi bấm "Chiếu" để đổi.',
+            style: AppTextStyle.small,
+          ),
+        ],
+      ]),
+      actions: [
+        if (t.resultsPublishedAt != null)
+          AppOutlineButton(label: 'Giấy chứng nhận (QR)', icon: Icons.qr_code_2_rounded, onPressed: () => _certificates(t)),
+        AppButton(
+          label: 'Cập nhật thành tích vào hồ sơ',
+          icon: Icons.upgrade_rounded,
+          loading: _publishing,
+          onPressed: results.isEmpty ? null : () => _publish(t),
+        ),
+      ],
+    );
+  }
+
+  Widget _placeRow(Tournament t, String category, int place, List<TournamentResult> results, List<Registration> regs) {
+    final state = AppScope.of(context);
+    final current = results.where((r) => r.category == category && r.place == place).firstOrNull;
+    final taken = {
+      for (final r in results)
+        if (r.category == category && r.place != place) r.registrationId,
+    };
+    final value = regs.any((r) => r.id == current?.registrationId) ? current?.registrationId : null;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        Icon(Icons.military_tech_rounded, size: 30, color: placeColor(place)),
+        const SizedBox(width: 6),
+        SizedBox(width: 52, child: Text(placeLabel(place), style: AppTextStyle.bodyStrong)),
+        Expanded(
+          child: AppDropdown<String?>(
+            value: value,
+            hint: current == null ? 'Chọn vận động viên' : current.fullName,
+            items: [
+              (null, '— Chưa có —'),
+              for (final r in regs)
+                if (!taken.contains(r.id)) (r.id, '${r.fullName} · ${state.clubName(r.clubId)}'),
+            ],
+            onChanged: (id) => _set(t, category, place, current, id),
+          ),
+        ),
+      ]),
+    );
+  }
+}

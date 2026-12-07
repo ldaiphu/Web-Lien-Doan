@@ -1,0 +1,89 @@
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+import 'package:web/web.dart' as web;
+
+Widget webFrame(String url) => HtmlElementView.fromTagName(
+      key: ValueKey(url),
+      tagName: 'iframe',
+      onElementCreated: (e) {
+        final frame = e as web.HTMLIFrameElement;
+        frame.src = url;
+        frame.style
+          ..border = 'none'
+          ..width = '100%'
+          ..height = '100%'
+          ..backgroundColor = '#ffffff';
+      },
+    );
+
+String blobUrl(Uint8List bytes, String mimeType) =>
+    web.URL.createObjectURL(web.Blob([bytes.toJS].toJS, web.BlobPropertyBag(type: mimeType)));
+
+void revokeBlobUrl(String url) {
+  if (url.startsWith('blob:')) web.URL.revokeObjectURL(url);
+}
+
+Future<void> printUrl(String url) {
+  final done = Completer<void>();
+  final frame = web.HTMLIFrameElement()
+    ..src = url
+    ..style.position = 'fixed'
+    ..style.right = '0'
+    ..style.bottom = '0'
+    ..style.width = '0'
+    ..style.height = '0'
+    ..style.border = '0';
+  frame.addEventListener(
+    'load',
+    ((web.Event _) {
+      // Give the PDF viewer a moment to lay out before printing.
+      Timer(const Duration(milliseconds: 400), () {
+        try {
+          frame.contentWindow?.focus();
+          frame.contentWindow?.print();
+        } catch (_) {
+          web.window.open(url, '_blank');
+        }
+        Timer(const Duration(minutes: 2), () => frame.remove());
+        if (!done.isCompleted) done.complete();
+      });
+    }).toJS,
+  );
+  web.document.body?.append(frame);
+  return done.future;
+}
+
+Future<Uint8List?> fetchBytes(String url) async {
+  try {
+    final res = await web.window.fetch(url.toJS).toDart;
+    if (!res.ok) return null;
+    final buffer = await res.arrayBuffer().toDart;
+    return buffer.toDart.asUint8List();
+  } catch (_) {
+    return null;
+  }
+}
+
+const _podiumChannel = 'karate-lam-dong-podium';
+
+void broadcastPodium(String message) {
+  final channel = web.BroadcastChannel(_podiumChannel);
+  channel.postMessage(message.toJS);
+  channel.close();
+}
+
+void Function() listenPodium(void Function(String message) onMessage) {
+  final channel = web.BroadcastChannel(_podiumChannel);
+  channel.onmessage = ((web.MessageEvent e) {
+    final data = e.data;
+    if (data.isA<JSString>()) onMessage((data as JSString).toDart);
+  }).toJS;
+  return () => channel.close();
+}
+
+void openWindow(String url, String name) {
+  web.window.open(url, name, 'popup=yes,width=1280,height=760');
+}

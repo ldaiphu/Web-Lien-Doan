@@ -4,13 +4,15 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_content.dart';
 import 'package:presentation/screen/admin/admin_events.dart';
+import 'package:presentation/screen/admin/board_admin.dart';
+import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/screen/contact/contact_dialogs.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Federation workspace in tabs; what each role sees depends on master / admin / viewer.
+/// Federation workspace in tabs; each tab needs its own right (master sees every tab).
 class AdminPage extends StatefulWidget {
   const AdminPage({super.key});
 
@@ -25,7 +27,7 @@ class _AdminPageState extends State<AdminPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     if (state.restoring) return const Center(child: CircularProgressIndicator());
-    const header = AppPageHeader(eyebrow: 'Liên đoàn Karate Lâm Đồng', title: 'Quản trị viên');
+    const header = AppPageHeader(eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng', title: 'Quản trị viên');
     if (state.isClub) {
       return PageBody(children: [
         header,
@@ -61,22 +63,36 @@ class _AdminPageState extends State<AdminPage> {
       ]);
     }
     final tabs = <(IconData, String, Widget)>[
-      if (state.canManage) ...[
-        (Icons.groups_outlined, 'Câu lạc bộ & HLV', const Column(children: [_ClubsSection(), SizedBox(height: 18), _CoachesSection()])),
+      if (state.canManageClubs) ...[
+        (Icons.groups_outlined, 'CLB & tài khoản', const Column(children: [_ClubsSection(), SizedBox(height: 18), _CoachesSection()])),
+        (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
+      ],
+      if (state.canManageTournaments)
         (Icons.emoji_events_outlined, 'Giải đấu', const Column(children: [TournamentsAdmin(), SizedBox(height: 18), RegistrationsAdmin()])),
-        (Icons.workspace_premium_outlined, 'Thi thăng đai', const ExamsAdmin()),
-        (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
-      ] else
-        (Icons.assignment_outlined, 'Đăng ký thi đấu', const RegistrationsAdmin()),
-      (Icons.file_download_outlined, 'Xuất dữ liệu', const ExportAdmin()),
+      if (state.canManageExams) (Icons.workspace_premium_outlined, 'Thi thăng đai', const ExamsAdmin()),
+      if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
+      if (state.canExport) (Icons.file_download_outlined, 'Xuất dữ liệu', const ExportAdmin()),
       if (state.isMaster) (Icons.manage_accounts_outlined, 'Tài khoản quản trị', const StaffAdmin()),
     ];
+    if (tabs.isEmpty) {
+      return PageBody(children: [
+        header,
+        const SizedBox(height: 24),
+        AppPanel(
+          child: AppEmptyState(
+            icon: Icons.lock_outline_rounded,
+            title: 'Không có mục quản trị',
+            message: '${state.sessionLabel}: ${state.staffRole?.description ?? ''}.',
+          ),
+        ),
+      ]);
+    }
     final tab = _tab.clamp(0, tabs.length - 1);
     return PageBody(children: [
       AppPageHeader(
-        eyebrow: 'Liên đoàn Karate Lâm Đồng',
-        title: 'Không gian quản trị',
-        subtitle: '${state.staffRole?.label ?? ''} · ${state.session.email ?? ''} — ${state.staffRole?.description ?? ''}',
+        eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
+        title: 'Quản trị viên',
+        subtitle: '${state.sessionLabel} — ${state.staffRole?.description ?? ''}',
         trailing: AppOutlineButton(label: 'Đăng xuất', icon: Icons.logout_rounded, onPressed: state.signOut),
       ),
       const SizedBox(height: 20),
@@ -128,6 +144,9 @@ class _ClubsSectionState extends State<_ClubsSection> {
   final _code = TextEditingController();
   final _expiry = TextEditingController();
   String? _clubId;
+
+  /// false: club code (up to 3 accounts: trưởng CLB, HLV, trợ giảng); true: tournament-only code.
+  bool _tournamentCode = false;
   bool _adding = false;
   bool _savingCode = false;
 
@@ -185,21 +204,25 @@ class _ClubsSectionState extends State<_ClubsSection> {
       return;
     }
     setState(() => _savingCode = true);
-    final name = AppScope.read(context).clubName(_clubId);
+    final state = AppScope.read(context);
+    final name = state.clubName(_clubId);
     final ok = await runWithFeedback(
       context,
-      () => AppScope.read(context).setClubCode(_clubId!, code, expires!),
-      success: 'Đã cập nhật mã xác nhận cho $name.',
+      () => _tournamentCode ? state.setTournamentCode(_clubId!, code, expires!) : state.setClubCode(_clubId!, code, expires!),
+      success: _tournamentCode ? 'Đã cập nhật mã giải đấu cho $name.' : 'Đã cập nhật mã câu lạc bộ cho $name.',
     );
     if (ok) _code.clear();
     if (mounted) setState(() => _savingCode = false);
   }
 
-  void _editCode(Club c) {
+  void _editCode(Club c, bool tournament) {
+    final code = tournament ? c.tournamentCode : c.accessCode;
+    final expires = tournament ? c.tournamentCodeExpiresAt : c.codeExpiresAt;
     setState(() {
       _clubId = c.id;
-      _code.text = c.accessCode ?? _randomCode();
-      _expiry.text = c.codeExpiresAt == null ? formatDate(DateTime.now().add(const Duration(days: 30))) : formatDate(c.codeExpiresAt!.toLocal());
+      _tournamentCode = tournament;
+      _code.text = code ?? _randomCode();
+      _expiry.text = formatDate((expires ?? DateTime.now().add(const Duration(days: 30))).toLocal());
     });
   }
 
@@ -222,15 +245,21 @@ class _ClubsSectionState extends State<_ClubsSection> {
     await runWithFeedback(context, () => AppScope.read(context).renameClub(c.id, name), success: 'Đã sửa tên câu lạc bộ.');
   }
 
-  Future<void> _revoke(Club c) async {
+  Future<void> _revoke(Club c, bool tournament) async {
     final ok = await confirmDialog(
       context,
-      title: 'Thu hồi mã',
-      message: 'Thu hồi mã của ${c.name}? Các phiên đang mở của câu lạc bộ này sẽ mất quyền truy cập ngay.',
+      title: tournament ? 'Thu hồi mã giải đấu' : 'Thu hồi mã câu lạc bộ',
+      message: 'Thu hồi ${tournament ? 'mã giải đấu' : 'mã câu lạc bộ'} của ${c.name}? '
+          'Không tạo thêm tài khoản bằng mã này được nữa; tài khoản đã tạo vẫn giữ nguyên.',
       confirmLabel: 'Thu hồi',
     );
     if (!ok || !mounted) return;
-    await runWithFeedback(context, () => AppScope.read(context).revokeClubCode(c.id), success: 'Đã thu hồi mã.');
+    final state = AppScope.read(context);
+    await runWithFeedback(
+      context,
+      () => tournament ? state.revokeTournamentCode(c.id) : state.revokeClubCode(c.id),
+      success: 'Đã thu hồi mã.',
+    );
   }
 
   Future<void> _delete(Club c) async {
@@ -251,7 +280,8 @@ class _ClubsSectionState extends State<_ClubsSection> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const AppSectionHeader(
           title: 'Câu lạc bộ & mã đăng ký',
-          note: 'Thêm câu lạc bộ, cấp mã và thời hạn. HLV dùng mã này để tự tạo tài khoản; đổi mã hoặc thu hồi không ảnh hưởng tài khoản đã tạo.',
+          note: 'Mã câu lạc bộ: tạo được 3 tài khoản (Trưởng CLB, HLV, Trợ giảng) dùng mọi trang của câu lạc bộ. '
+              'Mã giải đấu: chỉ tạo tài khoản đăng ký thi đấu ở trang Giải đấu. Đổi mã hoặc thu hồi không ảnh hưởng tài khoản đã tạo.',
         ),
         const SizedBox(height: 18),
         FormRow(children: [
@@ -267,6 +297,19 @@ class _ClubsSectionState extends State<_ClubsSection> {
         const SizedBox(height: 18),
         const Divider(height: 1, color: UIColor.line),
         const SizedBox(height: 18),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.groups_outlined, size: 18), label: Text('Mã câu lạc bộ (3 tài khoản)')),
+              ButtonSegment(value: true, icon: Icon(Icons.emoji_events_outlined, size: 18), label: Text('Mã giải đấu')),
+            ],
+            selected: {_tournamentCode},
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => setState(() => _tournamentCode = v.first),
+          ),
+        ),
+        const SizedBox(height: 14),
         FormRow(children: [
           AppDropdown<String>(
             label: 'Câu lạc bộ',
@@ -303,7 +346,12 @@ class _ClubsSectionState extends State<_ClubsSection> {
         const SizedBox(height: 14),
         Align(
           alignment: Alignment.centerLeft,
-          child: AppButton(label: 'Lưu mã xác nhận', icon: Icons.key_outlined, loading: _savingCode, onPressed: _saveCode),
+          child: AppButton(
+            label: _tournamentCode ? 'Lưu mã giải đấu' : 'Lưu mã câu lạc bộ',
+            icon: Icons.key_outlined,
+            loading: _savingCode,
+            onPressed: _saveCode,
+          ),
         ),
         const SizedBox(height: 18),
         if (state.clubs.isEmpty)
@@ -317,9 +365,9 @@ class _ClubsSectionState extends State<_ClubsSection> {
 
 class _ClubRow extends StatelessWidget {
   final Club club;
-  final ValueChanged<Club> onCode;
+  final void Function(Club club, bool tournament) onCode;
   final ValueChanged<Club> onRename;
-  final ValueChanged<Club> onRevoke;
+  final void Function(Club club, bool tournament) onRevoke;
   final ValueChanged<Club> onDelete;
 
   const _ClubRow({required this.club, required this.onCode, required this.onRename, required this.onRevoke, required this.onDelete});
@@ -329,11 +377,23 @@ class _ClubRow extends StatelessWidget {
     final state = AppScope.of(context);
     final c = club;
     final contact = state.contactFor(c.id);
-    final status = c.accessCode == null
-        ? const AppPill('Chưa cấp mã', red: true)
-        : c.hasActiveCode
-            ? AppPill('Còn hạn đến ${formatDateTime(c.codeExpiresAt)}')
+    Widget status(String? code, bool active, DateTime? expires) => code == null
+        ? const AppPill('Chưa cấp', red: true)
+        : active
+            ? AppPill('Còn hạn đến ${formatDate(expires?.toLocal())}')
             : const AppPill('Đã hết hạn', red: true);
+    Widget codeLine(String label, String? code, bool active, DateTime? expires) => Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('$label:', style: AppTextStyle.small),
+            if (code != null) SelectableText(code, style: AppTextStyle.small.copyWith(fontWeight: FontWeight.w700)),
+            status(code, active, expires),
+          ],
+        );
+    final accounts = state.coaches.where((x) => x.clubId == c.id).toList();
+    final full = accounts.where((x) => x.fullAccess).length;
     return Container(
       margin: const EdgeInsets.only(top: 9),
       padding: const EdgeInsets.all(12),
@@ -347,8 +407,8 @@ class _ClubRow extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(c.name, style: AppTextStyle.bodyStrong),
             Text(
-              '${state.athletes.where((a) => a.clubId == c.id).length} hồ sơ · '
-              '${state.coaches.where((x) => x.clubId == c.id).length} tài khoản HLV',
+              '${state.athletes.where((a) => a.clubId == c.id).length} hồ sơ · $full/3 tài khoản CLB'
+              '${accounts.length > full ? ' · ${accounts.length - full} tài khoản giải đấu' : ''}',
               style: AppTextStyle.small,
             ),
             if (contact != null && contact.hasContact)
@@ -356,14 +416,16 @@ class _ClubRow extends StatelessWidget {
             else
               Text('Chưa có địa chỉ, số điện thoại trong danh bạ', style: AppTextStyle.small.copyWith(color: UIColor.warning)),
             const SizedBox(height: 5),
-            Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              if (c.accessCode != null) SelectableText('Mã: ${c.accessCode}', style: AppTextStyle.small.copyWith(fontWeight: FontWeight.w700)),
-              status,
-            ]),
+            codeLine('Mã CLB', c.accessCode, c.hasActiveCode, c.codeExpiresAt),
+            const SizedBox(height: 4),
+            codeLine('Mã giải đấu', c.tournamentCode, c.hasActiveTournamentCode, c.tournamentCodeExpiresAt),
           ]),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            AppOutlineButton(label: 'Đặt mã', compact: true, onPressed: () => onCode(c)),
-            if (c.accessCode != null) AppOutlineButton(label: 'Thu hồi', compact: true, onPressed: () => onRevoke(c)),
+            AppOutlineButton(label: 'Mã CLB', icon: Icons.key_outlined, compact: true, onPressed: () => onCode(c, false)),
+            AppOutlineButton(label: 'Mã giải', icon: Icons.emoji_events_outlined, compact: true, onPressed: () => onCode(c, true)),
+            if (c.accessCode != null) AppOutlineButton(label: 'Thu hồi mã CLB', compact: true, onPressed: () => onRevoke(c, false)),
+            if (c.tournamentCode != null)
+              AppOutlineButton(label: 'Thu hồi mã giải', compact: true, onPressed: () => onRevoke(c, true)),
             AppOutlineButton(label: 'Đổi tên', compact: true, onPressed: () => onRename(c)),
             if (contact != null)
               AppOutlineButton(
@@ -381,69 +443,46 @@ class _ClubRow extends StatelessWidget {
 }
 
 
-// ------------------------------------------------------------------ coach accounts
+// ------------------------------------------------------------------ club accounts
 
 class _CoachesSection extends StatelessWidget {
   const _CoachesSection();
 
-  Future<void> _move(BuildContext context, Coach c) async {
-    final state = AppScope.read(context);
-    String? clubId = c.clubId;
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AppDialog(
-          title: 'Chuyển câu lạc bộ',
-          subtitle: 'HLV ${c.fullName}',
-          maxWidth: 460,
-          body: AppDropdown<String>(
-            label: 'Câu lạc bộ mới',
-            value: clubId,
-            items: [for (final x in state.clubs) (x.id, x.name)],
-            onChanged: (v) => setLocal(() => clubId = v),
-          ),
-          actions: [
-            AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(ctx).pop()),
-            AppButton(label: 'Chuyển', onPressed: () => Navigator.of(ctx).pop(clubId)),
-          ],
-        ),
-      ),
-    );
-    if (picked == null || picked == c.clubId || !context.mounted) return;
-    await runWithFeedback(context, () => state.updateCoach(c.userId, clubId: picked), success: 'Đã chuyển HLV sang ${state.clubName(picked)}.');
-  }
-
   Future<void> _remove(BuildContext context, Coach c) async {
     final ok = await confirmDialog(
       context,
-      title: 'Gỡ tài khoản HLV',
-      message: 'Gỡ ${c.fullName} (${c.email}) khỏi ${AppScope.read(context).clubName(c.clubId)}? '
-          'Tài khoản không còn truy cập dữ liệu câu lạc bộ. Hồ sơ võ sinh vẫn được giữ.',
+      title: 'Gỡ tài khoản',
+      message: 'Gỡ ${c.fullName} (${loginName(c.email)}) khỏi ${AppScope.read(context).clubName(c.clubId)}? '
+          'Tài khoản không còn truy cập dữ liệu câu lạc bộ. Hồ sơ thành viên vẫn được giữ.',
       confirmLabel: 'Gỡ',
     );
     if (!ok || !context.mounted) return;
-    await runWithFeedback(context, () => AppScope.read(context).removeCoach(c.userId), success: 'Đã gỡ tài khoản HLV.');
+    await runWithFeedback(context, () => AppScope.read(context).removeCoach(c.userId), success: 'Đã gỡ tài khoản.');
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    int rank(Coach c) => c.fullAccess ? MemberPosition.values.indexOf(c.position ?? MemberPosition.coach) : 9;
     final coaches = [...state.coaches]..sort((a, b) {
         final c = compareVi(state.clubName(a.clubId), state.clubName(b.clubId));
-        return c != 0 ? c : compareVi(a.fullName, b.fullName);
+        if (c != 0) return c;
+        final r = rank(a).compareTo(rank(b));
+        return r != 0 ? r : compareVi(a.fullName, b.fullName);
       });
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
-          title: 'Tài khoản huấn luyện viên',
-          note: '${coaches.length} tài khoản. HLV tự đăng ký bằng mã câu lạc bộ; khóa tài khoản để tạm ngừng quyền truy cập.',
+          title: 'Tài khoản câu lạc bộ',
+          note: '${coaches.length} tài khoản. Sửa họ tên, số điện thoại, chức vụ, câu lạc bộ; đặt lại mật khẩu khi người dùng quên '
+              '(mật khẩu không được lưu, chỉ hiển thị một lần).',
         ),
         const SizedBox(height: 8),
         if (coaches.isEmpty)
           const AppEmptyState(
             icon: Icons.sports_martial_arts_rounded,
-            title: 'Chưa có HLV nào đăng ký',
-            message: 'Gửi mã câu lạc bộ cho HLV để họ tự tạo tài khoản ở trang chủ.',
+            title: 'Chưa có tài khoản nào',
+            message: 'Gửi mã câu lạc bộ cho Trưởng CLB / HLV / Trợ giảng để họ tự tạo tài khoản ở trang chủ.',
           )
         else
           for (final c in coaches)
@@ -461,8 +500,11 @@ class _CoachesSection extends StatelessWidget {
                     AppIconBadge(Icons.sports_martial_arts_rounded, red: !c.active, size: 36),
                     const SizedBox(width: 10),
                     Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(c.fullName, style: AppTextStyle.bodyStrong),
-                      Text([c.email, ?c.phone].join(' · '), style: AppTextStyle.small),
+                      Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        Text(c.fullName, style: AppTextStyle.bodyStrong),
+                        AppPill(c.accountLabel, red: !c.fullAccess),
+                      ]),
+                      Text(['Đăng nhập: ${loginName(c.email)}', ?c.phone].join(' · '), style: AppTextStyle.small),
                       Text(
                         '${state.clubName(c.clubId)} · đăng nhập gần nhất ${formatDateTime(c.lastSignInAt)}',
                         style: AppTextStyle.small,
@@ -472,6 +514,18 @@ class _CoachesSection extends StatelessWidget {
                   Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     c.active ? const AppPill('Đang hoạt động') : const AppPill('Đã khóa', red: true),
                     AppOutlineButton(
+                      label: 'Sửa',
+                      icon: Icons.edit_outlined,
+                      compact: true,
+                      onPressed: () => showDialog(context: context, builder: (_) => _AccountDialog(account: c)),
+                    ),
+                    AppOutlineButton(
+                      label: 'Đặt lại mật khẩu',
+                      icon: Icons.key_outlined,
+                      compact: true,
+                      onPressed: () => showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email)),
+                    ),
+                    AppOutlineButton(
                       label: c.active ? 'Khóa' : 'Mở khóa',
                       compact: true,
                       onPressed: () => runWithFeedback(
@@ -480,13 +534,111 @@ class _CoachesSection extends StatelessWidget {
                         success: c.active ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.',
                       ),
                     ),
-                    AppOutlineButton(label: 'Chuyển CLB', compact: true, onPressed: () => _move(context, c)),
                     AppOutlineButton(label: 'Gỡ', compact: true, danger: true, onPressed: () => _remove(context, c)),
                   ]),
                 ],
               ),
             ),
       ]),
+    );
+  }
+}
+
+/// Edits a club account: name, phone, position (club code accounts) and club.
+class _AccountDialog extends StatefulWidget {
+  final Coach account;
+
+  const _AccountDialog({required this.account});
+
+  @override
+  State<_AccountDialog> createState() => _AccountDialogState();
+}
+
+class _AccountDialogState extends State<_AccountDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.account.fullName);
+  late final _phone = TextEditingController(text: widget.account.phone);
+  late MemberPosition? _position = widget.account.position ?? (widget.account.fullAccess ? MemberPosition.coach : null);
+  late String _clubId = widget.account.clubId;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    final a = widget.account;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await AppScope.read(context).updateCoach(
+        a.userId,
+        fullName: _name.text.trim() == a.fullName ? null : _name.text.trim(),
+        phone: _phone.text.trim() == (a.phone ?? '') ? null : _phone.text.trim(),
+        position: _position == a.position ? null : _position,
+        clubId: _clubId == a.clubId ? null : _clubId,
+      );
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã cập nhật tài khoản.')));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final a = widget.account;
+    return AppDialog(
+      title: 'Sửa tài khoản',
+      subtitle: 'Đăng nhập: ${loginName(a.email)} · ${a.accountLabel}',
+      maxWidth: 560,
+      body: Form(
+        key: _form,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          FormRow(children: [
+            AppTextField(
+              label: 'Họ và tên *',
+              controller: _name,
+              maxLength: 120,
+              validator: (v) => (v == null || v.trim().isEmpty) ? 'Không được để trống.' : null,
+            ),
+            AppTextField(label: 'Số điện thoại', controller: _phone, maxLength: 20, keyboardType: TextInputType.phone),
+          ]),
+          const SizedBox(height: 16),
+          FormRow(children: [
+            if (a.fullAccess)
+              AppDropdown<MemberPosition>(
+                label: 'Chức vụ',
+                value: _position,
+                items: [for (final p in MemberPosition.accountPositions) (p, p.label)],
+                onChanged: (v) => setState(() => _position = v),
+              ),
+            AppDropdown<String>(
+              label: 'Câu lạc bộ',
+              value: _clubId,
+              items: [for (final c in state.clubs) (c.id, c.name)],
+              onChanged: (v) => setState(() => _clubId = v ?? _clubId),
+            ),
+          ]),
+          if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
+        ]),
+      ),
+      actions: [
+        AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
+        AppButton(label: 'Lưu', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
+      ],
     );
   }
 }

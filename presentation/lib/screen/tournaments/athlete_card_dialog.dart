@@ -17,7 +17,8 @@ const double _logoCenterX = 125.75 / 627;
 const double _logoCenterY = 119.75 / 799;
 const double _logoSize = 88;
 
-/// Shows the printable athlete card for one person's registrations in a tournament.
+/// Shows the printable athlete (VĐV) or coach (HLV) card for one person's registrations
+/// in a tournament, on the tournament's own card template when the federation uploaded one.
 Future<void> showAthleteCard(BuildContext context, List<Registration> group) =>
     showDialog(context: context, builder: (_) => _AthleteCardDialog(group: group));
 
@@ -41,7 +42,8 @@ class _AthleteCardDialogState extends State<_AthleteCardDialog> {
       final image = await render.toImage(pixelRatio: 3);
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
       final name = widget.group.first.fullName.trim().replaceAll(RegExp(r'\s+'), '_');
-      downloadBytes(png!.buffer.asUint8List(), 'the_vdv_$name.png', 'image/png');
+      final kind = widget.group.first.isCoach ? 'hlv' : 'vdv';
+      downloadBytes(png!.buffer.asUint8List(), 'the_${kind}_$name.png', 'image/png');
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Không thể tạo ảnh thẻ. Vui lòng thử lại.')));
@@ -57,7 +59,11 @@ class _AthleteCardDialogState extends State<_AthleteCardDialog> {
     final first = widget.group.first;
     final photo = widget.group.map((r) => r.portraitPath).whereType<String>().firstOrNull ??
         state.athleteById(first.athleteId)?.portraitPath;
-    final categories = {for (final r in widget.group) r.category}.join(', ');
+    final coach = first.isCoach;
+    final tournament = state.tournamentById(first.tournamentId);
+    final template = coach ? tournament?.coachCardPath : tournament?.athleteCardPath;
+    final categories = {for (final r in widget.group) coach ? r.category : (tournament?.categoryLabel(r.category) ?? r.category)}
+        .join(', ');
     Widget row(String label, String value) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Text.rich(TextSpan(children: [
@@ -73,14 +79,37 @@ class _AthleteCardDialogState extends State<_AthleteCardDialog> {
         height: _cardH,
         child: Stack(children: [
           const Positioned.fill(child: ColoredBox(color: UIColor.cardBg)),
-          Positioned.fill(child: Image.asset('assets/images/athlete_card_bg.png', fit: BoxFit.fill)),
-          // The background carries a redrawn emblem; cover it with the official one, kept round
-          // (the background is stretched to the card ratio, so its own badge is slightly oval).
-          Positioned(
-            left: _cardW * _logoCenterX - _logoSize / 2,
-            top: _cardH * _logoCenterY - _logoSize / 2,
-            child: const FederationLogo(size: _logoSize),
-          ),
+          if (template != null)
+            Positioned.fill(
+              child: Image.network(
+                state.publicImageUrl(template),
+                fit: BoxFit.fill,
+                errorBuilder: (_, _, _) => Image.asset('assets/images/athlete_card_bg.png', fit: BoxFit.fill),
+              ),
+            )
+          else ...[
+            Positioned.fill(child: Image.asset('assets/images/athlete_card_bg.png', fit: BoxFit.fill)),
+            // The background carries a redrawn emblem; cover it with the official one, kept round
+            // (the background is stretched to the card ratio, so its own badge is slightly oval).
+            Positioned(
+              left: _cardW * _logoCenterX - _logoSize / 2,
+              top: _cardH * _logoCenterY - _logoSize / 2,
+              child: const FederationLogo(size: _logoSize),
+            ),
+            // The default background says "VẬN ĐỘNG VIÊN"; coaches get their own label over it.
+            if (coach)
+              Positioned(
+                left: _cardW * 0.08,
+                right: _cardW * 0.08,
+                top: _cardH * 0.845,
+                height: _cardH * 0.085,
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: UIColor.white, borderRadius: BorderRadius.circular(10)),
+                  child: Text('HUẤN LUYỆN VIÊN', style: AppTextStyle.banner.copyWith(fontSize: 24, color: UIColor.red)),
+                ),
+              ),
+          ],
           Positioned(
             left: _cardW * 0.07,
             right: _cardW * 0.07,
@@ -103,7 +132,7 @@ class _AthleteCardDialogState extends State<_AthleteCardDialog> {
                   row('Họ và tên', first.fullName),
                   row('Năm sinh', '${first.birthYear}'),
                   row('Đơn vị', state.clubName(first.clubId)),
-                  row('Nội dung', categories),
+                  row(coach ? 'Chức danh' : 'Nội dung', categories),
                 ]),
               ),
             ]),
@@ -113,8 +142,8 @@ class _AthleteCardDialogState extends State<_AthleteCardDialog> {
     );
 
     return AppDialog(
-      title: 'Thẻ vận động viên',
-      subtitle: state.tournamentById(first.tournamentId)?.name,
+      title: coach ? 'Thẻ huấn luyện viên' : 'Thẻ vận động viên',
+      subtitle: tournament?.name,
       maxWidth: 470,
       body: Column(children: [
         FittedBox(child: card),

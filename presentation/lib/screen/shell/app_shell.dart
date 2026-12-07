@@ -8,6 +8,7 @@ import 'package:presentation/screen/home/home_page.dart';
 import 'package:presentation/screen/overview/overview_page.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/screen/shell/notification_bell.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -26,7 +27,7 @@ const _navGroups = [
   (
     'CÂU LẠC BỘ',
     [
-      (AppPage.athletes, Icons.people_outline_rounded, 'Hồ sơ võ sinh'),
+      (AppPage.athletes, Icons.people_outline_rounded, 'Hồ sơ thành viên'),
       (AppPage.documents, Icons.folder_copy_outlined, 'Văn bản'),
     ]
   ),
@@ -37,8 +38,27 @@ const _navGroups = [
 ];
 
 /// Sidebar (wide) or app bar + drawer (narrow) around the current page.
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({super.key});
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  bool _askingPassword = false;
+
+  /// Opened from a password reset email: ask for the new password once.
+  void _maybeAskPassword(AppState state) {
+    if (!state.recoveringPassword || _askingPassword) return;
+    _askingPassword = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showChangePasswordDialog(context, fromResetLink: true);
+      _askingPassword = false;
+      if (mounted) AppScope.read(context).cancelPasswordRecovery();
+    });
+  }
 
   Widget _page(AppPage page) => switch (page) {
         AppPage.home => const HomePage(),
@@ -54,6 +74,7 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    _maybeAskPassword(state);
     final body = KeyedSubtree(key: ValueKey(state.page), child: _page(state.page));
     if (isWide(context)) {
       return Scaffold(
@@ -73,17 +94,19 @@ class AppShell extends StatelessWidget {
           const FederationLogo(size: 36),
           const SizedBox(width: 10),
           Expanded(
-            child: Text('LIÊN ĐOÀN KARATE LÂM ĐỒNG', style: AppTextStyle.brand, overflow: TextOverflow.ellipsis),
+            child: Text('LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG', style: AppTextStyle.brand, overflow: TextOverflow.ellipsis),
           ),
         ]),
         actions: [
+          if (state.hasDataAccess) const NotificationBell(onDark: true),
           if (state.hasDataAccess)
             PopupMenuButton<String>(
               tooltip: 'Tài khoản',
               icon: const Icon(Icons.account_circle_outlined),
-              onSelected: (_) => _signOut(state),
+              onSelected: (v) => v == 'pw' ? showChangePasswordDialog(context) : _signOut(state),
               itemBuilder: (_) => [
                 PopupMenuItem(enabled: false, child: Text(state.sessionLabel, style: AppTextStyle.small)),
+                if (state.session.email != null) const PopupMenuItem(value: 'pw', child: Text('Đổi mật khẩu')),
                 const PopupMenuItem(value: 'out', child: Text('Đăng xuất')),
               ],
             )
@@ -125,6 +148,10 @@ class Sidebar extends StatelessWidget {
       if (inDrawer) Navigator.of(context).pop();
     }
 
+    final groups = [
+      for (final (group, items) in _navGroups)
+        if (items.any((i) => state.canOpen(i.$1))) (group, items),
+    ];
     final column = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 4, 10, 24),
@@ -133,21 +160,25 @@ class Sidebar extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('LIÊN ĐOÀN KARATE\nLÂM ĐỒNG', style: AppTextStyle.brand),
+              Text('LIÊN ĐOÀN KARATE\nTỈNH LÂM ĐỒNG', style: AppTextStyle.brand),
               const SizedBox(height: 3),
-              Text('Hồ sơ võ sinh & vận động viên', style: AppTextStyle.brandSub),
+              Text('Tinh thần võ đạo – kết nối CLB', style: AppTextStyle.brandSub),
             ]),
           ),
         ]),
       ),
       const Divider(height: 1, color: UIColor.sidebarLine),
-      for (final (group, items) in _navGroups) ...[
+      if (state.hasDataAccess) ...[
+        const SizedBox(height: 12),
+        NotificationNavItem(onOpened: inDrawer ? () => Navigator.of(context).pop() : null),
+      ],
+      for (final (group, items) in groups) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 20, 12, 8),
           child: Text(group, style: AppTextStyle.navLabel),
         ),
         for (final (page, icon, label) in items)
-          _NavLink(icon: icon, label: label, active: state.page == page, onTap: () => open(page)),
+          if (state.canOpen(page)) _NavLink(icon: icon, label: label, active: state.page == page, onTap: () => open(page)),
       ],
       const Spacer(),
       const SizedBox(height: 20),
@@ -163,6 +194,12 @@ class Sidebar extends StatelessWidget {
             Expanded(
               child: Text(state.sessionLabel, style: AppTextStyle.brandSub, maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
+            if (state.session.email != null)
+              IconButton(
+                tooltip: 'Đổi mật khẩu',
+                onPressed: () => showChangePasswordDialog(context),
+                icon: const Icon(Icons.key_rounded, size: 17, color: UIColor.sidebarText),
+              ),
             IconButton(
               tooltip: 'Đăng xuất',
               onPressed: () => _signOut(state),
@@ -176,7 +213,7 @@ class Sidebar extends StatelessWidget {
           child: OutlinedButton.icon(
             onPressed: () => showAccessDialog(context),
             icon: const Icon(Icons.login_rounded, size: 17),
-            label: Text('Đăng nhập · Đăng ký HLV', style: AppTextStyle.nav.copyWith(color: UIColor.white)),
+            label: Text('Đăng nhập · Đăng ký', style: AppTextStyle.nav.copyWith(color: UIColor.white)),
             style: OutlinedButton.styleFrom(
               foregroundColor: UIColor.white,
               side: const BorderSide(color: UIColor.sidebarLine),
@@ -188,7 +225,7 @@ class Sidebar extends StatelessWidget {
       const Divider(height: 1, color: UIColor.sidebarLine),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
-        child: Text('Hồ sơ võ sinh và vận động viên\nLiên đoàn Karate Lâm Đồng', style: AppTextStyle.sideFooter),
+        child: Text('Hồ sơ thành viên và vận động viên\nLiên đoàn Karate tỉnh Lâm Đồng', style: AppTextStyle.sideFooter),
       ),
     ]);
 

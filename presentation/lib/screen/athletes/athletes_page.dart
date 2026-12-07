@@ -7,7 +7,8 @@ import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Club athlete profiles (club code required; admins see every club).
+/// Club member profiles ("Hồ sơ thành viên"): trưởng CLB, HLV, trợ giảng, võ sinh in that order
+/// (club account required; federation staff with viewing rights see every club).
 class AthletesPage extends StatefulWidget {
   const AthletesPage({super.key});
 
@@ -18,6 +19,7 @@ class AthletesPage extends StatefulWidget {
 class _AthletesPageState extends State<AthletesPage> {
   final _search = TextEditingController();
   String? _belt;
+  MemberPosition? _position;
 
   /// Profile cards with portraits (default) or the Canva-style table / phone list.
   bool _cards = true;
@@ -44,20 +46,30 @@ class _AthletesPageState extends State<AthletesPage> {
     if (state.restoring) return const Center(child: CircularProgressIndicator());
     if (!state.hasDataAccess) {
       return const PageBody(children: [
-        AppPageHeader(eyebrow: 'Liên đoàn Karate Lâm Đồng', title: 'Hồ sơ'),
+        AppPageHeader(eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng', title: 'Hồ sơ thành viên'),
         SizedBox(height: 24),
         AccessGate(
-          message: 'Huấn luyện viên đăng nhập để xem và cập nhật hồ sơ võ sinh của câu lạc bộ; cán bộ liên đoàn đăng nhập để xem toàn bộ.',
+          message: 'Tài khoản câu lạc bộ đăng nhập để xem và cập nhật hồ sơ thành viên; cán bộ liên đoàn đăng nhập để xem toàn bộ.',
         ),
       ]);
     }
 
     final all = state.visibleAthletes;
-    final belts = {for (final a in all) ?a.beltRank}.toList()..sort(compareVi);
+    final belts = [for (final b in kBeltRanks) if (all.any((a) => a.beltRank == b)) b];
     final query = _search.text;
     final items = all.where((a) {
       if (_belt != null && a.beltRank != _belt) return false;
-      final text = [a.fullName, '${a.birthYear}', a.phone, a.beltRank, a.gender, state.clubName(a.clubId), a.beltCertificateNo]
+      if (_position != null && a.position != _position) return false;
+      final text = [
+        a.fullName,
+        '${a.birthYear}',
+        a.phone,
+        a.beltRank,
+        a.gender,
+        state.clubName(a.clubId),
+        a.beltCertificateNo,
+        a.positionLabel,
+      ]
           .whereType<String>()
           .join(' ');
       return searchMatches(text, query);
@@ -68,9 +80,9 @@ class _AthletesPageState extends State<AthletesPage> {
 
     return PageBody(children: [
       AppPageHeader(
-        eyebrow: 'Liên đoàn Karate Lâm Đồng',
-        title: 'Hồ sơ',
-        subtitle: 'Hồ sơ võ sinh của câu lạc bộ: ảnh, cấp đai và chứng nhận.',
+        eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
+        title: 'Hồ sơ thành viên',
+        subtitle: 'Trưởng CLB, HLV, trợ giảng và võ sinh: ảnh, chức vụ, cấp đai, giấy chứng nhận và thành tích.',
         trailing: canEdit ? AppButton(label: 'Thêm hồ sơ', icon: Icons.add_rounded, onPressed: () => showAthleteForm(context)) : null,
       ),
       const SizedBox(height: 20),
@@ -105,6 +117,15 @@ class _AthletesPageState extends State<AthletesPage> {
                   hint: 'Tìm theo tên, năm sinh, số điện thoại…',
                   prefixIcon: Icons.search_rounded,
                   onChanged: (_) => setState(() {}),
+                ),
+              ),
+              SizedBox(
+                width: phone ? double.infinity : 180,
+                child: AppDropdown<MemberPosition?>(
+                  value: _position,
+                  hint: 'Tất cả chức vụ',
+                  items: [(null, 'Tất cả chức vụ'), for (final p in MemberPosition.values) (p, p.label)],
+                  onChanged: (v) => setState(() => _position = v),
                 ),
               ),
               SizedBox(
@@ -156,10 +177,11 @@ class _AthletesPageState extends State<AthletesPage> {
           else
             AppTable(
               minWidth: 980,
-              columnWidths: const {0: FixedColumnWidth(76), 9: FixedColumnWidth(140)},
+              columnWidths: const {0: FixedColumnWidth(76), 10: FixedColumnWidth(140)},
               columns: [
                 'Ảnh',
                 'Họ và tên',
+                'Chức vụ',
                 'Năm sinh',
                 'Số điện thoại',
                 'Câu lạc bộ',
@@ -174,12 +196,18 @@ class _AthletesPageState extends State<AthletesPage> {
                   [
                     StorageImage(path: a.portraitPath, width: 36, height: 48, radius: 4),
                     Text(a.fullName, style: AppTextStyle.bodyStrong),
+                    Text(a.positionLabel),
                     Text('${a.birthYear}'),
                     Text(a.phone ?? '—'),
                     Text(state.clubName(a.clubId)),
                     Text(a.gender ?? '—'),
                     Align(alignment: Alignment.centerLeft, child: BeltBadge(a.beltRank)),
-                    StorageImage(path: a.certificatePath, width: 34, height: 48, fit: BoxFit.contain, radius: 2),
+                    a.certificatePaths.isEmpty
+                        ? const Text('—')
+                        : Row(mainAxisSize: MainAxisSize.min, children: [
+                            StorageImage(path: a.certificatePaths.first, width: 56, height: 40, fit: BoxFit.contain, radius: 2),
+                            if (a.certificatePaths.length > 1) Text('  +${a.certificatePaths.length - 1}', style: AppTextStyle.small),
+                          ]),
                     Text(_certText(a)),
                     _RowActions(athlete: a, onDelete: canEdit ? _delete : null),
                   ],
@@ -230,6 +258,7 @@ class _AthleteTile extends StatelessWidget {
     final state = AppScope.of(context);
     final a = athlete;
     final sub = [
+      a.positionLabel,
       '${a.birthYear}',
       ?a.gender,
       if (showClub) state.clubName(a.clubId),

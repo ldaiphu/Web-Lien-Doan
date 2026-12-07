@@ -30,7 +30,7 @@ void main() {
 
     test('is certified with a certificate number or image', () {
       expect(const Athlete(clubId: 'c', fullName: 'x', birthYear: 2000, beltCertificateNo: '123').isCertified, isTrue);
-      expect(const Athlete(clubId: 'c', fullName: 'x', birthYear: 2000, certificatePath: 'c/x.jpg').isCertified, isTrue);
+      expect(const Athlete(clubId: 'c', fullName: 'x', birthYear: 2000, certificatePaths: ['c/x.jpg']).isCertified, isTrue);
     });
   });
 
@@ -51,6 +51,11 @@ void main() {
       'decision_no': null,
       'registration_deadline': null,
       'description': null,
+      'category_ages': <String, dynamic>{},
+      'regulation_path': null,
+      'regulation_name': null,
+      'athlete_card_path': null,
+      'coach_card_path': null,
     });
     expect(t.endDate, DateTime(2027, 3, 14));
   });
@@ -69,6 +74,8 @@ void main() {
   test('federation models parse their database values', () {
     expect(StaffRole.parse('master'), StaffRole.master);
     expect(StaffRole.parse('boss'), isNull);
+    expect(StaffRole.parse('viewer'), StaffRole.generalSecretary);
+    expect(StaffRole.parse('thu_ky_giai'), StaffRole.tournamentSecretary);
     expect(PostCategory.parse('thi_dai'), PostCategory.beltExam);
     expect(Medal.parse('silver').label, 'Huy chương Bạc');
     final doc = ClubDocument.fromJson({
@@ -166,6 +173,141 @@ void main() {
       expect(f.officeName, isNull);
       expect(f.toJson()['phone'], '0263 3822 222');
       expect(f.toJson().containsKey('updated_at'), isFalse);
+    });
+  });
+
+  group('federation update', () {
+    test('legacy belt names map to the new list', () {
+      expect(normalizeBelt('Đai cam 7 Kyu'), 'Đai cam');
+      expect(normalizeBelt('Huyền đai 1 Đẳng'), 'Huyền đai Nhất đẳng');
+      expect(normalizeBelt('Huyền đai 3 Đẳng'), 'Huyền đai Tam đẳng');
+      expect(normalizeBelt('Đai xanh dương 4 Kyu'), 'Đai xanh dương');
+      expect(normalizeBelt('Đai xanh lá 6 Kyu'), 'Đai xanh lá');
+      expect(normalizeBelt('Đai nâu 1 Kyu'), 'Đai nâu cấp 1');
+      expect(normalizeBelt('Đai đỏ'), 'Đai đỏ');
+      expect(normalizeBelt('  '), isNull);
+      expect(normalizeBelt('Đai tím'), isNull);
+      expect(kBeltRanks, hasLength(14));
+      expect(kBeltRanks.last, 'Huyền đai Thất đẳng');
+    });
+
+    test('exam targets are the six colour belts above the current one', () {
+      expect(kExamTargetBelts, ['Đai vàng', 'Đai cam', 'Đai xanh lá', 'Đai xanh dương', 'Đai đỏ', 'Đai nâu cấp 1']);
+      expect(examTargetsAbove('Đai cam'), ['Đai xanh lá', 'Đai xanh dương', 'Đai đỏ', 'Đai nâu cấp 1']);
+      expect(examTargetsAbove(null), kExamTargetBelts);
+      expect(examTargetsAbove('Huyền đai Nhất đẳng'), isEmpty);
+    });
+
+    test('athletes read legacy data and save the new form', () {
+      final a = Athlete.fromJson({
+        'id': 'a1',
+        'club_id': 'c1',
+        'full_name': 'An',
+        'birth_year': 2010,
+        'belt_rank': 'Đai cam 7 Kyu',
+        'certificate_path': 'c1/old.jpg',
+        'certificate_paths': <String>[],
+        'position': 'khac',
+        'position_other': 'Kế toán CLB',
+      });
+      expect(a.beltRank, 'Đai cam');
+      expect(a.certificatePaths, ['c1/old.jpg']);
+      expect(a.positionLabel, 'Kế toán CLB');
+      final json = a.toJson();
+      expect(json['belt_rank'], 'Đai cam');
+      expect(json['certificate_paths'], ['c1/old.jpg']);
+      expect(json['certificate_path'], isNull);
+      expect(json['position'], 'khac');
+      const coach = Athlete(clubId: 'c', fullName: 'B', birthYear: 1990, position: MemberPosition.coach, positionOther: 'x');
+      expect(coach.toJson()['position_other'], isNull);
+    });
+
+    test('members sort by position, then by name', () {
+      const list = [
+        Athlete(clubId: 'c', fullName: 'Võ sinh A', birthYear: 2012),
+        Athlete(clubId: 'c', fullName: 'Trợ giảng', birthYear: 2000, position: MemberPosition.assistant),
+        Athlete(clubId: 'c', fullName: 'Trưởng', birthYear: 1980, position: MemberPosition.clubHead),
+        Athlete(clubId: 'c', fullName: 'HLV', birthYear: 1985, position: MemberPosition.coach),
+      ];
+      final sorted = [...list]..sort((a, b) => compareMembers(a, b, (x, y) => x.compareTo(y)));
+      expect(sorted.map((a) => a.position), [
+        MemberPosition.clubHead,
+        MemberPosition.coach,
+        MemberPosition.assistant,
+        MemberPosition.student,
+      ]);
+    });
+
+    test('usernames sign in with the internal domain', () {
+      expect(loginToEmail(' KeToan01 '), 'ketoan01@$kUsernameDomain');
+      expect(loginToEmail('a@b.vn'), 'a@b.vn');
+      expect(loginName('ketoan01@$kUsernameDomain'), 'ketoan01');
+      expect(loginName('a@b.vn'), 'a@b.vn');
+      expect(isValidUsername('ke.toan_1'), isTrue);
+      expect(isValidUsername('ab'), isFalse);
+      expect(isValidUsername('có dấu'), isFalse);
+      final m = StaffMember.fromJson({'user_id': 'u', 'email': 'x@y.z', 'role': 'master', 'master_slot': 2});
+      expect(m.roleLabel, 'Master 2');
+    });
+
+    test('categories carry an age group', () {
+      final t = Tournament.fromJson({
+        'id': 't1',
+        'name': 'Giải',
+        'start_date': '2027-05-01',
+        'days': 2,
+        'categories': ['Kata nam', 'Kumite nữ'],
+        'category_ages': {
+          'Kata nam': {'name': 'Thiếu niên', 'min': 12, 'max': 14},
+        },
+      });
+      expect(t.categoryLabel('Kata nam'), 'Kata nam · Thiếu niên (12–14 tuổi)');
+      expect(t.categoryLabel('Kumite nữ'), 'Kumite nữ');
+      expect(t.fitsAge('Kata nam', 2014), isTrue);
+      expect(t.fitsAge('Kata nam', 2010), isFalse);
+      expect(t.fitsAge('Kumite nữ', 1950), isTrue);
+      expect(t.toJson()['category_ages'], {
+        'Kata nam': {'name': 'Thiếu niên', 'min': 12, 'max': 14},
+      });
+      expect(const AgeGroup('', minAge: 18).label, 'từ 18 tuổi');
+    });
+
+    test('club exams: proposal, confirmation and results window', () {
+      final now = DateTime.utc(2027, 4, 1);
+      final proposal = BeltExam(name: 'Thi', examDate: DateTime(2027, 4, 20), clubId: 'c1');
+      expect(proposal.isOpenAt(now), isTrue);
+      expect(proposal.resultsOpenAt(now), isFalse);
+      final confirmed = proposal.copyWith(status: ExamStatus.confirmed, resultsDue: DateTime.utc(2027, 4, 30));
+      expect(confirmed.isOpenAt(now), isFalse);
+      expect(confirmed.resultsOpenAt(now), isTrue);
+      expect(confirmed.resultsOpenAt(DateTime.utc(2027, 5, 1)), isFalse);
+      expect(confirmed.toJson()['status'], 'confirmed');
+    });
+
+    test('exam result documents are stored as a flagged "other" document', () {
+      const doc = ClubDocument(toFederation: true, kind: DocumentKind.examResult, examId: 'e1', title: 'KQ', fileName: 'kq.pdf');
+      expect(doc.toJson()['kind'], 'other');
+      expect(doc.toJson()['is_exam_result'], isTrue);
+      final back = ClubDocument.fromJson({
+        ...doc.toJson(),
+        'id': 'd1',
+        'created_at': null,
+      });
+      expect(back.kind, DocumentKind.examResult);
+    });
+
+    test('registrations of coaches keep their kind', () {
+      const r = Registration(tournamentId: 't', clubId: 'c', fullName: 'HLV A', birthYear: 1985, gender: 'Nam', category: 'Huấn luyện viên', isCoach: true);
+      expect(r.toJson()['kind'], 'coach');
+      expect(Registration.fromJson({...r.toJson(), 'id': 'r1'}).isCoach, isTrue);
+    });
+
+    test('maps the new server errors', () {
+      expect(AppException.from(const PostgrestException(message: 'max_masters', code: 'P0001')).message, contains('Master 1'));
+      expect(AppException.from(const FunctionException(status: 409, details: {'error': 'position_taken'})).message,
+          contains('Trưởng CLB'));
+      expect(AppException.from(const PostgrestException(message: 'exam_results_closed', code: 'P0001')).message,
+          contains('hết thời hạn'));
     });
   });
 }

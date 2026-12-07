@@ -1,7 +1,8 @@
-// Public sign-up for coaches (HLV): creates a confirmed account bound to the
-// club whose current access code the coach provides (codes are issued by the
-// federation in "Quản trị viên"). No confirmation email is needed: the code is
-// the proof of membership.
+// Public sign-up for club accounts: creates a confirmed account bound to the club whose
+// current code the person provides (codes are issued by the federation in "Quản trị viên").
+// - The club code allows up to three accounts: trưởng CLB, HLV and trợ giảng (one each).
+// - The tournament-only code allows accounts that only use the "Giải đấu" page.
+// No confirmation email is needed: the code is the proof of membership.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -9,6 +10,7 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+const POSITIONS = ["truong_clb", "hlv", "tro_giang"];
 
 function reply(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -29,6 +31,7 @@ Deno.serve(async (req) => {
   const fullName = String(body.full_name ?? "").trim();
   const phone = String(body.phone ?? "").trim();
   const code = String(body.club_code ?? "").trim();
+  const position = String(body.position ?? "").trim();
 
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: "invalid_email" });
   if (password.length < 8) return reply(400, { error: "weak_password" });
@@ -40,13 +43,24 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: club } = await svc
-    .from("clubs")
-    .select("id, name")
-    .eq("access_code", code)
-    .gt("code_expires_at", new Date().toISOString())
-    .maybeSingle();
+  const now = new Date().toISOString();
+  const { data: fullClub } = await svc
+    .from("clubs").select("id, name").eq("access_code", code).gt("code_expires_at", now).maybeSingle();
+  const { data: tournamentClub } = fullClub
+    ? { data: null }
+    : await svc.from("clubs").select("id, name").eq("tournament_code", code).gt("tournament_code_expires_at", now).maybeSingle();
+  const club = fullClub ?? tournamentClub;
   if (!club) return reply(400, { error: "invalid_code" });
+  const scope = fullClub ? "full" : "tournament";
+
+  if (scope === "full") {
+    if (!POSITIONS.includes(position)) return reply(400, { error: "invalid_position" });
+    const { data: taken } = await svc
+      .from("club_members").select("user_id")
+      .eq("club_id", club.id).eq("position", position).eq("scope", "full").eq("active", true)
+      .limit(1);
+    if (taken?.length) return reply(409, { error: "position_taken" });
+  }
 
   const { data: existing } = await svc.rpc("auth_user_id_by_email", { p_email: email });
   if (existing) return reply(409, { error: "email_exists" });
@@ -66,10 +80,12 @@ Deno.serve(async (req) => {
     club_id: club.id,
     full_name: fullName,
     phone: phone || null,
+    scope,
+    position: scope === "full" ? position : null,
   });
   if (linkError) {
     await svc.auth.admin.deleteUser(created.user.id);
-    return reply(400, { error: "create_failed" });
+    return reply(400, { error: linkError.message?.includes("one_per_position") ? "position_taken" : "create_failed" });
   }
-  return reply(200, { club_name: club.name });
+  return reply(200, { club_name: club.name, scope });
 });

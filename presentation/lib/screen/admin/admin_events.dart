@@ -1,15 +1,13 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
+import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:ui_kit/ui_kit.dart';
-
-/// 23:59:59 local time of [day] (deadlines are inclusive).
-DateTime? endOfDay(DateTime? day) => day == null ? null : DateTime(day.year, day.month, day.day, 23, 59, 59);
 
 /// "Khóa ngay" (deadline = now) or "Mở lại 7 ngày" for a tournament / exam.
 class LockButton extends StatelessWidget {
@@ -42,252 +40,6 @@ class LockButton extends StatelessWidget {
           );
         },
       );
-}
-
-// ------------------------------------------------------------------ tournaments
-
-class TournamentsAdmin extends StatefulWidget {
-  const TournamentsAdmin({super.key});
-
-  @override
-  State<TournamentsAdmin> createState() => _TournamentsAdminState();
-}
-
-class _TournamentsAdminState extends State<TournamentsAdmin> {
-  final _name = TextEditingController();
-  final _date = TextEditingController();
-  final _days = TextEditingController(text: '1');
-  final _category = TextEditingController();
-  final _search = TextEditingController();
-  final _location = TextEditingController();
-  final _decision = TextEditingController();
-  final _deadline = TextEditingController();
-  final _description = TextEditingController();
-  List<String> _categories = [];
-  String? _editingId;
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    for (final c in [_name, _date, _days, _category, _search, _location, _decision, _deadline, _description]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  void _reset() {
-    _name.clear();
-    _date.clear();
-    _days.text = '1';
-    _category.clear();
-    for (final c in [_location, _decision, _deadline, _description]) {
-      c.clear();
-    }
-    setState(() {
-      _categories = [];
-      _editingId = null;
-    });
-  }
-
-  void _addCategory() {
-    final c = _category.text.trim();
-    if (c.isEmpty || _categories.contains(c)) return;
-    setState(() => _categories = [..._categories, c]);
-    _category.clear();
-  }
-
-  Future<void> _save() async {
-    final date = parseDate(_date.text);
-    final days = int.tryParse(_days.text.trim());
-    final deadlineDay = parseDate(_deadline.text);
-    if (_name.text.trim().isEmpty || date == null || days == null || days < 1 || days > 365 || _categories.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Nhập tên, ngày bắt đầu, số ngày (1–365) và thêm ít nhất một nội dung thi đấu.'),
-        backgroundColor: UIColor.redText,
-      ));
-      return;
-    }
-    if (_deadline.text.trim().isNotEmpty && deadlineDay == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Hạn đăng ký không hợp lệ (dd/mm/yyyy).'),
-        backgroundColor: UIColor.redText,
-      ));
-      return;
-    }
-    setState(() => _saving = true);
-    final editing = _editingId != null;
-    final ok = await runWithFeedback(
-      context,
-      () => AppScope.read(context).saveTournament(
-        Tournament(
-          id: _editingId,
-          name: _name.text,
-          startDate: date,
-          days: days,
-          categories: _categories,
-          location: _location.text,
-          decisionNo: _decision.text,
-          description: _description.text,
-          registrationDeadline: endOfDay(deadlineDay),
-        ),
-      ),
-      success: editing ? 'Đã cập nhật giải đấu.' : 'Đã thêm giải đấu.',
-    );
-    if (ok) _reset();
-    if (mounted) setState(() => _saving = false);
-  }
-
-  void _edit(Tournament t) {
-    _name.text = t.name;
-    _date.text = formatDate(t.startDate);
-    _days.text = '${t.days}';
-    _location.text = t.location ?? '';
-    _decision.text = t.decisionNo ?? '';
-    _description.text = t.description ?? '';
-    _deadline.text = t.registrationDeadline == null ? '' : formatDate(t.registrationDeadline!.toLocal());
-    setState(() {
-      _editingId = t.id;
-      _categories = [...t.categories];
-    });
-  }
-
-  Future<void> _delete(Tournament t) async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Xóa giải đấu',
-      message: 'Xóa ${t.name}? Các đăng ký đã lưu vẫn còn và hiển thị với nhãn "Giải đấu đã xóa".',
-    );
-    if (!ok || !mounted) return;
-    await runWithFeedback(context, () => AppScope.read(context).deleteTournament(t.id!), success: 'Đã xóa giải đấu.');
-    if (_editingId == t.id) _reset();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final list = state.tournaments.where((t) => searchMatches(t.name, _search.text)).toList();
-    return AppPanel(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        AppSectionHeader(
-          title: _editingId == null ? 'Quản lý thông tin giải đấu' : 'Chỉnh sửa giải đấu',
-          note: 'Theo quyết định tổ chức của liên đoàn. Sau hạn đăng ký, trang đăng ký của câu lạc bộ tự khóa.',
-        ),
-        const SizedBox(height: 18),
-        FormRow(children: [
-          AppTextField(label: 'Tên giải đấu *', controller: _name, maxLength: 200),
-          AppTextField(label: 'Số quyết định tổ chức', controller: _decision, maxLength: 100, hint: 'VD: 25/QĐ-LĐKLĐ'),
-        ]),
-        const SizedBox(height: 16),
-        FormRow(children: [
-          DateField(label: 'Ngày bắt đầu thi đấu *', controller: _date),
-          AppTextField(label: 'Số ngày thi đấu *', controller: _days, keyboardType: TextInputType.number, maxLength: 3),
-          DateField(label: 'Hạn đăng ký (hết ngày)', controller: _deadline),
-        ]),
-        const SizedBox(height: 16),
-        FormRow(children: [
-          AppTextField(label: 'Địa điểm', controller: _location, maxLength: 200),
-          AppTextField(label: 'Ghi chú cho câu lạc bộ', controller: _description, maxLength: 2000),
-        ]),
-        const SizedBox(height: 16),
-        AppField(
-          label: 'Nội dung thi đấu',
-          child: Row(children: [
-            Expanded(
-              child: AppTextField(
-                controller: _category,
-                hint: 'VD: Kata cá nhân nam lứa tuổi trên 18',
-                maxLength: 200,
-                onSubmitted: (_) => _addCategory(),
-              ),
-            ),
-            const SizedBox(width: 8),
-            AppOutlineButton(label: 'Thêm', icon: Icons.add_rounded, onPressed: _addCategory),
-          ]),
-        ),
-        const SizedBox(height: 10),
-        if (_categories.isEmpty)
-          Text('Chưa có nội dung nào.', style: AppTextStyle.small)
-        else
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in _categories)
-              InputChip(
-                label: Text(c, style: AppTextStyle.small.copyWith(color: UIColor.ink)),
-                backgroundColor: UIColor.iconBg,
-                side: const BorderSide(color: UIColor.line),
-                deleteIcon: const Icon(Icons.close_rounded, size: 15),
-                onDeleted: () => setState(() => _categories = _categories.where((x) => x != c).toList()),
-              ),
-          ]),
-        const SizedBox(height: 16),
-        Wrap(spacing: 10, runSpacing: 10, children: [
-          AppButton(label: _editingId == null ? 'Thêm giải đấu' : 'Lưu thay đổi', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
-          if (_editingId != null) AppOutlineButton(label: 'Hủy chỉnh sửa', onPressed: _reset),
-        ]),
-        const SizedBox(height: 20),
-        const Divider(height: 1, color: UIColor.line),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: 320,
-          child: AppTextField(
-            controller: _search,
-            hint: 'Tìm giải đấu',
-            prefixIcon: Icons.search_rounded,
-            onChanged: (_) => setState(() {}),
-          ),
-        ),
-        if (list.isEmpty)
-          Padding(padding: const EdgeInsets.only(top: 12), child: Text('Không có giải đấu phù hợp.', style: AppTextStyle.muted))
-        else
-          for (final t in list)
-            Container(
-              margin: const EdgeInsets.only(top: 9),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 10,
-                children: [
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(t.name, style: AppTextStyle.bodyStrong),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${formatDateRange(t.startDate, t.days)} · ${t.categories.length} nội dung · '
-                      '${state.registrations.where((r) => r.tournamentId == t.id).length} lượt đăng ký',
-                      style: AppTextStyle.small,
-                    ),
-                    const SizedBox(height: 5),
-                    Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      DeadlinePill(t.registrationDeadline),
-                      if (t.registrationDeadline != null)
-                        Text('Hạn: ${formatDateTime(t.registrationDeadline)}', style: AppTextStyle.small),
-                    ]),
-                  ]),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    LockButton(
-                      open: t.isOpen,
-                      onLock: (deadline) => AppScope.read(context).saveTournament(Tournament(
-                        id: t.id,
-                        name: t.name,
-                        startDate: t.startDate,
-                        days: t.days,
-                        categories: t.categories,
-                        location: t.location,
-                        decisionNo: t.decisionNo,
-                        description: t.description,
-                        registrationDeadline: deadline,
-                      )),
-                    ),
-                    AppOutlineButton(label: 'Chỉnh sửa', compact: true, onPressed: () => _edit(t)),
-                    AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => _delete(t)),
-                  ]),
-                ],
-              ),
-            ),
-      ]),
-    );
-  }
 }
 
 // ------------------------------------------------------------------ registrations
@@ -386,7 +138,7 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                       tooltip: 'Xem hồ sơ',
                       onPressed: state.athleteById(r.athleteId) == null ? null : () => showAthleteDetail(context, state.athleteById(r.athleteId)!),
                     ),
-                    if (state.canManage)
+                    if (state.canManageTournaments)
                       AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa đăng ký', onPressed: () => _delete(r)),
                   ]),
                 ],
@@ -399,6 +151,8 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
 
 // ------------------------------------------------------------------ belt exams
 
+/// "Xác nhận kỳ thi thăng đai": clubs open exams; the federation confirms them with the
+/// last day for the result file, marks results, then updates member profiles.
 class ExamsAdmin extends StatefulWidget {
   const ExamsAdmin({super.key});
 
@@ -407,77 +161,8 @@ class ExamsAdmin extends StatefulWidget {
 }
 
 class _ExamsAdminState extends State<ExamsAdmin> {
-  final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _date = TextEditingController();
-  final _location = TextEditingController();
-  final _decision = TextEditingController();
-  final _deadline = TextEditingController();
-  final _note = TextEditingController();
-  String? _editingId;
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    for (final c in [_name, _date, _location, _decision, _deadline, _note]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  void _reset() {
-    for (final c in [_name, _date, _location, _decision, _deadline, _note]) {
-      c.clear();
-    }
-    setState(() => _editingId = null);
-  }
-
-  void _edit(BeltExam e) {
-    _name.text = e.name;
-    _date.text = formatDate(e.examDate);
-    _location.text = e.location ?? '';
-    _decision.text = e.decisionNo ?? '';
-    _deadline.text = e.registrationDeadline == null ? '' : formatDate(e.registrationDeadline!.toLocal());
-    _note.text = e.note ?? '';
-    setState(() => _editingId = e.id);
-  }
-
-  BeltExam _copy(BeltExam e, {required DateTime? deadline}) => BeltExam(
-        id: e.id,
-        name: e.name,
-        examDate: e.examDate,
-        location: e.location,
-        decisionNo: e.decisionNo,
-        registrationDeadline: deadline,
-        note: e.note,
-      );
-
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    if (_name.text.trim().isEmpty || parseDate(_date.text) == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nhập tên kỳ thi và ngày thi.'), backgroundColor: UIColor.redText),
-      );
-      return;
-    }
-    setState(() => _saving = true);
-    final editing = _editingId != null;
-    final ok = await runWithFeedback(
-      context,
-      () => AppScope.read(context).saveBeltExam(BeltExam(
-        id: _editingId,
-        name: _name.text,
-        examDate: parseDate(_date.text)!,
-        location: _location.text,
-        decisionNo: _decision.text,
-        registrationDeadline: endOfDay(parseDate(_deadline.text)),
-        note: _note.text,
-      )),
-      success: editing ? 'Đã cập nhật kỳ thi.' : 'Đã tạo kỳ thi.',
-    );
-    if (ok) _reset();
-    if (mounted) setState(() => _saving = false);
-  }
+  ExamStatus? _filter;
+  bool _filterSet = false;
 
   Future<void> _delete(BeltExam e) async {
     final ok = await confirmDialog(
@@ -487,64 +172,48 @@ class _ExamsAdminState extends State<ExamsAdmin> {
     );
     if (!ok || !mounted) return;
     await runWithFeedback(context, () => AppScope.read(context).deleteBeltExam(e.id!), success: 'Đã xóa kỳ thi.');
-    if (_editingId == e.id) _reset();
-  }
-
-  Future<void> _applyBelts(BeltExam e) async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Cập nhật cấp đai',
-      message: 'Ghi cấp đai mới vào hồ sơ của mọi võ sinh "Đạt" trong ${e.name}?',
-      confirmLabel: 'Cập nhật',
-    );
-    if (!ok || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final n = await AppScope.read(context).applyPassedBelts(e.id!);
-      messenger.showSnackBar(SnackBar(content: Text(n == 0 ? 'Không có hồ sơ nào cần cập nhật.' : 'Đã cập nhật cấp đai cho $n hồ sơ.')));
-    } catch (err) {
-      messenger.showSnackBar(SnackBar(content: Text(AppException.from(err).message), backgroundColor: UIColor.redText));
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final exams = [...state.beltExams]..sort((a, b) => b.examDate.compareTo(a.examDate));
+    final all = [...state.beltExams]..sort((a, b) => b.examDate.compareTo(a.examDate));
+    int count(ExamStatus s) => all.where((e) => e.status == s).length;
+    if (!_filterSet && count(ExamStatus.proposed) > 0) _filter = ExamStatus.proposed;
+    final exams = _filter == null ? all : all.where((e) => e.status == _filter).toList();
     return AppPanel(
-      child: Form(
-        key: _form,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AppSectionHeader(
-            title: _editingId == null ? 'Tạo kỳ thi thăng đai' : 'Chỉnh sửa kỳ thi',
-            note: 'Công bố kỳ thi, hạn nộp danh sách; sau kỳ thi chấm kết quả, cập nhật cấp đai và gửi quyết định cho HLV.',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const AppSectionHeader(
+          title: 'Xác nhận kỳ thi thăng đai',
+          note: 'Câu lạc bộ mở kỳ thi, lập danh sách và gửi đơn có chữ ký. Liên đoàn xác nhận kỳ thi và chọn ngày kết thúc gửi '
+              'file kết quả; sau khi chấm kết quả, bấm "Cập nhật thành tích vào hồ sơ" để ghi cấp đai mới và xuất danh sách '
+              'giấy chứng nhận có mã QR.',
+        ),
+        const SizedBox(height: 14),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<ExamStatus?>(
+            segments: [
+              ButtonSegment(value: ExamStatus.proposed, label: Text('Chờ xác nhận (${count(ExamStatus.proposed)})')),
+              ButtonSegment(value: ExamStatus.confirmed, label: Text('Đã xác nhận (${count(ExamStatus.confirmed)})')),
+              ButtonSegment(value: ExamStatus.completed, label: Text('Đã có kết quả (${count(ExamStatus.completed)})')),
+              ButtonSegment(value: ExamStatus.rejected, label: Text('Không duyệt (${count(ExamStatus.rejected)})')),
+              ButtonSegment(value: null, label: Text('Tất cả (${all.length})')),
+            ],
+            selected: {_filter},
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => setState(() {
+              _filter = v.first;
+              _filterSet = true;
+            }),
           ),
-          const SizedBox(height: 18),
-          FormRow(children: [
-            AppTextField(label: 'Tên kỳ thi *', controller: _name, maxLength: 200, hint: 'VD: Kỳ thi thăng đai quý I/2027'),
-            AppTextField(label: 'Số quyết định', controller: _decision, maxLength: 100),
-          ]),
-          const SizedBox(height: 16),
-          FormRow(children: [
-            DateField(label: 'Ngày thi *', controller: _date, required: true),
-            DateField(label: 'Hạn nộp danh sách (hết ngày)', controller: _deadline),
-            AppTextField(label: 'Địa điểm', controller: _location, maxLength: 200),
-          ]),
-          const SizedBox(height: 16),
-          AppTextField(label: 'Ghi chú (lệ phí, trang phục, giấy tờ…)', controller: _note, maxLength: 2000),
-          const SizedBox(height: 16),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            AppButton(label: _editingId == null ? 'Tạo kỳ thi' : 'Lưu thay đổi', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
-            if (_editingId != null) AppOutlineButton(label: 'Hủy chỉnh sửa', onPressed: _reset),
-          ]),
-          const SizedBox(height: 20),
-          const Divider(height: 1, color: UIColor.line),
-          if (exams.isEmpty)
-            Padding(padding: const EdgeInsets.only(top: 14), child: Text('Chưa có kỳ thi nào.', style: AppTextStyle.muted))
-          else
-            for (final e in exams) _examRow(state, e),
-        ]),
-      ),
+        ),
+        const SizedBox(height: 6),
+        if (exams.isEmpty)
+          Padding(padding: const EdgeInsets.only(top: 14), child: Text('Không có kỳ thi nào.', style: AppTextStyle.muted))
+        else
+          for (final e in exams) _examRow(state, e),
+      ]),
     );
   }
 
@@ -553,6 +222,8 @@ class _ExamsAdminState extends State<ExamsAdmin> {
     final passed = entries.where((x) => x.result == ExamResult.passed).length;
     final pending = entries.where((x) => x.result == ExamResult.pending).length;
     final clubs = entries.map((x) => x.clubId).toSet().length;
+    final applications = state.documents.where((d) => d.examId == e.id && d.kind == DocumentKind.examApplication).length;
+    final resultFiles = state.documents.where((d) => d.examId == e.id && d.kind == DocumentKind.examResult).length;
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),
@@ -563,36 +234,70 @@ class _ExamsAdminState extends State<ExamsAdmin> {
         spacing: 12,
         runSpacing: 10,
         children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(e.name, style: AppTextStyle.bodyStrong),
-            Text(
-              'Ngày thi ${formatDate(e.examDate)}${e.location == null ? '' : ' · ${e.location}'}'
-              '${e.decisionNo == null ? '' : ' · QĐ ${e.decisionNo}'}',
-              style: AppTextStyle.small,
-            ),
-            Text('${entries.length} võ sinh · $clubs CLB · $passed đạt · $pending chờ kết quả', style: AppTextStyle.small),
-            const SizedBox(height: 5),
-            DeadlinePill(e.registrationDeadline),
-          ]),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(e.name, style: AppTextStyle.bodyStrong),
+                ExamStatusPill(e),
+              ]),
+              Text(
+                [
+                  e.isClubExam ? state.clubName(e.clubId) : 'Kỳ thi của liên đoàn',
+                  'Ngày thi ${formatDate(e.examDate)}',
+                  ?e.location,
+                  if (e.decisionNo != null) 'QĐ ${e.decisionNo}',
+                ].join(' · '),
+                style: AppTextStyle.small,
+              ),
+              Text(
+                '${entries.length} thí sinh · $clubs CLB · $passed đạt · $pending chờ kết quả · '
+                '$applications đơn · $resultFiles file kết quả',
+                style: AppTextStyle.small,
+              ),
+              if (e.resultsDue != null && e.status == ExamStatus.confirmed)
+                Text(
+                  'Hạn gửi file kết quả: ${formatDateTime(e.resultsDue)}${e.resultsOpen ? '' : ' (đã hết hạn)'}',
+                  style: AppTextStyle.small.copyWith(color: e.resultsOpen ? UIColor.textBody : UIColor.redText),
+                ),
+              if (e.adminNote != null) Text('Ghi chú: ${e.adminNote}', style: AppTextStyle.small),
+            ]),
+          ),
           Wrap(spacing: 6, runSpacing: 6, children: [
+            if (e.status == ExamStatus.proposed || e.status == ExamStatus.rejected)
+              AppButton(label: 'Xác nhận kỳ thi', icon: Icons.verified_outlined, onPressed: () => showConfirmExamDialog(context, e)),
+            if (e.status == ExamStatus.proposed)
+              AppOutlineButton(label: 'Không duyệt', compact: true, danger: true, onPressed: () => rejectExam(context, e)),
             AppOutlineButton(
-              label: 'Chấm kết quả & quyết định',
+              label: e.status == ExamStatus.confirmed ? 'Chấm kết quả' : 'Danh sách',
               icon: Icons.fact_check_outlined,
               compact: true,
               onPressed: () => state.openExam(e.id!),
             ),
-            if (passed > 0)
+            if (e.status == ExamStatus.confirmed) ...[
               AppOutlineButton(
-                label: 'Cập nhật đai vào hồ sơ',
-                icon: Icons.upgrade_rounded,
+                label: 'Hạn gửi kết quả',
+                icon: Icons.event_outlined,
                 compact: true,
-                onPressed: () => _applyBelts(e),
+                onPressed: () => showConfirmExamDialog(context, e),
               ),
-            LockButton(
-              open: e.isOpen,
-              onLock: (deadline) => AppScope.read(context).saveBeltExam(_copy(e, deadline: deadline)),
-            ),
-            AppOutlineButton(label: 'Chỉnh sửa', compact: true, onPressed: () => _edit(e)),
+              if (passed > 0)
+                AppOutlineButton(
+                  label: 'Cập nhật thành tích vào hồ sơ',
+                  icon: Icons.upgrade_rounded,
+                  compact: true,
+                  onPressed: () => publishExamAndExport(context, e),
+                ),
+            ],
+            if (e.status == ExamStatus.completed)
+              AppOutlineButton(
+                label: 'Giấy chứng nhận (QR)',
+                icon: Icons.qr_code_2_rounded,
+                compact: true,
+                onPressed: () => showExamCertificates(context, e),
+              ),
+            if (e.status != ExamStatus.completed)
+              AppOutlineButton(label: 'Sửa', compact: true, onPressed: () => showExamFormDialog(context, exam: e)),
             AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => _delete(e)),
           ]),
         ],

@@ -4,6 +4,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// File types the documents bucket accepts.
@@ -78,7 +79,11 @@ class DocumentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final canDelete = state.canManage || (doc.toFederation && state.isClub);
+    final canDelete = state.isMaster ||
+        (doc.toFederation && state.isClub) ||
+        (!doc.toFederation &&
+            ((doc.kind == DocumentKind.tournamentList && state.canManageTournaments) ||
+                ((doc.kind == DocumentKind.examDecision || doc.kind == DocumentKind.examResult) && state.canManageExams)));
     final who = doc.clubId == null ? 'Tất cả câu lạc bộ' : state.clubName(doc.clubId);
     final meta = [doc.kind.label, if (state.isStaff || doc.clubId == null) who, formatDateTime(doc.createdAt), formatBytes(doc.sizeBytes)]
         .where((s) => s.isNotEmpty)
@@ -101,6 +106,7 @@ class DocumentTile extends StatelessWidget {
             Text(meta, style: AppTextStyle.small),
           ]),
         ),
+        AppIconButton(icon: Icons.visibility_outlined, tooltip: 'Xem trước', onPressed: () => showDocumentPreview(context, doc)),
         AppIconButton(icon: Icons.download_rounded, tooltip: 'Mở / tải về', onPressed: () => _open(context)),
         if (canDelete) AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa', onPressed: () => _delete(context)),
       ]),

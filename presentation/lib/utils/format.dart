@@ -32,6 +32,9 @@ DateTime? parseDate(String input) {
   return d;
 }
 
+/// 23:59:59 local time of [day] (deadlines are inclusive).
+DateTime? endOfDay(DateTime? day) => day == null ? null : DateTime(day.year, day.month, day.day, 23, 59, 59);
+
 /// Case/diacritic-insensitive contains, good enough for Vietnamese search boxes.
 bool searchMatches(String haystack, String query) {
   final q = foldVietnamese(query.trim());

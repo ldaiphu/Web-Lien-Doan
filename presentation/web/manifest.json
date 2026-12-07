@@ -1,11 +1,11 @@
 {
-    "name": "Liên đoàn Karate Lâm Đồng",
-    "short_name": "Karate Lâm Đồng",
+    "name": "Liên đoàn Karate tỉnh Lâm Đồng",
+    "short_name": "Karate tỉnh Lâm Đồng",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F8F6",
     "theme_color": "#18323A",
-    "description": "Hồ sơ võ sinh, vận động viên và đăng ký giải đấu — Liên đoàn Karate Lâm Đồng",
+    "description": "Hồ sơ thành viên, thi thăng đai và giải đấu — Liên đoàn Karate tỉnh Lâm Đồng",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:data/src/belts.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
@@ -38,18 +39,30 @@ abstract class LienDoanRepository {
   Future<ClubAccess> claimClub(String code);
   Future<void> releaseClub();
 
-  /// Email/password sign-in for coaches and staff; the role comes from the server.
-  Future<SessionInfo> signIn(String email, String password);
+  /// Sign-in for club accounts and staff with an email or a username; the role comes from the server.
+  Future<SessionInfo> signIn(String login, String password);
 
-  /// Creates a coach account bound to the club of [clubCode]; returns the club name.
+  /// Creates a club account bound to the club of [clubCode]; returns the club name.
+  /// [position] is required for the club code (trưởng CLB / HLV / trợ giảng) and ignored
+  /// for a tournament-only code.
   Future<String> registerCoach({
     required String email,
     required String password,
     required String fullName,
     String? phone,
     required String clubCode,
+    MemberPosition? position,
   });
   Future<void> signOut();
+
+  /// New password for the signed-in account.
+  Future<void> changePassword(String password);
+
+  /// Emails a reset link that opens [redirectTo]; the app then asks for a new password.
+  Future<void> sendPasswordReset(String email, String redirectTo);
+
+  /// Fires when the page was opened from a password reset link.
+  Stream<void> get passwordRecovery;
 
   Future<OverviewStats> overviewStats();
   Future<TournamentStats> tournamentStats(String tournamentId);
@@ -59,6 +72,8 @@ abstract class LienDoanRepository {
   Future<void> renameClub(String id, String name);
   Future<void> setClubCode(String id, String code, DateTime expiresAt);
   Future<void> revokeClubCode(String id);
+  Future<void> setTournamentCode(String id, String code, DateTime expiresAt);
+  Future<void> revokeTournamentCode(String id);
   Future<void> deleteClub(String id);
 
   /// Athletes visible to the session, optionally limited to one club.
@@ -67,8 +82,22 @@ abstract class LienDoanRepository {
   Future<void> deleteAthlete(Athlete athlete);
 
   Future<List<Tournament>> tournaments();
-  Future<void> saveTournament(Tournament tournament);
+
+  /// Saves the tournament, then moves registrations / results of renamed categories
+  /// ([renames]: old name → new name).
+  Future<void> saveTournament(Tournament tournament, {Map<String, String> renames = const {}});
   Future<void> deleteTournament(String id);
+
+  /// Regulations file in the public `regulations/` folder; returns its storage path.
+  Future<String> uploadRegulation(PickedFile file);
+  Future<String?> regulationUrl(String path);
+
+  Future<List<TournamentResult>> tournamentResults();
+  Future<void> saveTournamentResult(TournamentResult result, {String? id});
+  Future<void> deleteTournamentResult(String id);
+
+  /// Writes medals into member profiles and issues certificates; returns how many.
+  Future<int> publishTournamentResults(String tournamentId);
 
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
@@ -83,21 +112,41 @@ abstract class LienDoanRepository {
 
   // staff (master)
   Future<List<StaffMember>> staff();
-  Future<void> createStaff(String email, String password, StaffRole role);
+
+  /// [login] is a username (signs in as `<username>@kUsernameDomain`) or an email.
+  Future<void> createStaff(String login, String password, StaffRole role);
   Future<void> setStaffRole(String userId, StaffRole role);
   Future<void> removeStaff(String userId);
-  Future<void> resetStaffPassword(String userId, String password);
 
-  // coaches
+  /// New password for a staff or club account (master only; nothing is stored).
+  Future<void> resetPassword(String userId, String password);
+
+  // club accounts (master)
   Future<List<Coach>> coaches();
-  Future<void> updateCoach(String userId, {bool? active, String? clubId});
+  Future<void> updateCoach(
+    String userId, {
+    bool? active,
+    String? clubId,
+    String? fullName,
+    String? phone,
+    MemberPosition? position,
+  });
   Future<void> removeCoach(String userId);
+
+  // board (Ban chấp hành)
+  Future<List<BoardMember>> boardMembers();
+  Future<void> saveBoardMember(BoardMember member);
+  Future<void> deleteBoardMember(String id);
+
+  /// Public member search on the overview page.
+  Future<List<MemberSearchResult>> searchMembers(String query);
 
   // news
   Future<List<Post>> posts();
   Future<void> savePost(Post post);
   Future<void> deletePost(Post post);
-  Future<String> uploadPublicImage(Uint8List bytes, String mimeType);
+  /// Public image under [folder] (posts, board, cards).
+  Future<String> uploadPublicImage(Uint8List bytes, String mimeType, {String folder = 'posts'});
   String publicImageUrl(String path);
 
   // belt exams
@@ -107,6 +156,18 @@ abstract class LienDoanRepository {
   Future<List<BeltExamEntry>> beltExamEntries();
   Future<void> saveBeltExamEntry(BeltExamEntry entry);
   Future<void> deleteBeltExamEntry(String id);
+  Future<ExamStats> examStats(String examId);
+
+  /// Writes the new belt of passed members, issues certificates and completes the exam.
+  Future<int> publishExamResults(String examId);
+
+  // certificates (QR)
+  Future<List<Certificate>> certificates();
+  Future<Certificate?> verifyCertificate(String code);
+
+  // notifications
+  Future<List<AppNotification>> notifications();
+  Future<void> markNotificationsRead(List<int> ids);
 
   // achievements
   Future<List<Achievement>> achievements();
@@ -157,10 +218,11 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
     if (!user.isAnonymous) {
       final role = StaffRole.parse(await _db.rpc('staff_role'));
       if (role != null) return SessionInfo(role: SessionRole.staff, email: user.email, staffRole: role);
-      final coach = await _db.rpc('my_coach') as List;
-      if (coach.isNotEmpty) {
-        final c = coach.first as Map<String, dynamic>;
+      final member = await _db.rpc('my_member');
+      if (member is Map) {
+        final c = member.cast<String, dynamic>();
         if (c['active'] != true) return SessionInfo.none;
+        final full = (c['scope'] ?? 'full') == 'full';
         return SessionInfo(
           role: SessionRole.club,
           email: user.email,
@@ -168,6 +230,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             clubId: c['club_id'] as String,
             clubName: c['club_name'] as String,
             coachName: c['full_name'] as String?,
+            position: full ? MemberPosition.parse(c['position']) : null,
+            fullAccess: full,
           ),
         );
       }
@@ -178,7 +242,9 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   Future<ClubAccess?> _myClub() async {
     final rows = await _db.rpc('my_club') as List;
-    return rows.isEmpty ? null : ClubAccess.fromJson(rows.first as Map<String, dynamic>);
+    if (rows.isEmpty) return null;
+    final scope = await _db.rpc('my_scope');
+    return ClubAccess.fromJson(rows.first as Map<String, dynamic>, fullAccess: scope != 'tournament');
   }
 
   @override
@@ -186,7 +252,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         if (_db.auth.currentUser == null) await _db.auth.signInAnonymously();
         final rows = await _db.rpc('claim_club', params: {'p_code': code.trim()}) as List;
         if (rows.isEmpty) throw const AppException('Mã không hợp lệ hoặc đã hết hạn.');
-        return ClubAccess.fromJson(rows.first as Map<String, dynamic>);
+        final scope = await _db.rpc('my_scope');
+        return ClubAccess.fromJson(rows.first as Map<String, dynamic>, fullAccess: scope != 'tournament');
       });
 
   @override
@@ -197,9 +264,9 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<SessionInfo> signIn(String email, String password) => _guard(() async {
+  Future<SessionInfo> signIn(String login, String password) => _guard(() async {
         if (_db.auth.currentUser != null) await _db.auth.signOut();
-        await _db.auth.signInWithPassword(email: email.trim(), password: password);
+        await _db.auth.signInWithPassword(email: loginToEmail(login), password: password);
         final session = await _currentSession();
         if (session.role == SessionRole.none) {
           await _db.auth.signOut();
@@ -215,6 +282,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
     required String fullName,
     String? phone,
     required String clubCode,
+    MemberPosition? position,
   }) =>
       _guard(() async {
         final res = await _db.functions.invoke('register-coach', body: {
@@ -223,6 +291,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           'full_name': fullName.trim(),
           'phone': phone?.trim(),
           'club_code': clubCode.trim(),
+          'position': ?position?.value,
         });
         return (res.data as Map)['club_name'] as String;
       });
@@ -232,6 +301,18 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         _urlCache.clear();
         await _db.auth.signOut();
       });
+
+  @override
+  Future<void> changePassword(String password) =>
+      _guard(() => _db.auth.updateUser(UserAttributes(password: password)));
+
+  @override
+  Future<void> sendPasswordReset(String email, String redirectTo) =>
+      _guard(() => _db.auth.resetPasswordForEmail(email.trim().toLowerCase(), redirectTo: redirectTo));
+
+  @override
+  Stream<void> get passwordRecovery =>
+      _db.auth.onAuthStateChange.where((s) => s.event == AuthChangeEvent.passwordRecovery).map((_) {});
 
   // ------------------------------------------------------------ stats
 
@@ -253,7 +334,18 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<List<Club>> clubs() => _guard(() async {
         // Access codes only come back for master/admin (and a club's own code).
         final rows = await _db.rpc('list_clubs') as List;
-        return rows.cast<Map<String, dynamic>>().map(Club.fromJson).toList();
+        final clubs = rows.cast<Map<String, dynamic>>().map(Club.fromJson).toList();
+        if (await _db.rpc('staff_role') != 'master') return clubs;
+        // Tournament-only codes are master data; read them from the table (RLS: masters see all).
+        final codes = await _db.from('clubs').select('id, tournament_code, tournament_code_expires_at');
+        final byId = {for (final c in codes) c['id'] as String: c};
+        return [
+          for (final c in clubs)
+            c.withTournamentCode(
+              byId[c.id]?['tournament_code'] as String?,
+              DateTime.tryParse(byId[c.id]?['tournament_code_expires_at'] as String? ?? ''),
+            ),
+        ];
       });
 
   @override
@@ -281,6 +373,16 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       }).eq('id', id));
 
   @override
+  Future<void> setTournamentCode(String id, String code, DateTime expiresAt) => _guard(() => _db.from('clubs').update({
+        'tournament_code': code.trim(),
+        'tournament_code_expires_at': expiresAt.toUtc().toIso8601String(),
+      }).eq('id', id));
+
+  @override
+  Future<void> revokeTournamentCode(String id) => _guard(
+      () => _db.from('clubs').update({'tournament_code': null, 'tournament_code_expires_at': null}).eq('id', id));
+
+  @override
   Future<void> deleteClub(String id) => _guard(() => _db.from('clubs').delete().eq('id', id));
 
   // ------------------------------------------------------------ athletes
@@ -304,7 +406,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> deleteAthlete(Athlete a) => _guard(() async {
         await _db.from('athletes').delete().eq('id', a.id!);
-        await removeImages([?a.portraitPath, ?a.certificatePath]);
+        await removeImages([?a.portraitPath, ...a.certificatePaths]);
       });
 
   // ------------------------------------------------------------ tournaments
@@ -316,12 +418,58 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<void> saveTournament(Tournament t) => _guard(() => t.id == null
-      ? _db.from('tournaments').insert(t.toJson())
-      : _db.from('tournaments').update(t.toJson()).eq('id', t.id!));
+  Future<void> saveTournament(Tournament t, {Map<String, String> renames = const {}}) => _guard(() async {
+        if (t.id == null) {
+          await _db.from('tournaments').insert(t.toJson());
+          return;
+        }
+        await _db.from('tournaments').update(t.toJson()).eq('id', t.id!);
+        for (final e in renames.entries) {
+          if (e.key == e.value) continue;
+          await _db.rpc('rename_tournament_category', params: {'p_tournament': t.id, 'p_old': e.key, 'p_new': e.value});
+        }
+      });
 
   @override
   Future<void> deleteTournament(String id) => _guard(() => _db.from('tournaments').delete().eq('id', id));
+
+  @override
+  Future<String> uploadRegulation(PickedFile file) => _guard(() async {
+        final dot = file.name.lastIndexOf('.');
+        final ext = dot >= 0 ? file.name.substring(dot + 1).toLowerCase() : 'pdf';
+        final path = 'regulations/${_randomId()}.$ext';
+        await _db.storage
+            .from(documentsBucket)
+            .uploadBinary(path, file.bytes, fileOptions: FileOptions(contentType: file.mimeType));
+        return path;
+      });
+
+  @override
+  Future<String?> regulationUrl(String path) => documentUrl(path);
+
+  @override
+  Future<List<TournamentResult>> tournamentResults() => _guard(() async {
+        final rows = await _db.from('tournament_results').select().order('category').order('place');
+        return rows.map(TournamentResult.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveTournamentResult(TournamentResult r, {String? id}) => _guard(() async {
+        if (id == null) {
+          await _db.from('tournament_results').insert(r.toJson());
+        } else {
+          await _db.from('tournament_results').update(r.toJson()).eq('id', id);
+        }
+      });
+
+  @override
+  Future<void> deleteTournamentResult(String id) => _guard(() => _db.from('tournament_results').delete().eq('id', id));
+
+  @override
+  Future<int> publishTournamentResults(String tournamentId) => _guard(() async {
+        final n = await _db.rpc('publish_tournament_results', params: {'p_tournament': tournamentId});
+        return (n as num).toInt();
+      });
 
   // ------------------------------------------------------------ registrations
 
@@ -406,13 +554,13 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<StaffMember>> staff() => _guard(() async {
-        final rows = await _db.rpc('list_staff') as List;
+        final rows = await _db.rpc('list_staff_accounts') as List;
         return rows.cast<Map<String, dynamic>>().map(StaffMember.fromJson).toList();
       });
 
   @override
-  Future<void> createStaff(String email, String password, StaffRole role) => _guard(
-      () => _staffAction({'action': 'create', 'email': email.trim(), 'password': password, 'role': role.value}));
+  Future<void> createStaff(String login, String password, StaffRole role) => _guard(
+      () => _staffAction({'action': 'create', 'login': login.trim(), 'password': password, 'role': role.value}));
 
   @override
   Future<void> setStaffRole(String userId, StaffRole role) =>
@@ -422,25 +570,69 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<void> removeStaff(String userId) => _guard(() => _staffAction({'action': 'remove', 'user_id': userId}));
 
   @override
-  Future<void> resetStaffPassword(String userId, String password) =>
+  Future<void> resetPassword(String userId, String password) =>
       _guard(() => _staffAction({'action': 'reset_password', 'user_id': userId, 'password': password}));
 
   // ------------------------------------------------------------ coaches
 
   @override
   Future<List<Coach>> coaches() => _guard(() async {
-        final rows = await _db.rpc('list_coaches') as List;
+        final rows = await _db.rpc('list_club_accounts') as List;
         return rows.cast<Map<String, dynamic>>().map(Coach.fromJson).toList();
       });
 
   @override
-  Future<void> updateCoach(String userId, {bool? active, String? clubId}) => _guard(() => _db.from('club_members').update({
-        'active': ?active,
-        'club_id': ?clubId,
-      }).eq('user_id', userId));
+  Future<void> updateCoach(
+    String userId, {
+    bool? active,
+    String? clubId,
+    String? fullName,
+    String? phone,
+    MemberPosition? position,
+  }) =>
+      _guard(() => _db.from('club_members').update({
+            'active': ?active,
+            'club_id': ?clubId,
+            'full_name': ?fullName?.trim(),
+            if (phone != null) 'phone': phone.trim().isEmpty ? null : phone.trim(),
+            'position': ?position?.value,
+          }).eq('user_id', userId));
 
   @override
   Future<void> removeCoach(String userId) => _guard(() => _db.from('club_members').delete().eq('user_id', userId));
+
+  // ------------------------------------------------------------ board (BCH)
+
+  @override
+  Future<List<BoardMember>> boardMembers() => _guard(() async {
+        // Masters read the table (phone included); everyone else gets the public list.
+        if (await _isMaster()) {
+          final rows = await _db.from('board_members').select().order('sort_order').order('full_name');
+          return rows.map(BoardMember.fromJson).toList();
+        }
+        final rows = await _db.rpc('board_list') as List;
+        return rows.cast<Map<String, dynamic>>().map(BoardMember.fromJson).toList();
+      });
+
+  Future<bool> _isMaster() async {
+    final user = _db.auth.currentUser;
+    if (user == null || user.isAnonymous) return false;
+    return await _db.rpc('staff_role') == 'master';
+  }
+
+  @override
+  Future<void> saveBoardMember(BoardMember m) => _guard(() => m.id == null
+      ? _db.from('board_members').insert(m.toJson())
+      : _db.from('board_members').update(m.toJson()).eq('id', m.id!));
+
+  @override
+  Future<void> deleteBoardMember(String id) => _guard(() => _db.from('board_members').delete().eq('id', id));
+
+  @override
+  Future<List<MemberSearchResult>> searchMembers(String query) => _guard(() async {
+        final rows = await _db.rpc('search_members', params: {'p_query': query.trim()}) as List;
+        return rows.cast<Map<String, dynamic>>().map(MemberSearchResult.fromJson).toList();
+      });
 
   // ------------------------------------------------------------ news
 
@@ -470,8 +662,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<String> uploadPublicImage(Uint8List bytes, String mimeType) => _guard(() async {
-        final path = 'posts/${_randomId()}.${_imageExt(mimeType)}';
+  Future<String> uploadPublicImage(Uint8List bytes, String mimeType, {String folder = 'posts'}) => _guard(() async {
+        final path = '$folder/${_randomId()}.${_imageExt(mimeType)}';
         await _db.storage.from(publicBucket).uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mimeType));
         return path;
       });
@@ -508,6 +700,58 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteBeltExamEntry(String id) => _guard(() => _db.from('belt_exam_entries').delete().eq('id', id));
+
+  @override
+  Future<ExamStats> examStats(String examId) => _guard(() async {
+        final j = await _db.rpc('exam_stats', params: {'p_exam': examId});
+        return ExamStats.fromJson((j as Map).cast<String, dynamic>());
+      });
+
+  @override
+  Future<int> publishExamResults(String examId) => _guard(() async {
+        final n = await _db.rpc('publish_exam_results', params: {'p_exam': examId});
+        return (n as num).toInt();
+      });
+
+  // ------------------------------------------------------------ certificates
+
+  @override
+  Future<List<Certificate>> certificates() => _guard(() async {
+        final rows = await _db.from('certificates').select().order('created_at');
+        return rows.map(Certificate.fromJson).toList();
+      });
+
+  @override
+  Future<Certificate?> verifyCertificate(String code) => _guard(() async {
+        final rows = await _db.rpc('verify_certificate', params: {'p_code': code.trim()}) as List;
+        return rows.isEmpty ? null : Certificate.fromJson(rows.first as Map<String, dynamic>);
+      });
+
+  // ------------------------------------------------------------ notifications
+
+  @override
+  Future<List<AppNotification>> notifications() => _guard(() async {
+        final user = _db.auth.currentUser;
+        if (user == null) return const <AppNotification>[];
+        final rows = await _db.from('notifications').select().order('created_at', ascending: false).limit(40);
+        if (rows.isEmpty) return const <AppNotification>[];
+        final reads = await _db
+            .from('notification_reads')
+            .select('notification_id')
+            .inFilter('notification_id', [for (final r in rows) r['id']]);
+        final read = {for (final r in reads) (r['notification_id'] as num).toInt()};
+        return [
+          for (final r in rows) AppNotification.fromJson(r, read: read.contains((r['id'] as num).toInt())),
+        ];
+      });
+
+  @override
+  Future<void> markNotificationsRead(List<int> ids) => _guard(() async {
+        if (ids.isEmpty) return;
+        await _db
+            .from('notification_reads')
+            .upsert([for (final id in ids) {'notification_id': id}], onConflict: 'notification_id,user_id', ignoreDuplicates: true);
+      });
 
   // ------------------------------------------------------------ achievements
 

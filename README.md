@@ -1,29 +1,34 @@
-# Liên đoàn Karate Lâm Đồng — Web hồ sơ võ sinh, thi thăng đai & giải đấu
+# Liên đoàn Karate tỉnh Lâm Đồng — Web hồ sơ thành viên, thi thăng đai & giải đấu
 
 Flutter web + Supabase, deploy lên Cloudflare Pages (project `karatelamdong` → https://karatelamdong.pages.dev).
+Khẩu hiệu: *Tinh thần võ đạo – kết nối câu lạc bộ*.
 
 ## Chức năng
 Khách vào thẳng **Trang chủ**; chỉ những chỗ xem hồ sơ hoặc dữ liệu mới yêu cầu đăng nhập (popup hoặc khung đăng nhập ngay trên trang).
 
-- **Trang chủ** – thông báo nhanh chạy tự động, bản tin theo chuyên mục (thông báo, sự kiện, thi thăng đai, giải đấu), lịch sắp tới, hướng dẫn và nút đăng ký tài khoản HLV.
-- **Tổng quan** (công khai) – tổng hồ sơ, số câu lạc bộ, số hồ sơ có chứng nhận; số đơn vị và VĐV nam/nữ theo từng giải.
-- **Giải đấu** – lịch giải công khai (số quyết định, địa điểm, hạn đăng ký). Sau khi đăng nhập: đăng ký VĐV kèm ảnh chân dung, **thẻ VĐV** (PNG 9,5 × 13,5 cm), xuất danh sách Word/Excel, gửi bản danh sách có chữ ký HLV. Hết hạn đăng ký thì trang tự khóa (RLS cũng chặn ở máy chủ).
-- **Thi thăng đai** – lịch thi công khai. HLV chọn nhanh võ sinh từ hồ sơ (tự gợi ý đai kế tiếp), xuất danh sách, gửi đơn có chữ ký, nhận quyết định thăng đai; quản trị chấm kết quả Đạt/Không đạt.
-- **Hồ sơ võ sinh** – thẻ hồ sơ có ảnh (chụp trực tiếp bằng camera hoặc chọn từ máy), màu đai, chứng nhận cấp đai, **thành tích thi đấu** (huy chương; thành tích do liên đoàn nhập được đánh dấu đã xác nhận).
-- **Liên hệ** (công khai) – văn phòng liên đoàn (địa chỉ, điện thoại, email, giờ làm việc, bản đồ) và danh bạ câu lạc bộ: khu vực, địa chỉ tập, số điện thoại, người phụ trách, lịch tập; tìm kiếm, lọc theo khu vực, nút Gọi / Zalo / Chỉ đường. Quản trị sửa mọi câu lạc bộ (ẩn/hiện, xuất danh bạ Excel/Word), HLV tự cập nhật câu lạc bộ của mình.
-- **Văn bản** – hộp thư giữa câu lạc bộ và liên đoàn (PDF, ảnh, Word, Excel ≤ 10 MB): quyết định, đơn đăng ký, danh sách có chữ ký.
-- **Quản trị viên** – các tab: Câu lạc bộ & HLV (mã đăng ký, khóa/chuyển/gỡ tài khoản HLV), Giải đấu (hạn đăng ký, khóa ngay/mở lại), Thi thăng đai (tạo kỳ thi, cập nhật đai cho võ sinh đạt), Tin tức, Xuất dữ liệu (danh sách võ sinh CLB, danh sách thi đai, danh sách thi đấu — Excel `.xlsx` và Word `.docx` có quốc hiệu và ô chữ ký), Tài khoản quản trị.
+- **Trang chủ** – khẩu hiệu, tin tức (bấm tiêu đề mở bài trên Fanpage Facebook), lịch sắp tới, nút nổi "Liên hệ nhận mã đăng ký" (Fanpage / Zalo / điện thoại).
+- **Tổng quan** – Ban chấp hành (ảnh, họ tên, chức vụ, nơi công tác; số điện thoại chỉ hiện với tài khoản CLB/liên đoàn), tìm kiếm thành viên (ảnh, chức vụ, năm sinh, CLB, đai, thành tích), số liệu ở cuối trang.
+- **Giải đấu** – lịch giải, điều lệ, kết quả. CLB đăng ký VĐV và HLV, **thẻ VĐV / thẻ HLV** (phôi riêng từng giải nếu liên đoàn tải lên), xuất danh sách, gửi danh sách có chữ ký. Liên đoàn xem số liệu trực tiếp.
+- **Thi thăng đai** – CLB tự mở kỳ thi (chờ liên đoàn xác nhận), lập danh sách (Thi lên: vàng, cam, xanh lá, xanh dương, đỏ, nâu cấp 1), gửi đơn có chữ ký; sau khi được xác nhận, nút **Gửi file kết quả** mở tới hạn liên đoàn chọn.
+- **Hồ sơ thành viên** – chức vụ (Trưởng CLB, HLV, Trợ giảng, Võ sinh, Khác), 14 cấp đai, tối đa 3 ảnh giấy chứng nhận khung A4 ngang, thành tích (chỉ thư ký giải / Master sửa).
+- **Liên hệ** (công khai) – văn phòng liên đoàn và danh bạ câu lạc bộ.
+- **Văn bản** – hộp thư giữa câu lạc bộ và liên đoàn, **xem trước** trước khi tải hoặc in (PDF, ảnh trong web; Word/Excel qua Office Online).
+- **Quản trị viên** – các tab theo quyền: CLB & tài khoản (mã CLB 3 tài khoản, mã giải đấu, sửa tài khoản, đặt lại mật khẩu), Ban chấp hành, Giải đấu (điều lệ, phôi thẻ, lứa tuổi, đổi tên nội dung, kết quả 4 huy chương, màn hình 2 trao huy chương, cập nhật thành tích → Excel có mã QR), Thi thăng đai (xác nhận kỳ thi + hạn gửi kết quả, cập nhật vào hồ sơ → Excel có mã QR), Tin tức (link Facebook), Xuất dữ liệu (Excel, Word, PDF — xem trước và in), Tài khoản quản trị.
+- **Trang xác nhận giấy chứng nhận** `/xac-nhan/<mã>` – mở khi quét mã QR; **màn hình 2** `/trao-huy/<giải>?nd=<nội dung>`.
+- **Thông báo** – chuông báo dữ liệu mới cho đúng tài khoản có quyền (tự cập nhật mỗi phút).
 
 ## Phân quyền
 | Vai trò | Cách có | Quyền |
 |---|---|---|
-| Khách | — | Trang chủ, tổng quan, lịch giải đấu và kỳ thi, trang Liên hệ |
-| HLV | Tự đăng ký bằng email + **mã câu lạc bộ** do liên đoàn cấp (Edge Function `register-coach`) | Dữ liệu của câu lạc bộ mình: hồ sơ, đăng ký giải, danh sách thi đai, văn bản, thông tin liên hệ |
-| Người xem (`viewer`) | Master tạo | Xem mọi câu lạc bộ và xuất danh sách, không sửa |
-| Quản trị viên (`admin`) | Master tạo | Toàn quyền dữ liệu: xem, sửa, xóa hồ sơ; giải đấu; thi đai; tin tức; văn bản |
-| Quản trị tối cao (`master`) | Bootstrap bằng SQL | Như admin + tạo/đổi vai trò/gỡ tài khoản quản trị (Edge Function `manage-staff`); luôn phải còn ít nhất một master |
-
-Mã câu lạc bộ cũ (phiên ẩn danh nhập mã) vẫn hoạt động nhưng không còn cần thiết.
+| Khách | — | Trang chủ, tổng quan, lịch giải đấu và kỳ thi, liên hệ, xác nhận giấy chứng nhận |
+| Trưởng CLB / HLV / Trợ giảng | Tự đăng ký bằng **mã câu lạc bộ** (mỗi mã 3 tài khoản, Edge Function `register-coach`) | Dữ liệu của câu lạc bộ mình |
+| Tài khoản giải đấu | Tự đăng ký bằng **mã giải đấu** | Chỉ trang Giải đấu của câu lạc bộ mình |
+| Ban chấp hành (`bch`) | Master tạo | Xem mọi hồ sơ, tổng quan; số liệu trực tiếp giải đấu, thi thăng đai |
+| Kế toán (`ke_toan`) | Master tạo | Quyền Master ở giải đấu, thi thăng đai, xuất dữ liệu |
+| Truyền thông (`truyen_thong`) | Master tạo | Quyền Master ở tin tức |
+| Thư ký giải (`thu_ky_giai`) | Master tạo | Quyền Master ở giải đấu (kết quả, thành tích) |
+| Tổng thư ký (`tong_thu_ky`) | Master tạo | Xem toàn bộ tổng quan, giải đấu, thi thăng đai, hồ sơ, văn bản (kể cả xem trước) |
+| Master 1 / Master 2 | Bootstrap bằng SQL, tối đa 2 | Toàn quyền; đặt tên đăng nhập, mật khẩu, vai trò (Edge Function `manage-staff`). Mật khẩu không được lưu: quên thì đặt lại |
 
 ## Cài đặt máy chủ (Supabase)
 1. Chạy lần lượt các migration trong `supabase/migrations/` (SQL editor hoặc `supabase db push`). Project Supabase mới không tự cấp quyền bảng cho `anon`/`authenticated`/`service_role`; các migration đã cấp sẵn.

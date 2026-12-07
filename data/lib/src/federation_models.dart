@@ -2,6 +2,7 @@
 /// achievements and documents.
 library;
 
+import 'package:data/src/belts.dart';
 import 'package:data/src/models.dart';
 
 DateTime? _date(Object? v) => v == null ? null : DateTime.tryParse(v as String);
@@ -11,11 +12,16 @@ String? _blank(String? v) {
   return (t == null || t.isEmpty) ? null : t;
 }
 
-/// Bigger staff roles can do everything smaller ones can.
+/// Federation accounts. Masters (at most two: Master 1 and Master 2) can do everything;
+/// the other roles get the rights listed in the federation's Word file.
 enum StaffRole {
-  master('master', 'Quản trị tối cao', 'Toàn quyền, quản lý tài khoản quản trị'),
-  admin('admin', 'Quản trị viên', 'Quản lý câu lạc bộ, giải đấu, thi đai, hồ sơ'),
-  viewer('viewer', 'Người xem', 'Chỉ xem hồ sơ, đăng ký và xuất danh sách');
+  master('master', 'Master', 'Quyền quản trị tối cao: xem, chỉnh sửa, xóa mọi thứ và tạo tài khoản'),
+  board('bch', 'Ban chấp hành', 'Xem toàn bộ hồ sơ thành viên và tổng quan; số liệu tổng hợp giải đấu, thi thăng đai'),
+  accountant('ke_toan', 'Kế toán', 'Quản lý giải đấu, thi thăng đai và xuất dữ liệu'),
+  media('truyen_thong', 'Truyền thông', 'Quản lý tin tức'),
+  tournamentSecretary('thu_ky_giai', 'Thư ký giải', 'Quản lý giải đấu, kết quả và thành tích'),
+  generalSecretary('tong_thu_ky', 'Tổng thư ký',
+      'Xem toàn bộ tổng quan, giải đấu, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu');
 
   final String value;
   final String label;
@@ -27,29 +33,66 @@ enum StaffRole {
     for (final r in values) {
       if (r.value == v) return r;
     }
+    // Legacy values from before the role update.
+    if (v == 'admin' || v == 'viewer') return generalSecretary;
     return null;
   }
+
+  /// Roles a master can give to a new account below them.
+  static const lower = [board, accountant, media, tournamentSecretary, generalSecretary];
 }
+
+/// Accounts created with a plain username sign in as `<username>@` this domain (never emailed).
+const String kUsernameDomain = 'karatelamdong.test';
+
+/// "ketoan01" → "ketoan01@karatelamdong.test"; emails stay as they are.
+String loginToEmail(String login) {
+  final v = login.trim().toLowerCase();
+  return v.contains('@') ? v : '$v@$kUsernameDomain';
+}
+
+/// What the account list shows as the login: the username, or the email.
+String loginName(String email) =>
+    email.endsWith('@$kUsernameDomain') ? email.substring(0, email.length - kUsernameDomain.length - 1) : email;
+
+/// A username for [loginToEmail]: 3–32 characters, letters, digits, dot, dash, underscore.
+bool isValidUsername(String v) => RegExp(r'^[a-z0-9][a-z0-9._-]{2,31}$').hasMatch(v.trim().toLowerCase());
 
 class StaffMember {
   final String userId;
   final String email;
   final StaffRole role;
+
+  /// 1 or 2 for Master 1 / Master 2 (null for other roles, or a master beyond the two slots).
+  final int? masterSlot;
   final DateTime? createdAt;
   final DateTime? lastSignInAt;
 
-  const StaffMember({required this.userId, required this.email, required this.role, this.createdAt, this.lastSignInAt});
+  const StaffMember({
+    required this.userId,
+    required this.email,
+    required this.role,
+    this.masterSlot,
+    this.createdAt,
+    this.lastSignInAt,
+  });
 
   factory StaffMember.fromJson(Map<String, dynamic> j) => StaffMember(
         userId: j['user_id'] as String,
         email: j['email'] as String? ?? '',
-        role: StaffRole.parse(j['role']) ?? StaffRole.viewer,
+        role: StaffRole.parse(j['role']) ?? StaffRole.generalSecretary,
+        masterSlot: (j['master_slot'] as num?)?.toInt(),
         createdAt: _date(j['created_at']),
         lastSignInAt: _date(j['last_sign_in_at']),
       );
+
+  String get login => loginName(email);
+
+  /// "Master 1", "Master 2" or the role name.
+  String get roleLabel => role == StaffRole.master ? (masterSlot == null ? 'Master' : 'Master $masterSlot') : role.label;
 }
 
-/// Coach (HLV) account bound to one club.
+/// Club account (trưởng CLB, HLV, trợ giảng, or tournament-only) bound to one club.
 class Coach {
   final String userId;
   final String email;
@@ -57,6 +100,10 @@ class Coach {
   final String? phone;
   final String clubId;
   final bool active;
+
+  /// Null for tournament-only accounts.
+  final MemberPosition? position;
+  final bool fullAccess;
   final DateTime? createdAt;
   final DateTime? lastSignInAt;
 
@@ -67,20 +114,29 @@ class Coach {
     this.phone,
     required this.clubId,
     required this.active,
+    this.position,
+    this.fullAccess = true,
     this.createdAt,
     this.lastSignInAt,
   });
 
-  factory Coach.fromJson(Map<String, dynamic> j) => Coach(
-        userId: j['user_id'] as String,
-        email: j['email'] as String? ?? '',
-        fullName: j['full_name'] as String,
-        phone: j['phone'] as String?,
-        clubId: j['club_id'] as String,
-        active: j['active'] as bool? ?? true,
-        createdAt: _date(j['created_at']),
-        lastSignInAt: _date(j['last_sign_in_at']),
-      );
+  factory Coach.fromJson(Map<String, dynamic> j) {
+    final pos = j['member_position'] ?? j['position'];
+    return Coach(
+      userId: j['user_id'] as String,
+      email: j['email'] as String? ?? '',
+      fullName: j['full_name'] as String,
+      phone: j['phone'] as String?,
+      clubId: j['club_id'] as String,
+      active: j['active'] as bool? ?? true,
+      position: pos == null ? null : MemberPosition.parse(pos),
+      fullAccess: (j['scope'] ?? 'full') == 'full',
+      createdAt: _date(j['created_at']),
+      lastSignInAt: _date(j['last_sign_in_at']),
+    );
+  }
+
+  String get accountLabel => fullAccess ? (position ?? MemberPosition.coach).label : 'Tài khoản giải đấu';
 }
 
 enum PostCategory {
@@ -110,6 +166,9 @@ class Post {
   final bool published;
   final DateTime? createdAt;
 
+  /// Facebook post (or other page) the title opens.
+  final String? linkUrl;
+
   const Post({
     this.id,
     required this.title,
@@ -121,6 +180,7 @@ class Post {
     this.pinned = false,
     this.published = true,
     this.createdAt,
+    this.linkUrl,
   });
 
   factory Post.fromJson(Map<String, dynamic> j) => Post(
@@ -134,6 +194,7 @@ class Post {
         pinned: j['pinned'] as bool? ?? false,
         published: j['published'] as bool? ?? true,
         createdAt: _date(j['created_at']),
+        linkUrl: j['link_url'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -145,10 +206,26 @@ class Post {
         'cover_path': coverPath,
         'pinned': pinned,
         'published': published,
+        'link_url': _blank(linkUrl),
       };
 }
 
-/// Belt promotion exam organised by the federation.
+enum ExamStatus {
+  proposed('proposed', 'Chờ xác nhận'),
+  confirmed('confirmed', 'Đã xác nhận'),
+  rejected('rejected', 'Chưa được duyệt'),
+  completed('completed', 'Đã cập nhật kết quả');
+
+  final String value;
+  final String label;
+
+  const ExamStatus(this.value, this.label);
+
+  static ExamStatus parse(Object? v) => values.firstWhere((s) => s.value == v, orElse: () => confirmed);
+}
+
+/// Belt promotion exam: opened by a club (proposal → confirmed by the federation),
+/// or an older exam organised by the federation itself ([clubId] null).
 class BeltExam {
   final String? id;
   final String name;
@@ -157,6 +234,15 @@ class BeltExam {
   final String? decisionNo;
   final DateTime? registrationDeadline;
   final String? note;
+  final String? clubId;
+  final ExamStatus status;
+
+  /// Last moment the club can send the result file (set when the exam is confirmed).
+  final DateTime? resultsDue;
+  final DateTime? confirmedAt;
+
+  /// Federation's reply to the club (e.g. why a proposal was not approved).
+  final String? adminNote;
 
   const BeltExam({
     this.id,
@@ -166,6 +252,11 @@ class BeltExam {
     this.decisionNo,
     this.registrationDeadline,
     this.note,
+    this.clubId,
+    this.status = ExamStatus.proposed,
+    this.resultsDue,
+    this.confirmedAt,
+    this.adminNote,
   });
 
   factory BeltExam.fromJson(Map<String, dynamic> j) => BeltExam(
@@ -176,6 +267,11 @@ class BeltExam {
         decisionNo: j['decision_no'] as String?,
         registrationDeadline: _date(j['registration_deadline']),
         note: j['note'] as String?,
+        clubId: j['club_id'] as String?,
+        status: ExamStatus.parse(j['status']),
+        resultsDue: _date(j['results_due']),
+        confirmedAt: _date(j['confirmed_at']),
+        adminNote: j['admin_note'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -185,11 +281,69 @@ class BeltExam {
         'decision_no': _blank(decisionNo),
         'registration_deadline': registrationDeadline?.toUtc().toIso8601String(),
         'note': _blank(note),
+        'club_id': clubId,
+        'status': status.value,
+        'results_due': resultsDue?.toUtc().toIso8601String(),
+        'admin_note': _blank(adminNote),
       };
 
-  /// Clubs may still register (no deadline = open).
-  bool isOpenAt(DateTime now) => registrationDeadline == null || !now.isAfter(registrationDeadline!);
+  BeltExam copyWith({ExamStatus? status, DateTime? resultsDue, String? adminNote, String? decisionNo}) => BeltExam(
+        id: id,
+        name: name,
+        examDate: examDate,
+        location: location,
+        decisionNo: decisionNo ?? this.decisionNo,
+        registrationDeadline: registrationDeadline,
+        note: note,
+        clubId: clubId,
+        status: status ?? this.status,
+        resultsDue: resultsDue ?? this.resultsDue,
+        confirmedAt: confirmedAt,
+        adminNote: adminNote ?? this.adminNote,
+      );
+
+  bool get isClubExam => clubId != null;
+
+  /// Club can still edit the exam and its list: its own proposal, or an open federation exam.
+  bool isOpenAt(DateTime now) => isClubExam
+      ? status == ExamStatus.proposed
+      : status == ExamStatus.confirmed && (registrationDeadline == null || !now.isAfter(registrationDeadline!));
   bool get isOpen => isOpenAt(DateTime.now());
+
+  /// The club's "Gửi file kết quả" button works inside this window.
+  bool resultsOpenAt(DateTime now) =>
+      status == ExamStatus.confirmed && resultsDue != null && !now.isAfter(resultsDue!);
+  bool get resultsOpen => resultsOpenAt(DateTime.now());
+}
+
+class ExamStats {
+  final int clubs;
+  final int entries;
+  final int male;
+  final int female;
+  final int passed;
+  final int failed;
+  final Map<String, int> byBelt;
+
+  const ExamStats({
+    this.clubs = 0,
+    this.entries = 0,
+    this.male = 0,
+    this.female = 0,
+    this.passed = 0,
+    this.failed = 0,
+    this.byBelt = const {},
+  });
+
+  factory ExamStats.fromJson(Map<String, dynamic> j) => ExamStats(
+        clubs: (j['clubs'] as num?)?.toInt() ?? 0,
+        entries: (j['entries'] as num?)?.toInt() ?? 0,
+        male: (j['male'] as num?)?.toInt() ?? 0,
+        female: (j['female'] as num?)?.toInt() ?? 0,
+        passed: (j['passed'] as num?)?.toInt() ?? 0,
+        failed: (j['failed'] as num?)?.toInt() ?? 0,
+        byBelt: {for (final e in ((j['by_belt'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt()},
+      );
 }
 
 enum ExamResult {
@@ -240,8 +394,8 @@ class BeltExamEntry {
         fullName: j['full_name'] as String,
         birthYear: j['birth_year'] as int,
         gender: j['gender'] as String?,
-        currentBelt: j['current_belt'] as String?,
-        targetBelt: j['target_belt'] as String,
+        currentBelt: normalizeBelt(j['current_belt'] as String?),
+        targetBelt: normalizeBelt(j['target_belt'] as String) ?? j['target_belt'] as String,
         result: ExamResult.parse(j['result']),
         createdAt: _date(j['created_at']),
       );
@@ -253,8 +407,8 @@ class BeltExamEntry {
         'full_name': fullName.trim(),
         'birth_year': birthYear,
         'gender': _blank(gender),
-        'current_belt': _blank(currentBelt),
-        'target_belt': targetBelt.trim(),
+        'current_belt': normalizeBelt(currentBelt),
+        'target_belt': normalizeBelt(targetBelt) ?? targetBelt.trim(),
         'result': result.value,
       };
 
@@ -337,6 +491,7 @@ class Achievement {
 
 enum DocumentKind {
   examApplication('exam_application', 'Đơn đăng ký thi đai'),
+  examResult('exam_result', 'Kết quả thi thăng đai'),
   examDecision('exam_decision', 'Quyết định thăng đai'),
   tournamentList('tournament_list', 'Danh sách thi đấu có chữ ký'),
   other('other', 'Văn bản khác');
@@ -387,7 +542,8 @@ class ClubDocument {
         id: j['id'] as String,
         clubId: j['club_id'] as String?,
         toFederation: j['direction'] == 'to_federation',
-        kind: DocumentKind.parse(j['kind']),
+        // Exam result files are stored as kind 'other' with a flag.
+        kind: j['is_exam_result'] == true ? DocumentKind.examResult : DocumentKind.parse(j['kind']),
         examId: j['exam_id'] as String?,
         tournamentId: j['tournament_id'] as String?,
         title: j['title'] as String,
@@ -401,7 +557,8 @@ class ClubDocument {
   Map<String, dynamic> toJson() => {
         'club_id': clubId,
         'direction': toFederation ? 'to_federation' : 'to_club',
-        'kind': kind.value,
+        'kind': kind == DocumentKind.examResult ? DocumentKind.other.value : kind.value,
+        'is_exam_result': kind == DocumentKind.examResult,
         'exam_id': examId,
         'tournament_id': tournamentId,
         'title': title.trim(),
@@ -410,4 +567,259 @@ class ClubDocument {
         'mime_type': mimeType,
         'size_bytes': sizeBytes,
       };
+}
+
+/// Member of the federation's executive board (Ban chấp hành), kept apart from club profiles.
+class BoardMember {
+  final String? id;
+  final String fullName;
+
+  /// Position in the board, e.g. "Chủ tịch", "Phó Chủ tịch".
+  final String? title;
+
+  /// Nơi công tác.
+  final String? workplace;
+
+  /// Only returned to coach accounts and staff.
+  final String? phone;
+
+  /// Public image (public-media bucket).
+  final String? photoPath;
+  final int sortOrder;
+
+  const BoardMember({
+    this.id,
+    required this.fullName,
+    this.title,
+    this.workplace,
+    this.phone,
+    this.photoPath,
+    this.sortOrder = 0,
+  });
+
+  factory BoardMember.fromJson(Map<String, dynamic> j) => BoardMember(
+        id: j['id'] as String,
+        fullName: j['full_name'] as String,
+        title: j['title'] as String?,
+        workplace: j['workplace'] as String?,
+        phone: j['phone'] as String?,
+        photoPath: j['photo_path'] as String?,
+        sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'full_name': fullName.trim(),
+        'title': _blank(title),
+        'workplace': _blank(workplace),
+        'phone': _blank(phone),
+        'photo_path': photoPath,
+        'sort_order': sortOrder,
+      };
+}
+
+/// One row of the public member search ("Tra cứu thành viên").
+class MemberSearchResult {
+  final String id;
+  final String fullName;
+  final MemberPosition position;
+  final String? positionOther;
+  final int birthYear;
+  final String? gender;
+  final String clubName;
+  final String? beltRank;
+  final String? portraitPath;
+
+  /// Null unless the viewer is a coach account or staff.
+  final String? phone;
+  final List<Achievement> achievements;
+
+  const MemberSearchResult({
+    required this.id,
+    required this.fullName,
+    required this.position,
+    this.positionOther,
+    required this.birthYear,
+    this.gender,
+    required this.clubName,
+    this.beltRank,
+    this.portraitPath,
+    this.phone,
+    this.achievements = const [],
+  });
+
+  factory MemberSearchResult.fromJson(Map<String, dynamic> j) => MemberSearchResult(
+        id: j['id'] as String,
+        fullName: j['full_name'] as String,
+        position: MemberPosition.parse(j['position']),
+        positionOther: j['position_other'] as String?,
+        birthYear: j['birth_year'] as int,
+        gender: j['gender'] as String?,
+        clubName: j['club_name'] as String? ?? '',
+        beltRank: normalizeBelt(j['belt_rank'] as String?),
+        portraitPath: j['portrait_path'] as String?,
+        phone: j['phone'] as String?,
+        achievements: [
+          for (final a in (j['achievements'] as List? ?? const []).cast<Map<String, dynamic>>())
+            Achievement(
+              athleteId: j['id'] as String,
+              clubId: '',
+              eventName: a['event_name'] as String,
+              category: a['category'] as String?,
+              medal: Medal.parse(a['medal']),
+              achievedOn: _date(a['achieved_on']),
+              verified: true,
+            ),
+        ],
+      );
+
+  String get positionLabel =>
+      position == MemberPosition.other ? (_blank(positionOther) ?? MemberPosition.other.label) : position.label;
+}
+
+/// Medal place in a tournament category: 1 gold, 2 silver, 3 and 4 bronze.
+class TournamentResult {
+  final String? id;
+  final String tournamentId;
+  final String category;
+  final int place;
+  final String? registrationId;
+  final String? athleteId;
+  final String? clubId;
+  final String fullName;
+  final String? clubName;
+  final String? portraitPath;
+
+  const TournamentResult({
+    this.id,
+    required this.tournamentId,
+    required this.category,
+    required this.place,
+    this.registrationId,
+    this.athleteId,
+    this.clubId,
+    required this.fullName,
+    this.clubName,
+    this.portraitPath,
+  });
+
+  factory TournamentResult.fromJson(Map<String, dynamic> j) => TournamentResult(
+        id: j['id'] as String,
+        tournamentId: j['tournament_id'] as String,
+        category: j['category'] as String,
+        place: (j['place'] as num).toInt(),
+        registrationId: j['registration_id'] as String?,
+        athleteId: j['athlete_id'] as String?,
+        clubId: j['club_id'] as String?,
+        fullName: j['full_name'] as String,
+        clubName: j['club_name'] as String?,
+        portraitPath: j['portrait_path'] as String?,
+      );
+
+  /// The server fills name, club and portrait from the registration when one is linked.
+  Map<String, dynamic> toJson() => {
+        'tournament_id': tournamentId,
+        'category': category,
+        'place': place,
+        'registration_id': registrationId,
+        'club_id': clubId,
+        'full_name': fullName.trim(),
+      };
+
+  Medal get medal => place == 1 ? Medal.gold : (place == 2 ? Medal.silver : Medal.bronze);
+}
+
+/// Certificate behind a QR code (tournament medal or passed belt exam).
+class Certificate {
+  final String code;
+  final bool forBelt;
+  final String? sourceId;
+  final String? athleteId;
+  final String? clubId;
+  final String fullName;
+  final String? gender;
+  final int? birthYear;
+  final String? clubName;
+  final String? portraitPath;
+  final String eventName;
+  final DateTime? eventDate;
+  final String detail;
+  final String issuer;
+  final DateTime? issuedOn;
+  final String? signerName;
+  final String? signerTitle;
+  final bool revoked;
+
+  const Certificate({
+    required this.code,
+    required this.forBelt,
+    this.sourceId,
+    this.athleteId,
+    this.clubId,
+    required this.fullName,
+    this.gender,
+    this.birthYear,
+    this.clubName,
+    this.portraitPath,
+    required this.eventName,
+    this.eventDate,
+    required this.detail,
+    required this.issuer,
+    this.issuedOn,
+    this.signerName,
+    this.signerTitle,
+    this.revoked = false,
+  });
+
+  factory Certificate.fromJson(Map<String, dynamic> j) => Certificate(
+        code: j['code'] as String,
+        forBelt: j['kind'] == 'belt',
+        sourceId: j['source_id'] as String?,
+        athleteId: j['athlete_id'] as String?,
+        clubId: j['club_id'] as String?,
+        fullName: j['full_name'] as String,
+        gender: j['gender'] as String?,
+        birthYear: (j['birth_year'] as num?)?.toInt(),
+        clubName: j['club_name'] as String?,
+        portraitPath: j['portrait_path'] as String?,
+        eventName: j['event_name'] as String,
+        eventDate: _date(j['event_date']),
+        detail: j['detail'] as String,
+        issuer: j['issuer'] as String? ?? 'Liên đoàn Karate tỉnh Lâm Đồng',
+        issuedOn: _date(j['issued_on']),
+        signerName: j['signer_name'] as String?,
+        signerTitle: j['signer_title'] as String?,
+        revoked: j['revoked'] as bool? ?? false,
+      );
+}
+
+/// In-app notification (bell bubble) for staff with the matching rights or for a club.
+class AppNotification {
+  final int id;
+  final DateTime createdAt;
+  final String title;
+  final String? body;
+
+  /// App page to open: home, overview, tournaments, exams, documents, admin…
+  final String? page;
+  final bool read;
+
+  const AppNotification({
+    required this.id,
+    required this.createdAt,
+    required this.title,
+    this.body,
+    this.page,
+    this.read = false,
+  });
+
+  factory AppNotification.fromJson(Map<String, dynamic> j, {bool read = false}) => AppNotification(
+        id: (j['id'] as num).toInt(),
+        createdAt: _date(j['created_at']) ?? DateTime.now(),
+        title: j['title'] as String,
+        body: j['body'] as String?,
+        page: j['page'] as String?,
+        read: read,
+      );
+
+  AppNotification markRead() => AppNotification(id: id, createdAt: createdAt, title: title, body: body, page: page, read: true);
 }

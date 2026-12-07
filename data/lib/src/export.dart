@@ -1,12 +1,38 @@
-/// Office exports without third-party packages: a stored (uncompressed) ZIP
-/// writer plus minimal SpreadsheetML (.xlsx) and WordprocessingML (.docx) parts.
+/// Office exports: a stored (uncompressed) ZIP writer plus minimal SpreadsheetML (.xlsx)
+/// and WordprocessingML (.docx) parts, with optional QR codes (PNG) per row.
+/// The PDF version of the same table lives in export_pdf.dart.
 library;
 
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
+import 'package:qr/qr.dart';
+
 const String kXlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const String kDocxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const String kPdfMime = 'application/pdf';
+
+/// Upper-left line of every printed list.
+const String kFederationName = 'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG';
+
+/// QR code of [data] as a black-on-white PNG ([scale] pixels per module, 2-module quiet zone).
+Uint8List qrPng(String data, {int scale = 5}) {
+  final qr = QrImage(QrCode.fromData(data: data, errorCorrectLevel: QrErrorCorrectLevel.M));
+  const quiet = 2;
+  final n = qr.moduleCount;
+  final size = (n + 2 * quiet) * scale;
+  final image = img.Image(width: size, height: size, numChannels: 1);
+  img.fill(image, color: img.ColorUint8.rgb(255, 255, 255));
+  for (var r = 0; r < n; r++) {
+    for (var c = 0; c < n; c++) {
+      if (!qr.isDark(r, c)) continue;
+      final x = (c + quiet) * scale, y = (r + quiet) * scale;
+      img.fillRect(image, x1: x, y1: y, x2: x + scale - 1, y2: y + scale - 1, color: img.ColorUint8.rgb(0, 0, 0));
+    }
+  }
+  return img.encodePng(image);
+}
 
 class ExportColumn {
   final String title;
@@ -29,43 +55,211 @@ class ExportTable {
   /// Cells are `String`, `num` or null.
   final List<List<Object?>> rows;
 
-  /// Signature boxes under the table (Word only), e.g. "Huấn luyện viên".
+  /// Signature boxes under the table (Word and PDF), e.g. "Huấn luyện viên".
   final List<String> signers;
+
+  /// Optional link per row, printed as a QR code in an extra last column
+  /// (e.g. the certificate verification page). Null entries leave the cell empty.
+  final List<String?>? qrLinks;
+  final String qrTitle;
+
+  /// Word for the counted rows in "Tổng cộng: n người."
+  final String unit;
   final DateTime createdAt;
 
   ExportTable({
-    this.issuer = const ['LIÊN ĐOÀN KARATE LÂM ĐỒNG'],
+    this.issuer = const [kFederationName],
     required this.title,
     this.subtitle,
     required this.columns,
     required this.rows,
     this.signers = const [],
+    this.qrLinks,
+    this.qrTitle = 'Mã QR xác nhận',
+    this.unit = 'người',
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
-  Uint8List toXlsx() => buildZip({
-        '[Content_Types].xml': _xlsxContentTypes,
-        '_rels/.rels': _rootRels,
-        'xl/workbook.xml': _workbook,
-        'xl/_rels/workbook.xml.rels': _workbookRels,
-        'xl/styles.xml': _xlsxStyles,
-        'xl/worksheets/sheet1.xml': _sheet(),
-      }, createdAt);
+  bool get hasQr => qrLinks != null && qrLinks!.any((l) => l != null && l.isNotEmpty);
 
-  Uint8List toDocx() => buildZip({
-        '[Content_Types].xml': _docxContentTypes,
-        '_rels/.rels': _rootRels,
-        'word/document.xml': _document(),
-      }, createdAt);
+  String? qrAt(int row) {
+    final links = qrLinks;
+    if (links == null || row >= links.length) return null;
+    final l = links[row];
+    return l == null || l.isEmpty ? null : l;
+  }
+
+  /// Columns as printed, including the QR column when there are links.
+  List<ExportColumn> get printedColumns => [...columns, if (hasQr) ExportColumn(qrTitle, width: 12, center: true)];
+
+  String get totalLine => 'Tổng cộng: ${rows.length} $unit.';
+
+  Uint8List toXlsx() {
+    final images = <String, List<int>>{};
+    final anchors = StringBuffer();
+    if (hasQr) {
+      for (var r = 0; r < rows.length; r++) {
+        final link = qrAt(r);
+        if (link == null) continue;
+        final id = images.length + 1;
+        images['xl/media/qr$id.png'] = qrPng(link, scale: 4);
+        anchors.write(_xlsxAnchor(id, columns.length, _headerRow + r));
+      }
+    }
+    final drawing = images.isNotEmpty;
+    return buildZip({
+      '[Content_Types].xml': drawing ? _xlsxContentTypesWithDrawing : _xlsxContentTypes,
+      '_rels/.rels': _rootRels,
+      'xl/workbook.xml': _workbook,
+      'xl/_rels/workbook.xml.rels': _workbookRels,
+      'xl/styles.xml': _xlsxStyles,
+      'xl/worksheets/sheet1.xml': _sheet(drawing: drawing),
+      if (drawing) ...{
+        'xl/worksheets/_rels/sheet1.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="$_relNs"><Relationship Id="rId1" Type="$_odRel/drawing" Target="../drawings/drawing1.xml"/></Relationships>',
+        'xl/drawings/drawing1.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<xdr:wsDr xmlns:xdr="$_xdrNs" xmlns:a="$_aNs" xmlns:r="$_odRel">$anchors</xdr:wsDr>',
+        'xl/drawings/_rels/drawing1.xml.rels': _imageRels(images.length, '../media/qr'),
+        ...images,
+      },
+    }, createdAt);
+  }
+
+  Uint8List toDocx() {
+    final images = <String, List<int>>{};
+    final qrRuns = <int, String>{};
+    if (hasQr) {
+      for (var r = 0; r < rows.length; r++) {
+        final link = qrAt(r);
+        if (link == null) continue;
+        final id = images.length + 1;
+        images['word/media/qr$id.png'] = qrPng(link, scale: 4);
+        qrRuns[r] = _docxImage(id);
+      }
+    }
+    return buildZip({
+      '[Content_Types].xml': _docxContentTypes,
+      '_rels/.rels': _rootRels,
+      'word/document.xml': _document(qrRuns),
+      if (images.isNotEmpty) ...{
+        'word/_rels/document.xml.rels': _imageRels(images.length, 'media/qr'),
+        ...images,
+      },
+    }, createdAt);
+  }
+
+  // ---------------------------------------------------------------- html preview
+
+  /// Printable HTML of the list for the in-app preview: [sheet] imitates the Excel grid
+  /// (column letters, row numbers), otherwise an A4 landscape page like the Word file.
+  String toHtml({bool sheet = false}) {
+    final columns = printedColumns;
+    String esc(Object? v) => _esc('${v ?? ''}').replaceAll('\n', '<br>');
+    String qrImg(String link, int px) =>
+        '<img src="data:image/png;base64,${base64Encode(qrPng(link, scale: 3))}" width="$px" height="$px" alt="QR">';
+    final b = StringBuffer('<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${esc(title)}</title><style>');
+    if (sheet) {
+      b.write('body{margin:0;font:13px Calibri,Arial,sans-serif;color:#111;background:#fff}'
+          'table{border-collapse:collapse}td,th{border:1px solid #d4d4d4;padding:3px 6px;white-space:pre-wrap;vertical-align:middle}'
+          'th.c{background:#f3f3f3;color:#555;font-weight:normal;text-align:center;position:sticky;top:0}'
+          'td.n{background:#f3f3f3;color:#555;text-align:center;min-width:28px}'
+          '.h{background:#e8eeeb;font-weight:bold;text-align:center}.t{font-weight:bold;font-size:17px;text-align:center}'
+          '.b{font-weight:bold}.i{font-style:italic;text-align:center}.ce{text-align:center}'
+          '@page{size:A4 landscape;margin:12mm}@media print{th.c,td.n{display:none}}');
+    } else {
+      b.write('body{margin:0;background:#eef0f2;font:12pt "Times New Roman",serif;color:#000}'
+          '.page{background:#fff;width:277mm;min-height:180mm;margin:16px auto;padding:14mm 16mm;box-shadow:0 2px 10px rgba(0,0,0,.15)}'
+          '.hd{display:flex;justify-content:space-between;text-align:center}.hd div{width:48%}.u{text-decoration:underline}'
+          'h1{font-size:15pt;text-align:center;margin:14px 0 2px}.sub{text-align:center;font-style:italic;margin-bottom:10px}'
+          'table.l{width:100%;border-collapse:collapse;table-layout:fixed}table.l td,table.l th{border:1px solid #000;padding:3px 5px;font-size:11pt;vertical-align:middle;word-wrap:break-word}'
+          'table.l th{background:#e8eeeb}.ce{text-align:center}.sg{display:flex;justify-content:space-around;text-align:center;margin-top:16px}'
+          '.sg div{min-height:110px}.i{font-style:italic}'
+          '@page{size:A4 landscape;margin:0}@media print{body{background:#fff}.page{box-shadow:none;margin:0;width:auto}}');
+    }
+    b.write('</style></head><body>');
+    if (sheet) {
+      b.write('<table><tr><th class="c"></th>');
+      for (var i = 0; i < columns.length; i++) {
+        b.write('<th class="c" style="min-width:${(columns[i].width * 7).round()}px">${_colName(i)}</th>');
+      }
+      b.write('</tr>');
+      void line(int r, String cls, String text) =>
+          b.write('<tr><td class="n">$r</td><td class="$cls" colspan="${columns.length}">$text</td></tr>');
+      line(1, 'b', esc(issuer.join(' · ')));
+      line(2, 't', esc(title.toUpperCase()));
+      line(3, 'i', esc(subtitle ?? ''));
+      line(4, '', '');
+      b.write('<tr><td class="n">5</td>');
+      for (final c in columns) {
+        b.write('<td class="h">${esc(c.title)}</td>');
+      }
+      b.write('</tr>');
+      for (final (r, row) in rows.indexed) {
+        b.write('<tr><td class="n">${_headerRow + 1 + r}</td>');
+        for (var i = 0; i < columns.length; i++) {
+          final qr = i == this.columns.length ? qrAt(r) : null;
+          final v = i < row.length ? row[i] : null;
+          b.write('<td class="${columns[i].center ? 'ce' : ''}">${qr != null ? qrImg(qr, 66) : esc(v)}</td>');
+        }
+        b.write('</tr>');
+      }
+      b.write('</table>');
+    } else {
+      b.write('<div class="page"><div class="hd"><div>');
+      for (var i = 0; i < issuer.length; i++) {
+        b.write(i == issuer.length - 1 ? '<b>${esc(issuer[i])}</b><br>' : '${esc(issuer[i])}<br>');
+      }
+      b.write('</div><div><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b class="u">Độc lập – Tự do – Hạnh phúc</b></div></div>');
+      b.write('<h1>${esc(title.toUpperCase())}</h1>');
+      if (subtitle != null && subtitle!.isNotEmpty) b.write('<div class="sub">${esc(subtitle)}</div>');
+      final total = columns.fold<double>(0, (s, c) => s + c.width);
+      b.write('<table class="l"><colgroup>');
+      for (final c in columns) {
+        b.write('<col style="width:${(c.width / total * 100).toStringAsFixed(2)}%">');
+      }
+      b.write('</colgroup><thead><tr>');
+      for (final c in columns) {
+        b.write('<th>${esc(c.title)}</th>');
+      }
+      b.write('</tr></thead><tbody>');
+      for (final (r, row) in rows.indexed) {
+        b.write('<tr>');
+        for (var i = 0; i < columns.length; i++) {
+          final qr = i == this.columns.length ? qrAt(r) : null;
+          final v = i < row.length ? row[i] : null;
+          b.write('<td class="${columns[i].center ? 'ce' : ''}">${qr != null ? qrImg(qr, 64) : esc(v)}</td>');
+        }
+        b.write('</tr>');
+      }
+      b.write('</tbody></table><div class="i">${esc(totalLine)}</div>');
+      if (signers.isNotEmpty) {
+        b.write('<div class="sg">');
+        for (var i = 0; i < signers.length; i++) {
+          final date = i == signers.length - 1 ? '<span class="i">Lâm Đồng, ngày ..... tháng ..... năm ${createdAt.year}</span>' : '&nbsp;';
+          b.write('<div>$date<br><b>${esc(signers[i].toUpperCase())}</b><br><span class="i">(Ký, ghi rõ họ tên)</span></div>');
+        }
+        b.write('</div>');
+      }
+      b.write('</div>');
+    }
+    b.write('</body></html>');
+    return b.toString();
+  }
 
   // ---------------------------------------------------------------- xlsx
 
-  String _sheet() {
+  static const _headerRow = 5;
+
+  /// Size of a QR picture in Excel and Word, in EMU (1 pt = 12700 EMU).
+  static const _qrEmu = 50 * 12700;
+
+  String _sheet({bool drawing = false}) {
+    final columns = printedColumns;
     final last = _colName(columns.length - 1);
     final b = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
-      ..write('<worksheet xmlns="$_ssNs">');
-    const headerRow = 5;
+      ..write('<worksheet xmlns="$_ssNs" xmlns:r="$_odRel">');
+    const headerRow = _headerRow;
     b.write('<sheetViews><sheetView workbookViewId="0">'
         '<pane ySplit="$headerRow" topLeftCell="A${headerRow + 1}" activePane="bottomLeft" state="frozen"/>'
         '</sheetView></sheetViews><cols>');
@@ -85,7 +279,7 @@ class ExportTable {
     b.write('</row>');
     for (var r = 0; r < rows.length; r++) {
       final n = headerRow + 1 + r;
-      b.write('<row r="$n">');
+      b.write(qrAt(r) != null ? '<row r="$n" ht="58" customHeight="1">' : '<row r="$n">');
       for (var i = 0; i < columns.length; i++) {
         final v = i < rows[r].length ? rows[r][i] : null;
         final ref = '${_colName(i)}$n';
@@ -102,7 +296,37 @@ class ExportTable {
         '<mergeCell ref="A1:${last}1"/><mergeCell ref="A2:${last}2"/><mergeCell ref="A3:${last}3"/></mergeCells>'
         '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
         '<pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/>'
-        '</worksheet>');
+        '${drawing ? '<drawing r:id="rId1"/>' : ''}</worksheet>');
+    return b.toString();
+  }
+
+  /// A QR picture inside the cell at 0-based [col] / [row], 4 pt from its top-left corner
+  /// (two-cell anchor: every spreadsheet app places it in the right cell).
+  static String _xlsxAnchor(int id, int col, int row) => '<xdr:twoCellAnchor editAs="oneCell">'
+      '<xdr:from><xdr:col>$col</xdr:col><xdr:colOff>50800</xdr:colOff><xdr:row>$row</xdr:row><xdr:rowOff>50800</xdr:rowOff></xdr:from>'
+      '<xdr:to><xdr:col>$col</xdr:col><xdr:colOff>${50800 + _qrEmu}</xdr:colOff><xdr:row>$row</xdr:row><xdr:rowOff>${50800 + _qrEmu}</xdr:rowOff></xdr:to>'
+      '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id + 1}" name="QR $id"/>'
+      '<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>'
+      '<xdr:blipFill><a:blip r:embed="rId$id"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
+      '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$_qrEmu" cy="$_qrEmu"/></a:xfrm>'
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>';
+
+  /// Inline picture run for `word/media/qr<id>.png` (relationship `rId<id>`).
+  static String _docxImage(int id) => '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+      '<wp:extent cx="$_qrEmu" cy="$_qrEmu"/><wp:docPr id="$id" name="QR $id"/>'
+      '<a:graphic xmlns:a="$_aNs"><a:graphicData uri="$_picNs"><pic:pic xmlns:pic="$_picNs">'
+      '<pic:nvPicPr><pic:cNvPr id="$id" name="qr$id.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+      '<pic:blipFill><a:blip r:embed="rId$id"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$_qrEmu" cy="$_qrEmu"/></a:xfrm>'
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+      '</wp:inline></w:drawing></w:r>';
+
+  static String _imageRels(int count, String prefix) {
+    final b = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="$_relNs">');
+    for (var i = 1; i <= count; i++) {
+      b.write('<Relationship Id="rId$i" Type="$_odRel/image" Target="$prefix$i.png"/>');
+    }
+    b.write('</Relationships>');
     return b.toString();
   }
 
@@ -113,10 +337,11 @@ class ExportTable {
   /// Usable width of a landscape A4 page with 1.6 cm side margins, in twips.
   static const _pageWidth = 16838 - 2 * 900;
 
-  String _document() {
+  String _document([Map<int, String> qrRuns = const {}]) {
+    final columns = printedColumns;
     final b = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
-      ..write('<w:document xmlns:w="$_wNs"><w:body>');
+      ..write('<w:document xmlns:w="$_wNs" xmlns:r="$_odRel" xmlns:wp="$_wpNs"><w:body>');
 
     // Administrative header: issuer on the left, national motto on the right.
     b.write(_layoutTable([
@@ -148,17 +373,20 @@ class ExportTable {
           '<w:vAlign w:val="center"/></w:tcPr>${_p(columns[i].title, bold: true, center: true, size: 22)}</w:tc>');
     }
     b.write('</w:tr>');
-    for (final row in rows) {
+    for (final (r, row) in rows.indexed) {
       b.write('<w:tr><w:trPr><w:cantSplit/></w:trPr>');
       for (var i = 0; i < columns.length; i++) {
         final v = i < row.length ? row[i] : null;
-        b.write('<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'
-            '${_p('${v ?? ''}', center: columns[i].center, size: 22)}</w:tc>');
+        final qr = i == this.columns.length ? qrRuns[r] : null;
+        final cell = qr != null
+            ? '<w:p><w:pPr><w:spacing w:before="40" w:after="40"/><w:jc w:val="center"/></w:pPr>$qr</w:p>'
+            : _p('${v ?? ''}', center: columns[i].center, size: 22);
+        b.write('<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>$cell</w:tc>');
       }
       b.write('</w:tr>');
     }
     b.write('</w:tbl>');
-    b.write(_p('Tổng cộng: ${rows.length} người.', italic: true, size: 22));
+    b.write(_p(totalLine, italic: true, size: 22));
 
     if (signers.isNotEmpty) {
       b.write(_p('', size: 12));
@@ -219,6 +447,10 @@ const _ssNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const _wNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const _relNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const _odRel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const _xdrNs = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+const _aNs = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const _picNs = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+const _wpNs = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 
 const _rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="$_relNs"><Relationship Id="rId1" Type="$_odRel/officeDocument" Target="%TARGET%"/></Relationships>';
@@ -232,10 +464,22 @@ const _xlsxContentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"
     '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
     '</Types>';
 
+const _xlsxContentTypesWithDrawing = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Default Extension="png" ContentType="image/png"/>'
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'
+    '</Types>';
+
 const _docxContentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Default Extension="png" ContentType="image/png"/>'
     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
     '</Types>';
 
@@ -314,9 +558,10 @@ int crc32(List<int> data) {
   return (c ^ 0xFFFFFFFF) & 0xFFFFFFFF;
 }
 
-/// ZIP archive with every entry stored (no compression). `%TARGET%` in a
+/// ZIP archive with every entry stored (no compression). Values are text
+/// (`String`, written as UTF-8) or bytes (`List<int>`). `%TARGET%` in a
 /// `_rels/.rels` entry is replaced by the main part of the package.
-Uint8List buildZip(Map<String, String> files, [DateTime? at]) {
+Uint8List buildZip(Map<String, Object> files, [DateTime? at]) {
   final t = at ?? DateTime.now();
   final dosTime = (t.hour << 11) | (t.minute << 5) | (t.second ~/ 2);
   final dosDate = ((t.year - 1980).clamp(0, 127) << 9) | (t.month << 5) | t.day;
@@ -328,8 +573,12 @@ Uint8List buildZip(Map<String, String> files, [DateTime? at]) {
   void u16(BytesBuilder b, int v) => b.add([v & 0xFF, (v >> 8) & 0xFF]);
   void u32(BytesBuilder b, int v) => b.add([v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF]);
 
-  files.forEach((name, text) {
-    final data = utf8.encode(name == '_rels/.rels' ? text.replaceAll('%TARGET%', main) : text);
+  files.forEach((name, content) {
+    final List<int> data = switch (content) {
+      final String text => utf8.encode(name == '_rels/.rels' ? text.replaceAll('%TARGET%', main) : text),
+      final List<int> bytes => bytes,
+      _ => throw ArgumentError.value(content, name, 'String or List<int>'),
+    };
     final nameBytes = utf8.encode(name);
     final crc = crc32(data);
     final offset = out.length;

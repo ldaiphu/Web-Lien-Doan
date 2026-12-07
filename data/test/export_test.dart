@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Reads the stored entries back out of a ZIP built by [buildZip].
+/// Reads the stored entries back out of a ZIP built by [buildZip] (PNG entries as latin1).
 Map<String, String> unzip(List<int> bytes) {
   int u16(int o) => bytes[o] | (bytes[o + 1] << 8);
   int u32(int o) => u16(o) | (u16(o + 2) << 16);
@@ -17,14 +18,14 @@ Map<String, String> unzip(List<int> bytes) {
     final start = o + 30 + nameLen + u16(o + 28);
     final data = bytes.sublist(start, start + size);
     expect(crc32(data), u32(o + 14), reason: 'crc of $name');
-    files[name] = utf8.decode(data);
+    files[name] = name.endsWith('.png') ? latin1.decode(data) : utf8.decode(data);
     o = start + size;
   }
   expect(u32(o), 0x02014b50, reason: 'central directory follows the entries');
   return files;
 }
 
-ExportTable sample() => ExportTable(
+ExportTable sample({bool qr = false}) => ExportTable(
       issuer: const ['LIÊN ĐOÀN KARATE LÂM ĐỒNG', 'CLB Đà Lạt'],
       title: 'Danh sách võ sinh',
       subtitle: 'Xuất ngày 06/12/2026',
@@ -38,8 +39,14 @@ ExportTable sample() => ExportTable(
         [2, 'Trần Thị "C"', null],
       ],
       signers: const ['Người lập biểu', 'Huấn luyện viên'],
+      qrLinks: qr ? const ['https://karatelamdong.pages.dev/xac-nhan/AB12CD34EF56', null] : null,
       createdAt: DateTime(2026, 12, 6, 10, 30),
     );
+
+ExportFonts fonts() {
+  ByteData load(String name) => ByteData.sublistView(File('../ui_kit/assets/fonts/$name').readAsBytesSync());
+  return ExportFonts(regular: load('be_vietnam_pro_regular.ttf'), bold: load('be_vietnam_pro_bold.ttf'));
+}
 
 void main() {
   test('crc32 matches the reference value', () {
@@ -67,10 +74,47 @@ void main() {
     expect(doc, contains('w:orient="landscape"'));
   });
 
-  test('writes sample files when EXPORT_DIR is set (manual check in Word/Excel)', () {
+  test('qr png is a valid PNG', () {
+    final png = qrPng('https://example.com/xac-nhan/ABC');
+    expect(png.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
+  });
+
+  test('xlsx and docx embed one QR picture per linked row', () {
+    final x = unzip(sample(qr: true).toXlsx());
+    expect(x.keys, containsAll(['xl/drawings/drawing1.xml', 'xl/media/qr1.png', 'xl/worksheets/_rels/sheet1.xml.rels']));
+    expect(x.keys.where((k) => k.endsWith('.png')), hasLength(1));
+    expect(x['xl/worksheets/sheet1.xml'], contains('<drawing r:id="rId1"/>'));
+    expect(x['xl/worksheets/sheet1.xml'], contains('Mã QR xác nhận'));
+    expect(x['xl/drawings/drawing1.xml'], contains('<xdr:col>3</xdr:col>'));
+    expect(x['[Content_Types].xml'], contains('drawing+xml'));
+
+    final d = unzip(sample(qr: true).toDocx());
+    expect(d.keys, containsAll(['word/media/qr1.png', 'word/_rels/document.xml.rels']));
+    expect(d['word/document.xml'], contains('r:embed="rId1"'));
+    expect(unzip(sample().toDocx()).keys, isNot(contains('word/_rels/document.xml.rels')));
+  });
+
+  test('html previews escape text and embed QR images', () {
+    final page = sample(qr: true).toHtml();
+    expect(page, contains('Nguyễn Văn A &amp; &lt;B&gt;'));
+    expect(page, contains('data:image/png;base64,'));
+    expect(page, contains('HUẤN LUYỆN VIÊN'));
+    final grid = sample().toHtml(sheet: true);
+    expect(grid, contains('<td class="n">6</td>'));
+    expect(grid, isNot(contains('data:image/png')));
+  });
+
+  test('pdf renders with Vietnamese fonts', () async {
+    final pdf = await sample(qr: true).toPdf(fonts());
+    expect(String.fromCharCodes(pdf.sublist(0, 5)), '%PDF-');
+    expect(pdf.length, greaterThan(5000));
+  });
+
+  test('writes sample files when EXPORT_DIR is set (manual check in Word/Excel)', () async {
     final dir = Platform.environment['EXPORT_DIR'];
     if (dir == null) return;
-    File('$dir/sample.xlsx').writeAsBytesSync(sample().toXlsx());
-    File('$dir/sample.docx').writeAsBytesSync(sample().toDocx());
+    File('$dir/sample.xlsx').writeAsBytesSync(sample(qr: true).toXlsx());
+    File('$dir/sample.docx').writeAsBytesSync(sample(qr: true).toDocx());
+    File('$dir/sample.pdf').writeAsBytesSync(await sample(qr: true).toPdf(fonts()));
   });
 }

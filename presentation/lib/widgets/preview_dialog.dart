@@ -1,0 +1,362 @@
+import 'dart:convert';
+
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/download.dart';
+import 'package:presentation/utils/files.dart';
+import 'package:presentation/utils/web_frame.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+// ------------------------------------------------------------------ fonts for PDF
+
+ExportFonts? _fonts;
+
+/// Be Vietnam Pro from the UI kit, for PDF exports.
+Future<ExportFonts> exportFonts() async => _fonts ??= ExportFonts(
+      regular: await rootBundle.load('packages/ui_kit/assets/fonts/be_vietnam_pro_regular.ttf'),
+      bold: await rootBundle.load('packages/ui_kit/assets/fonts/be_vietnam_pro_bold.ttf'),
+    );
+
+Future<Uint8List> exportPdf(ExportTable t) async => t.toPdf(await exportFonts());
+
+/// Height of embedded previews inside a dialog.
+double _frameHeight(BuildContext context) => (MediaQuery.sizeOf(context).height * 0.62).clamp(280.0, 760.0);
+
+class _Frame extends StatelessWidget {
+  final String url;
+
+  const _Frame(this.url);
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: _frameHeight(context),
+        decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(10)),
+        clipBehavior: Clip.antiAlias,
+        child: webFrame(url),
+      );
+}
+
+// ------------------------------------------------------------------ exported lists
+
+enum ExportFormat {
+  excel('Excel', Icons.table_chart_outlined, 'xlsx'),
+  word('Word', Icons.description_outlined, 'docx'),
+  pdf('PDF', Icons.picture_as_pdf_outlined, 'pdf');
+
+  final String label;
+  final IconData icon;
+  final String ext;
+
+  const ExportFormat(this.label, this.icon, this.ext);
+}
+
+/// Preview of one exported list in Excel, Word or PDF form, with download and print.
+Future<void> showExportPreview(
+  BuildContext context, {
+  required ExportTable table,
+  required String fileName,
+  ExportFormat initial = ExportFormat.pdf,
+}) {
+  if (table.rows.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Danh sách đang trống, chưa có gì để xuất.')));
+    return Future.value();
+  }
+  return showDialog(context: context, builder: (_) => _ExportPreviewDialog(table: table, fileName: fileName, initial: initial));
+}
+
+class _ExportPreviewDialog extends StatefulWidget {
+  final ExportTable table;
+  final String fileName;
+  final ExportFormat initial;
+
+  const _ExportPreviewDialog({required this.table, required this.fileName, required this.initial});
+
+  @override
+  State<_ExportPreviewDialog> createState() => _ExportPreviewDialogState();
+}
+
+class _ExportPreviewDialogState extends State<_ExportPreviewDialog> {
+  late ExportFormat _format = widget.initial;
+  final Map<ExportFormat, String> _urls = {};
+  Uint8List? _pdf;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare(_format);
+  }
+
+  @override
+  void dispose() {
+    _urls.values.forEach(revokeBlobUrl);
+    super.dispose();
+  }
+
+  Future<Uint8List> _pdfBytes() async => _pdf ??= await exportPdf(widget.table);
+
+  Future<void> _prepare(ExportFormat f) async {
+    if (_urls.containsKey(f)) return;
+    try {
+      final url = switch (f) {
+        ExportFormat.excel => blobUrl(utf8.encode(widget.table.toHtml(sheet: true)), 'text/html;charset=utf-8'),
+        ExportFormat.word => blobUrl(utf8.encode(widget.table.toHtml()), 'text/html;charset=utf-8'),
+        ExportFormat.pdf => blobUrl(await _pdfBytes(), kPdfMime),
+      };
+      if (mounted) setState(() => _urls[f] = url);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Không tạo được bản xem trước: ${AppException.from(e).message}');
+    }
+  }
+
+  Future<void> _download(ExportFormat f) async {
+    setState(() => _busy = true);
+    try {
+      final name = '${widget.fileName}.${f.ext}';
+      switch (f) {
+        case ExportFormat.excel:
+          downloadBytes(widget.table.toXlsx(), name, kXlsxMime);
+        case ExportFormat.word:
+          downloadBytes(widget.table.toDocx(), name, kDocxMime);
+        case ExportFormat.pdf:
+          downloadBytes(await _pdfBytes(), name, kPdfMime);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _print() async {
+    final url = _urls[_format];
+    if (url != null) await printUrl(url);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _urls[_format];
+    final phone = isPhone(context);
+    return AppDialog(
+      title: 'Xem trước: ${widget.table.title}',
+      subtitle: '${widget.table.rows.length} dòng · chọn dạng tệp để xem trước, tải về hoặc in',
+      maxWidth: 1100,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SegmentedButton<ExportFormat>(
+          segments: [
+            for (final f in ExportFormat.values)
+              ButtonSegment(value: f, icon: Icon(f.icon, size: 16), label: Text(f.label, style: AppTextStyle.label)),
+          ],
+          selected: {_format},
+          onSelectionChanged: (v) {
+            setState(() => _format = v.first);
+            _prepare(v.first);
+          },
+        ),
+        const SizedBox(height: 12),
+        if (_error != null)
+          AppNotice(_error!, error: true)
+        else if (url == null)
+          SizedBox(height: _frameHeight(context), child: const Center(child: CircularProgressIndicator()))
+        else
+          _Frame(url),
+        const SizedBox(height: 8),
+        Text(
+          switch (_format) {
+            ExportFormat.excel => 'Bản xem trước dạng bảng tính; tệp Excel tải về có cùng nội dung (kèm mã QR nếu có).',
+            ExportFormat.word => 'Bản xem trước khổ A4 ngang giống tệp Word tải về.',
+            ExportFormat.pdf => 'Tệp PDF thật, có thể in ngay.',
+          },
+          style: AppTextStyle.small,
+        ),
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
+        AppOutlineButton(
+          label: phone ? 'In' : 'In ${_format.label}',
+          icon: Icons.print_outlined,
+          onPressed: url == null ? null : _print,
+        ),
+        AppButton(
+          label: 'Tải ${_format.label}',
+          icon: Icons.download_rounded,
+          loading: _busy,
+          onPressed: () => _download(_format),
+        ),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------------ stored documents
+
+enum _DocType { pdf, image, office, other }
+
+_DocType _docType(String? mime, String fileName) {
+  final m = mime ?? '';
+  final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+  if (m == kPdfMime || ext == 'pdf') return _DocType.pdf;
+  if (m.startsWith('image/') || const ['jpg', 'jpeg', 'png', 'webp'].contains(ext)) return _DocType.image;
+  if (const ['doc', 'docx', 'xls', 'xlsx'].contains(ext) || m.contains('word') || m.contains('sheet') || m.contains('excel')) {
+    return _DocType.office;
+  }
+  return _DocType.other;
+}
+
+/// Office Online viewer for a public (signed) URL of a Word or Excel file.
+String officeViewerUrl(String fileUrl, {bool embed = true}) =>
+    'https://view.officeapps.live.com/op/${embed ? 'embed' : 'view'}.aspx?src=${Uri.encodeComponent(fileUrl)}';
+
+/// Preview of a stored file (PDF and images in the app, Word/Excel through Office Online),
+/// with download and print.
+Future<void> showFilePreview(
+  BuildContext context, {
+  required String title,
+  required String fileName,
+  String? mimeType,
+  required Future<String?> Function() signedUrl,
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _FilePreviewDialog(title: title, fileName: fileName, mimeType: mimeType, signedUrl: signedUrl),
+    );
+
+Future<void> showDocumentPreview(BuildContext context, ClubDocument doc) => showFilePreview(
+      context,
+      title: doc.title,
+      fileName: doc.fileName,
+      mimeType: doc.mimeType,
+      signedUrl: () => AppScope.read(context).documentUrl(doc),
+    );
+
+class _FilePreviewDialog extends StatefulWidget {
+  final String title;
+  final String fileName;
+  final String? mimeType;
+  final Future<String?> Function() signedUrl;
+
+  const _FilePreviewDialog({required this.title, required this.fileName, required this.mimeType, required this.signedUrl});
+
+  @override
+  State<_FilePreviewDialog> createState() => _FilePreviewDialogState();
+}
+
+class _FilePreviewDialogState extends State<_FilePreviewDialog> {
+  late final _type = _docType(widget.mimeType, widget.fileName);
+  String? _url;
+  String? _frameUrl;
+  Uint8List? _bytes;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    if (_frameUrl != null) revokeBlobUrl(_frameUrl!);
+    super.dispose();
+  }
+
+  String get _mime => widget.mimeType ?? (_type == _DocType.pdf ? kPdfMime : 'application/octet-stream');
+
+  Future<void> _load() async {
+    try {
+      final url = await widget.signedUrl();
+      if (url == null) throw const AppException('Không mở được tệp. Vui lòng thử lại.');
+      String? frame;
+      if (_type == _DocType.pdf || _type == _DocType.image) {
+        // A same-origin copy can be printed from the page.
+        _bytes = await fetchBytes(url);
+        final bytes = _bytes;
+        if (bytes != null) {
+          frame = _type == _DocType.pdf
+              ? blobUrl(bytes, kPdfMime)
+              : blobUrl(
+                  utf8.encode('<!DOCTYPE html><html><head><meta charset="utf-8"><style>'
+                      'body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff}'
+                      'img{max-width:100%;max-height:100vh}@page{margin:8mm}</style></head><body>'
+                      '<img src="data:$_mime;base64,${base64Encode(bytes)}"></body></html>'),
+                  'text/html;charset=utf-8');
+        }
+      }
+      if (_type == _DocType.office) frame = officeViewerUrl(url);
+      if (mounted) {
+        setState(() {
+          _url = url;
+          _frameUrl = frame ?? (_type == _DocType.pdf ? url : null);
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    }
+  }
+
+  Future<void> _download() async {
+    final url = _url;
+    if (url == null) return;
+    setState(() => _busy = true);
+    final bytes = _bytes ?? await fetchBytes(url);
+    if (mounted) setState(() => _busy = false);
+    bytes == null ? openUrl(url) : downloadBytes(bytes, widget.fileName, _mime);
+  }
+
+  Future<void> _print() async {
+    final url = _url;
+    if (url == null) return;
+    if (_type == _DocType.office) {
+      // Office Online has its own print button.
+      openUrl(officeViewerUrl(url, embed: false));
+    } else if (_frameUrl != null && _frameUrl!.startsWith('blob:')) {
+      await printUrl(_frameUrl!);
+    } else {
+      openUrl(url);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget preview;
+    if (_error != null) {
+      preview = AppNotice(_error!, error: true);
+    } else if (_url == null) {
+      preview = SizedBox(height: _frameHeight(context), child: const Center(child: CircularProgressIndicator()));
+    } else if (_frameUrl != null) {
+      preview = _Frame(_frameUrl!);
+    } else if (_type == _DocType.image) {
+      preview = SizedBox(
+        height: _frameHeight(context),
+        child: InteractiveViewer(maxScale: 5, child: Image.network(_url!, fit: BoxFit.contain)),
+      );
+    } else {
+      preview = const AppEmptyState(
+        icon: Icons.insert_drive_file_outlined,
+        title: 'Không xem trước được loại tệp này',
+        message: 'Bấm "Tải về" để mở bằng ứng dụng trên máy.',
+      );
+    }
+    return AppDialog(
+      title: widget.title,
+      subtitle: widget.fileName,
+      maxWidth: 1100,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        preview,
+        if (_type == _DocType.office) ...[
+          const SizedBox(height: 8),
+          Text('Bản xem trước Word/Excel do Microsoft Office Online hiển thị. Nút "In" mở trình xem Office ở thẻ mới.',
+              style: AppTextStyle.small),
+        ],
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
+        if (_type != _DocType.other)
+          AppOutlineButton(label: 'In', icon: Icons.print_outlined, onPressed: _url == null ? null : _print),
+        AppButton(label: 'Tải về', icon: Icons.download_rounded, loading: _busy, onPressed: _url == null ? null : _download),
+      ],
+    );
+  }
+}

@@ -11,7 +11,8 @@ Future<void> main() async {
     await Supabase.initialize(url: SupabaseConfig.url, publishableKey: SupabaseConfig.publishableKey);
     repo = SupabaseLienDoanRepository(Supabase.instance.client);
   }
-  final state = AppState(repo);
-  runApp(LienDoanApp(state: state));
+  // Notifications and live statistics refresh every minute.
+  final state = AppState(repo, pollInterval: const Duration(seconds: 60));
+  runApp(LienDoanApp(state: state, location: Uri.base));
   await state.init();
 }

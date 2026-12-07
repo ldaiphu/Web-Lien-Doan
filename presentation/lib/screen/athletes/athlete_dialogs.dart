@@ -29,7 +29,9 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   late final _name = TextEditingController(text: widget.athlete?.fullName);
   late final _year = TextEditingController(text: widget.athlete?.birthYear.toString());
   late final _phone = TextEditingController(text: widget.athlete?.phone);
-  late final _belt = TextEditingController(text: widget.athlete?.beltRank);
+  late final _positionOther = TextEditingController(text: widget.athlete?.positionOther);
+  late String? _belt = normalizeBelt(widget.athlete?.beltRank);
+  late MemberPosition _position = widget.athlete?.position ?? MemberPosition.student;
   late final _certNo = TextEditingController(text: widget.athlete?.beltCertificateNo);
   late final _certDate = TextEditingController(
     text: widget.athlete?.beltCertificateDate == null ? '' : formatDate(widget.athlete!.beltCertificateDate),
@@ -37,9 +39,10 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   late String? _gender = widget.athlete?.gender;
   String? _clubId;
   PickedImage? _portrait;
-  PickedImage? _certificate;
   bool _removePortrait = false;
-  bool _removeCertificate = false;
+
+  /// Up to three certificates: saved storage paths (String) or new images (PickedImage).
+  late final List<Object> _certificates = [...?widget.athlete?.certificatePaths];
   bool _saving = false;
   String? _error;
 
@@ -52,7 +55,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _year, _phone, _belt, _certNo, _certDate]) {
+    for (final c in [_name, _year, _phone, _positionOther, _certNo, _certDate]) {
       c.dispose();
     }
     super.dispose();
@@ -64,6 +67,10 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
     final clubId = state.isStaff ? _clubId : state.session.club?.clubId;
     if (clubId == null) {
       setState(() => _error = 'Vui lòng chọn câu lạc bộ.');
+      return;
+    }
+    if (_position == MemberPosition.other && _positionOther.text.trim().isEmpty) {
+      setState(() => _error = 'Vui lòng ghi rõ chức vụ "Khác".');
       return;
     }
     setState(() {
@@ -79,14 +86,15 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           birthYear: int.parse(_year.text.trim()),
           phone: _phone.text,
           gender: _gender,
-          beltRank: _belt.text,
+          beltRank: _belt,
           beltCertificateNo: _certNo.text,
           beltCertificateDate: parseDate(_certDate.text),
+          position: _position,
+          positionOther: _positionOther.text,
         ),
         portrait: _portrait,
-        certificate: _certificate,
         removePortrait: _removePortrait,
-        removeCertificate: _removeCertificate,
+        certificates: _certificates,
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -135,6 +143,19 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           ]),
           const SizedBox(height: 16),
           FormRow(children: [
+            AppDropdown<MemberPosition>(
+              label: 'Chức vụ *',
+              value: _position,
+              items: [for (final p in MemberPosition.values) (p, p.label)],
+              onChanged: (v) => setState(() => _position = v ?? MemberPosition.student),
+            ),
+            if (_position == MemberPosition.other)
+              AppTextField(label: 'Ghi rõ chức vụ *', controller: _positionOther, maxLength: 80, hint: 'VD: Kế toán CLB')
+            else
+              const SizedBox(),
+          ]),
+          const SizedBox(height: 16),
+          FormRow(children: [
             AppTextField(label: 'Số điện thoại', controller: _phone, keyboardType: TextInputType.phone, maxLength: 30),
             if (state.isStaff)
               AppDropdown<String>(
@@ -162,7 +183,13 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
               items: [for (final g in kGenders) (g, g)],
               onChanged: (v) => setState(() => _gender = v),
             ),
-            AppTextField(label: 'Cấp đai', controller: _belt, maxLength: 100, hint: 'VD: Đai nâu 1 Kyu'),
+            AppDropdown<String?>(
+              label: 'Cấp đai hiện tại',
+              value: _belt,
+              hint: 'Chọn cấp đai',
+              items: [(null, 'Chưa có cấp đai'), for (final b in kBeltRanks) (b, b)],
+              onChanged: (v) => setState(() => _belt = v),
+            ),
           ]),
           const SizedBox(height: 16),
           FormRow(children: [
@@ -175,24 +202,29 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
             ),
           ]),
           const SizedBox(height: 18),
-          ImagePickField(
-            label: 'Ảnh chứng nhận',
-            frameText: 'Khung giấy A4',
-            width: 124,
-            height: 175,
-            picked: _certificate,
-            existingPath: _removeCertificate ? null : widget.athlete?.certificatePath,
-            onPicked: (img) => setState(() {
-              _certificate = img;
-              _removeCertificate = false;
-            }),
-            onRemove: () => setState(() {
-              _certificate = null;
-              _removeCertificate = true;
-            }),
-            note: 'Ảnh được lưu trên máy chủ, chỉ câu lạc bộ của bạn và quản trị viên xem được.',
-            camera: CameraGuide.document,
-          ),
+          Text('Giấy chứng nhận (tối đa 3 giấy cao nhất · khung A4 ngang)', style: AppTextStyle.label),
+          const SizedBox(height: 8),
+          Wrap(spacing: 12, runSpacing: 12, children: [
+            for (var i = 0; i < _certificates.length + 1 && i < 3; i++)
+              SizedBox(
+                width: 330,
+                child: ImagePickField(
+                  label: 'Giấy chứng nhận ${i + 1}',
+                  frameText: 'A4 ngang',
+                  width: 170,
+                  height: 120,
+                  picked: i < _certificates.length && _certificates[i] is PickedImage ? _certificates[i] as PickedImage : null,
+                  existingPath: i < _certificates.length && _certificates[i] is String ? _certificates[i] as String : null,
+                  onPicked: (img) => setState(() => i < _certificates.length ? _certificates[i] = img : _certificates.add(img)),
+                  onRemove: () => setState(() {
+                    if (i < _certificates.length) _certificates.removeAt(i);
+                  }),
+                  camera: CameraGuide.document,
+                ),
+              ),
+          ]),
+          const SizedBox(height: 6),
+          Text('Ảnh được lưu trên máy chủ, chỉ câu lạc bộ của bạn và liên đoàn xem được.', style: AppTextStyle.small),
           if (_error != null) ...[const SizedBox(height: 16), AppNotice(_error!, error: true)],
         ]),
       ),
@@ -246,7 +278,7 @@ class _AthleteDetailDialog extends StatelessWidget {
     final identity = Column(
       crossAxisAlignment: phone ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
-        Text('HỒ SƠ VÕ SINH', style: AppTextStyle.eyebrow.copyWith(color: UIColor.brandRing)),
+        Text('HỒ SƠ THÀNH VIÊN · ${a.positionLabel.toUpperCase()}', style: AppTextStyle.eyebrow.copyWith(color: UIColor.brandRing)),
         const SizedBox(height: 8),
         Text(
           a.fullName,
@@ -296,8 +328,8 @@ class _AthleteDetailDialog extends StatelessWidget {
 
     final certNo = a.beltCertificateNo?.trim();
     return AppDialog(
-      title: 'Hồ sơ võ sinh',
-      subtitle: 'Liên đoàn Karate Lâm Đồng',
+      title: 'Hồ sơ thành viên',
+      subtitle: 'Liên đoàn Karate tỉnh Lâm Đồng',
       maxWidth: 720,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         header,
@@ -319,33 +351,25 @@ class _AthleteDetailDialog extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: UIColor.line),
           ),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            InkWell(
-              onTap: a.certificatePath == null
-                  ? null
-                  : () => showImageViewer(context, a.certificatePath!, 'Ảnh chứng nhận'),
-              child: StorageImage(
-                path: a.certificatePath,
-                width: 92,
-                height: 130,
-                fit: BoxFit.cover,
-                placeholder: 'Chưa có\nảnh',
-                radius: 6,
-              ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Giấy chứng nhận', style: AppTextStyle.h3),
+            const SizedBox(height: 4),
+            Text(
+              a.certificatePaths.isEmpty
+                  ? 'Chưa tải giấy chứng nhận. Bấm “Chỉnh sửa” để chụp hoặc tải tối đa 3 giấy (A4 ngang).'
+                  : 'Bấm vào ảnh để xem lớn, phóng to bằng hai ngón tay hoặc con lăn chuột.',
+              style: AppTextStyle.muted,
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Giấy chứng nhận cấp đai', style: AppTextStyle.h3),
-                const SizedBox(height: 4),
-                Text(
-                  a.certificatePath == null
-                      ? 'Chưa tải ảnh chứng nhận. Bấm “Chỉnh sửa” để chụp hoặc tải ảnh lên.'
-                      : 'Bấm vào ảnh để xem lớn, phóng to bằng hai ngón tay hoặc con lăn chuột.',
-                  style: AppTextStyle.muted,
-                ),
+            if (a.certificatePaths.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                for (final (i, path) in a.certificatePaths.indexed)
+                  InkWell(
+                    onTap: () => showImageViewer(context, path, 'Giấy chứng nhận ${i + 1}'),
+                    child: StorageImage(path: path, width: 170, height: 120, placeholder: 'Giấy ${i + 1}', radius: 6),
+                  ),
               ]),
-            ),
+            ],
           ]),
         ),
         const SizedBox(height: 20),
@@ -384,13 +408,6 @@ class _DarkChip extends StatelessWidget {
       );
 }
 
-Color medalColor(Medal m) => switch (m) {
-      Medal.gold => UIColor.medalGold,
-      Medal.silver => UIColor.medalSilver,
-      Medal.bronze => UIColor.medalBronze,
-      Medal.merit => UIColor.medalMerit,
-      Medal.participation => UIColor.iconMuted,
-    };
 
 /// Tournament results of one athlete; federation-entered ones are marked verified.
 class _Achievements extends StatelessWidget {
@@ -429,7 +446,7 @@ class _Achievements extends StatelessWidget {
                 ]),
             ]),
           ]),
-          if (state.canEdit)
+          if (state.canEditAchievements)
             AppOutlineButton(
               label: 'Thêm thành tích',
               icon: Icons.add_rounded,
@@ -440,7 +457,10 @@ class _Achievements extends StatelessWidget {
         if (list.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text('Chưa có thành tích. Kết quả các giải của liên đoàn sẽ được lưu tại đây.', style: AppTextStyle.muted),
+            child: Text(
+              'Chưa có thành tích. Thư ký giải cập nhật kết quả các giải của liên đoàn vào đây.',
+              style: AppTextStyle.muted,
+            ),
           )
         else
           for (final x in list)
@@ -469,8 +489,14 @@ class _Achievements extends StatelessWidget {
                     message: 'Liên đoàn xác nhận',
                     child: Icon(Icons.verified_rounded, size: 18, color: UIColor.success),
                   ),
-                if (state.canManage || (state.canEdit && !x.verified))
-                  AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa', onPressed: () => _delete(context, x)),
+                if (state.canEditAchievements) ...[
+                  AppIconButton(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Sửa',
+                    onPressed: () => showDialog(context: context, builder: (_) => _AchievementForm(athlete: athlete, existing: x)),
+                  ),
+                  AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Gỡ', onPressed: () => _delete(context, x)),
+                ],
               ]),
             ),
       ]),
@@ -480,8 +506,9 @@ class _Achievements extends StatelessWidget {
 
 class _AchievementForm extends StatefulWidget {
   final Athlete athlete;
+  final Achievement? existing;
 
-  const _AchievementForm({required this.athlete});
+  const _AchievementForm({required this.athlete, this.existing});
 
   @override
   State<_AchievementForm> createState() => _AchievementFormState();
@@ -489,11 +516,11 @@ class _AchievementForm extends StatefulWidget {
 
 class _AchievementFormState extends State<_AchievementForm> {
   final _form = GlobalKey<FormState>();
-  final _event = TextEditingController();
-  final _category = TextEditingController();
-  final _date = TextEditingController();
-  String? _tournamentId;
-  Medal _medal = Medal.gold;
+  late final _event = TextEditingController(text: widget.existing?.eventName);
+  late final _category = TextEditingController(text: widget.existing?.category);
+  late final _date = TextEditingController(text: widget.existing?.achievedOn == null ? '' : formatDate(widget.existing!.achievedOn));
+  late String? _tournamentId = widget.existing?.tournamentId;
+  late Medal _medal = widget.existing?.medal ?? Medal.gold;
   bool _saving = false;
   String? _error;
 
@@ -524,6 +551,7 @@ class _AchievementFormState extends State<_AchievementForm> {
     });
     try {
       await AppScope.read(context).saveAchievement(Achievement(
+        id: widget.existing?.id,
         athleteId: widget.athlete.id!,
         clubId: widget.athlete.clubId,
         tournamentId: _tournamentId,
@@ -531,6 +559,7 @@ class _AchievementFormState extends State<_AchievementForm> {
         category: _category.text,
         medal: _medal,
         achievedOn: parseDate(_date.text),
+        verified: true,
       ));
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -545,7 +574,7 @@ class _AchievementFormState extends State<_AchievementForm> {
     final state = AppScope.of(context);
     final t = state.tournamentById(_tournamentId);
     return AppDialog(
-      title: 'Thêm thành tích',
+      title: widget.existing == null ? 'Thêm thành tích' : 'Sửa thành tích',
       subtitle: widget.athlete.fullName,
       maxWidth: 560,
       body: Form(
@@ -587,12 +616,7 @@ class _AchievementFormState extends State<_AchievementForm> {
           const SizedBox(height: 16),
           DateField(label: 'Ngày thi đấu', controller: _date),
           const SizedBox(height: 10),
-          Text(
-            state.canManage
-                ? 'Thành tích do liên đoàn nhập được đánh dấu "đã xác nhận".'
-                : 'Liên đoàn sẽ xác nhận các thành tích tại giải của liên đoàn.',
-            style: AppTextStyle.small,
-          ),
+          Text('Thành tích do liên đoàn nhập được đánh dấu "đã xác nhận".', style: AppTextStyle.small),
           if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
         ]),
       ),

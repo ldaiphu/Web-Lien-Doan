@@ -1,5 +1,5 @@
 name: data
-description: Model và kết nối Supabase cho web Liên đoàn Karate Lâm Đồng.
+description: Model và kết nối Supabase cho web Liên đoàn Karate tỉnh Lâm Đồng.
 version: 0.0.1
 publish_to: none
 resolution: workspace
@@ -10,6 +10,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  image: ^4.13.1
+  pdf: ^3.13.1
+  qr: ^3.0.3
   supabase_flutter: ^2.10.0
 
 dev_dependencies:

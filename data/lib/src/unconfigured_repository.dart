@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:data/src/belts.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
@@ -22,7 +23,7 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> releaseClub() async {}
   @override
-  Future<SessionInfo> signIn(String email, String password) => _fail();
+  Future<SessionInfo> signIn(String login, String password) => _fail();
   @override
   Future<String> registerCoach({
     required String email,
@@ -30,10 +31,55 @@ class UnconfiguredRepository implements LienDoanRepository {
     required String fullName,
     String? phone,
     required String clubCode,
+    MemberPosition? position,
   }) =>
       _fail();
   @override
   Future<void> signOut() async {}
+  @override
+  Future<void> changePassword(String password) => _fail();
+  @override
+  Future<void> sendPasswordReset(String email, String redirectTo) => _fail();
+  @override
+  Stream<void> get passwordRecovery => const Stream.empty();
+  @override
+  Future<void> setTournamentCode(String id, String code, DateTime expiresAt) => _fail();
+  @override
+  Future<void> revokeTournamentCode(String id) => _fail();
+  @override
+  Future<String> uploadRegulation(PickedFile file) => _fail();
+  @override
+  Future<String?> regulationUrl(String path) async => null;
+  @override
+  Future<List<TournamentResult>> tournamentResults() async => const [];
+  @override
+  Future<void> saveTournamentResult(TournamentResult result, {String? id}) => _fail();
+  @override
+  Future<void> deleteTournamentResult(String id) => _fail();
+  @override
+  Future<int> publishTournamentResults(String tournamentId) => _fail();
+  @override
+  Future<void> resetPassword(String userId, String password) => _fail();
+  @override
+  Future<List<BoardMember>> boardMembers() async => const [];
+  @override
+  Future<void> saveBoardMember(BoardMember member) => _fail();
+  @override
+  Future<void> deleteBoardMember(String id) => _fail();
+  @override
+  Future<List<MemberSearchResult>> searchMembers(String query) => _fail();
+  @override
+  Future<ExamStats> examStats(String examId) => _fail();
+  @override
+  Future<int> publishExamResults(String examId) => _fail();
+  @override
+  Future<List<Certificate>> certificates() async => const [];
+  @override
+  Future<Certificate?> verifyCertificate(String code) => _fail();
+  @override
+  Future<List<AppNotification>> notifications() async => const [];
+  @override
+  Future<void> markNotificationsRead(List<int> ids) async {}
   @override
   Future<OverviewStats> overviewStats() => _fail();
   @override
@@ -59,7 +105,7 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<Tournament>> tournaments() => _fail();
   @override
-  Future<void> saveTournament(Tournament tournament) => _fail();
+  Future<void> saveTournament(Tournament tournament, {Map<String, String> renames = const {}}) => _fail();
   @override
   Future<void> deleteTournament(String id) => _fail();
   @override
@@ -77,17 +123,23 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<StaffMember>> staff() => _fail();
   @override
-  Future<void> createStaff(String email, String password, StaffRole role) => _fail();
+  Future<void> createStaff(String login, String password, StaffRole role) => _fail();
   @override
   Future<void> setStaffRole(String userId, StaffRole role) => _fail();
   @override
   Future<void> removeStaff(String userId) => _fail();
   @override
-  Future<void> resetStaffPassword(String userId, String password) => _fail();
-  @override
   Future<List<Coach>> coaches() => _fail();
   @override
-  Future<void> updateCoach(String userId, {bool? active, String? clubId}) => _fail();
+  Future<void> updateCoach(
+    String userId, {
+    bool? active,
+    String? clubId,
+    String? fullName,
+    String? phone,
+    MemberPosition? position,
+  }) =>
+      _fail();
   @override
   Future<void> removeCoach(String userId) => _fail();
   @override
@@ -97,7 +149,7 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> deletePost(Post post) => _fail();
   @override
-  Future<String> uploadPublicImage(Uint8List bytes, String mimeType) => _fail();
+  Future<String> uploadPublicImage(Uint8List bytes, String mimeType, {String folder = 'posts'}) => _fail();
   @override
   String publicImageUrl(String path) => '';
   @override

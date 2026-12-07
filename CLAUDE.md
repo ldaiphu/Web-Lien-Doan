@@ -1,17 +1,17 @@
-# web-lien-doan — Liên đoàn Karate Lâm Đồng (Flutter web + Supabase)
+# web-lien-doan — Liên đoàn Karate tỉnh Lâm Đồng (Flutter web + Supabase)
 
-Rebuilt from the Canva site https://karatelamdong.my.canva.site/ (the reference design). Pages: Trang chủ, Tổng quan (public stats), Liên hệ (public federation office + club directory), Hồ sơ (club athlete profiles), Giải đấu (tournaments + registrations, athlete card), Quản trị viên (clubs & access codes, tournaments, all registrations).
+Rebuilt from the Canva site https://karatelamdong.my.canva.site/ and the federation's Word brief "Cải thiện và chỉnh sửa trang web liên đoàn" (2026-12). Pages: Trang chủ, Tổng quan (BCH, member search, stats), Giải đấu (VĐV/HLV registrations, cards, results), Thi thăng đai (club-opened exams), Liên hệ, Hồ sơ thành viên, Văn bản (with preview), Quản trị viên (tabs by role). Stand-alone routes: `/xac-nhan/<code>` (certificate QR) and `/trao-huy/<tournament>` (podium second screen), also as `?xac-nhan=` / `?trao-huy=`.
 
 Workspace packages:
 - `ui_kit/` — `UIColor`, `AppTextStyle` (Be Vietnam Pro bundled, `package: 'ui_kit'`), responsive helpers (`isWide` >= 900 sidebar, `isPhone` < 700), widgets `App*`.
-- `data/` — models, `AppException` (Vietnamese messages), `LienDoanRepository` + `SupabaseLienDoanRepository`, `SupabaseConfig` (dart-define).
-- `presentation/` — `AppState` (ChangeNotifier via `AppScope`), screens under `lib/screen/`, shared widgets in `lib/widgets/common.dart`.
-- `supabase/migrations/` — schema, RLS, RPCs, storage bucket. Source of truth for the backend.
+- `data/` — models, belts (`kBeltRanks`, `kExamTargetBelts`, `MemberPosition`), `AppException` (Vietnamese messages), `LienDoanRepository` + `SupabaseLienDoanRepository`, exports (xlsx/docx/html/pdf with QR), `SupabaseConfig` (dart-define).
+- `presentation/` — `AppState` (ChangeNotifier via `AppScope`; role getters mirror SQL `has_cap`), screens under `lib/screen/`, shared widgets in `lib/widgets/`.
+- `supabase/migrations/` — schema, RLS, RPCs, storage. Source of truth for the backend. `supabase/functions/` — `register-coach`, `manage-staff` (verify_jwt false, they check rights themselves).
 
 ## Access model
-- Anonymous visitors: tournaments, posts, belt exams, `federation_info` + `overview_stats` / `tournament_stats` / `club_directory` RPCs only (the directory never returns access codes).
-- Club: anonymous Supabase sign-in, then `claim_club(code)`; RLS (`current_club_id()`) limits rows and storage folder `<club_id>/` to that club until the code changes/expires.
-- Admin: real Supabase Auth user listed in `public.admins`.
+- Anonymous visitors: tournaments, results, posts, confirmed exams, `federation_info`, board, stats RPCs, `club_directory`, `verify_certificate`.
+- Club accounts: club code → up to 3 accounts (trưởng CLB / HLV / trợ giảng, scope `full`); tournament code → scope `tournament` (Giải đấu only). RLS via `current_club_id()` / `current_club_scope()`.
+- Staff (`public.admins`): master (max 2, `master_slot`), bch, ke_toan, truyen_thong, thu_ky_giai, tong_thu_ky; capabilities in SQL `has_cap()`. Passwords are never stored: masters reset them.
 
 ## Rules
 - Reply to the user in Vietnamese. **Code comments in English.**

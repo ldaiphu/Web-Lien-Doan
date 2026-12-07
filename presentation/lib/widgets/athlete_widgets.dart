@@ -5,6 +5,25 @@ import 'package:presentation/utils/belt.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
+Color medalColor(Medal m) => switch (m) {
+      Medal.gold => UIColor.medalGold,
+      Medal.silver => UIColor.medalSilver,
+      Medal.bronze => UIColor.medalBronze,
+      Medal.merit => UIColor.medalMerit,
+      Medal.participation => UIColor.iconMuted,
+    };
+
+/// Small medal icon in the medal color.
+class MedalDot extends StatelessWidget {
+  final Medal medal;
+  final double size;
+
+  const MedalDot(this.medal, {super.key, this.size = 15});
+
+  @override
+  Widget build(BuildContext context) => Icon(Icons.military_tech_rounded, size: size, color: medalColor(medal));
+}
+
 /// Belt rank with a small belt-colored knot, e.g. "▬ Đai nâu 1 Kyu".
 class BeltBadge extends StatelessWidget {
   final String? rank;
@@ -169,7 +188,7 @@ class AthleteProfileCard extends StatelessWidget {
     final state = AppScope.of(context);
     final a = athlete;
     final medals = state.achievementsOf(a.id).where((x) => x.medal.index <= Medal.bronze.index).length;
-    final meta = ['${a.birthYear} · ${ageFromBirthYear(a.birthYear)} tuổi', ?a.gender].join(' · ');
+    final meta = [a.positionLabel, '${a.birthYear} · ${ageFromBirthYear(a.birthYear)} tuổi', ?a.gender].join(' · ');
     return Material(
       color: UIColor.white,
       borderRadius: BorderRadius.circular(14),

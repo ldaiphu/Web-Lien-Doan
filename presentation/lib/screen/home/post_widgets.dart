@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -162,11 +163,11 @@ class _FeaturedPost extends StatelessWidget {
           Text(post.summary!, maxLines: 4, overflow: TextOverflow.ellipsis, style: AppTextStyle.body),
         ],
         const SizedBox(height: 12),
-        Text('Đọc tiếp →', style: AppTextStyle.meta),
+        Text(post.linkUrl != null ? 'Xem bài viết trên Facebook →' : 'Đọc tiếp →', style: AppTextStyle.meta),
       ]),
     );
     return _CardShell(
-      onTap: () => showPostDialog(context, post),
+      onTap: () => openPost(context, post),
       child: horizontal
           ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               PostCover(post: post, width: 260, height: 220),
@@ -184,7 +185,7 @@ class _PostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _CardShell(
-        onTap: () => showPostDialog(context, post),
+        onTap: () => openPost(context, post),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           PostCover(post: post, width: 96, height: 112),
           Expanded(
@@ -194,6 +195,7 @@ class _PostCard extends StatelessWidget {
                 Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   _CategoryTag(post.category),
                   Text(postDate(post), style: AppTextStyle.small),
+                  if (post.linkUrl != null) const Icon(Icons.open_in_new_rounded, size: 13, color: UIColor.iconMuted),
                 ]),
                 const SizedBox(height: 7),
                 Text(post.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyle.h3),
@@ -231,6 +233,16 @@ class _CardShell extends StatelessWidget {
 }
 
 /// Full article.
+/// A post with a Facebook link opens the Facebook post; others open in a dialog.
+void openPost(BuildContext context, Post post) {
+  final link = post.linkUrl;
+  if (link != null && link.isNotEmpty) {
+    openUrl(link);
+  } else {
+    showPostDialog(context, post);
+  }
+}
+
 Future<void> showPostDialog(BuildContext context, Post post) => showDialog(
       context: context,
       builder: (ctx) => AppDialog(

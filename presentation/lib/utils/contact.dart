@@ -33,6 +33,15 @@ String telUrl(String digits) => 'tel:$digits';
 String? zaloUrl(String digits) =>
     RegExp(r'^0[35789]\d{8}$').hasMatch(digits) ? 'https://zalo.me/$digits' : null;
 
+/// Zalo link from the federation's Zalo field: a zalo.me link as it is, or a phone number.
+String? federationZaloUrl(String? zalo) {
+  final v = zalo?.trim();
+  if (v == null || v.isEmpty) return null;
+  if (RegExp(r'^https?://', caseSensitive: false).hasMatch(v)) return v;
+  final digits = phoneNumbers(v);
+  return digits.isEmpty ? null : 'https://zalo.me/${digits.first}';
+}
+
 /// The club's own map link, or a Google Maps search for its address.
 String? mapsUrl({String? mapUrl, String? address}) {
   if (mapUrl != null) return mapUrl;

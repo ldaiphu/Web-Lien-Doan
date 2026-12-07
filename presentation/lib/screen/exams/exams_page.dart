@@ -1,8 +1,8 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/screen/home/home_page.dart';
 import 'package:presentation/state/app_state.dart';
-import 'package:presentation/utils/belt.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
@@ -11,8 +11,9 @@ import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Belt promotion exams: public schedule, then (signed in) the club's entry list,
-/// the signed application and the federation's decision.
+/// Belt promotion exams: public schedule, then (signed in) the club opens its exam,
+/// builds the entry list, sends the signed application and, once the federation
+/// confirmed the exam, the result file until the deadline.
 class ExamsPage extends StatefulWidget {
   const ExamsPage({super.key});
 
@@ -32,11 +33,14 @@ class _ExamsPageState extends State<ExamsPage> {
     state.focusExamId = null;
   }
 
-  BeltExam? _selected(AppState state) {
-    final chosen = state.examById(_examId);
+  BeltExam? _selected(AppState state, List<BeltExam> exams) {
+    final chosen = exams.where((e) => e.id == _examId).firstOrNull;
     if (chosen != null) return chosen;
-    final open = state.beltExams.where((e) => e.isOpen).toList()..sort((a, b) => a.examDate.compareTo(b.examDate));
-    return open.firstOrNull ?? state.beltExams.firstOrNull;
+    final club = state.activeClubId;
+    final own = exams.where((e) => club != null && e.clubId == club && e.status != ExamStatus.completed).toList()
+      ..sort((a, b) => a.examDate.compareTo(b.examDate));
+    final open = exams.where((e) => e.isOpen).toList()..sort((a, b) => a.examDate.compareTo(b.examDate));
+    return own.firstOrNull ?? open.firstOrNull ?? exams.firstOrNull;
   }
 
   void _open(BeltExam e) {
@@ -48,21 +52,28 @@ class _ExamsPageState extends State<ExamsPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     if (state.restoring) return const Center(child: CircularProgressIndicator());
-    final exam = _selected(state);
-    final exams = [...state.beltExams]..sort((a, b) => b.examDate.compareTo(a.examDate));
+    final exams = [...state.visibleExams]..sort((a, b) => b.examDate.compareTo(a.examDate));
+    final exam = _selected(state, exams);
+    final staffViewer = state.isStaff && !state.canViewExams;
     return PageBody(children: [
-      const AppPageHeader(
-        eyebrow: 'Liên đoàn Karate Lâm Đồng',
+      AppPageHeader(
+        eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
         title: 'Thi thăng đai',
-        subtitle: 'Kỳ thi theo quyết định của liên đoàn. Huấn luyện viên lập danh sách dự thi, gửi đơn có chữ ký và nhận quyết định thăng đai.',
+        subtitle: 'Câu lạc bộ mở kỳ thi, lập danh sách dự thi và gửi đơn có chữ ký. '
+            'Liên đoàn xác nhận kỳ thi và hạn gửi file kết quả, sau đó cập nhật cấp đai vào hồ sơ thành viên.',
+        trailing: state.clubFullAccess
+            ? AppButton(label: 'Mở kỳ thi thăng đai', icon: Icons.add_rounded, onPressed: () => showExamFormDialog(context))
+            : null,
       ),
       const SizedBox(height: 22),
       if (exams.isEmpty)
-        const AppPanel(
+        AppPanel(
           child: AppEmptyState(
             icon: Icons.workspace_premium_outlined,
             title: 'Chưa có kỳ thi',
-            message: 'Liên đoàn chưa công bố kỳ thi thăng đai nào.',
+            message: state.clubFullAccess
+                ? 'Câu lạc bộ chưa mở kỳ thi nào. Bấm "Mở kỳ thi thăng đai" để bắt đầu.'
+                : 'Chưa có kỳ thi thăng đai nào được xác nhận.',
           ),
         )
       else
@@ -79,32 +90,38 @@ class _ExamsPageState extends State<ExamsPage> {
         key: _anchor,
         child: !state.hasDataAccess
             ? const AccessGate(
-                message: 'Huấn luyện viên đăng nhập để lập danh sách dự thi, gửi đơn đăng ký có chữ ký và nhận quyết định thăng đai.',
+                message: 'Trưởng CLB / HLV đăng nhập để mở kỳ thi, lập danh sách dự thi, gửi đơn có chữ ký và file kết quả thi.',
               )
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const ClubBar(),
-                if (exam != null) ...[
-                  const SizedBox(height: 18),
-                  _EntriesPanel(
-                    exam: exam,
-                    exams: exams,
-                    onExam: (id) => setState(() => _examId = id),
-                  ),
-                  const SizedBox(height: 18),
-                  LayoutBuilder(builder: (context, c) {
-                    final application = _ApplicationPanel(exam: exam);
-                    final decision = _DecisionPanel(exam: exam);
-                    if (c.maxWidth < 900) {
-                      return Column(children: [application, const SizedBox(height: 18), decision]);
-                    }
-                    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Expanded(child: application),
-                      const SizedBox(width: 18),
-                      Expanded(child: decision),
-                    ]);
-                  }),
-                ],
-              ]),
+            : staffViewer
+                // Ban chấp hành: live numbers only.
+                ? (exam == null ? const SizedBox.shrink() : ExamLiveStats(exam: exam))
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const ClubBar(),
+                    if (exam != null) ...[
+                      if (state.isStaff) ...[const SizedBox(height: 18), ExamLiveStats(exam: exam)],
+                      const SizedBox(height: 18),
+                      _EntriesPanel(
+                        exam: exam,
+                        exams: exams,
+                        onExam: (id) => setState(() => _examId = id),
+                      ),
+                      const SizedBox(height: 18),
+                      LayoutBuilder(builder: (context, c) {
+                        final application = _ApplicationPanel(exam: exam);
+                        final results = _ResultFilePanel(exam: exam);
+                        if (c.maxWidth < 900) {
+                          return Column(children: [application, const SizedBox(height: 18), results]);
+                        }
+                        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(child: application),
+                          const SizedBox(width: 18),
+                          Expanded(child: results),
+                        ]);
+                      }),
+                      const SizedBox(height: 18),
+                      _DecisionPanel(exam: exam),
+                    ],
+                  ]),
       ),
     ]);
   }
@@ -117,11 +134,19 @@ class _ExamCard extends StatelessWidget {
 
   const _ExamCard({required this.exam, required this.selected, required this.onOpen});
 
+  Future<void> _delete(BuildContext context, BeltExam e) async {
+    final ok = await confirmDialog(context, title: 'Xóa kỳ thi', message: 'Xóa ${e.name} và danh sách dự thi của kỳ thi này?');
+    if (!ok || !context.mounted) return;
+    await runWithFeedback(context, () => AppScope.read(context).deleteBeltExam(e.id!), success: 'Đã xóa kỳ thi.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final e = exam;
     final mine = state.visibleExamEntries.where((x) => x.examId == e.id).length;
+    final own = e.isClubExam && e.clubId == state.activeClubId;
+    final editable = own && state.clubFullAccess && e.status == ExamStatus.proposed;
     Widget line(IconData icon, String text) => Padding(
           padding: const EdgeInsets.only(top: 5),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -144,28 +169,38 @@ class _ExamCard extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              DeadlinePill(e.registrationDeadline),
+              ExamStatusPill(e),
               const SizedBox(height: 7),
               Text(e.name, style: AppTextStyle.h3.copyWith(fontSize: 16)),
             ]),
           ),
         ]),
         const SizedBox(height: 6),
+        if (e.isClubExam) line(Icons.apartment_outlined, 'Đơn vị tổ chức: ${state.clubName(e.clubId)}'),
         if (e.decisionNo != null) line(Icons.gavel_rounded, 'Quyết định số ${e.decisionNo}'),
         if (e.location != null) line(Icons.place_outlined, e.location!),
-        if (e.registrationDeadline != null) line(Icons.timer_outlined, 'Hạn đăng ký: ${formatDateTime(e.registrationDeadline)}'),
+        if (e.registrationDeadline != null) line(Icons.timer_outlined, 'Hạn chốt danh sách: ${formatDateTime(e.registrationDeadline)}'),
+        if (e.resultsDue != null && e.status == ExamStatus.confirmed)
+          line(Icons.upload_file_rounded, 'Hạn gửi file kết quả: ${formatDateTime(e.resultsDue)}'),
+        if (e.adminNote != null && (own || state.isStaff)) line(Icons.chat_bubble_outline_rounded, 'Liên đoàn: ${e.adminNote}'),
         if (e.note != null) ...[
           const SizedBox(height: 8),
           Text(e.note!, maxLines: 3, overflow: TextOverflow.ellipsis, style: AppTextStyle.muted),
         ],
         if (state.hasDataAccess) ...[
           const SizedBox(height: 8),
-          Text(mine == 0 ? 'Chưa có võ sinh đăng ký' : '$mine võ sinh đã đăng ký', style: AppTextStyle.meta),
+          Text(mine == 0 ? 'Chưa có thí sinh' : '$mine thí sinh', style: AppTextStyle.meta),
         ],
         const SizedBox(height: 14),
-        e.isOpen
-            ? AppButton(label: 'Lập danh sách dự thi', icon: Icons.arrow_forward_rounded, onPressed: onOpen)
-            : AppOutlineButton(label: 'Xem danh sách & kết quả', icon: Icons.list_alt_rounded, onPressed: onOpen),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          e.isOpen && (state.canEditExamEntries && (own || !e.isClubExam))
+              ? AppButton(label: 'Lập danh sách dự thi', icon: Icons.arrow_forward_rounded, onPressed: onOpen)
+              : AppOutlineButton(label: 'Xem danh sách & kết quả', icon: Icons.list_alt_rounded, onPressed: onOpen),
+          if (editable) ...[
+            AppIconButton(icon: Icons.edit_outlined, tooltip: 'Sửa kỳ thi', onPressed: () => showExamFormDialog(context, exam: e)),
+            AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa kỳ thi', onPressed: () => _delete(context, e)),
+          ],
+        ]),
       ]),
     );
   }
@@ -205,8 +240,16 @@ class _EntriesPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final locked = !exam.isOpen && !state.canManage;
-    final canChange = state.canEdit && !locked;
+    final own = !exam.isClubExam || exam.clubId == state.activeClubId;
+    final canChange = state.canManageExams || (state.clubFullAccess && own && exam.isOpen);
+    final String? lockedReason = switch (exam) {
+      _ when state.canManageExams || exam.isOpen => null,
+      BeltExam(isClubExam: true, status: ExamStatus.confirmed) => 'Liên đoàn đã xác nhận kỳ thi. Danh sách dự thi đã chốt.',
+      BeltExam(status: ExamStatus.completed) => 'Kỳ thi đã có kết quả và được cập nhật vào hồ sơ thành viên.',
+      BeltExam(status: ExamStatus.rejected) =>
+        'Kỳ thi chưa được liên đoàn duyệt${exam.adminNote == null ? '' : ': ${exam.adminNote}'}.',
+      _ => 'Kỳ thi đã hết hạn chốt danh sách lúc ${formatDateTime(exam.registrationDeadline)}. Danh sách đã khóa.',
+    };
     final entries = state.visibleExamEntries.where((e) => e.examId == exam.id).toList()
       ..sort((a, b) {
         final c = compareVi(state.clubName(a.clubId), state.clubName(b.clubId));
@@ -219,7 +262,7 @@ class _EntriesPanel extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Danh sách dự thi',
-          note: '${entries.length} võ sinh${passed > 0 ? ' · $passed đạt' : ''}'
+          note: '${entries.length} thí sinh${passed > 0 ? ' · $passed đạt' : ''}'
               '${state.activeClubId == null && state.isStaff ? ' · tất cả câu lạc bộ' : ''}',
           trailing: SizedBox(
             width: phone ? double.infinity : 340,
@@ -231,12 +274,14 @@ class _EntriesPanel extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        if (locked)
-          AppNotice('Kỳ thi đã hết hạn đăng ký lúc ${formatDateTime(exam.registrationDeadline)}. Danh sách đã khóa.', error: true)
-        else if (!state.canEdit)
+        if (!state.canEditExamEntries)
           const AppNotice('Tài khoản chỉ xem: không thể thay đổi danh sách.')
+        else if (!own && !state.canManageExams)
+          AppNotice('Kỳ thi do ${state.clubName(exam.clubId)} tổ chức.')
+        else if (lockedReason != null)
+          AppNotice(lockedReason, error: exam.status == ExamStatus.rejected)
         else if (state.activeClubId == null)
-          const AppNotice('Chọn một câu lạc bộ ở thanh phía trên để thêm võ sinh vào danh sách.')
+          const AppNotice('Chọn một câu lạc bộ ở thanh phía trên để thêm thí sinh vào danh sách.')
         else
           Wrap(spacing: 10, runSpacing: 10, children: [
             AppButton(
@@ -245,7 +290,7 @@ class _EntriesPanel extends StatelessWidget {
               onPressed: () => showDialog(context: context, builder: (_) => _BulkAddDialog(exam: exam)),
             ),
             AppOutlineButton(
-              label: 'Nhập võ sinh khác',
+              label: 'Nhập thí sinh khác',
               icon: Icons.person_add_alt_outlined,
               onPressed: () => showDialog(context: context, builder: (_) => _EntryFormDialog(exam: exam)),
             ),
@@ -254,8 +299,8 @@ class _EntriesPanel extends StatelessWidget {
         if (entries.isEmpty)
           const AppEmptyState(
             icon: Icons.assignment_ind_outlined,
-            title: 'Chưa có võ sinh dự thi',
-            message: 'Chọn võ sinh từ hồ sơ câu lạc bộ để lập danh sách.',
+            title: 'Chưa có thí sinh',
+            message: 'Chọn thành viên từ hồ sơ câu lạc bộ để lập danh sách dự thi.',
           )
         else
           for (final e in entries)
@@ -313,7 +358,7 @@ class _EntryRow extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 8),
-        if (state.canManage)
+        if (state.canManageExams)
           PopupMenuButton<ExamResult>(
             tooltip: 'Cập nhật kết quả',
             onSelected: (r) => runWithFeedback(context, () => AppScope.read(context).setExamResult(e, r)),
@@ -328,7 +373,7 @@ class _EntryRow extends StatelessWidget {
   }
 }
 
-/// Tick athletes of the club; each gets the next rank (editable) as target belt.
+/// Tick members of the club; each gets the next exam belt ("Thi lên", editable) as target.
 class _BulkAddDialog extends StatefulWidget {
   final BeltExam exam;
 
@@ -368,7 +413,7 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
           fullName: a.fullName,
           birthYear: a.birthYear,
           gender: a.gender,
-          currentBelt: a.beltRank,
+          currentBelt: normalizeBelt(a.beltRank) ?? a.beltRank,
           targetBelt: entry.value,
         ));
         added++;
@@ -376,11 +421,11 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
       await state.refresh();
       if (mounted) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm $added võ sinh vào danh sách dự thi.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm $added thí sinh vào danh sách dự thi.')));
       }
     } catch (e) {
       await state.refresh();
-      if (mounted) setState(() => _error = '${added > 0 ? 'Đã thêm $added võ sinh. ' : ''}${AppException.from(e).message}');
+      if (mounted) setState(() => _error = '${added > 0 ? 'Đã thêm $added thí sinh. ' : ''}${AppException.from(e).message}');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -393,9 +438,12 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
       for (final e in state.examEntries)
         if (e.examId == widget.exam.id) e.athleteId,
     };
-    final athletes = state.visibleAthletes.where((a) => !already.contains(a.id) && searchMatches(a.fullName, _search.text)).toList();
+    final athletes = state.visibleAthletes
+        .where((a) =>
+            !already.contains(a.id) && examTargetsAbove(a.beltRank).isNotEmpty && searchMatches(a.fullName, _search.text))
+        .toList();
     return AppDialog(
-      title: 'Chọn võ sinh dự thi',
+      title: 'Chọn thí sinh dự thi',
       subtitle: '${widget.exam.name} · ${state.clubName(state.activeClubId)}',
       maxWidth: 640,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -411,8 +459,8 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
             padding: const EdgeInsets.symmetric(vertical: 20),
             child: Text(
               state.visibleAthletes.isEmpty
-                  ? 'Câu lạc bộ chưa có hồ sơ võ sinh. Thêm hồ sơ ở trang "Hồ sơ võ sinh" trước.'
-                  : 'Tất cả võ sinh phù hợp đã có trong danh sách.',
+                  ? 'Câu lạc bộ chưa có hồ sơ. Thêm hồ sơ ở trang "Hồ sơ thành viên" trước.'
+                  : 'Không còn thành viên phù hợp (đã có trong danh sách hoặc đã đạt đai nâu cấp 1 trở lên).',
               style: AppTextStyle.muted,
               textAlign: TextAlign.center,
             ),
@@ -432,10 +480,10 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
                     controlAffinity: ListTileControlAffinity.leading,
                     activeColor: UIColor.red,
                     title: Text(a.fullName, style: AppTextStyle.bodyStrong),
-                    subtitle: Text('${a.birthYear} · ${a.beltRank ?? 'Chưa có cấp đai'}', style: AppTextStyle.small),
+                    subtitle: Text('${a.birthYear} · ${normalizeBelt(a.beltRank) ?? a.beltRank ?? 'Chưa có cấp đai'}', style: AppTextStyle.small),
                     onChanged: (v) => setState(() {
                       if (v ?? false) {
-                        _targets[a.id!] = nextBeltRank(a.beltRank) ?? kBeltRanks.last;
+                        _targets[a.id!] = examTargetsAbove(a.beltRank).first;
                       } else {
                         _targets.remove(a.id);
                       }
@@ -447,7 +495,7 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
                     width: 230,
                     child: AppDropdown<String>(
                       value: _targets[a.id],
-                      items: [for (final r in kBeltRanks) (r, 'Thi lên: $r')],
+                      items: [for (final r in examTargetsAbove(a.beltRank)) (r, 'Thi lên: $r')],
                       onChanged: (v) => setState(() => _targets[a.id!] = v!),
                     ),
                   ),
@@ -458,7 +506,7 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
       actions: [
         AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
         AppButton(
-          label: _targets.isEmpty ? 'Thêm vào danh sách' : 'Thêm ${_targets.length} võ sinh',
+          label: _targets.isEmpty ? 'Thêm vào danh sách' : 'Thêm ${_targets.length} thí sinh',
           icon: Icons.check_rounded,
           loading: _saving,
           onPressed: _targets.isEmpty ? null : _save,
@@ -522,7 +570,7 @@ class _EntryFormDialogState extends State<_EntryFormDialog> {
 
   @override
   Widget build(BuildContext context) => AppDialog(
-        title: 'Thêm võ sinh dự thi',
+        title: 'Thêm thí sinh dự thi',
         subtitle: widget.exam.name,
         maxWidth: 560,
         body: Form(
@@ -562,21 +610,22 @@ class _EntryFormDialogState extends State<_EntryFormDialog> {
                 items: [for (final r in kBeltRanks) (r, r)],
                 onChanged: (v) => setState(() {
                   _current = v;
-                  _target ??= nextBeltRank(v);
+                  final targets = examTargetsAbove(v);
+                  if (!targets.contains(_target)) _target = targets.firstOrNull;
                 }),
               ),
             ]),
             const SizedBox(height: 16),
             AppDropdown<String>(
-              label: 'Đai dự thi *',
+              label: 'Thi lên *',
               value: _target,
               hint: 'Chọn cấp đai dự thi',
-              items: [for (final r in kBeltRanks) (r, r)],
+              items: [for (final r in examTargetsAbove(_current)) (r, r)],
               validator: (v) => v == null ? 'Vui lòng chọn cấp đai dự thi.' : null,
               onChanged: (v) => setState(() => _target = v),
             ),
             const SizedBox(height: 10),
-            Text('Nên tạo hồ sơ võ sinh trước để kết quả thi tự cập nhật vào hồ sơ.', style: AppTextStyle.small),
+            Text('Nên tạo hồ sơ thành viên trước để kết quả thi tự cập nhật vào hồ sơ.', style: AppTextStyle.small),
             if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
           ]),
         ),
@@ -600,13 +649,17 @@ class _ApplicationPanel extends StatelessWidget {
     final docs = state.documents
         .where((d) => d.kind == DocumentKind.examApplication && d.examId == exam.id && (clubId == null || d.clubId == clubId))
         .toList();
+    final canSend = state.clubFullAccess &&
+        (!exam.isClubExam || exam.clubId == clubId) &&
+        exam.status != ExamStatus.rejected &&
+        exam.status != ExamStatus.completed;
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Đơn đăng ký thi đai',
           note: state.isClub
-              ? 'Xuất danh sách, in và ký tên, rồi gửi bản chụp hoặc bản quét cho liên đoàn.'
-              : 'Đơn có chữ ký HLV các câu lạc bộ đã gửi.',
+              ? 'Xuất danh sách (xem trước, in), ký tên rồi gửi bản chụp hoặc bản quét cho liên đoàn.'
+              : 'Đơn kèm danh sách có chữ ký các câu lạc bộ đã gửi.',
         ),
         const SizedBox(height: 14),
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -614,7 +667,7 @@ class _ApplicationPanel extends StatelessWidget {
             table: () => examExport(state, exam, clubId: clubId),
             fileName: exportFileName(['danh sach thi dai', exam.name, if (clubId != null) state.clubName(clubId)]),
           ),
-          if (state.isClub)
+          if (canSend)
             UploadDocumentButton(
               label: 'Gửi đơn đã ký',
               meta: ClubDocument(
@@ -659,11 +712,11 @@ class _DecisionPanel extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Quyết định thăng đai',
-          note: state.canManage
+          note: state.canManageExams
               ? 'Gửi quyết định cho ${clubId == null ? 'tất cả câu lạc bộ' : state.clubName(clubId)} (đổi ở thanh phía trên).'
               : 'Quyết định do liên đoàn ban hành sau kỳ thi.',
         ),
-        if (state.canManage) ...[
+        if (state.canManageExams) ...[
           const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerLeft,
@@ -684,6 +737,74 @@ class _DecisionPanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text('Chưa có quyết định cho kỳ thi này.', style: AppTextStyle.muted),
+          )
+        else
+          for (final d in docs) DocumentTile(doc: d),
+      ]),
+    );
+  }
+}
+
+/// Result file of the exam: the club sends it once the federation confirmed the exam,
+/// until the deadline the federation chose; afterwards the certificates with QR codes.
+class _ResultFilePanel extends StatelessWidget {
+  final BeltExam exam;
+
+  const _ResultFilePanel({required this.exam});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final clubId = state.activeClubId;
+    final own = !exam.isClubExam || exam.clubId == clubId;
+    final docs = state.documents
+        .where((d) => d.kind == DocumentKind.examResult && d.examId == exam.id && (clubId == null || d.clubId == clubId))
+        .toList();
+    final passed = state.examEntries.where((e) => e.examId == exam.id && e.result == ExamResult.passed).length;
+    final note = switch (exam.status) {
+      ExamStatus.proposed => 'Nút "Gửi file kết quả" mở sau khi liên đoàn xác nhận kỳ thi.',
+      ExamStatus.rejected => 'Kỳ thi chưa được duyệt.',
+      ExamStatus.completed => 'Liên đoàn đã cập nhật kết quả vào hồ sơ thành viên và cấp giấy chứng nhận có mã QR.',
+      ExamStatus.confirmed when exam.resultsDue == null => 'Liên đoàn chưa đặt hạn gửi file kết quả.',
+      ExamStatus.confirmed when exam.resultsOpen => 'Gửi file kết quả thi trước ${formatDateTime(exam.resultsDue)}.',
+      ExamStatus.confirmed => 'Đã hết hạn gửi file kết quả (${formatDateTime(exam.resultsDue)}).',
+    };
+    return AppPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AppSectionHeader(title: 'File kết quả thi', note: note),
+        const SizedBox(height: 14),
+        Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (state.clubFullAccess && own)
+            exam.resultsOpen
+                ? UploadDocumentButton(
+                    label: 'Gửi file kết quả',
+                    meta: ClubDocument(
+                      clubId: clubId,
+                      toFederation: true,
+                      kind: DocumentKind.examResult,
+                      examId: exam.id,
+                      title: 'Kết quả thi thăng đai – ${exam.name}',
+                      fileName: '',
+                    ),
+                  )
+                : const AppButton(label: 'Gửi file kết quả', icon: Icons.upload_file_rounded),
+          if (state.canManageExams && exam.status == ExamStatus.confirmed && passed > 0)
+            AppButton(
+              label: 'Cập nhật thành tích vào hồ sơ',
+              icon: Icons.upgrade_rounded,
+              onPressed: () => publishExamAndExport(context, exam),
+            ),
+          if (exam.status == ExamStatus.completed && (state.canExport || state.canManageExams || (state.clubFullAccess && own)))
+            AppOutlineButton(
+              label: 'Giấy chứng nhận (QR)',
+              icon: Icons.qr_code_2_rounded,
+              onPressed: () => showExamCertificates(context, exam),
+            ),
+        ]),
+        if (docs.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(state.isClub ? 'Chưa gửi file kết quả.' : 'Chưa có file kết quả nào.', style: AppTextStyle.muted),
           )
         else
           for (final d in docs) DocumentTile(doc: d),

@@ -1,6 +1,9 @@
-// Staff account management for the "Tài khoản quản trị" section (master only).
-// Actions: create (new account or grant a role to an existing one), set_role,
-// remove (revokes staff rights, keeps the auth account), reset_password.
+// Account management for masters ("Tài khoản quản trị" and "Câu lạc bộ & HLV").
+// Actions:
+//   create          new staff account (login = username or email) or grant a role to an existing one
+//   set_role        change a staff role (master / bch / ke_toan / truyen_thong / thu_ky_giai / tong_thu_ky)
+//   remove          revoke staff rights (username-only accounts are deleted, they have no other use)
+//   reset_password  set a new password for a staff or club account (passwords are never stored or shown later)
 // Runs with the service role; the caller must be a master (checked here).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -9,10 +12,23 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const ROLES = ["master", "admin", "viewer"];
+const ROLES = ["master", "bch", "ke_toan", "truyen_thong", "thu_ky_giai", "tong_thu_ky"];
+// Accounts created with a plain username sign in as <username>@USERNAME_DOMAIN (never emailed).
+const USERNAME_DOMAIN = "karatelamdong.test";
 
 function reply(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+}
+
+// Staff row for a role: masters keep role 'master'; other duties are stored next to the legacy 'viewer' role.
+function staffRow(role: string) {
+  return role === "master" ? { role: "master", duty: null } : { role: "viewer", duty: role };
+}
+
+function loginToEmail(login: string): string | null {
+  const v = login.trim().toLowerCase();
+  if (v.includes("@")) return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? v : null;
+  return /^[a-z0-9][a-z0-9._-]{2,31}$/.test(v) ? `${v}@${USERNAME_DOMAIN}` : null;
 }
 
 Deno.serve(async (req) => {
@@ -39,15 +55,17 @@ Deno.serve(async (req) => {
   const role = String(body.role ?? "");
   const userId = String(body.user_id ?? "");
 
-  // Maps a Postgres error (e.g. the last-master trigger) to a short code.
-  const dbError = (e: { message?: string } | null) =>
-    reply(400, { error: e?.message?.includes("last_master") ? "last_master" : "db_error" });
+  // Maps a Postgres error (last-master / two-master triggers) to a short code.
+  const dbError = (e: { message?: string } | null) => {
+    const m = e?.message ?? "";
+    return reply(400, { error: m.includes("last_master") ? "last_master" : m.includes("max_masters") ? "max_masters" : "db_error" });
+  };
 
   switch (action) {
     case "create": {
-      const email = String(body.email ?? "").trim().toLowerCase();
+      const email = loginToEmail(String(body.login ?? body.email ?? ""));
       const password = String(body.password ?? "");
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply(400, { error: "invalid_email" });
+      if (!email) return reply(400, { error: "invalid_login" });
       if (!ROLES.includes(role)) return reply(400, { error: "invalid_role" });
       let { data: existing } = await svc.rpc("auth_user_id_by_email", { p_email: email });
       let created = false;
@@ -57,14 +75,21 @@ Deno.serve(async (req) => {
         if (error || !data.user) return reply(400, { error: error?.code === "weak_password" ? "weak_password" : "create_failed" });
         existing = data.user.id;
         created = true;
+      } else {
+        const { data: member } = await svc.from("club_members").select("user_id").eq("user_id", existing).maybeSingle();
+        if (member) return reply(409, { error: "is_club_account" });
       }
-      const { error } = await svc.from("admins").upsert({ user_id: existing, role }, { onConflict: "user_id" });
-      if (error) return dbError(error);
-      return reply(200, { user_id: existing, created });
+      const { error } = await svc.from("admins").upsert({ user_id: existing, ...staffRow(role) }, { onConflict: "user_id" });
+      if (error) {
+        if (created) await svc.auth.admin.deleteUser(existing as string);
+        return dbError(error);
+      }
+      return reply(200, { user_id: existing, created, email });
     }
     case "set_role": {
       if (!ROLES.includes(role)) return reply(400, { error: "invalid_role" });
-      const { data, error } = await svc.from("admins").update({ role }).eq("user_id", userId).select("user_id");
+      if (userId === who.user.id && role !== "master") return reply(400, { error: "cannot_demote_self" });
+      const { data, error } = await svc.from("admins").update(staffRow(role)).eq("user_id", userId).select("user_id");
       if (error) return dbError(error);
       if (!data?.length) return reply(404, { error: "not_found" });
       return reply(200, { ok: true });
@@ -73,13 +98,18 @@ Deno.serve(async (req) => {
       if (userId === who.user.id) return reply(400, { error: "cannot_remove_self" });
       const { error } = await svc.from("admins").delete().eq("user_id", userId);
       if (error) return dbError(error);
+      const { data: user } = await svc.auth.admin.getUserById(userId);
+      if (user?.user?.email?.endsWith(`@${USERNAME_DOMAIN}`)) await svc.auth.admin.deleteUser(userId);
       return reply(200, { ok: true });
     }
     case "reset_password": {
       const password = String(body.password ?? "");
       if (password.length < 8) return reply(400, { error: "weak_password" });
       const { data: staff } = await svc.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
-      if (!staff) return reply(404, { error: "not_found" });
+      const { data: member } = staff
+        ? { data: null }
+        : await svc.from("club_members").select("user_id").eq("user_id", userId).maybeSingle();
+      if (!staff && !member) return reply(404, { error: "not_found" });
       const { error } = await svc.auth.admin.updateUserById(userId, { password });
       if (error) return reply(400, { error: error.code === "weak_password" ? "weak_password" : "update_failed" });
       return reply(200, { ok: true });

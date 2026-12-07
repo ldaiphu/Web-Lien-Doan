@@ -36,9 +36,10 @@ class _DocumentsPageState extends State<DocumentsPage> {
     final state = AppScope.of(context);
     if (state.restoring) return const Center(child: CircularProgressIndicator());
     const header = AppPageHeader(
-      eyebrow: 'Liên đoàn Karate Lâm Đồng',
+      eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
       title: 'Văn bản',
-      subtitle: 'Trao đổi văn bản giữa câu lạc bộ và liên đoàn: quyết định thăng đai, đơn đăng ký, danh sách có chữ ký HLV.',
+      subtitle: 'Trao đổi văn bản giữa câu lạc bộ và liên đoàn: quyết định thăng đai, đơn đăng ký, danh sách có chữ ký HLV. '
+          'Bấm biểu tượng con mắt để xem trước trước khi tải hoặc in.',
     );
     if (!state.hasDataAccess) {
       return const PageBody(children: [
@@ -81,7 +82,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
       const SizedBox(height: 20),
       const ClubBar(),
       const SizedBox(height: 18),
-      if (state.canEdit) ...[
+      if (state.clubFullAccess || state.canManageExams || state.canManageTournaments) ...[
         _sendPanel(state),
         const SizedBox(height: 18),
       ],
@@ -115,7 +116,11 @@ class _DocumentsPageState extends State<DocumentsPage> {
   Widget _sendPanel(AppState state) {
     final staff = state.isStaff;
     final kinds = staff
-        ? const [DocumentKind.examDecision, DocumentKind.other]
+        ? [
+            if (state.canManageExams) DocumentKind.examDecision,
+            if (state.canManageTournaments) DocumentKind.tournamentList,
+            if (state.isMaster) DocumentKind.other,
+          ]
         : const [DocumentKind.examApplication, DocumentKind.tournamentList, DocumentKind.other];
     final kind = kinds.contains(_kind) ? _kind! : kinds.first;
     final clubId = state.activeClubId;

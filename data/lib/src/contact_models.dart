@@ -125,6 +125,13 @@ class FederationInfo {
   final String? mapUrl;
   final String? facebookUrl;
   final String? websiteUrl;
+
+  /// Zalo of the federation: a phone number or a zalo.me link.
+  final String? zalo;
+
+  /// Who signs certificates (shown on the QR check page).
+  final String? signerName;
+  final String? signerTitle;
   final DateTime? updatedAt;
 
   const FederationInfo({
@@ -136,6 +143,9 @@ class FederationInfo {
     this.mapUrl,
     this.facebookUrl,
     this.websiteUrl,
+    this.zalo,
+    this.signerName,
+    this.signerTitle,
     this.updatedAt,
   });
 
@@ -150,6 +160,9 @@ class FederationInfo {
         mapUrl: _blank(j['map_url']),
         facebookUrl: _blank(j['facebook_url']),
         websiteUrl: _blank(j['website_url']),
+        zalo: _blank(j['zalo']),
+        signerName: _blank(j['signer_name']),
+        signerTitle: _blank(j['signer_title']),
         updatedAt: _date(j['updated_at']),
       );
 
@@ -163,9 +176,21 @@ class FederationInfo {
         'map_url': _blank(mapUrl),
         'facebook_url': _blank(facebookUrl),
         'website_url': _blank(websiteUrl),
+        'zalo': _blank(zalo),
+        'signer_name': _blank(signerName),
+        'signer_title': _blank(signerTitle),
       };
 
   /// Nothing entered yet (the page then shows a "being updated" note).
   bool get isEmpty =>
-      address == null && phone == null && email == null && workingHours == null && facebookUrl == null && websiteUrl == null;
+      address == null &&
+      phone == null &&
+      email == null &&
+      workingHours == null &&
+      facebookUrl == null &&
+      websiteUrl == null &&
+      zalo == null;
+
+  /// Fanpage, Zalo or phone: something a visitor can use to ask for a coach code.
+  bool get hasContactChannel => facebookUrl != null || zalo != null || phone != null || email != null;
 }

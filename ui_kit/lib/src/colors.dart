@@ -81,4 +81,11 @@ class UIColor {
   static const cameraDim = Color(0x8C0F1D22);
   static const cameraGuide = Color(0xE6FFFFFF);
   static const cameraGuideSoft = Color(0x59FFFFFF);
+
+  // certificate verification page (opened from a QR code)
+  static const verifyNavy = Color(0xFF14284B);
+  static const verifyGreen = Color(0xFF2E9E57);
+  static const verifyGreenSoft = Color(0xFFE6F6E9);
+  static const verifySlateSoft = Color(0xFFE9EDF6);
+  static const verifyCheck = Color(0x4D2E9E57);
 }

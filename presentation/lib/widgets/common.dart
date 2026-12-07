@@ -132,15 +132,17 @@ class _AccessGateState extends State<AccessGate> {
   late bool _register = widget.register && !widget.staffOnly;
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirm = TextEditingController();
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _code = TextEditingController();
+  MemberPosition _position = MemberPosition.coach;
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    for (final c in [_email, _password, _name, _phone, _code]) {
+    for (final c in [_email, _password, _confirm, _name, _phone, _code]) {
       c.dispose();
     }
     super.dispose();
@@ -149,10 +151,14 @@ class _AccessGateState extends State<AccessGate> {
   Future<void> _submit() async {
     final email = _email.text.trim(), password = _password.text;
     String? problem;
-    if (email.isEmpty || password.isEmpty) problem = 'Vui lòng nhập email và mật khẩu.';
+    if (email.isEmpty || password.isEmpty) {
+      problem = _register ? 'Vui lòng nhập email và mật khẩu.' : 'Vui lòng nhập email (hoặc tên đăng nhập) và mật khẩu.';
+    }
     if (_register) {
-      if (_name.text.trim().isEmpty) problem = 'Vui lòng nhập họ và tên HLV.';
+      if (_name.text.trim().isEmpty) problem = 'Vui lòng nhập họ và tên.';
+      if (!email.contains('@')) problem ??= 'Vui lòng nhập email hợp lệ.';
       if (password.length < 8) problem ??= 'Mật khẩu cần ít nhất 8 ký tự.';
+      if (_confirm.text != password) problem ??= 'Mật khẩu nhập lại không khớp.';
       if (_code.text.trim().length < 6) problem ??= 'Vui lòng nhập mã câu lạc bộ do liên đoàn cấp.';
     }
     if (problem != null) {
@@ -173,8 +179,10 @@ class _AccessGateState extends State<AccessGate> {
           fullName: _name.text,
           phone: _phone.text,
           clubCode: _code.text,
+          position: _position,
         );
-        messenger.showSnackBar(SnackBar(content: Text('Đã tạo tài khoản HLV cho câu lạc bộ $club.')));
+        final what = state.clubFullAccess ? 'tài khoản ${_position.label}' : 'tài khoản giải đấu';
+        messenger.showSnackBar(SnackBar(content: Text('Đã tạo $what cho câu lạc bộ $club.')));
       } else {
         await state.signIn(email, password);
       }
@@ -221,7 +229,7 @@ class _AccessGateState extends State<AccessGate> {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Text(
-                widget.staffOnly ? 'Đăng nhập liên đoàn' : (_register ? 'Đăng ký tài khoản HLV' : 'Đăng nhập để tiếp tục'),
+                widget.staffOnly ? 'Đăng nhập liên đoàn' : (_register ? 'Đăng ký tài khoản câu lạc bộ' : 'Đăng nhập để tiếp tục'),
                 style: AppTextStyle.h3.copyWith(fontSize: 17),
               ),
             ),
@@ -236,7 +244,8 @@ class _AccessGateState extends State<AccessGate> {
           const SizedBox(height: 8),
           Text(
             _register
-                ? 'Huấn luyện viên dùng mã câu lạc bộ do liên đoàn cấp để tạo tài khoản, sau đó tự nhập hồ sơ, đăng ký thi đai và giải đấu.'
+                ? 'Mỗi mã câu lạc bộ do liên đoàn cấp tạo được 3 tài khoản: Trưởng CLB, HLV và Trợ giảng. '
+                    'Mã giải đấu chỉ dùng để đăng ký thi đấu.'
                 : widget.message,
             style: AppTextStyle.body.copyWith(color: UIColor.textMuted),
           ),
@@ -245,12 +254,19 @@ class _AccessGateState extends State<AccessGate> {
             Container(
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
-              child: Row(children: [tab(false, 'Đăng nhập'), tab(true, 'Đăng ký HLV')]),
+              child: Row(children: [tab(false, 'Đăng nhập'), tab(true, 'Đăng ký tài khoản')]),
             ),
           ],
           const SizedBox(height: 14),
           if (_register) ...[
-            AppTextField(label: 'Họ và tên HLV *', controller: _name, maxLength: 120, autofillHints: const [AutofillHints.name]),
+            AppTextField(label: 'Họ và tên *', controller: _name, maxLength: 120, autofillHints: const [AutofillHints.name]),
+            const SizedBox(height: 12),
+            AppDropdown<MemberPosition>(
+              label: 'Chức vụ trong câu lạc bộ *',
+              value: _position,
+              items: [for (final p in MemberPosition.accountPositions) (p, p.label)],
+              onChanged: (v) => setState(() => _position = v ?? MemberPosition.coach),
+            ),
             const SizedBox(height: 12),
             AppTextField(
               label: 'Số điện thoại',
@@ -262,10 +278,10 @@ class _AccessGateState extends State<AccessGate> {
             const SizedBox(height: 12),
           ],
           AppTextField(
-            label: _register ? 'Email *' : 'Email',
+            label: _register ? 'Email *' : 'Email hoặc tên đăng nhập',
             controller: _email,
             keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
+            autofillHints: const [AutofillHints.email, AutofillHints.username],
           ),
           const SizedBox(height: 12),
           AppTextField(
@@ -277,22 +293,33 @@ class _AccessGateState extends State<AccessGate> {
           ),
           if (_register) ...[
             const SizedBox(height: 12),
-            AppTextField(label: 'Mã câu lạc bộ *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
+            AppTextField(
+              label: 'Nhập lại mật khẩu *',
+              controller: _confirm,
+              obscure: true,
+              autofillHints: const [AutofillHints.newPassword],
+            ),
+            const SizedBox(height: 12),
+            AppTextField(label: 'Mã câu lạc bộ / mã giải đấu *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
           ],
           if (_error != null) ...[
             const SizedBox(height: 10),
             Text(_error!, style: AppTextStyle.muted.copyWith(color: UIColor.redText)),
           ],
           const SizedBox(height: 14),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AppButton(
-              label: _register ? 'Tạo tài khoản HLV' : 'Đăng nhập',
+          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            AppButton(
+              label: _register ? 'Tạo tài khoản' : 'Đăng nhập',
               icon: _register ? Icons.person_add_alt_1_outlined : Icons.login_rounded,
               loading: _busy,
               onPressed: _submit,
             ),
-          ),
+            if (!_register)
+              TextButton(
+                onPressed: () => showForgotPasswordDialog(context, _email.text),
+                child: Text('Quên mật khẩu?', style: AppTextStyle.label.copyWith(color: UIColor.redText)),
+              ),
+          ]),
         ]),
       ),
     );
@@ -311,7 +338,7 @@ Future<void> showAccessDialog(BuildContext context, {bool register = false}) => 
           constraints: const BoxConstraints(maxWidth: 540),
           child: SingleChildScrollView(
             child: AccessGate(
-              message: 'Huấn luyện viên và cán bộ liên đoàn đăng nhập bằng email và mật khẩu đã đăng ký.',
+              message: 'Tài khoản câu lạc bộ và cán bộ liên đoàn đăng nhập bằng email (hoặc tên đăng nhập do Master cấp) và mật khẩu.',
               register: register,
               onDone: () => Navigator.of(ctx).pop(),
               onClose: () => Navigator.of(ctx).pop(),
@@ -320,6 +347,181 @@ Future<void> showAccessDialog(BuildContext context, {bool register = false}) => 
         ),
       ),
     );
+
+/// "Quên mật khẩu": emails a reset link; username accounts ask the federation instead.
+Future<void> showForgotPasswordDialog(BuildContext context, String login) => showDialog(
+      context: context,
+      builder: (ctx) => _ForgotPasswordDialog(login: login.contains('@') ? login.trim() : ''),
+    );
+
+class _ForgotPasswordDialog extends StatefulWidget {
+  final String login;
+
+  const _ForgotPasswordDialog({required this.login});
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final _email = TextEditingController(text: widget.login);
+  bool _busy = false;
+  bool _sent = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _error = 'Vui lòng nhập email đã dùng để đăng ký.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await AppScope.read(context).sendPasswordReset(email);
+      if (mounted) setState(() => _sent = true);
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = AppScope.of(context).federation;
+    final contact = [?f.phone, ?f.zalo == null ? null : 'Zalo ${f.zalo}'].join(' · ');
+    return AppDialog(
+      title: 'Quên mật khẩu',
+      maxWidth: 480,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        if (_sent)
+          AppNotice('Đã gửi thư đặt lại mật khẩu tới ${_email.text.trim()}. Mở thư và bấm vào liên kết để đặt mật khẩu mới.')
+        else ...[
+          Text('Nhập email của tài khoản, liên đoàn sẽ gửi liên kết đặt lại mật khẩu.', style: AppTextStyle.body),
+          const SizedBox(height: 12),
+          AppTextField(label: 'Email', controller: _email, keyboardType: TextInputType.emailAddress, onSubmitted: (_) => _send()),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: AppTextStyle.muted.copyWith(color: UIColor.redText)),
+          ],
+        ],
+        const SizedBox(height: 14),
+        Text(
+          'Tài khoản đăng nhập bằng tên đăng nhập (không có email) hoặc không nhận được thư: '
+          'liên hệ liên đoàn để Master đặt lại mật khẩu${contact.isEmpty ? '' : ' ($contact)'}.',
+          style: AppTextStyle.small,
+        ),
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
+        if (!_sent) AppButton(label: 'Gửi liên kết', icon: Icons.mail_outline_rounded, loading: _busy, onPressed: _send),
+      ],
+    );
+  }
+}
+
+/// New password for the signed-in account (also after opening a reset link).
+Future<void> showChangePasswordDialog(BuildContext context, {bool fromResetLink = false}) => showDialog(
+      context: context,
+      barrierDismissible: !fromResetLink,
+      builder: (ctx) => _ChangePasswordDialog(fromResetLink: fromResetLink),
+    );
+
+class _ChangePasswordDialog extends StatefulWidget {
+  final bool fromResetLink;
+
+  const _ChangePasswordDialog({required this.fromResetLink});
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final pw = _password.text;
+    final problem = pw.length < 8
+        ? 'Mật khẩu cần ít nhất 8 ký tự.'
+        : (_confirm.text != pw ? 'Mật khẩu nhập lại không khớp.' : null);
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await AppScope.read(context).changePassword(pw);
+      navigator.pop();
+      messenger.showSnackBar(const SnackBar(content: Text('Đã đổi mật khẩu.')));
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        title: widget.fromResetLink ? 'Đặt mật khẩu mới' : 'Đổi mật khẩu',
+        maxWidth: 440,
+        body: AutofillGroup(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            AppTextField(
+              label: 'Mật khẩu mới (ít nhất 8 ký tự)',
+              controller: _password,
+              obscure: true,
+              autofillHints: const [AutofillHints.newPassword],
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              label: 'Nhập lại mật khẩu mới',
+              controller: _confirm,
+              obscure: true,
+              autofillHints: const [AutofillHints.newPassword],
+              onSubmitted: (_) => _save(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: AppTextStyle.muted.copyWith(color: UIColor.redText)),
+            ],
+          ]),
+        ),
+        actions: [
+          AppOutlineButton(
+            label: 'Hủy',
+            onPressed: () {
+              if (widget.fromResetLink) AppScope.read(context).cancelPasswordRecovery();
+              Navigator.of(context).pop();
+            },
+          ),
+          AppButton(label: 'Lưu mật khẩu', icon: Icons.lock_reset_rounded, loading: _busy, onPressed: _save),
+        ],
+      );
+}
 
 /// dd/mm/yyyy text field with a calendar button. Empty is allowed unless [required].
 class DateField extends StatelessWidget {
@@ -404,7 +606,7 @@ class ClubBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Wrap(spacing: 14, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           const Icon(Icons.admin_panel_settings_outlined, size: 18, color: UIColor.iconFg),
-          Text('${state.staffRole?.label ?? 'Quản trị'} đang xem:', style: AppTextStyle.bodyStrong),
+          Text('${state.sessionLabel.split(':').first} đang xem:', style: AppTextStyle.bodyStrong),
           SizedBox(
             width: isPhone(context) ? double.infinity : 280,
             child: AppDropdown<String?>(
@@ -417,7 +619,7 @@ class ClubBar extends StatelessWidget {
               onChanged: state.selectAdminClub,
             ),
           ),
-          if (state.isViewer) const AppPill('Chỉ xem', red: true),
+          if (!state.canEdit) const AppPill('Chỉ xem', red: true),
         ]),
       );
     }
@@ -434,7 +636,8 @@ class ClubBar extends StatelessWidget {
               Text(club.clubName, style: AppTextStyle.bodyStrong),
               Text(
                 coach != null
-                    ? '${coachTitle(coach)}${state.session.email == null ? '' : ' · ${state.session.email}'}'
+                    ? '${club.position?.label ?? (club.fullAccess ? 'HLV' : 'Tài khoản giải đấu')} $coach'
+                        '${state.session.email == null ? '' : ' · ${state.session.email}'}'
                     : 'Mã có hiệu lực đến ${formatDateTime(club.expiresAt)}',
                 style: AppTextStyle.small,
               ),
@@ -507,6 +710,9 @@ class ImagePickField extends StatelessWidget {
   final double height;
   final PickedImage? picked;
   final String? existingPath;
+
+  /// Already-saved image that is not in the private bucket (e.g. a public URL).
+  final Widget? existingImage;
   final ValueChanged<PickedImage> onPicked;
   final VoidCallback onRemove;
   final String? note;
@@ -522,6 +728,7 @@ class ImagePickField extends StatelessWidget {
     required this.height,
     required this.picked,
     required this.existingPath,
+    this.existingImage,
     required this.onPicked,
     required this.onRemove,
     this.note,
@@ -562,10 +769,12 @@ class ImagePickField extends StatelessWidget {
       );
     } else if (existingPath != null) {
       preview = StorageImage(path: existingPath, width: width, height: height, placeholder: frameText);
+    } else if (existingImage != null) {
+      preview = ClipRRect(borderRadius: BorderRadius.circular(5), child: existingImage);
     } else {
       preview = AppImagePlaceholder(width: width, height: height, text: frameText);
     }
-    final hasImage = picked != null || existingPath != null;
+    final hasImage = picked != null || existingPath != null || existingImage != null;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(

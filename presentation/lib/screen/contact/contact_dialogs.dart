@@ -176,7 +176,7 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
             validator: _linkError,
           ),
         ]),
-        if (state.canManage)
+        if (state.isMaster)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _listed,
@@ -214,11 +214,14 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
   late final _map = TextEditingController(text: widget.info.mapUrl);
   late final _facebook = TextEditingController(text: widget.info.facebookUrl);
   late final _website = TextEditingController(text: widget.info.websiteUrl);
+  late final _zalo = TextEditingController(text: widget.info.zalo);
+  late final _signer = TextEditingController(text: widget.info.signerName);
+  late final _signerTitle = TextEditingController(text: widget.info.signerTitle);
   bool _saving = false;
 
   @override
   void dispose() {
-    for (final c in [_name, _address, _phone, _email, _hours, _map, _facebook, _website]) {
+    for (final c in [_name, _address, _phone, _email, _hours, _map, _facebook, _website, _zalo, _signer, _signerTitle]) {
       c.dispose();
     }
     super.dispose();
@@ -236,6 +239,9 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
       mapUrl: _map.text,
       facebookUrl: _facebook.text,
       websiteUrl: _website.text,
+      zalo: _zalo.text,
+      signerName: _signer.text,
+      signerTitle: _signerTitle.text,
     );
     setState(() => _saving = true);
     final ok = await runWithFeedback(context, () => state.saveFederationInfo(info), success: 'Đã cập nhật thông tin văn phòng liên đoàn.');
@@ -247,7 +253,7 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
   @override
   Widget build(BuildContext context) => AppDialog(
         title: 'Văn phòng liên đoàn',
-        subtitle: 'Hiển thị ở đầu trang Liên hệ',
+        subtitle: 'Hiển thị ở trang Liên hệ, nút "Liên hệ nhận mã" ở trang chủ và trang xác nhận giấy chứng nhận',
         body: _ContactForm(formKey: _form, children: [
           AppTextField(label: 'Tên hiển thị', controller: _name, hint: 'Liên đoàn Karate tỉnh Lâm Đồng', maxLength: 160),
           AppTextField(label: 'Địa chỉ văn phòng', controller: _address, prefixIcon: Icons.place_outlined, maxLength: 300),
@@ -279,7 +285,19 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
           AppTextField(label: 'Link Google Maps', controller: _map, hint: 'Không bắt buộc', maxLength: 500, validator: _linkError),
           FormRow(children: [
             AppTextField(label: 'Fanpage Facebook', controller: _facebook, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
-            AppTextField(label: 'Website', controller: _website, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
+            AppTextField(
+              label: 'Zalo liên đoàn',
+              controller: _zalo,
+              hint: 'Số điện thoại hoặc link zalo.me',
+              prefixIcon: Icons.chat_outlined,
+              maxLength: 200,
+            ),
+          ]),
+          AppTextField(label: 'Website', controller: _website, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
+          Text('Người ký giấy chứng nhận (in trên trang xác nhận mã QR)', style: AppTextStyle.label),
+          FormRow(children: [
+            AppTextField(label: 'Họ tên người ký', controller: _signer, hint: 'VD: Nguyễn Văn A', maxLength: 120),
+            AppTextField(label: 'Chức vụ', controller: _signerTitle, hint: 'VD: Chủ tịch Liên đoàn', maxLength: 120),
           ]),
         ]),
         actions: [

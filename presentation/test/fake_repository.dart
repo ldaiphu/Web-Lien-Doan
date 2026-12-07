@@ -1,22 +1,25 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:data/data.dart';
 
 /// In-memory repository for widget tests. Accounts (password [password]):
-/// master / viewer staff, and a coach of club c1.
+/// master / general secretary (viewer) / board staff, and a coach of club c1.
 class FakeRepository implements LienDoanRepository {
   static const validCode = 'CLB123456';
   static const password = 'secret123';
   static const masterEmail = 'master@example.com';
   static const viewerEmail = 'viewer@example.com';
   static const coachEmail = 'coach@example.com';
+  static const boardLogin = 'bch01';
 
   SessionInfo session = SessionInfo.none;
 
   /// email → (role, club id, coach name)
   final users = <String, (StaffRole?, String?, String?)>{
     masterEmail: (StaffRole.master, null, null),
-    viewerEmail: (StaffRole.viewer, null, null),
+    viewerEmail: (StaffRole.generalSecretary, null, null),
+    loginToEmail(boardLogin): (StaffRole.board, null, null),
     coachEmail: (null, 'c1', 'Phạm Huấn Luyện'),
   };
 
@@ -54,7 +57,13 @@ class FakeRepository implements LienDoanRepository {
     Post(id: 'p2', title: 'Tập huấn trọng tài tháng 12', category: PostCategory.event, createdAt: DateTime(2026, 11, 20)),
   ];
   final examList = <BeltExam>[
-    BeltExam(id: 'e1', name: 'Kỳ thi thăng đai quý I/2099', examDate: DateTime(2099, 2, 25), location: 'Đà Lạt'),
+    BeltExam(
+      id: 'e1',
+      name: 'Kỳ thi thăng đai quý I/2099',
+      examDate: DateTime(2099, 2, 25),
+      location: 'Đà Lạt',
+      status: ExamStatus.confirmed,
+    ),
   ];
   final entryList = <BeltExamEntry>[];
   final achievementList = <Achievement>[
@@ -102,16 +111,19 @@ class FakeRepository implements LienDoanRepository {
   Future<void> releaseClub() async => session = SessionInfo.none;
 
   @override
-  Future<SessionInfo> signIn(String email, String password) async {
-    final user = users[email.trim()];
-    if (user == null || password != FakeRepository.password) throw const AppException('Email hoặc mật khẩu không đúng.');
+  Future<SessionInfo> signIn(String login, String password) async {
+    final email = loginToEmail(login);
+    final user = users[email];
+    if (user == null || password != FakeRepository.password) {
+      throw const AppException('Tên đăng nhập / email hoặc mật khẩu không đúng.');
+    }
     final (role, clubId, coach) = user;
     if (role != null) return session = SessionInfo(role: SessionRole.staff, email: email, staffRole: role);
     final club = clubList.firstWhere((c) => c.id == clubId);
     return session = SessionInfo(
       role: SessionRole.club,
       email: email,
-      club: ClubAccess(clubId: club.id, clubName: club.name, coachName: coach),
+      club: ClubAccess(clubId: club.id, clubName: club.name, coachName: coach, position: MemberPosition.coach),
     );
   }
 
@@ -122,16 +134,31 @@ class FakeRepository implements LienDoanRepository {
     required String fullName,
     String? phone,
     required String clubCode,
+    MemberPosition? position,
   }) async {
     final club = clubList.where((c) => c.accessCode == clubCode.trim() && c.hasActiveCode).firstOrNull;
     if (club == null) throw const AppException('Mã câu lạc bộ không đúng hoặc đã hết hạn.');
     if (users.containsKey(email)) throw const AppException('Email này đã có tài khoản.');
     users[email] = (null, club.id, fullName);
+    registeredPositions[email] = position;
     return club.name;
   }
 
+  final registeredPositions = <String, MemberPosition?>{};
+
   @override
   Future<void> signOut() async => session = SessionInfo.none;
+
+  String? changedPassword;
+  final _recovery = StreamController<void>.broadcast();
+
+  @override
+  Future<void> changePassword(String password) async => changedPassword = password;
+  @override
+  Future<void> sendPasswordReset(String email, String redirectTo) async {}
+  @override
+  Stream<void> get passwordRecovery => _recovery.stream;
+  void openRecoveryLink() => _recovery.add(null);
 
   @override
   Future<OverviewStats> overviewStats() async => OverviewStats(
@@ -145,8 +172,9 @@ class FakeRepository implements LienDoanRepository {
     final people = {for (final r in registrationList.where((r) => r.tournamentId == tournamentId)) r.personKey: r};
     return TournamentStats(
       clubs: people.values.map((r) => r.clubId).toSet().length,
-      male: people.values.where((r) => r.gender == 'Nam').length,
-      female: people.values.where((r) => r.gender == 'Nữ').length,
+      male: people.values.where((r) => !r.isCoach && r.gender == 'Nam').length,
+      female: people.values.where((r) => !r.isCoach && r.gender == 'Nữ').length,
+      coaches: people.values.where((r) => r.isCoach).length,
     );
   }
 
@@ -168,6 +196,10 @@ class FakeRepository implements LienDoanRepository {
   Future<void> revokeClubCode(String id) async {}
   @override
   Future<void> deleteClub(String id) async {}
+  @override
+  Future<void> setTournamentCode(String id, String code, DateTime expiresAt) async {}
+  @override
+  Future<void> revokeTournamentCode(String id) async {}
 
   @override
   Future<List<Athlete>> athletes({String? clubId}) async => athleteList.where((a) => _staff || a.clubId == _club).toList();
@@ -181,6 +213,9 @@ class FakeRepository implements LienDoanRepository {
       birthYear: athlete.birthYear,
       gender: athlete.gender,
       beltRank: athlete.beltRank,
+      position: athlete.position,
+      positionOther: athlete.positionOther,
+      certificatePaths: athlete.certificatePaths,
     );
     athleteList.removeWhere((a) => a.id == saved.id);
     athleteList.add(saved);
@@ -193,9 +228,44 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<List<Tournament>> tournaments() async => [...tournamentList];
   @override
-  Future<void> saveTournament(Tournament tournament) async {}
+  Future<void> saveTournament(Tournament tournament, {Map<String, String> renames = const {}}) async {
+    tournamentList.removeWhere((t) => t.id == tournament.id);
+    tournamentList.add(tournament);
+    lastRenames = renames;
+  }
+
+  Map<String, String> lastRenames = const {};
+
   @override
   Future<void> deleteTournament(String id) async {}
+  @override
+  Future<String> uploadRegulation(PickedFile file) async => 'regulations/x.pdf';
+  @override
+  Future<String?> regulationUrl(String path) async => null;
+
+  final resultList = <TournamentResult>[];
+  @override
+  Future<List<TournamentResult>> tournamentResults() async => [...resultList];
+  @override
+  Future<void> saveTournamentResult(TournamentResult r, {String? id}) async {
+    resultList.removeWhere((x) => x.id == id || (x.tournamentId == r.tournamentId && x.category == r.category && x.place == r.place));
+    resultList.add(TournamentResult(
+      id: id ?? _next('res'),
+      tournamentId: r.tournamentId,
+      category: r.category,
+      place: r.place,
+      registrationId: r.registrationId,
+      clubId: r.clubId,
+      fullName: r.fullName,
+      clubName: r.clubId == null ? null : clubList.where((c) => c.id == r.clubId).firstOrNull?.name,
+    ));
+  }
+
+  @override
+  Future<void> deleteTournamentResult(String id) async => resultList.removeWhere((r) => r.id == id);
+  @override
+  Future<int> publishTournamentResults(String tournamentId) async =>
+      resultList.where((r) => r.tournamentId == tournamentId).length;
 
   @override
   Future<List<Registration>> registrations({String? clubId}) async =>
@@ -213,6 +283,7 @@ class FakeRepository implements LienDoanRepository {
       gender: r.gender,
       category: r.category,
       createdAt: DateTime(2027, 1, 2),
+      isCoach: r.isCoach,
     ));
   }
 
@@ -234,23 +305,79 @@ class FakeRepository implements LienDoanRepository {
           if (role != null) StaffMember(userId: 'u-$email', email: email, role: role),
       ];
   @override
-  Future<void> createStaff(String email, String password, StaffRole role) async => users[email] = (role, null, null);
+  Future<void> createStaff(String login, String password, StaffRole role) async => users[loginToEmail(login)] = (role, null, null);
   @override
   Future<void> setStaffRole(String userId, StaffRole role) async {}
   @override
   Future<void> removeStaff(String userId) async {}
+
+  final resets = <String, String>{};
   @override
-  Future<void> resetStaffPassword(String userId, String password) async {}
+  Future<void> resetPassword(String userId, String password) async => resets[userId] = password;
 
   @override
   Future<List<Coach>> coaches() async => [
         for (final MapEntry(key: email, value: (role, club, name)) in users.entries)
-          if (role == null) Coach(userId: 'u-$email', email: email, fullName: name!, clubId: club!, active: true),
+          if (role == null)
+            Coach(userId: 'u-$email', email: email, fullName: name!, clubId: club!, active: true, position: MemberPosition.coach),
       ];
   @override
-  Future<void> updateCoach(String userId, {bool? active, String? clubId}) async {}
+  Future<void> updateCoach(
+    String userId, {
+    bool? active,
+    String? clubId,
+    String? fullName,
+    String? phone,
+    MemberPosition? position,
+  }) async {}
   @override
   Future<void> removeCoach(String userId) async {}
+
+  final boardList = <BoardMember>[
+    const BoardMember(id: 'b1', fullName: 'Nguyễn Chủ Tịch', title: 'Chủ tịch', workplace: 'Sở VHTTDL', phone: '0900 000 001'),
+  ];
+  @override
+  Future<List<BoardMember>> boardMembers() async => [
+        for (final b in boardList)
+          BoardMember(
+            id: b.id,
+            fullName: b.fullName,
+            title: b.title,
+            workplace: b.workplace,
+            phone: session.role == SessionRole.none ? null : b.phone,
+            photoPath: b.photoPath,
+            sortOrder: b.sortOrder,
+          ),
+      ];
+  @override
+  Future<void> saveBoardMember(BoardMember member) async {
+    boardList.removeWhere((b) => b.id == member.id);
+    boardList.add(BoardMember(id: member.id ?? _next('b'), fullName: member.fullName, title: member.title, phone: member.phone));
+  }
+
+  @override
+  Future<void> deleteBoardMember(String id) async => boardList.removeWhere((b) => b.id == id);
+
+  @override
+  Future<List<MemberSearchResult>> searchMembers(String query) async {
+    final q = query.trim().toLowerCase();
+    if (q.length < 2) return const [];
+    return [
+      for (final a in athleteList)
+        if (a.fullName.toLowerCase().contains(q))
+          MemberSearchResult(
+            id: a.id!,
+            fullName: a.fullName,
+            position: a.position,
+            birthYear: a.birthYear,
+            gender: a.gender,
+            clubName: clubList.firstWhere((c) => c.id == a.clubId).name,
+            beltRank: a.beltRank,
+            phone: session.role == SessionRole.none ? null : a.phone,
+            achievements: achievementList.where((x) => x.athleteId == a.id).toList(),
+          ),
+    ];
+  }
 
   // ---------------------------------------------------------------- news, exams, achievements, documents
 
@@ -259,22 +386,89 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<void> savePost(Post post) async {
     postList.removeWhere((p) => p.id == post.id);
-    postList.insert(0, Post(id: post.id ?? _next('p'), title: post.title, category: post.category, pinned: post.pinned));
+    postList.insert(
+        0, Post(id: post.id ?? _next('p'), title: post.title, category: post.category, pinned: post.pinned, linkUrl: post.linkUrl));
   }
 
   @override
   Future<void> deletePost(Post post) async => postList.removeWhere((p) => p.id == post.id);
   @override
-  Future<String> uploadPublicImage(Uint8List bytes, String mimeType) async => 'news/x.jpg';
+  Future<String> uploadPublicImage(Uint8List bytes, String mimeType, {String folder = 'posts'}) async => '$folder/x.jpg';
   @override
   String publicImageUrl(String path) => 'https://example.invalid/$path';
 
   @override
   Future<List<BeltExam>> beltExams() async => [...examList];
   @override
-  Future<void> saveBeltExam(BeltExam exam) async {}
+  Future<void> saveBeltExam(BeltExam exam) async {
+    examList.removeWhere((e) => e.id != null && e.id == exam.id);
+    examList.add(BeltExam(
+      id: exam.id ?? _next('e'),
+      name: exam.name,
+      examDate: exam.examDate,
+      location: exam.location,
+      decisionNo: exam.decisionNo,
+      registrationDeadline: exam.registrationDeadline,
+      note: exam.note,
+      clubId: exam.clubId,
+      status: exam.status,
+      resultsDue: exam.resultsDue,
+      adminNote: exam.adminNote,
+    ));
+  }
+
   @override
-  Future<void> deleteBeltExam(String id) async {}
+  Future<void> deleteBeltExam(String id) async => examList.removeWhere((e) => e.id == id);
+  @override
+  Future<ExamStats> examStats(String examId) async {
+    final list = entryList.where((e) => e.examId == examId);
+    return ExamStats(
+      clubs: list.map((e) => e.clubId).toSet().length,
+      entries: list.length,
+      male: list.where((e) => e.gender == 'Nam').length,
+      female: list.where((e) => e.gender == 'Nữ').length,
+      passed: list.where((e) => e.result == ExamResult.passed).length,
+      failed: list.where((e) => e.result == ExamResult.failed).length,
+    );
+  }
+
+  @override
+  Future<int> publishExamResults(String examId) async =>
+      entryList.where((e) => e.examId == examId && e.result == ExamResult.passed).length;
+
+  final certificateList = <Certificate>[
+    Certificate(
+      code: 'AB12CD34EF56',
+      forBelt: false,
+      sourceId: 'x1',
+      athleteId: 'a1',
+      clubId: 'c1',
+      fullName: 'Nguyễn Văn An',
+      birthYear: 2010,
+      gender: 'Nam',
+      clubName: 'Quang Trung Karate',
+      eventName: 'Giải trẻ 2026',
+      eventDate: DateTime(2026, 5, 2),
+      detail: 'Huy chương Vàng · Kata cá nhân nam',
+      issuer: 'Liên đoàn Karate tỉnh Lâm Đồng',
+      issuedOn: DateTime(2026, 5, 3),
+    ),
+  ];
+  @override
+  Future<List<Certificate>> certificates() async => [...certificateList];
+  @override
+  Future<Certificate?> verifyCertificate(String code) async =>
+      certificateList.where((c) => c.code == code.trim().toUpperCase()).firstOrNull;
+
+  final notificationList = <AppNotification>[];
+  final readIds = <int>{};
+  @override
+  Future<List<AppNotification>> notifications() async => [
+        for (final n in notificationList)
+          AppNotification(id: n.id, createdAt: n.createdAt, title: n.title, body: n.body, page: n.page, read: readIds.contains(n.id)),
+      ];
+  @override
+  Future<void> markNotificationsRead(List<int> ids) async => readIds.addAll(ids);
   @override
   Future<List<BeltExamEntry>> beltExamEntries() async => entryList.where((e) => _staff || e.clubId == _club).toList();
   @override
@@ -315,7 +509,7 @@ class FakeRepository implements LienDoanRepository {
 
   // ---------------------------------------------------------------- contact page
 
-  bool get _admin => session.staffRole == StaffRole.master || session.staffRole == StaffRole.admin;
+  bool get _admin => session.staffRole == StaffRole.master;
 
   @override
   Future<List<ClubContact>> clubDirectory() async =>

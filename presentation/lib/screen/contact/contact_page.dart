@@ -17,7 +17,7 @@ class ContactPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const PageBody(children: [
         AppPageHeader(
-          eyebrow: 'Liên đoàn Karate Lâm Đồng',
+          eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
           title: 'Liên hệ',
           subtitle: 'Văn phòng liên đoàn và danh bạ các câu lạc bộ trực thuộc: nơi tập luyện, số điện thoại, '
               'người phụ trách và lịch tập. Phụ huynh, võ sinh có thể gọi hoặc nhắn Zalo trực tiếp cho câu lạc bộ gần nhà.',
@@ -53,9 +53,11 @@ class _FederationPanel extends StatelessWidget {
       if (map != null) AppOutlineButton(label: 'Chỉ đường', icon: Icons.directions_outlined, onPressed: () => openUrl(map)),
       if (info.facebookUrl != null)
         AppOutlineButton(label: 'Fanpage', icon: Icons.thumb_up_alt_outlined, onPressed: () => openUrl(info.facebookUrl!)),
+      if (federationZaloUrl(info.zalo) != null)
+        AppOutlineButton(label: 'Zalo liên đoàn', icon: Icons.chat_outlined, onPressed: () => openUrl(federationZaloUrl(info.zalo)!)),
       if (info.websiteUrl != null)
         AppOutlineButton(label: 'Website', icon: Icons.language_rounded, onPressed: () => openUrl(info.websiteUrl!)),
-      if (state.canManage)
+      if (state.isMaster)
         AppOutlineButton(label: 'Sửa thông tin', icon: Icons.edit_outlined, onPressed: () => showFederationInfoDialog(context, info)),
     ];
 
@@ -80,7 +82,7 @@ class _FederationPanel extends StatelessWidget {
         const SizedBox(height: 22),
         if (items.isEmpty)
           Text(
-            state.canManage
+            state.isMaster
                 ? 'Chưa có địa chỉ, số điện thoại của văn phòng. Bấm "Sửa thông tin" để nhập.'
                 : 'Thông tin liên hệ của văn phòng liên đoàn đang được cập nhật.',
             style: AppTextStyle.body.copyWith(color: UIColor.sidebarText),

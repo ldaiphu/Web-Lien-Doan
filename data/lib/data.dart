@@ -1,9 +1,11 @@
 library;
 
+export 'src/belts.dart';
 export 'src/config.dart';
 export 'src/contact_models.dart';
 export 'src/errors.dart';
 export 'src/export.dart';
+export 'src/export_pdf.dart';
 export 'src/federation_models.dart';
 export 'src/models.dart';
 export 'src/repository.dart';
