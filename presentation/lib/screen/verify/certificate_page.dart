@@ -28,86 +28,109 @@ class _CertificatePageState extends State<CertificatePage> {
   }
 
   @override
+  Widget build(BuildContext context) => FutureBuilder<Certificate?>(
+        future: _future,
+        builder: (context, snap) {
+          final loading = snap.connectionState != ConnectionState.done;
+          final c = snap.data;
+          final failed = snap.hasError;
+          final Widget? status;
+          if (loading) {
+            status = null;
+          } else if (failed) {
+            status = const _StatusPill(text: 'Không kiểm tra được', ok: false, icon: Icons.wifi_off_rounded);
+          } else if (c == null) {
+            status = const _StatusPill(text: 'Mã không hợp lệ', ok: false, icon: Icons.close_rounded);
+          } else if (c.revoked) {
+            status = const _StatusPill(text: 'Giấy chứng nhận đã bị thu hồi', ok: false, icon: Icons.block_rounded);
+          } else if (c.feePending) {
+            status = const _StatusPill(text: 'Chưa xác nhận lệ phí thăng đai', ok: false, icon: Icons.hourglass_top_rounded);
+          } else {
+            status = const _StatusPill(text: 'Giấy chứng nhận hợp lệ', ok: true, icon: Icons.check_rounded);
+          }
+          return VerifyScaffold(
+            issuer: c?.issuer ?? kFederationName,
+            status: status,
+            footer: 'Mã giấy chứng nhận: ${widget.code.toUpperCase()}',
+            body: loading
+                ? const SizedBox.shrink()
+                : (c == null
+                    ? _Missing(
+                        code: widget.code,
+                        failed: failed,
+                        onRetry: () => setState(() => _future = _load()),
+                      )
+                    : _Details(c)),
+          );
+        },
+      );
+}
+
+/// Frame shared by the QR pages: navy header with logo and status, content, footer line.
+class VerifyScaffold extends StatelessWidget {
+  final String issuer;
+  final String heading;
+
+  /// Status pill (null while loading).
+  final Widget? status;
+  final Widget body;
+  final String footer;
+
+  const VerifyScaffold({
+    super.key,
+    required this.issuer,
+    this.heading = 'XÁC NHẬN',
+    required this.status,
+    required this.body,
+    required this.footer,
+  });
+
+  @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: UIColor.page,
-        body: FutureBuilder<Certificate?>(
-          future: _future,
-          builder: (context, snap) {
-            final loading = snap.connectionState != ConnectionState.done;
-            final c = snap.data;
-            final failed = snap.hasError;
-            final Widget status;
-            if (loading) {
-              status = const SizedBox(height: 44, child: Center(child: CircularProgressIndicator(color: UIColor.white)));
-            } else if (failed) {
-              status = _StatusPill(text: 'Không kiểm tra được', ok: false, icon: Icons.wifi_off_rounded);
-            } else if (c == null) {
-              status = _StatusPill(text: 'Mã không hợp lệ', ok: false, icon: Icons.close_rounded);
-            } else if (c.revoked) {
-              status = _StatusPill(text: 'Giấy chứng nhận đã bị thu hồi', ok: false, icon: Icons.block_rounded);
-            } else {
-              status = _StatusPill(text: 'Giấy chứng nhận hợp lệ', ok: true, icon: Icons.check_rounded);
-            }
-            return Column(children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(children: [
-                    Container(
-                      width: double.infinity,
-                      color: UIColor.verifyNavy,
-                      padding: const EdgeInsets.fromLTRB(16, 26, 16, 22),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          child: Column(children: [
-                            const FederationLogo(size: 56),
-                            const SizedBox(height: 10),
-                            Text(
-                              (c?.issuer ?? kFederationName).toUpperCase(),
-                              textAlign: TextAlign.center,
-                              style: AppTextStyle.eyebrow.copyWith(color: UIColor.white, fontSize: 13, letterSpacing: 0.6),
-                            ),
-                            const SizedBox(height: 4),
-                            Text('XÁC NHẬN', style: AppTextStyle.banner.copyWith(color: UIColor.white, fontSize: 36)),
-                            const SizedBox(height: 12),
-                            status,
-                          ]),
+        body: Column(children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(children: [
+                Container(
+                  width: double.infinity,
+                  color: UIColor.verifyNavy,
+                  padding: const EdgeInsets.fromLTRB(16, 26, 16, 22),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: Column(children: [
+                        const FederationLogo(size: 56),
+                        const SizedBox(height: 10),
+                        Text(
+                          issuer.toUpperCase(),
+                          textAlign: TextAlign.center,
+                          style: AppTextStyle.eyebrow.copyWith(color: UIColor.white, fontSize: 13, letterSpacing: 0.6),
                         ),
-                      ),
+                        const SizedBox(height: 4),
+                        Text(heading, textAlign: TextAlign.center, style: AppTextStyle.banner.copyWith(color: UIColor.white, fontSize: 36)),
+                        const SizedBox(height: 12),
+                        status ?? const SizedBox(height: 44, child: Center(child: CircularProgressIndicator(color: UIColor.white))),
+                      ]),
                     ),
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: loading
-                              ? const SizedBox.shrink()
-                              : (c == null
-                                  ? _Missing(
-                                      code: widget.code,
-                                      failed: failed,
-                                      onRetry: () => setState(() => _future = _load()),
-                                    )
-                                  : _Details(c)),
-                        ),
-                      ),
-                    ),
-                  ]),
+                  ),
                 ),
-              ),
-              Container(
-                width: double.infinity,
-                color: UIColor.verifyNavy,
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                child: Text(
-                  'Mã giấy chứng nhận: ${widget.code.toUpperCase()}',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyle.small.copyWith(color: UIColor.sidebarText),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Padding(padding: const EdgeInsets.all(14), child: body),
+                  ),
                 ),
-              ),
-            ]);
-          },
-        ),
+              ]),
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            color: UIColor.verifyNavy,
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            child: Text(footer, textAlign: TextAlign.center, style: AppTextStyle.small.copyWith(color: UIColor.sidebarText)),
+          ),
+        ]),
       );
 }
 
@@ -172,15 +195,20 @@ Widget _line(String label, String? value) => Padding(
       ])),
     );
 
-class _Details extends StatelessWidget {
-  final Certificate c;
+/// Photo beside name, gender, birth year and club.
+class _Person extends StatelessWidget {
+  final String? portraitPath;
+  final String fullName;
+  final String? gender;
+  final int? birthYear;
+  final String? clubName;
 
-  const _Details(this.c);
+  const _Person({required this.portraitPath, required this.fullName, this.gender, this.birthYear, this.clubName});
 
   @override
   Widget build(BuildContext context) {
     final photo = StorageImage(
-      path: c.portraitPath,
+      path: portraitPath,
       width: 120,
       height: 160,
       radius: 10,
@@ -192,30 +220,47 @@ class _Details extends StatelessWidget {
       ),
     );
     final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(c.fullName.toUpperCase(), style: AppTextStyle.h2.copyWith(color: UIColor.verifyNavy, fontSize: 22)),
+      Text(fullName.toUpperCase(), style: AppTextStyle.h2.copyWith(color: UIColor.verifyNavy, fontSize: 22)),
       const SizedBox(height: 6),
-      _line('Giới tính', c.gender),
-      _line('Năm sinh', c.birthYear?.toString()),
-      _line('Đơn vị', c.clubName),
+      _line('Giới tính', gender),
+      _line('Năm sinh', birthYear?.toString()),
+      _line('Đơn vị', clubName),
     ]);
+    return LayoutBuilder(builder: (context, box) {
+      if (box.maxWidth < 330) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [photo, const SizedBox(height: 12), info]);
+      }
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(12)),
+          child: photo,
+        ),
+        const SizedBox(width: 16),
+        Expanded(child: info),
+      ]);
+    });
+  }
+}
+
+class _Details extends StatelessWidget {
+  final Certificate c;
+
+  const _Details(this.c);
+
+  @override
+  Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _Section(
         title: 'THÔNG TIN CÁ NHÂN',
         color: UIColor.white,
-        child: LayoutBuilder(builder: (context, box) {
-          if (box.maxWidth < 330) {
-            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [photo, const SizedBox(height: 12), info]);
-          }
-          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(12)),
-              child: photo,
-            ),
-            const SizedBox(width: 16),
-            Expanded(child: info),
-          ]);
-        }),
+        child: _Person(
+          portraitPath: c.portraitPath,
+          fullName: c.fullName,
+          gender: c.gender,
+          birthYear: c.birthYear,
+          clubName: c.clubName,
+        ),
       ),
       _Section(
         title: c.forBelt ? 'THÔNG TIN KỲ THI THĂNG ĐAI' : 'THÔNG TIN GIẢI ĐẤU',
@@ -231,7 +276,7 @@ class _Details extends StatelessWidget {
       _Section(
         title: 'THÔNG TIN GIẤY CHỨNG NHẬN',
         color: UIColor.verifySlateSoft,
-        check: !c.revoked,
+        check: !c.revoked && !c.feePending,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Cơ quan cấp:', style: AppTextStyle.body.copyWith(color: UIColor.textLabel)),
           Text(c.issuer.toUpperCase(), style: AppTextStyle.bodyStrong.copyWith(color: UIColor.ink)),
@@ -239,6 +284,13 @@ class _Details extends StatelessWidget {
           _line('Người ký', c.signerName?.toUpperCase()),
           _line('Chức vụ', c.signerTitle),
           _line('Mã chứng nhận', c.code.toUpperCase()),
+          if (c.feePending) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Giấy chứng nhận có hiệu lực khi kế toán liên đoàn xác nhận câu lạc bộ đã nộp đủ lệ phí thi thăng đai.',
+              style: AppTextStyle.body.copyWith(color: UIColor.redText),
+            ),
+          ],
         ]),
       ),
     ]);
@@ -249,8 +301,9 @@ class _Missing extends StatelessWidget {
   final String code;
   final bool failed;
   final VoidCallback onRetry;
+  final bool card;
 
-  const _Missing({required this.code, required this.failed, required this.onRetry});
+  const _Missing({required this.code, required this.failed, required this.onRetry, this.card = false});
 
   @override
   Widget build(BuildContext context) => _Section(
@@ -260,8 +313,11 @@ class _Missing extends StatelessWidget {
           Text(
             failed
                 ? 'Không kiểm tra được mã lúc này. Kiểm tra kết nối mạng rồi thử lại.'
-                : 'Không có giấy chứng nhận nào mang mã "${code.toUpperCase()}". '
-                    'Giấy chứng nhận có thể là giả, hoặc mã QR bị hỏng. Liên hệ Liên đoàn Karate tỉnh Lâm Đồng để được xác minh.',
+                : card
+                    ? 'Không có thẻ nào mang mã "${code.toUpperCase()}". Thẻ có thể là giả, đã bị hủy đăng ký, '
+                        'hoặc mã QR bị hỏng. Liên hệ Liên đoàn Karate tỉnh Lâm Đồng để được xác minh.'
+                    : 'Không có giấy chứng nhận nào mang mã "${code.toUpperCase()}". '
+                        'Giấy chứng nhận có thể là giả, hoặc mã QR bị hỏng. Liên hệ Liên đoàn Karate tỉnh Lâm Đồng để được xác minh.',
             style: AppTextStyle.body,
           ),
           if (failed) ...[
@@ -270,4 +326,105 @@ class _Missing extends StatelessWidget {
           ],
         ]),
       );
+}
+
+/// Public page a tournament card's QR code opens (`/the/<code>`): who holds the card,
+/// for which tournament, and whether it is valid (the club's fees are confirmed).
+class CardCheckPage extends StatefulWidget {
+  final String code;
+
+  const CardCheckPage({super.key, required this.code});
+
+  @override
+  State<CardCheckPage> createState() => _CardCheckPageState();
+}
+
+class _CardCheckPageState extends State<CardCheckPage> {
+  late Future<CardCheck?> _future = _load();
+
+  Future<CardCheck?> _load() => AppScope.read(context).repo.verifyCard(widget.code);
+
+  @override
+  void didUpdateWidget(CardCheckPage old) {
+    super.didUpdateWidget(old);
+    if (old.code != widget.code) _future = _load();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<CardCheck?>(
+        future: _future,
+        builder: (context, snap) {
+          final loading = snap.connectionState != ConnectionState.done;
+          final c = snap.data;
+          final failed = snap.hasError;
+          final Widget? status;
+          if (loading) {
+            status = null;
+          } else if (failed) {
+            status = const _StatusPill(text: 'Không kiểm tra được', ok: false, icon: Icons.wifi_off_rounded);
+          } else if (c == null) {
+            status = const _StatusPill(text: 'Mã thẻ không hợp lệ', ok: false, icon: Icons.close_rounded);
+          } else if (!c.feeConfirmed) {
+            status = const _StatusPill(text: 'Thẻ chưa hợp lệ: chưa xác nhận lệ phí', ok: false, icon: Icons.hourglass_top_rounded);
+          } else {
+            status = _StatusPill(text: c.official ? 'Thẻ cán bộ hợp lệ' : 'Thẻ vận động viên hợp lệ', ok: true, icon: Icons.check_rounded);
+          }
+          return VerifyScaffold(
+            issuer: kFederationName,
+            heading: 'XÁC NHẬN THẺ',
+            status: status,
+            footer: 'Mã thẻ: ${widget.code.toUpperCase()}',
+            body: loading
+                ? const SizedBox.shrink()
+                : (c == null
+                    ? _Missing(code: widget.code, failed: failed, card: true, onRetry: () => setState(() => _future = _load()))
+                    : _CardDetails(c)),
+          );
+        },
+      );
+}
+
+class _CardDetails extends StatelessWidget {
+  final CardCheck c;
+
+  const _CardDetails(this.c);
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _Section(
+          title: 'THÔNG TIN CÁ NHÂN',
+          color: UIColor.white,
+          child: _Person(
+            portraitPath: c.portraitPath,
+            fullName: c.fullName,
+            gender: c.gender,
+            birthYear: c.birthYear,
+            clubName: c.clubName,
+          ),
+        ),
+        _Section(
+          title: 'THÔNG TIN GIẢI ĐẤU',
+          color: UIColor.verifyGreenSoft,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((c.tournamentName ?? '—').toUpperCase(), style: AppTextStyle.h3.copyWith(color: UIColor.verifyNavy, letterSpacing: 0.4)),
+            const SizedBox(height: 6),
+            _line('Thẻ', c.official ? 'Cán bộ đơn vị' : 'Vận động viên'),
+            _line(c.official ? 'Chức danh' : 'Nội dung thi đấu', c.categories.join(c.official ? ', ' : '; ')),
+            _line('Thời gian', c.startDate == null ? null : formatDateRange(c.startDate!, c.days)),
+            _line('Địa điểm', c.location),
+          ]),
+        ),
+        _Section(
+          title: 'LỆ PHÍ',
+          color: UIColor.verifySlateSoft,
+          check: c.feeConfirmed,
+          child: Text(
+            c.feeConfirmed
+                ? 'Đơn vị đã nộp đủ lệ phí thi đấu (đã được liên đoàn xác nhận). Thẻ có hiệu lực tại giải.'
+                : 'Liên đoàn chưa xác nhận đơn vị nộp đủ lệ phí thi đấu. Thẻ có hiệu lực sau khi kế toán '
+                    'hoặc thư ký giải xác nhận.',
+            style: AppTextStyle.body.copyWith(color: c.feeConfirmed ? UIColor.ink : UIColor.redText),
+          ),
+        ),
+      ]);
 }

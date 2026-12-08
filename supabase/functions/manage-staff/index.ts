@@ -1,7 +1,7 @@
 // Account management for masters ("Tài khoản quản trị" and "Câu lạc bộ & HLV").
 // Actions:
 //   create          new staff account (login = username or email) or grant a role to an existing one
-//   set_role        change a staff role (master / bch / ke_toan / truyen_thong / thu_ky_giai / tong_thu_ky)
+//   set_role        change a staff role (master / chu_tich / bch / ke_toan / truyen_thong / thu_ky_giai / tong_thu_ky)
 //   remove          revoke staff rights (username-only accounts are deleted, they have no other use)
 //   reset_password  set a new password for a staff or club account (passwords are never stored or shown later)
 // Runs with the service role; the caller must be a master (checked here).
@@ -12,7 +12,7 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const ROLES = ["master", "bch", "ke_toan", "truyen_thong", "thu_ky_giai", "tong_thu_ky"];
+const ROLES = ["master", "chu_tich", "bch", "ke_toan", "truyen_thong", "thu_ky_giai", "tong_thu_ky"];
 // Accounts created with a plain username sign in as <username>@USERNAME_DOMAIN (never emailed).
 const USERNAME_DOMAIN = "karatelamdong.test";
 
@@ -20,9 +20,12 @@ function reply(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 }
 
-// Staff row for a role: masters keep role 'master'; other duties are stored next to the legacy 'viewer' role.
+// Staff row for a role: masters keep role 'master'; the president (Chủ tịch liên đoàn) is a
+// flag; other duties are stored next to the legacy 'viewer' role.
 function staffRow(role: string) {
-  return role === "master" ? { role: "master", duty: null } : { role: "viewer", duty: role };
+  if (role === "master") return { role: "master", duty: null, president: false };
+  if (role === "chu_tich") return { role: "viewer", duty: null, president: true };
+  return { role: "viewer", duty: role, president: false };
 }
 
 function loginToEmail(login: string): string | null {

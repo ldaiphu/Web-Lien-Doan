@@ -29,8 +29,6 @@ class UIColor {
   static const overlay = Color(0xB810252A);
   static const shadow = Color(0x0D1C3435);
   static const gateTint = Color(0xCCE8EEEB);
-  static const heroFadeStrong = Color(0xC7F7F8F6);
-  static const heroFadeWeak = Color(0x2EF7F8F6);
   static const transparent = Color(0x00000000);
 
   // text
@@ -57,6 +55,28 @@ class UIColor {
   static const cardInk = Color(0xFF153744);
   static const cardBg = Color(0xFFEAF6FB);
   static const cardInfoBg = Color(0xEBFFFFFF);
+
+  // printed A6 cards (VĐV / cán bộ đơn vị), as in the federation's samples
+  static const cardNavy = Color(0xFF0E3A78);
+  static const cardRed = Color(0xFFE3221B);
+  static const cardOutline = Color(0xFFFFFFFF);
+  static const cardSkyTop = Color(0xFFCFE6F7);
+  static const cardSkyBottom = Color(0xFFF4FAFE);
+  static const cardBlue = Color(0xFF0B5CB8);
+  static const cardBlueDeep = Color(0xFF08407F);
+  static const cardGreen = Color(0xFF2F9E4F);
+  static const cardGreenDeep = Color(0xFF1E7A3B);
+  static const cardQr = Color(0xFF000000);
+
+  // photo overlays (home hero, tournament covers)
+  static const heroShade = Color(0xD90B1622);
+  static const heroShadeSoft = Color(0x590B1622);
+  static const heroShadeClear = Color(0x000B1622);
+  static const coverShade = Color(0xE60B1622);
+  static const coverShadeTop = Color(0x330B1622);
+  static const deadlineBg = Color(0xFFFFF3E6);
+  static const deadlineLine = Color(0xFFF0C9A0);
+  static const deadlineText = Color(0xFFB24A12);
 
   // karate belts (kyu / dan)
   static const beltWhite = Color(0xFFF3F1EA);

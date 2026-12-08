@@ -12,6 +12,7 @@ class FakeRepository implements LienDoanRepository {
   static const viewerEmail = 'viewer@example.com';
   static const coachEmail = 'coach@example.com';
   static const boardLogin = 'bch01';
+  static const presidentLogin = 'chutich';
 
   SessionInfo session = SessionInfo.none;
 
@@ -20,6 +21,7 @@ class FakeRepository implements LienDoanRepository {
     masterEmail: (StaffRole.master, null, null),
     viewerEmail: (StaffRole.generalSecretary, null, null),
     loginToEmail(boardLogin): (StaffRole.board, null, null),
+    loginToEmail(presidentLogin): (StaffRole.president, null, null),
     coachEmail: (null, 'c1', 'Phạm Huấn Luyện'),
   };
 
@@ -129,7 +131,8 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<String> registerCoach({
-    required String email,
+    required String username,
+    String? email,
     required String password,
     required String fullName,
     String? phone,
@@ -138,13 +141,16 @@ class FakeRepository implements LienDoanRepository {
   }) async {
     final club = clubList.where((c) => c.accessCode == clubCode.trim() && c.hasActiveCode).firstOrNull;
     if (club == null) throw const AppException('Mã câu lạc bộ không đúng hoặc đã hết hạn.');
-    if (users.containsKey(email)) throw const AppException('Email này đã có tài khoản.');
-    users[email] = (null, club.id, fullName);
-    registeredPositions[email] = position;
+    final login = loginToEmail(username);
+    if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
+    users[login] = (null, club.id, fullName);
+    registeredPositions[login] = position;
+    contactEmails[login] = email;
     return club.name;
   }
 
   final registeredPositions = <String, MemberPosition?>{};
+  final contactEmails = <String, String?>{};
 
   @override
   Future<void> signOut() async => session = SessionInfo.none;
@@ -284,6 +290,8 @@ class FakeRepository implements LienDoanRepository {
       category: r.category,
       createdAt: DateTime(2027, 1, 2),
       isCoach: r.isCoach,
+      teamNo: r.isCoach ? null : r.teamNo,
+      cardCode: 'CARD${registrationList.length + 1}',
     ));
   }
 
@@ -460,6 +468,47 @@ class FakeRepository implements LienDoanRepository {
   Future<Certificate?> verifyCertificate(String code) async =>
       certificateList.where((c) => c.code == code.trim().toUpperCase()).firstOrNull;
 
+  @override
+  Future<CardCheck?> verifyCard(String code) async {
+    final r = registrationList.where((r) => r.cardCode == code.trim().toUpperCase()).firstOrNull;
+    if (r == null) return null;
+    final t = tournamentList.where((t) => t.id == r.tournamentId).firstOrNull;
+    return CardCheck(
+      code: r.cardCode!,
+      fullName: r.fullName,
+      birthYear: r.birthYear,
+      gender: r.gender,
+      clubName: clubList.firstWhere((c) => c.id == r.clubId).name,
+      official: r.isCoach,
+      categories: [for (final x in registrationList) if (x.personKey == r.personKey) x.category],
+      tournamentName: t?.name,
+      startDate: t?.startDate,
+      days: t?.days ?? 1,
+      location: t?.location,
+      feeConfirmed: feeList.any((f) => f.kind == FeeKind.tournament && f.eventId == r.tournamentId && f.clubId == r.clubId),
+    );
+  }
+
+  final feeList = <FeeConfirmation>[];
+  @override
+  Future<List<FeeConfirmation>> feeConfirmations() async =>
+      session.role == SessionRole.none ? const [] : feeList.where((f) => _staff || f.clubId == _club).toList();
+  @override
+  Future<void> confirmFee(FeeConfirmation c) async {
+    final role = session.staffRole;
+    final allowed = role == StaffRole.master ||
+        role == StaffRole.accountant ||
+        (c.kind == FeeKind.tournament && role == StaffRole.tournamentSecretary);
+    if (!allowed) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    feeList
+      ..removeWhere((f) => f.kind == c.kind && f.eventId == c.eventId && f.clubId == c.clubId)
+      ..add(FeeConfirmation(kind: c.kind, eventId: c.eventId, clubId: c.clubId, amount: c.amount, confirmedAt: DateTime(2027, 1, 3)));
+  }
+
+  @override
+  Future<void> cancelFee(FeeKind kind, String eventId, String clubId) async =>
+      feeList.removeWhere((f) => f.kind == kind && f.eventId == eventId && f.clubId == clubId);
+
   final notificationList = <AppNotification>[];
   final readIds = <int>{};
   @override
@@ -529,5 +578,12 @@ class FakeRepository implements LienDoanRepository {
   Future<void> saveFederationInfo(FederationInfo info) async {
     if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     federation = info;
+  }
+
+  String? heroPath;
+  @override
+  Future<void> saveHeroImage(String? path) async {
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    heroPath = path;
   }
 }

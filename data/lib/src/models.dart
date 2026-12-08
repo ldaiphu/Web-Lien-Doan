@@ -78,8 +78,14 @@ class Athlete {
   final DateTime? beltCertificateDate;
   final String? portraitPath;
 
-  /// Up to three certificate scans (A4 landscape), highest first.
+  /// Up to three certificate scans (A4), highest first.
   final List<String> certificatePaths;
+
+  /// Per certificate scan: shown in a portrait A4 frame (else landscape).
+  final List<bool> certificatePortrait;
+
+  /// Trưởng CLB: scan of the federation's decision founding the club (A4 portrait).
+  final String? clubDecisionPath;
   final MemberPosition position;
 
   /// Free text when [position] is [MemberPosition.other].
@@ -97,6 +103,8 @@ class Athlete {
     this.beltCertificateDate,
     this.portraitPath,
     this.certificatePaths = const [],
+    this.certificatePortrait = const [],
+    this.clubDecisionPath,
     this.position = MemberPosition.student,
     this.positionOther,
   });
@@ -117,6 +125,8 @@ class Athlete {
       beltCertificateDate: _date(j['belt_certificate_date']),
       portraitPath: j['portrait_path'] as String?,
       certificatePaths: paths.isEmpty && legacy != null ? [legacy] : paths,
+      certificatePortrait: (j['certificate_portrait'] as List?)?.map((v) => v == true).toList() ?? const <bool>[],
+      clubDecisionPath: j['club_decision_path'] as String?,
       position: MemberPosition.parse(j['position']),
       positionOther: j['position_other'] as String?,
     );
@@ -133,6 +143,8 @@ class Athlete {
         'belt_certificate_date': beltCertificateDate == null ? null : toSqlDate(beltCertificateDate!),
         'portrait_path': portraitPath,
         'certificate_paths': certificatePaths.take(3).toList(),
+        'certificate_portrait': [for (var i = 0; i < certificatePaths.length && i < 3; i++) isPortraitCertificate(i)],
+        'club_decision_path': clubDecisionPath,
         // The legacy single image now lives in certificate_paths.
         'certificate_path': null,
         'position': position.value,
@@ -143,7 +155,10 @@ class Athlete {
     String? beltRank,
     String? portraitPath,
     List<String>? certificatePaths,
+    List<bool>? certificatePortrait,
+    String? clubDecisionPath,
     bool clearPortrait = false,
+    bool clearClubDecision = false,
   }) =>
       Athlete(
         id: id,
@@ -157,13 +172,21 @@ class Athlete {
         beltCertificateDate: beltCertificateDate,
         portraitPath: clearPortrait ? null : (portraitPath ?? this.portraitPath),
         certificatePaths: certificatePaths ?? this.certificatePaths,
+        certificatePortrait: certificatePortrait ?? this.certificatePortrait,
+        clubDecisionPath: clearClubDecision ? null : (clubDecisionPath ?? this.clubDecisionPath),
         position: position,
         positionOther: positionOther,
       );
 
+  /// Certificate scan [i] goes in a portrait A4 frame.
+  bool isPortraitCertificate(int i) => i < certificatePortrait.length && certificatePortrait[i];
+
   /// "Trưởng CLB", "Võ sinh" or the coach's own text for "Khác".
   String get positionLabel =>
       position == MemberPosition.other ? (_blankToNull(positionOther) ?? MemberPosition.other.label) : position.label;
+
+  /// Every image of the profile (portrait, certificates, club decision).
+  List<String> get imagePaths => [?portraitPath, ...certificatePaths, ?clubDecisionPath];
 
   /// Has a belt certificate (number or scanned image).
   bool get isCertified => certificatePaths.isNotEmpty || (beltCertificateNo?.trim().isNotEmpty ?? false);
@@ -173,6 +196,25 @@ class Athlete {
 int compareMembers(Athlete a, Athlete b, int Function(String, String) compareNames) {
   final p = a.position.index.compareTo(b.position.index);
   return p != 0 ? p : compareNames(a.fullName, b.fullName);
+}
+
+/// Individual category, or a team of at most 4 or 7 people.
+enum CategoryKind {
+  individual('individual', 'Cá nhân', 1),
+  team4('team4', 'Đồng đội (tối đa 4 người)', 4),
+  team7('team7', 'Đồng đội (tối đa 7 người)', 7);
+
+  final String value;
+  final String label;
+
+  /// Most people in one entry (1 for individual categories).
+  final int maxPeople;
+
+  const CategoryKind(this.value, this.label, this.maxPeople);
+
+  static CategoryKind parse(Object? v) => values.firstWhere((k) => k.value == v, orElse: () => individual);
+
+  bool get isTeam => this != individual;
 }
 
 class Tournament {
@@ -202,6 +244,22 @@ class Tournament {
   final String? coachCardPath;
   final DateTime? resultsPublishedAt;
 
+  /// Individual or team, keyed by category name (missing = individual).
+  final Map<String, CategoryKind> categoryKinds;
+
+  /// Fees in VND: an athlete's first and further individual categories, one team of 4 / of 7.
+  final int? feeIndividual1;
+  final int? feeIndividual2;
+  final int? feeTeam4;
+  final int? feeTeam7;
+
+  /// Who signs this tournament's certificates (QR page only, never shown on the tournament page).
+  final String? signerName;
+  final String? signerTitle;
+
+  /// Background of the tournament card (public-media), null = default karate image.
+  final String? coverPath;
+
   const Tournament({
     this.id,
     required this.name,
@@ -218,6 +276,14 @@ class Tournament {
     this.athleteCardPath,
     this.coachCardPath,
     this.resultsPublishedAt,
+    this.categoryKinds = const {},
+    this.feeIndividual1,
+    this.feeIndividual2,
+    this.feeTeam4,
+    this.feeTeam7,
+    this.signerName,
+    this.signerTitle,
+    this.coverPath,
   });
 
   factory Tournament.fromJson(Map<String, dynamic> j) => Tournament(
@@ -239,6 +305,16 @@ class Tournament {
         athleteCardPath: j['athlete_card_path'] as String?,
         coachCardPath: j['coach_card_path'] as String?,
         resultsPublishedAt: _date(j['results_published_at']),
+        categoryKinds: {
+          for (final e in ((j['category_kinds'] as Map?) ?? const {}).entries) e.key as String: CategoryKind.parse(e.value),
+        },
+        feeIndividual1: (j['fee_individual_1'] as num?)?.toInt(),
+        feeIndividual2: (j['fee_individual_2'] as num?)?.toInt(),
+        feeTeam4: (j['fee_team_4'] as num?)?.toInt(),
+        feeTeam7: (j['fee_team_7'] as num?)?.toInt(),
+        signerName: j['signer_name'] as String?,
+        signerTitle: j['signer_title'] as String?,
+        coverPath: j['cover_path'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -258,6 +334,17 @@ class Tournament {
         'regulation_name': regulationName,
         'athlete_card_path': athleteCardPath,
         'coach_card_path': coachCardPath,
+        'category_kinds': {
+          for (final e in categoryKinds.entries)
+            if (categories.contains(e.key) && e.value.isTeam) e.key: e.value.value,
+        },
+        'fee_individual_1': feeIndividual1,
+        'fee_individual_2': feeIndividual2,
+        'fee_team_4': feeTeam4,
+        'fee_team_7': feeTeam7,
+        'signer_name': _blankToNull(signerName),
+        'signer_title': _blankToNull(signerTitle),
+        'cover_path': coverPath,
       };
 
   Tournament copyWith({
@@ -265,9 +352,11 @@ class Tournament {
     String? regulationName,
     String? athleteCardPath,
     String? coachCardPath,
+    DateTime? registrationDeadline,
     bool clearRegulation = false,
     bool clearAthleteCard = false,
     bool clearCoachCard = false,
+    bool clearDeadline = false,
   }) =>
       Tournament(
         id: id,
@@ -277,7 +366,7 @@ class Tournament {
         categories: categories,
         location: location,
         decisionNo: decisionNo,
-        registrationDeadline: registrationDeadline,
+        registrationDeadline: clearDeadline ? null : (registrationDeadline ?? this.registrationDeadline),
         description: description,
         categoryAges: categoryAges,
         regulationPath: clearRegulation ? null : (regulationPath ?? this.regulationPath),
@@ -285,12 +374,37 @@ class Tournament {
         athleteCardPath: clearAthleteCard ? null : (athleteCardPath ?? this.athleteCardPath),
         coachCardPath: clearCoachCard ? null : (coachCardPath ?? this.coachCardPath),
         resultsPublishedAt: resultsPublishedAt,
+        categoryKinds: categoryKinds,
+        feeIndividual1: feeIndividual1,
+        feeIndividual2: feeIndividual2,
+        feeTeam4: feeTeam4,
+        feeTeam7: feeTeam7,
+        signerName: signerName,
+        signerTitle: signerTitle,
+        coverPath: coverPath,
       );
 
-  /// "Kata cá nhân nam · Thiếu niên (12–14 tuổi)".
+  CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;
+  bool isTeam(String category) => kindOf(category).isTeam;
+
+  List<String> get individualCategories => [for (final c in categories) if (!isTeam(c)) c];
+  List<String> get teamCategories => [for (final c in categories) if (isTeam(c)) c];
+
+  /// Fee of one team entry in [category] (null for individual categories or when not set).
+  int? teamFee(String category) => switch (kindOf(category)) {
+        CategoryKind.team4 => feeTeam4,
+        CategoryKind.team7 => feeTeam7,
+        CategoryKind.individual => null,
+      };
+
+  bool get hasFees => feeIndividual1 != null || feeIndividual2 != null || feeTeam4 != null || feeTeam7 != null;
+
+  /// "Kata cá nhân nam · Thiếu niên (12–14 tuổi)"; team categories add "(đồng đội tối đa 4)".
   String categoryLabel(String category) {
     final age = categoryAges[category];
-    return age == null ? category : '$category · ${age.label}';
+    final kind = kindOf(category);
+    final base = age == null ? category : '$category · ${age.label}';
+    return kind.isTeam ? '$base · đồng đội tối đa ${kind.maxPeople}' : base;
   }
 
   /// Age in the tournament year (Vietnamese competitions count by birth year).
@@ -367,6 +481,12 @@ class Registration {
   /// Coach (HLV) registrations use [category] for the role in the team ("Huấn luyện viên").
   final bool isCoach;
 
+  /// Team number of the club in a team category (null for individual categories).
+  final int? teamNo;
+
+  /// Code behind the QR on this person's card (set by the server).
+  final String? cardCode;
+
   const Registration({
     this.id,
     required this.tournamentId,
@@ -379,6 +499,8 @@ class Registration {
     this.portraitPath,
     this.createdAt,
     this.isCoach = false,
+    this.teamNo,
+    this.cardCode,
   });
 
   factory Registration.fromJson(Map<String, dynamic> j) => Registration(
@@ -393,6 +515,8 @@ class Registration {
         portraitPath: j['portrait_path'] as String?,
         createdAt: _date(j['created_at']),
         isCoach: j['kind'] == 'coach',
+        teamNo: (j['team_no'] as num?)?.toInt(),
+        cardCode: j['card_code'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -405,14 +529,18 @@ class Registration {
         'category': category,
         'portrait_path': portraitPath,
         'kind': isCoach ? 'coach' : 'athlete',
+        'team_no': isCoach ? null : teamNo,
       };
+
+  /// One team of a club in a team category.
+  String get teamKey => '$tournamentId|$clubId|$category|${teamNo ?? 1}';
 
   /// Same person within a tournament (one athlete may enter several categories).
   String get personKey => '$tournamentId|$clubId|${isCoach ? 'hlv|' : ''}${fullName.trim().toLowerCase()}|$birthYear';
 }
 
-/// Roles a club can register coaches for at a tournament.
-const List<String> kCoachRoles = ['Trưởng đoàn', 'Huấn luyện viên', 'Trợ lý huấn luyện viên'];
+/// Roles of a club's officials at a tournament (cán bộ đơn vị), kept apart from athletes.
+const List<String> kCoachRoles = ['Trưởng đoàn', 'Huấn luyện viên', 'Săn sóc viên'];
 
 class OverviewStats {
   final int athletes;

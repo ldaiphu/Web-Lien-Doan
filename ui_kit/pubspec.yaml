@@ -30,3 +30,7 @@ flutter:
           weight: 700
         - asset: assets/fonts/be_vietnam_pro_extra_bold.ttf
           weight: 800
+    # Display face of athlete / official cards (the federation's brief asks for Paytone One).
+    - family: paytone_one
+      fonts:
+        - asset: assets/fonts/paytone_one_regular.ttf

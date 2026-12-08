@@ -131,6 +131,7 @@ class AccessGate extends StatefulWidget {
 class _AccessGateState extends State<AccessGate> {
   late bool _register = widget.register && !widget.staffOnly;
   final _email = TextEditingController();
+  final _username = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   final _name = TextEditingController();
@@ -142,7 +143,7 @@ class _AccessGateState extends State<AccessGate> {
 
   @override
   void dispose() {
-    for (final c in [_email, _password, _confirm, _name, _phone, _code]) {
+    for (final c in [_email, _username, _password, _confirm, _name, _phone, _code]) {
       c.dispose();
     }
     super.dispose();
@@ -150,13 +151,17 @@ class _AccessGateState extends State<AccessGate> {
 
   Future<void> _submit() async {
     final email = _email.text.trim(), password = _password.text;
+    final username = _username.text.trim().toLowerCase();
     String? problem;
-    if (email.isEmpty || password.isEmpty) {
-      problem = _register ? 'Vui lòng nhập email và mật khẩu.' : 'Vui lòng nhập email (hoặc tên đăng nhập) và mật khẩu.';
+    if ((_register ? username : email).isEmpty || password.isEmpty) {
+      problem = _register ? 'Vui lòng nhập tên tài khoản và mật khẩu.' : 'Vui lòng nhập tên tài khoản (hoặc email) và mật khẩu.';
     }
     if (_register) {
       if (_name.text.trim().isEmpty) problem = 'Vui lòng nhập họ và tên.';
-      if (!email.contains('@')) problem ??= 'Vui lòng nhập email hợp lệ.';
+      if (!isValidUsername(username)) {
+        problem ??= 'Tên tài khoản gồm 3–32 ký tự: chữ không dấu, số, dấu chấm, gạch ngang (ví dụ: hlv.quangtrung).';
+      }
+      if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) problem ??= 'Email liên hệ không hợp lệ.';
       if (password.length < 8) problem ??= 'Mật khẩu cần ít nhất 8 ký tự.';
       if (_confirm.text != password) problem ??= 'Mật khẩu nhập lại không khớp.';
       if (_code.text.trim().length < 6) problem ??= 'Vui lòng nhập mã câu lạc bộ do liên đoàn cấp.';
@@ -174,7 +179,8 @@ class _AccessGateState extends State<AccessGate> {
     try {
       if (_register) {
         final club = await state.registerCoach(
-          email: email,
+          username: username,
+          email: email.isEmpty ? null : email,
           password: password,
           fullName: _name.text,
           phone: _phone.text,
@@ -182,7 +188,7 @@ class _AccessGateState extends State<AccessGate> {
           position: _position,
         );
         final what = state.clubFullAccess ? 'tài khoản ${_position.label}' : 'tài khoản giải đấu';
-        messenger.showSnackBar(SnackBar(content: Text('Đã tạo $what cho câu lạc bộ $club.')));
+        messenger.showSnackBar(SnackBar(content: Text('Đã tạo $what cho câu lạc bộ $club. Lần sau đăng nhập bằng tên tài khoản "$username".')));
       } else {
         await state.signIn(email, password);
       }
@@ -277,12 +283,28 @@ class _AccessGateState extends State<AccessGate> {
             ),
             const SizedBox(height: 12),
           ],
-          AppTextField(
-            label: _register ? 'Email *' : 'Email hoặc tên đăng nhập',
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email, AutofillHints.username],
-          ),
+          if (_register) ...[
+            AppTextField(
+              label: 'Tên tài khoản * (dùng để đăng nhập)',
+              hint: 'ví dụ: hlv.quangtrung',
+              controller: _username,
+              maxLength: 32,
+              autofillHints: const [AutofillHints.newUsername],
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              label: 'Email liên hệ (không bắt buộc)',
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+            ),
+          ] else
+            AppTextField(
+              label: 'Tên tài khoản hoặc email',
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.username, AutofillHints.email],
+            ),
           const SizedBox(height: 12),
           AppTextField(
             label: _register ? 'Mật khẩu * (ít nhất 8 ký tự)' : 'Mật khẩu',
@@ -338,7 +360,7 @@ Future<void> showAccessDialog(BuildContext context, {bool register = false}) => 
           constraints: const BoxConstraints(maxWidth: 540),
           child: SingleChildScrollView(
             child: AccessGate(
-              message: 'Tài khoản câu lạc bộ và cán bộ liên đoàn đăng nhập bằng email (hoặc tên đăng nhập do Master cấp) và mật khẩu.',
+              message: 'Tài khoản câu lạc bộ và cán bộ liên đoàn đăng nhập bằng tên tài khoản (hoặc email đã đăng ký trước đây) và mật khẩu.',
               register: register,
               onDone: () => Navigator.of(ctx).pop(),
               onClose: () => Navigator.of(ctx).pop(),
@@ -701,6 +723,19 @@ class StorageImage extends StatelessWidget {
   }
 }
 
+/// Picks an image from the device (max 5 MB, resized to at most [maxWidth] × [maxHeight]).
+Future<PickedImage?> pickImageFile(BuildContext context, {double maxWidth = 1400, double maxHeight = 1800}) async {
+  final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: maxWidth, maxHeight: maxHeight, imageQuality: 85);
+  if (file == null) return null;
+  final bytes = await file.readAsBytes();
+  if (!context.mounted) return null;
+  if (bytes.length > 5 * 1024 * 1024) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ảnh quá lớn (tối đa 5 MB).')));
+    return null;
+  }
+  return PickedImage(bytes, file.mimeType ?? 'image/jpeg');
+}
+
 /// Image chooser with a fixed-ratio preview (3×4 portrait or A4 certificate):
 /// pick a file or take a photo with the camera.
 class ImagePickField extends StatelessWidget {
@@ -720,6 +755,9 @@ class ImagePickField extends StatelessWidget {
   /// Framing used by the "Chụp ảnh" button.
   final CameraGuide camera;
 
+  /// How the image fills the frame (documents are shown whole).
+  final BoxFit fit;
+
   const ImagePickField({
     super.key,
     required this.label,
@@ -733,6 +771,7 @@ class ImagePickField extends StatelessWidget {
     required this.onRemove,
     this.note,
     this.camera = CameraGuide.portrait,
+    this.fit = BoxFit.cover,
   });
 
   static const _maxBytes = 5 * 1024 * 1024;
@@ -748,15 +787,8 @@ class ImagePickField extends StatelessWidget {
   }
 
   Future<void> _pick(BuildContext context) async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1400, maxHeight: 1800, imageQuality: 85);
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    if (!context.mounted) return;
-    if (bytes.length > _maxBytes) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ảnh quá lớn (tối đa 5 MB).')));
-      return;
-    }
-    onPicked(PickedImage(bytes, file.mimeType ?? 'image/jpeg'));
+    final img = await pickImageFile(context);
+    if (img != null) onPicked(img);
   }
 
   @override
@@ -765,10 +797,13 @@ class ImagePickField extends StatelessWidget {
     if (picked != null) {
       preview = ClipRRect(
         borderRadius: BorderRadius.circular(5),
-        child: Image.memory(picked!.bytes, width: width, height: height, fit: BoxFit.cover),
+        child: ColoredBox(
+          color: UIColor.iconBg,
+          child: Image.memory(picked!.bytes, width: width, height: height, fit: fit),
+        ),
       );
     } else if (existingPath != null) {
-      preview = StorageImage(path: existingPath, width: width, height: height, placeholder: frameText);
+      preview = StorageImage(path: existingPath, width: width, height: height, placeholder: frameText, fit: fit);
     } else if (existingImage != null) {
       preview = ClipRRect(borderRadius: BorderRadius.circular(5), child: existingImage);
     } else {

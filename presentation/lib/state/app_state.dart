@@ -51,6 +51,9 @@ class AppState extends ChangeNotifier {
   List<Certificate> certificates = [];
   List<AppNotification> notifications = [];
 
+  /// Fees the federation confirmed (tournament fees per club, belt-exam fees per club).
+  List<FeeConfirmation> feeConfirmations = [];
+
   /// Public contact page: club directory (hidden clubs only for staff / the club itself)
   /// and the federation office.
   List<ClubContact> directory = [];
@@ -84,7 +87,11 @@ class AppState extends ChangeNotifier {
   bool get isStaff => session.role == SessionRole.staff;
   StaffRole? get staffRole => session.staffRole;
   bool get isMaster => staffRole == StaffRole.master;
+
+  /// Chủ tịch liên đoàn: sees and downloads everything, edits nothing.
+  bool get isPresident => staffRole == StaffRole.president;
   bool _role(Set<StaffRole> roles) => isMaster || roles.contains(staffRole);
+  bool _view(Set<StaffRole> roles) => isPresident || _role(roles);
 
   /// Clubs, codes, club accounts, board members and staff accounts.
   bool get canManageClubs => isMaster;
@@ -92,22 +99,59 @@ class AppState extends ChangeNotifier {
   bool get canManageExams => _role({StaffRole.accountant});
   bool get canManageNews => _role({StaffRole.media});
   bool get canEditAchievements => _role({StaffRole.tournamentSecretary});
-  bool get canExport => _role({StaffRole.accountant, StaffRole.generalSecretary});
+  bool get canExport => _view({StaffRole.accountant, StaffRole.generalSecretary});
+
+  /// Kế toán / thư ký giải confirm a club's tournament fees (card QR codes become valid).
+  bool get canConfirmTournamentFees => _role({StaffRole.accountant, StaffRole.tournamentSecretary});
+
+  /// Kế toán confirms a club's belt-exam fees (belt certificate QR codes become valid).
+  bool get canConfirmExamFees => _role({StaffRole.accountant});
+
+  /// Club accounts and staff accounts lists (read-only for the president).
+  bool get canViewAccounts => isMaster || isPresident;
+
+  /// Bulk card export of a tournament.
+  bool get canExportCards => canManageTournaments || isPresident;
 
   /// Read-only access to every club's member profiles.
   bool get canViewProfiles =>
-      _role({StaffRole.board, StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary});
+      _view({StaffRole.board, StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary});
   bool get canViewTournaments =>
-      _role({StaffRole.accountant, StaffRole.tournamentSecretary, StaffRole.generalSecretary});
-  bool get canViewExams => _role({StaffRole.accountant, StaffRole.generalSecretary});
+      _view({StaffRole.accountant, StaffRole.tournamentSecretary, StaffRole.generalSecretary});
+  bool get canViewExams => _view({StaffRole.accountant, StaffRole.generalSecretary});
   bool get canViewDocuments =>
-      _role({StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary});
+      _view({StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary});
 
   /// Ban chấp hành: profiles and overview, plus live statistics of tournaments and exams.
   bool get isBoard => staffRole == StaffRole.board;
 
   /// Any management tab in "Quản trị viên".
-  bool get hasAdminPage => canManageClubs || canManageTournaments || canManageExams || canManageNews || canExport;
+  bool get hasAdminPage =>
+      canManageClubs || canManageTournaments || canManageExams || canManageNews || canExport || isPresident;
+
+  /// Masters delete any file. Files sent to the federation are deleted only by the club
+  /// that sent them; staff who manage exams / tournaments delete the federation's own files.
+  bool canDeleteDocument(ClubDocument d) {
+    if (isMaster) return true;
+    if (d.toFederation) return isClub && d.clubId == session.club?.clubId;
+    if (!isStaff) return false;
+    return switch (d.kind) {
+      DocumentKind.examApplication || DocumentKind.examResult || DocumentKind.examDecision => canManageExams,
+      DocumentKind.tournamentList => canManageTournaments,
+      DocumentKind.other => false,
+    };
+  }
+
+  /// Whether the federation confirmed [clubId]'s fees for [eventId].
+  bool feeConfirmed(FeeKind kind, String? eventId, String? clubId) =>
+      feeConfirmations.any((f) => f.kind == kind && f.eventId == eventId && f.clubId == clubId);
+
+  FeeConfirmation? feeConfirmation(FeeKind kind, String? eventId, String? clubId) {
+    for (final f in feeConfirmations) {
+      if (f.kind == kind && f.eventId == eventId && f.clubId == clubId) return f;
+    }
+    return null;
+  }
 
   /// Coach account or access-code session acting for one club.
   bool get isClub => session.role == SessionRole.club;
@@ -351,10 +395,11 @@ class AppState extends ChangeNotifier {
           isTournamentOnly ? Future.value(<BeltExamEntry>[]) : repo.beltExamEntries(),
           isTournamentOnly ? Future.value(<Achievement>[]) : repo.achievements(),
           repo.documents(),
-          isMaster ? repo.coaches() : Future.value(<Coach>[]),
-          isMaster ? repo.staff() : Future.value(<StaffMember>[]),
+          canViewAccounts ? repo.coaches() : Future.value(<Coach>[]),
+          canViewAccounts ? repo.staff() : Future.value(<StaffMember>[]),
           seesCertificates ? repo.certificates() : Future.value(<Certificate>[]),
           repo.notifications(),
+          _loadFees(),
         ]);
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
@@ -366,12 +411,13 @@ class AppState extends ChangeNotifier {
         staffMembers = data[7] as List<StaffMember>;
         certificates = data[8] as List<Certificate>;
         notifications = data[9] as List<AppNotification>;
+        feeConfirmations = data[10] as List<FeeConfirmation>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         imageUrls.clear();
         _failedUrls.clear();
         await loadImageUrls([
-          for (final a in athletes) ...[?a.portraitPath, ...a.certificatePaths],
+          for (final a in athletes) ...a.imagePaths,
           for (final r in registrations) ?r.portraitPath,
           for (final r in results) ?r.portraitPath,
         ]);
@@ -398,6 +444,7 @@ class AppState extends ChangeNotifier {
     staffMembers = [];
     certificates = [];
     notifications = [];
+    feeConfirmations = [];
     directory = [for (final c in directory) if (c.listed) c];
     imageUrls.clear();
     _failedUrls.clear();
@@ -427,8 +474,10 @@ class AppState extends ChangeNotifier {
   }
 
   /// Creates the club account, then signs in with it. Returns the club name.
+  /// The account signs in with [username]; [email] is only a contact address.
   Future<String> registerCoach({
-    required String email,
+    required String username,
+    String? email,
     required String password,
     required String fullName,
     String? phone,
@@ -436,6 +485,7 @@ class AppState extends ChangeNotifier {
     MemberPosition? position,
   }) async {
     final club = await repo.registerCoach(
+      username: username,
       email: email,
       password: password,
       fullName: fullName,
@@ -443,7 +493,7 @@ class AppState extends ChangeNotifier {
       clubCode: clubCode,
       position: position,
     );
-    await signIn(email, password);
+    await signIn(username, password);
     return club;
   }
 
@@ -526,13 +576,17 @@ class AppState extends ChangeNotifier {
   // ------------------------------------------------------------ members
 
   /// Saves [athlete]; uploads new images first, removes replaced ones afterwards.
-  /// [certificates] holds up to three slots, each an existing storage path (`String`)
-  /// or a new [PickedImage]; null keeps the saved ones.
+  /// [certificates] holds up to three slots, each an existing storage path (`String`),
+  /// a new [PickedImage] or null (empty slot); null keeps the saved ones.
+  /// `athlete.certificatePortrait` gives each slot's frame (true = A4 portrait).
+  /// [clubDecision] is the federation's decision founding the club (Trưởng CLB only).
   Future<void> saveAthlete(
     Athlete athlete, {
     PickedImage? portrait,
     bool removePortrait = false,
-    List<Object>? certificates,
+    List<Object?>? certificates,
+    PickedImage? clubDecision,
+    bool removeClubDecision = false,
   }) async {
     final old = athleteById(athlete.id);
     final uploaded = <String>[];
@@ -541,13 +595,26 @@ class AppState extends ChangeNotifier {
           ? (uploaded..add(await _upload(athlete.clubId, portrait))).last
           : (removePortrait ? null : old?.portraitPath);
       final certificatePaths = <String>[];
-      for (final c in certificates ?? old?.certificatePaths ?? const <Object>[]) {
+      final certificatePortrait = <bool>[];
+      final slots = certificates ?? old?.certificatePaths ?? const <Object?>[];
+      final flags = certificates == null ? (old?.certificatePortrait ?? const <bool>[]) : athlete.certificatePortrait;
+      for (final (i, c) in slots.indexed) {
+        String? path;
         if (c is PickedImage) {
-          certificatePaths.add((uploaded..add(await _upload(athlete.clubId, c))).last);
+          path = (uploaded..add(await _upload(athlete.clubId, c))).last;
         } else if (c is String) {
-          certificatePaths.add(c);
+          path = c;
         }
+        if (path == null) continue;
+        certificatePaths.add(path);
+        certificatePortrait.add(i < flags.length && flags[i]);
       }
+      final head = athlete.position == MemberPosition.clubHead;
+      final decisionPath = !head
+          ? null
+          : clubDecision != null
+              ? (uploaded..add(await _upload(athlete.clubId, clubDecision))).last
+              : (removeClubDecision ? null : old?.clubDecisionPath);
       final saved = Athlete(
         id: athlete.id,
         clubId: athlete.clubId,
@@ -560,6 +627,8 @@ class AppState extends ChangeNotifier {
         beltCertificateDate: athlete.beltCertificateDate,
         portraitPath: portraitPath,
         certificatePaths: certificatePaths.take(3).toList(),
+        certificatePortrait: certificatePortrait.take(3).toList(),
+        clubDecisionPath: decisionPath,
         position: athlete.position,
         positionOther: athlete.positionOther,
       );
@@ -567,6 +636,7 @@ class AppState extends ChangeNotifier {
       final stale = [
         if (old?.portraitPath != null && old!.portraitPath != portraitPath) old.portraitPath!,
         ...?old?.certificatePaths.where((p) => !saved.certificatePaths.contains(p)),
+        if (old?.clubDecisionPath != null && old!.clubDecisionPath != decisionPath) old.clubDecisionPath!,
       ].where((p) => !registrations.any((r) => r.portraitPath == p) && !results.any((r) => r.portraitPath == p)).toList();
       if (stale.isNotEmpty) await repo.removeImages(stale);
     } catch (e) {
@@ -591,28 +661,66 @@ class AppState extends ChangeNotifier {
 
   // ------------------------------------------------------------ registrations
 
-  Future<void> saveRegistration(Registration r, {PickedImage? portrait}) async {
-    String? uploaded;
+  Future<void> saveRegistration(Registration r, {PickedImage? portrait}) =>
+      saveRegistrations([(r, portrait)]);
+
+  /// Saves several registrations (e.g. every member of a team) and reloads once.
+  /// Stops at the first failure; the ones saved before it stay.
+  Future<void> saveRegistrations(List<(Registration, PickedImage?)> items) async {
     try {
-      if (portrait != null) uploaded = await _upload(r.clubId, portrait);
-      await repo.saveRegistration(Registration(
-        id: r.id,
-        tournamentId: r.tournamentId,
-        clubId: r.clubId,
-        athleteId: r.athleteId,
-        fullName: r.fullName,
-        birthYear: r.birthYear,
-        gender: r.gender,
-        category: r.category,
-        portraitPath: uploaded ?? r.portraitPath,
-        isCoach: r.isCoach,
-      ));
-    } catch (e) {
-      if (uploaded != null) await repo.removeImages([uploaded]);
-      rethrow;
+      for (final (r, portrait) in items) {
+        String? uploaded;
+        try {
+          if (portrait != null) uploaded = await _upload(r.clubId, portrait);
+          await repo.saveRegistration(Registration(
+            id: r.id,
+            tournamentId: r.tournamentId,
+            clubId: r.clubId,
+            athleteId: r.athleteId,
+            fullName: r.fullName,
+            birthYear: r.birthYear,
+            gender: r.gender,
+            category: r.category,
+            portraitPath: uploaded ?? r.portraitPath,
+            isCoach: r.isCoach,
+            teamNo: r.teamNo,
+          ));
+        } catch (e) {
+          if (uploaded != null) await repo.removeImages([uploaded]);
+          rethrow;
+        }
+      }
+    } finally {
+      await refresh();
     }
-    await refresh();
   }
+
+  /// Registrations of one team ([teamKey] of any member).
+  List<Registration> teamMembers(String teamKey) =>
+      registrations.where((r) => !r.isCoach && r.teamKey == teamKey).toList();
+
+  /// Team numbers a club already has in a team category.
+  List<int> clubTeams(String? tournamentId, String clubId, String category) => {
+        for (final r in registrations)
+          if (r.tournamentId == tournamentId && r.clubId == clubId && r.category == category && !r.isCoach) r.teamNo ?? 1,
+      }.toList()
+        ..sort();
+
+  // ------------------------------------------------------------ fees
+
+  Future<List<FeeConfirmation>> _loadFees() async {
+    try {
+      return await repo.feeConfirmations();
+    } catch (_) {
+      // Older servers without fee confirmations: keep the page working.
+      return const [];
+    }
+  }
+
+  Future<void> confirmFee(FeeKind kind, String eventId, String clubId, {int? amount, String? note}) => _run(() => repo.confirmFee(
+      FeeConfirmation(kind: kind, eventId: eventId, clubId: clubId, amount: amount, note: note)));
+
+  Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _run(() => repo.cancelFee(kind, eventId, clubId));
 
   Future<void> deleteRegistration(Registration r) async {
     await repo.deleteRegistration(r);
@@ -646,6 +754,9 @@ class AppState extends ChangeNotifier {
 
   /// Card background (public image) for a tournament's athlete or coach cards.
   Future<String> uploadCardTemplate(PickedImage img) => repo.uploadPublicImage(img.bytes, img.mimeType, folder: 'cards');
+
+  /// Photo on a tournament's card on the "Giải đấu" page (public image).
+  Future<String> uploadTournamentCover(PickedImage img) => repo.uploadPublicImage(img.bytes, img.mimeType, folder: 'covers');
 
   Future<void> saveResult(TournamentResult r, {String? id}) => _run(() => repo.saveTournamentResult(r, id: id));
   Future<void> deleteResult(String id) => _run(() => repo.deleteTournamentResult(id));
@@ -760,6 +871,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveClubContact(ClubContact c) => _run(() => repo.updateClubContact(c));
   Future<void> saveFederationInfo(FederationInfo f) => _run(() => repo.saveFederationInfo(f));
+
+  /// Photo behind the home page slogan; null restores the built-in one.
+  Future<void> saveHeroImage(PickedImage? img) async {
+    final path = img == null ? null : await repo.uploadPublicImage(img.bytes, img.mimeType, folder: 'hero');
+    await _run(() => repo.saveHeroImage(path));
+  }
 }
 
 /// Makes [AppState] available to the widget tree and rebuilds dependents on change.

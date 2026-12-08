@@ -16,10 +16,11 @@ String? _blank(String? v) {
 /// the other roles get the rights listed in the federation's Word file.
 enum StaffRole {
   master('master', 'Master', 'Quyền quản trị tối cao: xem, chỉnh sửa, xóa mọi thứ và tạo tài khoản'),
+  president('chu_tich', 'Chủ tịch liên đoàn', 'Xem và tải về mọi trang, kể cả trang quản trị viên (không chỉnh sửa)'),
   board('bch', 'Ban chấp hành', 'Xem toàn bộ hồ sơ thành viên và tổng quan; số liệu tổng hợp giải đấu, thi thăng đai'),
-  accountant('ke_toan', 'Kế toán', 'Quản lý giải đấu, thi thăng đai và xuất dữ liệu'),
+  accountant('ke_toan', 'Kế toán', 'Quản lý giải đấu, thi thăng đai, xác nhận lệ phí và xuất dữ liệu'),
   media('truyen_thong', 'Truyền thông', 'Quản lý tin tức'),
-  tournamentSecretary('thu_ky_giai', 'Thư ký giải', 'Quản lý giải đấu, kết quả và thành tích'),
+  tournamentSecretary('thu_ky_giai', 'Thư ký giải', 'Quản lý giải đấu, xác nhận lệ phí thi đấu, kết quả và thành tích'),
   generalSecretary('tong_thu_ky', 'Tổng thư ký',
       'Xem toàn bộ tổng quan, giải đấu, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu');
 
@@ -39,7 +40,7 @@ enum StaffRole {
   }
 
   /// Roles a master can give to a new account below them.
-  static const lower = [board, accountant, media, tournamentSecretary, generalSecretary];
+  static const lower = [president, board, accountant, media, tournamentSecretary, generalSecretary];
 }
 
 /// Accounts created with a plain username sign in as `<username>@` this domain (never emailed).
@@ -104,6 +105,9 @@ class Coach {
   /// Null for tournament-only accounts.
   final MemberPosition? position;
   final bool fullAccess;
+
+  /// Email for contact (accounts sign in with a username).
+  final String? contactEmail;
   final DateTime? createdAt;
   final DateTime? lastSignInAt;
 
@@ -116,6 +120,7 @@ class Coach {
     required this.active,
     this.position,
     this.fullAccess = true,
+    this.contactEmail,
     this.createdAt,
     this.lastSignInAt,
   });
@@ -131,12 +136,16 @@ class Coach {
       active: j['active'] as bool? ?? true,
       position: pos == null ? null : MemberPosition.parse(pos),
       fullAccess: (j['scope'] ?? 'full') == 'full',
+      contactEmail: j['contact_email'] as String?,
       createdAt: _date(j['created_at']),
       lastSignInAt: _date(j['last_sign_in_at']),
     );
   }
 
   String get accountLabel => fullAccess ? (position ?? MemberPosition.coach).label : 'Tài khoản giải đấu';
+
+  /// Username (or the old email login).
+  String get login => loginName(email);
 }
 
 enum PostCategory {
@@ -569,6 +578,33 @@ class ClubDocument {
       };
 }
 
+/// Row of the board pyramid on the overview page.
+enum BoardTier {
+  chairman('Chủ tịch Liên đoàn'),
+  deputy('Phó Chủ tịch – Tổng thư ký'),
+  member('Ủy viên Ban chấp hành');
+
+  final String label;
+
+  const BoardTier(this.label);
+
+  /// "Chủ tịch …" → 1, "Phó Chủ tịch …" / "Tổng thư ký …" → 2, anything else → 3.
+  static BoardTier of(String? title) {
+    final t = (title ?? '').trim().toLowerCase();
+    if (t.contains('phó chủ tịch') || t.contains('tổng thư ký')) return deputy;
+    if (t.startsWith('chủ tịch')) return chairman;
+    return member;
+  }
+}
+
+/// Titles offered in the board editor, in pyramid order.
+const List<String> kBoardTitles = [
+  'Chủ tịch Liên đoàn',
+  'Phó Chủ tịch Liên đoàn',
+  'Tổng thư ký Liên đoàn',
+  'Ủy viên Ban chấp hành',
+];
+
 /// Member of the federation's executive board (Ban chấp hành), kept apart from club profiles.
 class BoardMember {
   final String? id;
@@ -606,6 +642,8 @@ class BoardMember {
         photoPath: j['photo_path'] as String?,
         sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
       );
+
+  BoardTier get tier => BoardTier.of(title);
 
   Map<String, dynamic> toJson() => {
         'full_name': fullName.trim(),
@@ -749,6 +787,12 @@ class Certificate {
   final String? signerTitle;
   final bool revoked;
 
+  /// Belt certificate whose exam fee the federation has not confirmed yet (QR not valid yet).
+  final bool feePending;
+
+  /// Tournament result row (a team's row for every member of the team).
+  final String? resultId;
+
   const Certificate({
     required this.code,
     required this.forBelt,
@@ -768,6 +812,8 @@ class Certificate {
     this.signerName,
     this.signerTitle,
     this.revoked = false,
+    this.feePending = false,
+    this.resultId,
   });
 
   factory Certificate.fromJson(Map<String, dynamic> j) => Certificate(
@@ -789,6 +835,109 @@ class Certificate {
         signerName: j['signer_name'] as String?,
         signerTitle: j['signer_title'] as String?,
         revoked: j['revoked'] as bool? ?? false,
+        feePending: j['fee_pending'] as bool? ?? false,
+        resultId: j['result_id'] as String?,
+      );
+}
+
+/// Kind of fee the federation confirms per club.
+enum FeeKind {
+  tournament('tournament'),
+  exam('exam');
+
+  final String value;
+
+  const FeeKind(this.value);
+
+  static FeeKind parse(Object? v) => v == 'exam' ? exam : tournament;
+}
+
+/// "Đã đóng đủ lệ phí": the club's fees for one tournament or belt exam are confirmed.
+class FeeConfirmation {
+  final FeeKind kind;
+  final String eventId;
+  final String clubId;
+  final int? amount;
+  final String? note;
+  final DateTime? confirmedAt;
+
+  const FeeConfirmation({
+    required this.kind,
+    required this.eventId,
+    required this.clubId,
+    this.amount,
+    this.note,
+    this.confirmedAt,
+  });
+
+  factory FeeConfirmation.fromJson(Map<String, dynamic> j) => FeeConfirmation(
+        kind: FeeKind.parse(j['kind']),
+        eventId: j['event_id'] as String,
+        clubId: j['club_id'] as String,
+        amount: (j['amount'] as num?)?.toInt(),
+        note: j['note'] as String?,
+        confirmedAt: _date(j['confirmed_at']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'kind': kind.value,
+        'event_id': eventId,
+        'club_id': clubId,
+        'amount': amount,
+        'note': _blank(note),
+      };
+}
+
+/// What the QR on an athlete / official card shows.
+class CardCheck {
+  final String code;
+  final String fullName;
+  final int birthYear;
+  final String? gender;
+  final String? clubName;
+  final String? portraitPath;
+  final bool official;
+
+  /// Categories (athletes) or the role (officials).
+  final List<String> categories;
+  final String? tournamentName;
+  final DateTime? startDate;
+  final int days;
+  final String? location;
+
+  /// Valid once the federation confirmed the club's fees for the tournament.
+  final bool feeConfirmed;
+
+  const CardCheck({
+    required this.code,
+    required this.fullName,
+    required this.birthYear,
+    this.gender,
+    this.clubName,
+    this.portraitPath,
+    this.official = false,
+    this.categories = const [],
+    this.tournamentName,
+    this.startDate,
+    this.days = 1,
+    this.location,
+    this.feeConfirmed = false,
+  });
+
+  factory CardCheck.fromJson(Map<String, dynamic> j) => CardCheck(
+        code: j['code'] as String,
+        fullName: j['full_name'] as String,
+        birthYear: (j['birth_year'] as num).toInt(),
+        gender: j['gender'] as String?,
+        clubName: j['club_name'] as String?,
+        portraitPath: j['portrait_path'] as String?,
+        official: j['official'] as bool? ?? false,
+        categories: (j['categories'] as List? ?? const []).cast<String>(),
+        tournamentName: j['tournament_name'] as String?,
+        startDate: _date(j['start_date']),
+        days: (j['days'] as num?)?.toInt() ?? 1,
+        location: j['location'] as String?,
+        feeConfirmed: j['fee_confirmed'] as bool? ?? false,
       );
 }
 

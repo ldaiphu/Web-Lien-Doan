@@ -79,11 +79,7 @@ class DocumentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final canDelete = state.isMaster ||
-        (doc.toFederation && state.isClub) ||
-        (!doc.toFederation &&
-            ((doc.kind == DocumentKind.tournamentList && state.canManageTournaments) ||
-                ((doc.kind == DocumentKind.examDecision || doc.kind == DocumentKind.examResult) && state.canManageExams)));
+    final canDelete = state.canDeleteDocument(doc);
     final who = doc.clubId == null ? 'Tất cả câu lạc bộ' : state.clubName(doc.clubId);
     final meta = [doc.kind.label, if (state.isStaff || doc.clubId == null) who, formatDateTime(doc.createdAt), formatBytes(doc.sizeBytes)]
         .where((s) => s.isNotEmpty)

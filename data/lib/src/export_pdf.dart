@@ -29,17 +29,17 @@ extension ExportTablePdf on ExportTable {
     final columns = printedColumns;
     const headerFill = PdfColor.fromInt(0xFFE8EEEB);
 
-    pw.Widget text(String v, {bool b = false, double size = 10, bool center = false, bool underline = false}) {
+    pw.Widget text(String v, {bool b = false, double size = 10, bool center = false, bool right = false, bool underline = false}) {
       final t = pw.Text(
         v,
-        textAlign: center ? pw.TextAlign.center : pw.TextAlign.left,
+        textAlign: center ? pw.TextAlign.center : (right ? pw.TextAlign.right : pw.TextAlign.left),
         style: pw.TextStyle(
           fontSize: size,
           fontWeight: b ? pw.FontWeight.bold : pw.FontWeight.normal,
           decoration: underline ? pw.TextDecoration.underline : null,
         ),
       );
-      return center ? pw.SizedBox(width: double.infinity, child: t) : t;
+      return center || right ? pw.SizedBox(width: double.infinity, child: t) : t;
     }
 
     pw.Widget cell(pw.Widget child) => pw.Padding(padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3), child: child);
@@ -64,7 +64,13 @@ extension ExportTablePdf on ExportTable {
                       : pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: qrAt(r)!, width: 48, height: 48, drawText: false),
                 ))
               else
-                cell(text('${(i < row.length ? row[i] : null) ?? ''}', center: columns[i].center)),
+                cell(text(columns[i].text(i < row.length ? row[i] : null), center: columns[i].center, right: columns[i].money)),
+          ]),
+        if (totalRow case final total?)
+          pw.TableRow(children: [
+            for (var i = 0; i < columns.length; i++)
+              cell(text(columns[i].text(i < total.length ? total[i] : null),
+                  b: true, center: columns[i].center, right: columns[i].money)),
           ]),
       ],
     );

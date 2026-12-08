@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
+import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
@@ -16,23 +17,14 @@ const String _imageAccept = '.png,.jpg,.jpeg,.webp';
 const int _maxFileBytes = 10 * 1024 * 1024;
 
 /// Same tournament with another registration deadline (everything else kept).
-Tournament withDeadline(Tournament t, DateTime? deadline) => Tournament(
-      id: t.id,
-      name: t.name,
-      startDate: t.startDate,
-      days: t.days,
-      categories: t.categories,
-      location: t.location,
-      decisionNo: t.decisionNo,
-      registrationDeadline: deadline,
-      description: t.description,
-      categoryAges: t.categoryAges,
-      regulationPath: t.regulationPath,
-      regulationName: t.regulationName,
-      athleteCardPath: t.athleteCardPath,
-      coachCardPath: t.coachCardPath,
-      resultsPublishedAt: t.resultsPublishedAt,
-    );
+Tournament withDeadline(Tournament t, DateTime? deadline) =>
+    t.copyWith(registrationDeadline: deadline, clearDeadline: deadline == null);
+
+/// "1.200.000" / "1200000" / "" → 1200000 / null.
+int? parseVnd(String text) {
+  final digits = text.replaceAll(RegExp(r'[.,\s đ]'), '');
+  return digits.isEmpty ? null : int.tryParse(digits);
+}
 
 // ------------------------------------------------------------------ age group picker
 
@@ -150,9 +142,17 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   final _decision = TextEditingController();
   final _deadline = TextEditingController();
   final _description = TextEditingController();
+  final _fee1 = TextEditingController();
+  final _fee2 = TextEditingController();
+  final _feeTeam4 = TextEditingController();
+  final _feeTeam7 = TextEditingController();
+  final _signerName = TextEditingController();
+  final _signerTitle = TextEditingController();
   AgeGroup? _newAge;
+  CategoryKind _newKind = CategoryKind.individual;
   List<String> _categories = [];
   Map<String, AgeGroup> _ages = {};
+  Map<String, CategoryKind> _kinds = {};
 
   /// Saved category name → its current name, for renames of existing categories.
   Map<String, String> _renames = {};
@@ -163,26 +163,37 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   PickedImage? _coachCard;
   bool _clearAthleteCard = false;
   bool _clearCoachCard = false;
+  PickedImage? _cover;
+  bool _clearCover = false;
   bool _saving = false;
+
+  List<TextEditingController> get _texts => [
+        _name, _date, _category, _location, _decision, _deadline, _description, //
+        _fee1, _fee2, _feeTeam4, _feeTeam7, _signerName, _signerTitle,
+      ];
 
   @override
   void dispose() {
-    for (final c in [_name, _date, _days, _category, _search, _location, _decision, _deadline, _description]) {
+    for (final c in [..._texts, _days, _search]) {
       c.dispose();
     }
     super.dispose();
   }
 
   void _reset() {
-    for (final c in [_name, _date, _category, _location, _decision, _deadline, _description]) {
+    for (final c in _texts) {
       c.clear();
     }
     _days.text = '1';
     setState(() {
       _categories = [];
       _ages = {};
+      _kinds = {};
       _renames = {};
       _newAge = null;
+      _newKind = CategoryKind.individual;
+      _cover = null;
+      _clearCover = false;
       _editing = null;
       _regulation = null;
       _clearRegulation = false;
@@ -202,10 +213,18 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
     _decision.text = t.decisionNo ?? '';
     _description.text = t.description ?? '';
     _deadline.text = t.registrationDeadline == null ? '' : formatDate(t.registrationDeadline!.toLocal());
+    String money(int? v) => v == null ? '' : groupThousands(v);
+    _fee1.text = money(t.feeIndividual1);
+    _fee2.text = money(t.feeIndividual2);
+    _feeTeam4.text = money(t.feeTeam4);
+    _feeTeam7.text = money(t.feeTeam7);
+    _signerName.text = t.signerName ?? '';
+    _signerTitle.text = t.signerTitle ?? '';
     setState(() {
       _editing = t;
       _categories = [...t.categories];
       _ages = {...t.categoryAges};
+      _kinds = {...t.categoryKinds};
       _renames = {for (final c in t.categories) c: c};
     });
   }
@@ -220,21 +239,29 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
     setState(() {
       _categories = [..._categories, c];
       if (_newAge != null) _ages[c] = _newAge!;
+      if (_newKind.isTeam) _kinds[c] = _newKind;
     });
     _category.clear();
   }
 
   Future<void> _editCategory(String c) async {
-    final result = await showDialog<(String, AgeGroup?)>(
+    final result = await showDialog<(String, AgeGroup?, CategoryKind)>(
       context: context,
-      builder: (_) => _CategoryDialog(name: c, age: _ages[c], taken: _categories.where((x) => x != c).toSet()),
+      builder: (_) => _CategoryDialog(
+        name: c,
+        age: _ages[c],
+        kind: _kinds[c] ?? CategoryKind.individual,
+        taken: _categories.where((x) => x != c).toSet(),
+      ),
     );
     if (result == null || !mounted) return;
-    final (name, age) = result;
+    final (name, age, kind) = result;
     setState(() {
       _categories = [for (final x in _categories) x == c ? name : x];
       _ages.remove(c);
       if (age != null) _ages[name] = age;
+      _kinds.remove(c);
+      if (kind.isTeam) _kinds[name] = kind;
       for (final e in _renames.entries.toList()) {
         if (e.value == c) _renames[e.key] = name;
       }
@@ -244,6 +271,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   void _removeCategory(String c) => setState(() {
         _categories = _categories.where((x) => x != c).toList();
         _ages.remove(c);
+        _kinds.remove(c);
         _renames.removeWhere((_, v) => v == c);
       });
 
@@ -281,6 +309,14 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       ));
       return;
     }
+    final fees = [_fee1, _fee2, _feeTeam4, _feeTeam7].map((c) => (c.text.trim(), parseVnd(c.text))).toList();
+    if (fees.any((f) => f.$1.isNotEmpty && (f.$2 == null || f.$2! > 1000000000))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Lệ phí chỉ gồm chữ số (VD: 200.000), tối đa 1 tỷ đồng.'),
+        backgroundColor: UIColor.redText,
+      ));
+      return;
+    }
     if (_deadline.text.trim().isNotEmpty && deadlineDay == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Hạn đăng ký không hợp lệ (dd/mm/yyyy).'),
@@ -306,6 +342,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         final coachCard = _coachCard != null
             ? await state.uploadCardTemplate(_coachCard!)
             : (_clearCoachCard ? null : old?.coachCardPath);
+        final cover = _cover != null ? await state.uploadTournamentCover(_cover!) : (_clearCover ? null : old?.coverPath);
         await state.saveTournament(
           Tournament(
             id: old?.id,
@@ -325,6 +362,18 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
             regulationName: regulationName,
             athleteCardPath: athleteCard,
             coachCardPath: coachCard,
+            resultsPublishedAt: old?.resultsPublishedAt,
+            categoryKinds: {
+              for (final c in _categories)
+                if (_kinds[c]?.isTeam ?? false) c: _kinds[c]!,
+            },
+            feeIndividual1: fees[0].$2,
+            feeIndividual2: fees[1].$2,
+            feeTeam4: fees[2].$2,
+            feeTeam7: fees[3].$2,
+            signerName: _signerName.text.trim().isEmpty ? null : _signerName.text.trim(),
+            signerTitle: _signerTitle.text.trim().isEmpty ? null : _signerTitle.text.trim(),
+            coverPath: cover,
           ),
           renames: {
             for (final e in _renames.entries)
@@ -358,10 +407,10 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   }) {
     final state = AppScope.of(context);
     final Widget preview = picked != null
-        ? Image.memory(picked.bytes, width: 95, height: 135, fit: BoxFit.cover)
+        ? Image.memory(picked.bytes, width: 95, height: 134, fit: BoxFit.cover)
         : saved != null
-            ? Image.network(state.publicImageUrl(saved), width: 95, height: 135, fit: BoxFit.cover)
-            : const AppImagePlaceholder(width: 95, height: 135, text: 'Mẫu\nmặc định');
+            ? Image.network(state.publicImageUrl(saved), width: 95, height: 134, fit: BoxFit.cover)
+            : Image.asset('assets/images/card_bg_a6.png', width: 95, height: 134, fit: BoxFit.cover);
     return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
       ClipRRect(borderRadius: BorderRadius.circular(6), child: preview),
       const SizedBox(width: 10),
@@ -369,7 +418,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         Text(label, style: AppTextStyle.label),
         const SizedBox(height: 8),
         AppOutlineButton(
-          label: picked != null || saved != null ? 'Đổi phôi' : 'Tải phôi lên',
+          label: picked != null || saved != null ? 'Đổi ảnh' : 'Tải lên',
           icon: Icons.upload_rounded,
           compact: true,
           onPressed: () async {
@@ -379,7 +428,52 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         ),
         if (picked != null || saved != null) ...[
           const SizedBox(height: 6),
-          AppOutlineButton(label: 'Dùng mẫu mặc định', compact: true, danger: true, onPressed: onClear),
+          AppOutlineButton(label: 'Dùng mặc định', compact: true, danger: true, onPressed: onClear),
+        ],
+      ]),
+    ]);
+  }
+
+  /// Photo on the tournament's card (landscape); the default is a karate match.
+  Widget _coverSlot(Tournament? old) {
+    final state = AppScope.of(context);
+    final saved = _clearCover ? null : old?.coverPath;
+    final Widget preview = _cover != null
+        ? Image.memory(_cover!.bytes, width: 190, height: 134, fit: BoxFit.cover)
+        : saved != null
+            ? Image.network(state.publicImageUrl(saved), width: 190, height: 134, fit: BoxFit.cover)
+            : Image.asset('assets/images/tournament_cover.jpg', width: 190, height: 134, fit: BoxFit.cover);
+    return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+      ClipRRect(borderRadius: BorderRadius.circular(6), child: preview),
+      const SizedBox(width: 10),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text('Ảnh nền thẻ giải (ngang)', style: AppTextStyle.label),
+        const SizedBox(height: 8),
+        AppOutlineButton(
+          label: _cover != null || saved != null ? 'Đổi ảnh' : 'Tải lên',
+          icon: Icons.upload_rounded,
+          compact: true,
+          onPressed: () async {
+            final img = await _pickImage();
+            if (img != null) {
+              setState(() {
+                _cover = img;
+                _clearCover = false;
+              });
+            }
+          },
+        ),
+        if (_cover != null || saved != null) ...[
+          const SizedBox(height: 6),
+          AppOutlineButton(
+            label: 'Dùng mặc định',
+            compact: true,
+            danger: true,
+            onPressed: () => setState(() {
+              _cover = null;
+              _clearCover = true;
+            }),
+          ),
         ],
       ]),
     ]);
@@ -389,6 +483,21 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final list = state.tournaments.where((t) => searchMatches(t.name, _search.text)).toList();
+    if (!state.canManageTournaments) {
+      // Chủ tịch liên đoàn: tournaments, fees and cards, read-only.
+      return AppPanel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const AppSectionHeader(
+            title: 'Giải đấu',
+            note: 'Chế độ chỉ xem: danh sách đăng ký, lệ phí của các đơn vị và thẻ; tải về Excel / Word / PDF.',
+          ),
+          if (list.isEmpty)
+            Padding(padding: const EdgeInsets.only(top: 12), child: Text('Chưa có giải đấu.', style: AppTextStyle.muted))
+          else
+            for (final t in list) _TournamentRow(tournament: t),
+        ]),
+      );
+    }
     final old = _editing;
     final regulationLabel = _regulation?.name ?? (_clearRegulation ? null : old?.regulationName ?? (old?.regulationPath == null ? null : 'Điều lệ đã tải'));
     return AppPanel(
@@ -439,39 +548,79 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         ),
         const SizedBox(height: 16),
         AppField(
-          label: 'Phôi thẻ của giải (ảnh dọc 9,5 × 13,5 cm, để trống vùng ảnh và thông tin)',
-          child: Wrap(spacing: 24, runSpacing: 14, children: [
-            _cardSlot(
-              label: 'Thẻ vận động viên',
-              picked: _athleteCard,
-              saved: _clearAthleteCard ? null : old?.athleteCardPath,
-              onPicked: (img) => setState(() {
-                _athleteCard = img;
-                _clearAthleteCard = false;
-              }),
-              onClear: () => setState(() {
-                _athleteCard = null;
-                _clearAthleteCard = true;
-              }),
-            ),
-            _cardSlot(
-              label: 'Thẻ huấn luyện viên',
-              picked: _coachCard,
-              saved: _clearCoachCard ? null : old?.coachCardPath,
-              onPicked: (img) => setState(() {
-                _coachCard = img;
-                _clearCoachCard = false;
-              }),
-              onClear: () => setState(() {
-                _coachCard = null;
-                _clearCoachCard = true;
-              }),
+          label: 'Lệ phí thi đấu (đồng; để trống nếu không thu)',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            FormRow(children: [
+              AppTextField(label: 'Cá nhân – nội dung thứ 1', controller: _fee1, keyboardType: TextInputType.number, maxLength: 15, hint: 'VD: 200.000'),
+              AppTextField(
+                label: 'Cá nhân – nội dung thứ 2 trở đi',
+                controller: _fee2,
+                keyboardType: TextInputType.number,
+                maxLength: 15,
+                hint: 'trống = như nội dung 1',
+              ),
+            ]),
+            const SizedBox(height: 12),
+            FormRow(children: [
+              AppTextField(label: 'Đồng đội tối đa 4 người (mỗi đội)', controller: _feeTeam4, keyboardType: TextInputType.number, maxLength: 15),
+              AppTextField(label: 'Đồng đội tối đa 7 người (mỗi đội)', controller: _feeTeam7, keyboardType: TextInputType.number, maxLength: 15),
+            ]),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        AppField(
+          label: 'Người ký giấy chứng nhận của giải (chỉ hiện ở trang xác nhận mã QR)',
+          child: FormRow(children: [
+            AppTextField(controller: _signerName, maxLength: 120, hint: 'Họ và tên người ký'),
+            AppTextField(controller: _signerTitle, maxLength: 120, hint: 'Chức vụ, VD: Chủ tịch Liên đoàn'),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        AppField(
+          label: 'Ảnh của giải và phôi thẻ khổ A6 (10,5 × 14,8 cm, ảnh dọc)',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(spacing: 24, runSpacing: 14, children: [
+              _coverSlot(old),
+              _cardSlot(
+                label: 'Phôi thẻ vận động viên',
+                picked: _athleteCard,
+                saved: _clearAthleteCard ? null : old?.athleteCardPath,
+                onPicked: (img) => setState(() {
+                  _athleteCard = img;
+                  _clearAthleteCard = false;
+                }),
+                onClear: () => setState(() {
+                  _athleteCard = null;
+                  _clearAthleteCard = true;
+                }),
+              ),
+              _cardSlot(
+                label: 'Phôi thẻ cán bộ đơn vị',
+                picked: _coachCard,
+                saved: _clearCoachCard ? null : old?.coachCardPath,
+                onPicked: (img) => setState(() {
+                  _coachCard = img;
+                  _clearCoachCard = false;
+                }),
+                onClear: () => setState(() {
+                  _coachCard = null;
+                  _clearCoachCard = true;
+                }),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Text(
+              'Phôi in sẵn logo và tên giải trong 3,5 cm phía trên; để trống phần giữa (ảnh và thông tin, từ 3,5 cm '
+              'dưới mép trên đến 2,5 cm trên mép dưới). Phôi VĐV in sẵn chữ "VẬN ĐỘNG VIÊN" ở 2,5 cm dưới cùng; '
+              'phôi cán bộ để trống 2,5 cm dưới cùng để web in chức danh (Trưởng đoàn / Huấn luyện viên / Săn sóc viên). '
+              'Không tải phôi: web dùng mẫu mặc định và tự in logo, tên giải.',
+              style: AppTextStyle.small,
             ),
           ]),
         ),
         const SizedBox(height: 16),
         AppField(
-          label: 'Nội dung thi đấu và lứa tuổi',
+          label: 'Nội dung thi đấu: tên, cá nhân / đồng đội, lứa tuổi',
           child: LayoutBuilder(builder: (context, c) {
             final name = AppTextField(
               controller: _category,
@@ -480,10 +629,17 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               onSubmitted: (_) => _addCategory(),
             );
             final age = AgeGroupDropdown(label: null, value: _newAge, onChanged: (a) => setState(() => _newAge = a));
+            final kind = AppDropdown<CategoryKind>(
+              value: _newKind,
+              items: [for (final k in CategoryKind.values) (k, k.label)],
+              onChanged: (k) => setState(() => _newKind = k ?? CategoryKind.individual),
+            );
             final add = AppOutlineButton(label: 'Thêm', icon: Icons.add_rounded, onPressed: _addCategory);
-            if (c.maxWidth < 560) {
+            if (c.maxWidth < 760) {
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 name,
+                const SizedBox(height: 8),
+                kind,
                 const SizedBox(height: 8),
                 age,
                 const SizedBox(height: 8),
@@ -492,6 +648,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
             }
             return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(flex: 3, child: name),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: kind),
               const SizedBox(width: 8),
               Expanded(flex: 2, child: age),
               const SizedBox(width: 8),
@@ -503,13 +661,19 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         if (_categories.isEmpty)
           Text('Chưa có nội dung nào.', style: AppTextStyle.small)
         else ...[
-          Text('Bấm vào nội dung để đổi tên hoặc lứa tuổi.', style: AppTextStyle.small),
+          Text('Bấm vào nội dung để đổi tên, loại (cá nhân / đồng đội) hoặc lứa tuổi.', style: AppTextStyle.small),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in _categories)
-              InputChip(
+          for (final (title, team) in const [('Cá nhân', false), ('Đồng đội', true)])
+            if (_categories.any((c) => (_kinds[c]?.isTeam ?? false) == team)) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 6),
+                child: Text(title, style: AppTextStyle.label),
+              ),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final c in _categories.where((c) => (_kinds[c]?.isTeam ?? false) == team))
+                  InputChip(
                 label: Text(
-                  _ages[c] == null ? c : '$c · ${_ages[c]!.label}',
+                  [c, if (_kinds[c]?.isTeam ?? false) 'tối đa ${_kinds[c]!.maxPeople} người', if (_ages[c] != null) _ages[c]!.label].join(' · '),
                   style: AppTextStyle.small.copyWith(color: UIColor.ink),
                 ),
                 avatar: const Icon(Icons.edit_outlined, size: 15, color: UIColor.iconMuted),
@@ -519,7 +683,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
                 onPressed: () => _editCategory(c),
                 onDeleted: () => _removeCategory(c),
               ),
-          ]),
+              ]),
+            ],
         ],
         const SizedBox(height: 16),
         Wrap(spacing: 10, runSpacing: 10, children: [
@@ -549,10 +714,10 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
 
 class _TournamentRow extends StatelessWidget {
   final Tournament tournament;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
-  const _TournamentRow({required this.tournament, required this.onEdit, required this.onDelete});
+  const _TournamentRow({required this.tournament, this.onEdit, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -560,6 +725,10 @@ class _TournamentRow extends StatelessWidget {
     final t = tournament;
     final regs = state.registrations.where((r) => r.tournamentId == t.id).toList();
     final results = state.resultsOf(t.id).length;
+    final fees = TournamentFees.compute(t, state.registrations);
+    final clubs = fees.byClub.keys.toList();
+    final paid = clubs.where((c) => state.feeConfirmed(FeeKind.tournament, t.id, c)).length;
+    final manage = state.canManageTournaments;
     return Container(
       margin: const EdgeInsets.only(top: 9),
       padding: const EdgeInsets.all(12),
@@ -574,8 +743,9 @@ class _TournamentRow extends StatelessWidget {
             Text(t.name, style: AppTextStyle.bodyStrong),
             const SizedBox(height: 4),
             Text(
-              '${formatDateRange(t.startDate, t.days)} · ${t.categories.length} nội dung · '
-              '${regs.where((r) => !r.isCoach).length} lượt VĐV · ${regs.where((r) => r.isCoach).length} HLV',
+              '${formatDateRange(t.startDate, t.days)} · ${t.individualCategories.length} nội dung cá nhân · '
+              '${t.teamCategories.length} đồng đội · ${regs.where((r) => !r.isCoach).length} lượt VĐV · '
+              '${{for (final r in regs.where((r) => r.isCoach)) r.personKey}.length} cán bộ',
               style: AppTextStyle.small,
             ),
             const SizedBox(height: 5),
@@ -583,23 +753,167 @@ class _TournamentRow extends StatelessWidget {
               DeadlinePill(t.registrationDeadline),
               if (t.regulationPath != null) const AppPill('Có điều lệ'),
               if (t.athleteCardPath != null || t.coachCardPath != null) const AppPill('Phôi thẻ riêng'),
+              if (t.hasFees) AppPill('Lệ phí: $paid/${clubs.length} đơn vị đã xác nhận', red: paid < clubs.length),
               if (results > 0) AppPill('$results huy chương'),
               if (t.resultsPublishedAt != null) const AppPill('Đã cập nhật vào hồ sơ'),
             ]),
           ]),
           Wrap(spacing: 6, runSpacing: 6, children: [
             AppOutlineButton(
-              label: 'Kết quả & trao huy chương',
-              icon: Icons.military_tech_outlined,
+              label: 'Lệ phí',
+              icon: Icons.payments_outlined,
               compact: true,
-              onPressed: () => showDialog(context: context, builder: (_) => ResultsEditorDialog(tournamentId: t.id!)),
+              onPressed: () => showDialog(context: context, builder: (_) => TournamentFeesDialog(tournamentId: t.id!)),
             ),
-            LockButton(open: t.isOpen, onLock: (deadline) => AppScope.read(context).saveTournament(withDeadline(t, deadline))),
-            AppOutlineButton(label: 'Chỉnh sửa', compact: true, onPressed: onEdit),
-            AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: onDelete),
+            AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
+            if (manage)
+              AppOutlineButton(
+                label: 'Kết quả & trao huy chương',
+                icon: Icons.military_tech_outlined,
+                compact: true,
+                onPressed: () => showDialog(context: context, builder: (_) => ResultsEditorDialog(tournamentId: t.id!)),
+              )
+            else
+              AppOutlineButton(
+                label: 'Danh sách',
+                icon: Icons.list_alt_rounded,
+                compact: true,
+                onPressed: () => showExportPreview(
+                  context,
+                  table: tournamentExport(state, t),
+                  fileName: exportFileName(['danh sach vdv', t.name]),
+                  initial: ExportFormat.excel,
+                ),
+              ),
+            if (manage) ...[
+              LockButton(open: t.isOpen, onLock: (deadline) => AppScope.read(context).saveTournament(withDeadline(t, deadline))),
+              if (onEdit != null) AppOutlineButton(label: 'Chỉnh sửa', compact: true, onPressed: onEdit),
+              if (onDelete != null) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: onDelete),
+            ],
           ]),
         ],
       ),
+    );
+  }
+}
+
+/// Fees of every club in a tournament; kế toán / thư ký giải confirm full payment
+/// (the QR codes on that club's cards become valid), others only view and export.
+class TournamentFeesDialog extends StatelessWidget {
+  final String tournamentId;
+
+  const TournamentFeesDialog({super.key, required this.tournamentId});
+
+  Future<void> _toggle(BuildContext context, Tournament t, ClubFees c, bool paid) async {
+    final state = AppScope.read(context);
+    final club = state.clubName(c.clubId);
+    final ok = await confirmDialog(
+      context,
+      title: paid ? 'Hủy xác nhận lệ phí' : 'Xác nhận đã nộp đủ lệ phí',
+      message: paid
+          ? 'Hủy xác nhận lệ phí của $club? Mã QR trên thẻ của đơn vị sẽ báo chưa hợp lệ.'
+          : '$club đã nộp đủ ${formatVnd(c.total)} lệ phí thi đấu ${t.name}? Mã QR trên thẻ VĐV và cán bộ của đơn vị sẽ hợp lệ.',
+      confirmLabel: paid ? 'Hủy xác nhận' : 'Xác nhận',
+    );
+    if (!ok || !context.mounted) return;
+    await runWithFeedback(
+      context,
+      () => paid ? state.cancelFee(FeeKind.tournament, t.id!, c.clubId) : state.confirmFee(FeeKind.tournament, t.id!, c.clubId, amount: c.total),
+      success: paid ? 'Đã hủy xác nhận lệ phí của $club.' : 'Đã xác nhận lệ phí của $club.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = state.tournamentById(tournamentId);
+    if (t == null) return AppDialog(title: 'Lệ phí', body: Text('Không tìm thấy giải đấu.', style: AppTextStyle.muted));
+    final fees = TournamentFees.compute(t, state.registrations);
+    final clubs = fees.byClub.values.toList()..sort((a, b) => compareVi(state.clubName(a.clubId), state.clubName(b.clubId)));
+    final canConfirm = state.canConfirmTournamentFees;
+    String price(int? v) => v == null ? 'chưa đặt' : formatVnd(v);
+    return AppDialog(
+      title: 'Lệ phí thi đấu',
+      subtitle: '${t.name} · cá nhân ND 1: ${price(t.feeIndividual1)} · ND 2+: ${price(t.feeIndividual2 ?? t.feeIndividual1)} · '
+          'đội 4: ${price(t.feeTeam4)} · đội 7: ${price(t.feeTeam7)}',
+      maxWidth: 1000,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (!t.hasFees)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: AppNotice('Giải chưa đặt mức lệ phí: chỉnh sửa giải để nhập lệ phí từng loại nội dung.', error: true),
+          ),
+        Text(
+          canConfirm
+              ? 'Bấm "Xác nhận đã nộp đủ" khi đơn vị nộp đủ lệ phí: mã QR trên thẻ VĐV và thẻ cán bộ của đơn vị mới hợp lệ.'
+              : 'Chế độ chỉ xem.',
+          style: AppTextStyle.small,
+        ),
+        const SizedBox(height: 10),
+        if (clubs.isEmpty)
+          Text('Chưa có đơn vị nào đăng ký.', style: AppTextStyle.muted)
+        else
+          AppTable(
+            columns: const ['ĐƠN VỊ', 'VĐV / CÁN BỘ', 'CÁ NHÂN ND1 / ND2+', 'ĐỘI 4 / ĐỘI 7', 'LỆ PHÍ', 'TRẠNG THÁI'],
+            minWidth: 860,
+            columnWidths: const {
+              0: FlexColumnWidth(5),
+              1: FlexColumnWidth(3),
+              2: FlexColumnWidth(3),
+              3: FlexColumnWidth(3),
+              4: FlexColumnWidth(3),
+              5: FlexColumnWidth(4),
+            },
+            rows: [
+              for (final c in clubs)
+                [
+                  Text(state.clubName(c.clubId), style: AppTextStyle.bodyStrong),
+                  Text('${c.athletes} / ${c.officials}', style: AppTextStyle.td),
+                  Text('${c.individualFirst} / ${c.individualFurther}', style: AppTextStyle.td),
+                  Text('${c.teams4} / ${c.teams7}', style: AppTextStyle.td),
+                  Text(formatVnd(c.total), style: AppTextStyle.bodyStrong),
+                  Builder(builder: (context) {
+                    final paid = state.feeConfirmed(FeeKind.tournament, t.id, c.clubId);
+                    final at = state.feeConfirmation(FeeKind.tournament, t.id, c.clubId)?.confirmedAt;
+                    if (!canConfirm) {
+                      return AppPill(paid ? 'Đã nộp đủ${at == null ? '' : ' · ${formatDate(at.toLocal())}'}' : 'Chưa xác nhận', red: !paid);
+                    }
+                    return paid
+                        ? AppOutlineButton(label: 'Đã nộp · Hủy', icon: Icons.verified_outlined, compact: true, onPressed: () => _toggle(context, t, c, true))
+                        : AppButton(label: 'Xác nhận đã nộp đủ', onPressed: () => _toggle(context, t, c, false));
+                  }),
+                ],
+            ],
+          ),
+        const SizedBox(height: 12),
+        Text(
+          'Tổng cộng: ${formatVnd(fees.total)} · đã xác nhận '
+          '${clubs.where((c) => state.feeConfirmed(FeeKind.tournament, t.id, c.clubId)).length}/${clubs.length} đơn vị.',
+          style: AppTextStyle.bodyStrong,
+        ),
+      ]),
+      actions: [
+        AppOutlineButton(
+          label: 'Danh sách VĐV kèm lệ phí',
+          icon: Icons.table_view_outlined,
+          onPressed: () => showExportPreview(
+            context,
+            table: tournamentExport(state, t),
+            fileName: exportFileName(['danh sach vdv', t.name]),
+            initial: ExportFormat.excel,
+          ),
+        ),
+        AppButton(
+          label: 'Bảng tổng hợp lệ phí',
+          icon: Icons.summarize_outlined,
+          onPressed: () => showExportPreview(
+            context,
+            table: tournamentFeeSummaryExport(state, t),
+            fileName: exportFileName(['tong hop le phi', t.name]),
+            initial: ExportFormat.excel,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -608,9 +922,10 @@ class _TournamentRow extends StatelessWidget {
 class _CategoryDialog extends StatefulWidget {
   final String name;
   final AgeGroup? age;
+  final CategoryKind kind;
   final Set<String> taken;
 
-  const _CategoryDialog({required this.name, required this.age, required this.taken});
+  const _CategoryDialog({required this.name, required this.age, required this.kind, required this.taken});
 
   @override
   State<_CategoryDialog> createState() => _CategoryDialogState();
@@ -620,6 +935,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.name);
   late AgeGroup? _age = widget.age;
+  late CategoryKind _kind = widget.kind;
 
   @override
   void dispose() {
@@ -630,7 +946,8 @@ class _CategoryDialogState extends State<_CategoryDialog> {
   @override
   Widget build(BuildContext context) => AppDialog(
         title: 'Sửa nội dung thi đấu',
-        subtitle: 'Đổi tên cũng cập nhật các đăng ký và kết quả đã có của nội dung này khi lưu giải đấu.',
+        subtitle: 'Đổi tên cũng cập nhật các đăng ký và kết quả đã có của nội dung này khi lưu giải đấu. '
+            'Nội dung đồng đội: mỗi đội tối đa 4 hoặc 7 người.',
         maxWidth: 520,
         body: Form(
           key: _form,
@@ -646,6 +963,13 @@ class _CategoryDialogState extends State<_CategoryDialog> {
               },
             ),
             const SizedBox(height: 16),
+            AppDropdown<CategoryKind>(
+              label: 'Loại nội dung',
+              value: _kind,
+              items: [for (final k in CategoryKind.values) (k, k.label)],
+              onChanged: (k) => setState(() => _kind = k ?? CategoryKind.individual),
+            ),
+            const SizedBox(height: 16),
             AgeGroupDropdown(value: _age, onChanged: (a) => setState(() => _age = a)),
           ]),
         ),
@@ -654,7 +978,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
           AppButton(
             label: 'Xong',
             onPressed: () {
-              if (_form.currentState!.validate()) Navigator.of(context).pop((_name.text.trim(), _age));
+              if (_form.currentState!.validate()) Navigator.of(context).pop((_name.text.trim(), _age, _kind));
             },
           ),
         ],
@@ -746,10 +1070,18 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
     }
     final results = state.resultsOf(t.id);
     final category = t.categories.contains(_category) ? _category! : t.categories.firstOrNull;
-    final regs = state.registrations
+    final team = category != null && t.isTeam(category);
+    var regs = state.registrations
         .where((r) => r.tournamentId == t.id && r.category == category && !r.isCoach && r.id != null)
         .toList()
-      ..sort((a, b) => compareVi(a.fullName, b.fullName));
+      ..sort((a, b) => team
+          ? compareVi('${state.clubName(a.clubId)} ${a.teamNo ?? 1}', '${state.clubName(b.clubId)} ${b.teamNo ?? 1}')
+          : compareVi(a.fullName, b.fullName));
+    if (team) {
+      // One entry per team (the first member stands for it; the server names the row "Đồng đội …").
+      final seen = <String>{};
+      regs = [for (final r in regs) if (seen.add(r.teamKey)) r];
+    }
     int filled(String c) => results.where((r) => r.category == c).length;
     return AppDialog(
       title: 'Kết quả thi đấu',
@@ -770,6 +1102,13 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
             const AppNotice('Nội dung này chưa có vận động viên đăng ký.')
           else
             for (final place in const [1, 2, 3, 4]) _placeRow(t, category!, place, results, regs),
+          if (team) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Nội dung đồng đội: chọn đội; khi cập nhật vào hồ sơ, mỗi thành viên của đội nhận thành tích và giấy chứng nhận riêng.',
+              style: AppTextStyle.small,
+            ),
+          ],
           const SizedBox(height: 14),
           Wrap(spacing: 10, runSpacing: 10, children: [
             AppButton(
@@ -828,11 +1167,17 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
         Expanded(
           child: AppDropdown<String?>(
             value: value,
-            hint: current == null ? 'Chọn vận động viên' : current.fullName,
+            hint: current == null ? (t.isTeam(category) ? 'Chọn đội' : 'Chọn vận động viên') : current.fullName,
             items: [
               (null, '— Chưa có —'),
               for (final r in regs)
-                if (!taken.contains(r.id)) (r.id, '${r.fullName} · ${state.clubName(r.clubId)}'),
+                if (!taken.contains(r.id))
+                  (
+                    r.id,
+                    t.isTeam(category)
+                        ? '${state.clubName(r.clubId)} · Đội ${r.teamNo ?? 1} (${state.teamMembers(r.teamKey).map((m) => m.fullName).join(', ')})'
+                        : '${r.fullName} · ${state.clubName(r.clubId)}',
+                  ),
             ],
             onChanged: (id) => _set(t, category, place, current, id),
           ),

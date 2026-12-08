@@ -4,6 +4,9 @@ import 'package:ui_kit/src/colors.dart';
 /// Font family bundled in ui_kit (Be Vietnam Pro, good Vietnamese coverage).
 const String kFontFamily = 'be_vietnam_pro';
 
+/// Display face of the athlete / official cards (Paytone One, Vietnamese included).
+const String kCardFontFamily = 'paytone_one';
+
 /// Path to use in `ThemeData(fontFamily: ...)`.
 const String kThemeFontFamily = 'packages/ui_kit/$kFontFamily';
 
@@ -66,4 +69,29 @@ class AppTextStyle {
   // athlete card
   static TextStyle get card => _base(11.5, FontWeight.w400, UIColor.cardInk, height: 1.45);
   static TextStyle get cardStrong => _base(11.5, FontWeight.w700, UIColor.cardInk, height: 1.45);
+
+  /// Printed card text (Paytone One); sizes are set by the card painter.
+  static TextStyle cardDisplay(Color color, {double size = 12, double height = 1.1}) => TextStyle(
+        fontFamily: kCardFontFamily,
+        package: 'ui_kit',
+        fontSize: size,
+        color: color,
+        height: height,
+      );
+
+  /// Outline drawn under [cardDisplay] text (white stroke on the printed cards).
+  static TextStyle cardStroke(Color color, double width, {double size = 12, double height = 1.1}) => TextStyle(
+        fontFamily: kCardFontFamily,
+        package: 'ui_kit',
+        fontSize: size,
+        height: height,
+        foreground: Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..strokeJoin = StrokeJoin.round
+          ..color = color,
+      );
+
+  /// Big slogan over the home page photo.
+  static TextStyle get heroSlogan => _base(44, FontWeight.w800, UIColor.white, height: 1.18, spacing: 1);
 }

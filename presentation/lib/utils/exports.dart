@@ -30,6 +30,9 @@ String siteOrigin() {
 /// Page that a certificate QR code opens.
 String certificateLink(String code) => '${siteOrigin()}/xac-nhan/$code';
 
+/// Page that the QR code on a tournament card (athlete or official) opens.
+String cardLink(String code) => '${siteOrigin()}/the/$code';
+
 ExportTable athletesExport(AppState s, {String? clubId}) {
   final list = s.athletes.where((a) => clubId == null || a.clubId == clubId).toList()
     ..sort((a, b) {
@@ -109,28 +112,85 @@ ExportTable examExport(AppState s, BeltExam exam, {String? clubId}) {
   );
 }
 
+/// Athletes registered for a tournament, one row per category, with the fee of each row
+/// and the total (officials are listed by [tournamentOfficialsExport]).
 ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
-  final list = s.registrations.where((r) => r.tournamentId == t.id && (clubId == null || r.clubId == clubId)).toList()
+  final fees = TournamentFees.compute(t, s.registrations);
+  final list = s.registrations.where((r) => r.tournamentId == t.id && !r.isCoach && (clubId == null || r.clubId == clubId)).toList()
     ..sort((a, b) {
-      if (a.isCoach != b.isCoach) return a.isCoach ? 1 : -1;
-      final c = compareVi(a.category, b.category);
-      if (c != 0) return c;
       final k = compareVi(s.clubName(a.clubId), s.clubName(b.clubId));
-      return k != 0 ? k : compareVi(a.fullName, b.fullName);
+      if (k != 0) return k;
+      final n = compareVi(a.fullName, b.fullName);
+      if (n != 0) return n;
+      return (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
+    });
+  final where = t.location == null ? '' : ' · ${t.location}';
+  final showClub = clubId == null;
+  final showTeam = t.teamCategories.isNotEmpty;
+  final showFee = t.hasFees;
+  final people = {for (final r in list) r.personKey}.length;
+  final total = list.fold<int>(0, (sum, r) => sum + fees.amountOf(r));
+  final columns = [
+    const ExportColumn('STT', width: 6, center: true),
+    const ExportColumn('Họ và tên', width: 26),
+    const ExportColumn('Năm sinh', width: 10, center: true),
+    const ExportColumn('Giới tính', width: 10, center: true),
+    if (showClub) const ExportColumn('Câu lạc bộ', width: 22),
+    const ExportColumn('Nội dung thi đấu', width: 32),
+    if (showTeam) const ExportColumn('Đội', width: 8, center: true),
+    if (showFee) const ExportColumn('Lệ phí (đ)', width: 14, money: true),
+  ];
+  return ExportTable(
+    issuer: _issuer(s, clubId),
+    title: 'Danh sách vận động viên đăng ký thi đấu',
+    subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where · ${_scope(s, clubId)}',
+    columns: columns,
+    rows: [
+      for (final (i, r) in list.indexed)
+        [
+          i + 1,
+          r.fullName,
+          r.birthYear,
+          r.gender,
+          if (showClub) s.clubName(r.clubId),
+          t.categoryLabel(r.category),
+          if (showTeam) t.isTeam(r.category) ? 'Đội ${r.teamNo ?? 1}' : '',
+          if (showFee) fees.amountOf(r),
+        ],
+    ],
+    totalRow: showFee ? ['', 'Tổng cộng', for (var i = 2; i < columns.length - 1; i++) '', total] : null,
+    summary: 'Tổng cộng: $people vận động viên, ${list.length} lượt đăng ký nội dung'
+        '${showFee ? '; tổng lệ phí ${formatVnd(total)}' : ''}.',
+    signers: _signers(clubId),
+  );
+}
+
+/// Officials of the clubs (trưởng đoàn, huấn luyện viên, săn sóc viên).
+ExportTable tournamentOfficialsExport(AppState s, Tournament t, {String? clubId}) {
+  int rank(String role) {
+    final i = kCoachRoles.indexOf(role);
+    return i < 0 ? kCoachRoles.length : i;
+  }
+
+  final list = s.registrations.where((r) => r.tournamentId == t.id && r.isCoach && (clubId == null || r.clubId == clubId)).toList()
+    ..sort((a, b) {
+      final k = compareVi(s.clubName(a.clubId), s.clubName(b.clubId));
+      if (k != 0) return k;
+      final c = rank(a.category).compareTo(rank(b.category));
+      return c != 0 ? c : compareVi(a.fullName, b.fullName);
     });
   final where = t.location == null ? '' : ' · ${t.location}';
   return ExportTable(
     issuer: _issuer(s, clubId),
-    title: 'Danh sách vận động viên và huấn luyện viên đăng ký thi đấu',
+    title: 'Danh sách cán bộ đơn vị (trưởng đoàn, huấn luyện viên, săn sóc viên)',
     subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where · ${_scope(s, clubId)}',
-    columns: const [
-      ExportColumn('STT', width: 6, center: true),
-      ExportColumn('Họ và tên', width: 26),
-      ExportColumn('Năm sinh', width: 10, center: true),
-      ExportColumn('Giới tính', width: 10, center: true),
-      ExportColumn('Câu lạc bộ', width: 22),
-      ExportColumn('Đối tượng', width: 10, center: true),
-      ExportColumn('Nội dung thi đấu / vai trò', width: 34),
+    columns: [
+      const ExportColumn('STT', width: 6, center: true),
+      const ExportColumn('Họ và tên', width: 28),
+      const ExportColumn('Năm sinh', width: 10, center: true),
+      const ExportColumn('Giới tính', width: 10, center: true),
+      if (clubId == null) const ExportColumn('Câu lạc bộ', width: 24),
+      const ExportColumn('Chức danh', width: 22),
     ],
     rows: [
       for (final (i, r) in list.indexed)
@@ -139,12 +199,69 @@ ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
           r.fullName,
           r.birthYear,
           r.gender,
-          s.clubName(r.clubId),
-          r.isCoach ? 'HLV' : 'VĐV',
-          r.isCoach ? r.category : t.categoryLabel(r.category),
+          if (clubId == null) s.clubName(r.clubId),
+          r.category,
         ],
     ],
     signers: _signers(clubId),
+  );
+}
+
+/// Fee summary per club (the accountant's checklist), with the confirmation status.
+ExportTable tournamentFeeSummaryExport(AppState s, Tournament t) {
+  final fees = TournamentFees.compute(t, s.registrations);
+  final clubs = fees.byClub.values.toList()..sort((a, b) => compareVi(s.clubName(a.clubId), s.clubName(b.clubId)));
+  int sum(int Function(ClubFees c) f) => clubs.fold(0, (v, c) => v + f(c));
+  final confirmed = clubs.where((c) => s.feeConfirmed(FeeKind.tournament, t.id, c.clubId)).toList();
+  final where = t.location == null ? '' : ' · ${t.location}';
+  String price(int? v) => v == null ? 'chưa đặt' : formatVnd(v);
+  return ExportTable(
+    title: 'Bảng tổng hợp lệ phí thi đấu',
+    subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where · '
+        'Cá nhân nội dung 1: ${price(t.feeIndividual1)} · nội dung 2 trở đi: ${price(t.feeIndividual2 ?? t.feeIndividual1)} · '
+        'đồng đội 4 người: ${price(t.feeTeam4)} · đồng đội 7 người: ${price(t.feeTeam7)}',
+    columns: const [
+      ExportColumn('STT', width: 6, center: true),
+      ExportColumn('Câu lạc bộ', width: 26),
+      ExportColumn('Số VĐV', width: 9, center: true),
+      ExportColumn('Số cán bộ', width: 9, center: true),
+      ExportColumn('Cá nhân ND 1', width: 10, center: true),
+      ExportColumn('Cá nhân ND 2+', width: 10, center: true),
+      ExportColumn('Đội 4 người', width: 10, center: true),
+      ExportColumn('Đội 7 người', width: 10, center: true),
+      ExportColumn('Tổng lệ phí (đ)', width: 15, money: true),
+      ExportColumn('Xác nhận', width: 14, center: true),
+    ],
+    rows: [
+      for (final (i, c) in clubs.indexed)
+        [
+          i + 1,
+          s.clubName(c.clubId),
+          c.athletes,
+          c.officials,
+          c.individualFirst,
+          c.individualFurther,
+          c.teams4,
+          c.teams7,
+          c.total,
+          s.feeConfirmed(FeeKind.tournament, t.id, c.clubId) ? 'Đã nộp đủ' : 'Chưa xác nhận',
+        ],
+    ],
+    totalRow: [
+      '',
+      'Tổng cộng',
+      sum((c) => c.athletes),
+      sum((c) => c.officials),
+      sum((c) => c.individualFirst),
+      sum((c) => c.individualFurther),
+      sum((c) => c.teams4),
+      sum((c) => c.teams7),
+      fees.total,
+      '${confirmed.length}/${clubs.length}',
+    ],
+    summary: 'Tổng cộng: ${clubs.length} đơn vị; tổng lệ phí ${formatVnd(fees.total)}; '
+        'đã xác nhận ${confirmed.length} đơn vị (${formatVnd(confirmed.fold<int>(0, (v, c) => v + c.total))}).',
+    signers: const ['Người lập biểu', 'Kế toán', 'Liên đoàn Karate tỉnh Lâm Đồng'],
   );
 }
 
@@ -190,7 +307,19 @@ ExportTable contactsExport(AppState s) {
 /// Medal winners of a tournament with their certificate QR codes (after
 /// "Cập nhật thành tích vào hồ sơ").
 ExportTable tournamentCertificatesExport(AppState s, Tournament t) {
-  final list = s.resultsOf(t.id);
+  // Team rows have one certificate per member (linked by result id).
+  final rows = <(TournamentResult, String, Certificate?)>[];
+  for (final r in s.resultsOf(t.id)) {
+    final members = s.certificates.where((c) => !c.forBelt && c.resultId == r.id).toList()
+      ..sort((a, b) => compareVi(a.fullName, b.fullName));
+    if (members.isEmpty) {
+      rows.add((r, r.fullName, s.certificateFor(forBelt: false, sourceId: r.id)));
+    } else {
+      for (final c in members) {
+        rows.add((r, c.fullName, c));
+      }
+    }
+  }
   return ExportTable(
     title: 'Danh sách cấp giấy chứng nhận thành tích',
     subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}${t.location == null ? '' : ' · ${t.location}'}',
@@ -203,19 +332,19 @@ ExportTable tournamentCertificatesExport(AppState s, Tournament t) {
       ExportColumn('Mã chứng nhận', width: 16, center: true),
     ],
     rows: [
-      for (final (i, r) in list.indexed)
+      for (final (i, (r, name, c)) in rows.indexed)
         [
           i + 1,
-          r.fullName,
+          name,
           r.clubName ?? s.clubName(r.clubId),
           t.categoryLabel(r.category),
           r.medal.label.replaceFirst('Huy chương ', ''),
-          s.certificateFor(forBelt: false, sourceId: r.id)?.code ?? 'Chưa cấp',
+          c?.code ?? 'Chưa cấp',
         ],
     ],
     qrLinks: [
-      for (final r in list)
-        switch (s.certificateFor(forBelt: false, sourceId: r.id)) {
+      for (final (_, _, c) in rows)
+        switch (c) {
           final c? when !c.revoked => certificateLink(c.code),
           _ => null,
         },

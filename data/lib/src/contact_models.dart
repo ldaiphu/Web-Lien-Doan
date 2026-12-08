@@ -132,6 +132,9 @@ class FederationInfo {
   /// Who signs certificates (shown on the QR check page).
   final String? signerName;
   final String? signerTitle;
+
+  /// Home page background chosen by the federation (public-media), null = default image.
+  final String? heroPath;
   final DateTime? updatedAt;
 
   const FederationInfo({
@@ -146,6 +149,7 @@ class FederationInfo {
     this.zalo,
     this.signerName,
     this.signerTitle,
+    this.heroPath,
     this.updatedAt,
   });
 
@@ -163,10 +167,11 @@ class FederationInfo {
         zalo: _blank(j['zalo']),
         signerName: _blank(j['signer_name']),
         signerTitle: _blank(j['signer_title']),
+        heroPath: _blank(j['hero_path']),
         updatedAt: _date(j['updated_at']),
       );
 
-  /// Every column; blank values clear the field.
+  /// Every contact column (the hero image is saved on its own); blank values clear the field.
   Map<String, dynamic> toJson() => {
         'office_name': _blank(officeName),
         'address': _blank(address),

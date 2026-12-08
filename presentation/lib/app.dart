@@ -7,8 +7,9 @@ import 'package:presentation/state/app_state.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Stand-alone pages opened by link instead of the app shell:
-/// `/xac-nhan/<code>` (certificate QR code) and `/trao-huy/<tournament>?nd=<category>`
-/// (podium on a second screen). `?xac-nhan=` / `?trao-huy=` work too on hosts without SPA fallback.
+/// `/xac-nhan/<code>` (certificate QR code), `/the/<code>` (tournament card QR code) and
+/// `/trao-huy/<tournament>?nd=<category>` (podium on a second screen).
+/// `?xac-nhan=` / `?the=` / `?trao-huy=` work too on hosts without SPA fallback.
 Widget homeFor(Uri uri) {
   final parts = uri.pathSegments.where((p) => p.isNotEmpty).toList();
   String? param(String name) {
@@ -20,6 +21,8 @@ Widget homeFor(Uri uri) {
 
   final code = param('xac-nhan');
   if (code != null) return CertificatePage(code: code);
+  final card = param('the');
+  if (card != null) return CardCheckPage(code: card);
   final tournament = param('trao-huy');
   if (tournament != null) return PodiumScreen(tournamentId: tournament, category: uri.queryParameters['nd']);
   return const AppShell();

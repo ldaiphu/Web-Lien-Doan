@@ -62,17 +62,18 @@ class _AdminPageState extends State<AdminPage> {
         ),
       ]);
     }
+    // The president (chủ tịch) sees every tab read-only.
+    final president = state.isPresident;
     final tabs = <(IconData, String, Widget)>[
-      if (state.canManageClubs) ...[
+      if (state.canManageClubs || president)
         (Icons.groups_outlined, 'CLB & tài khoản', const Column(children: [_ClubsSection(), SizedBox(height: 18), _CoachesSection()])),
-        (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
-      ],
-      if (state.canManageTournaments)
+      if (state.canManageClubs) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
+      if (state.canManageTournaments || president)
         (Icons.emoji_events_outlined, 'Giải đấu', const Column(children: [TournamentsAdmin(), SizedBox(height: 18), RegistrationsAdmin()])),
-      if (state.canManageExams) (Icons.workspace_premium_outlined, 'Thi thăng đai', const ExamsAdmin()),
+      if (state.canManageExams || president) (Icons.workspace_premium_outlined, 'Thi thăng đai', const ExamsAdmin()),
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
       if (state.canExport) (Icons.file_download_outlined, 'Xuất dữ liệu', const ExportAdmin()),
-      if (state.isMaster) (Icons.manage_accounts_outlined, 'Tài khoản quản trị', const StaffAdmin()),
+      if (state.canViewAccounts) (Icons.manage_accounts_outlined, 'Tài khoản quản trị', const StaffAdmin()),
     ];
     if (tabs.isEmpty) {
       return PageBody(children: [
@@ -276,6 +277,15 @@ class _ClubsSectionState extends State<_ClubsSection> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final phone = isPhone(context);
+    if (!state.canManageClubs) {
+      return AppPanel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppSectionHeader(title: 'Câu lạc bộ', note: '${state.clubs.length} câu lạc bộ · chế độ chỉ xem'),
+          const SizedBox(height: 6),
+          for (final c in state.clubs) _ClubRow(club: c),
+        ]),
+      );
+    }
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const AppSectionHeader(
@@ -365,12 +375,14 @@ class _ClubsSectionState extends State<_ClubsSection> {
 
 class _ClubRow extends StatelessWidget {
   final Club club;
-  final void Function(Club club, bool tournament) onCode;
-  final ValueChanged<Club> onRename;
-  final void Function(Club club, bool tournament) onRevoke;
-  final ValueChanged<Club> onDelete;
 
-  const _ClubRow({required this.club, required this.onCode, required this.onRename, required this.onRevoke, required this.onDelete});
+  /// Null (read-only list): no code lines and no actions.
+  final void Function(Club club, bool tournament)? onCode;
+  final ValueChanged<Club>? onRename;
+  final void Function(Club club, bool tournament)? onRevoke;
+  final ValueChanged<Club>? onDelete;
+
+  const _ClubRow({required this.club, this.onCode, this.onRename, this.onRevoke, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -415,18 +427,23 @@ class _ClubRow extends StatelessWidget {
               Text([?contact.phone, ?contact.address].join(' · '), style: AppTextStyle.small)
             else
               Text('Chưa có địa chỉ, số điện thoại trong danh bạ', style: AppTextStyle.small.copyWith(color: UIColor.warning)),
-            const SizedBox(height: 5),
-            codeLine('Mã CLB', c.accessCode, c.hasActiveCode, c.codeExpiresAt),
-            const SizedBox(height: 4),
-            codeLine('Mã giải đấu', c.tournamentCode, c.hasActiveTournamentCode, c.tournamentCodeExpiresAt),
+            if (onCode != null) ...[
+              const SizedBox(height: 5),
+              codeLine('Mã CLB', c.accessCode, c.hasActiveCode, c.codeExpiresAt),
+              const SizedBox(height: 4),
+              codeLine('Mã giải đấu', c.tournamentCode, c.hasActiveTournamentCode, c.tournamentCodeExpiresAt),
+            ],
           ]),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            AppOutlineButton(label: 'Mã CLB', icon: Icons.key_outlined, compact: true, onPressed: () => onCode(c, false)),
-            AppOutlineButton(label: 'Mã giải', icon: Icons.emoji_events_outlined, compact: true, onPressed: () => onCode(c, true)),
-            if (c.accessCode != null) AppOutlineButton(label: 'Thu hồi mã CLB', compact: true, onPressed: () => onRevoke(c, false)),
-            if (c.tournamentCode != null)
-              AppOutlineButton(label: 'Thu hồi mã giải', compact: true, onPressed: () => onRevoke(c, true)),
-            AppOutlineButton(label: 'Đổi tên', compact: true, onPressed: () => onRename(c)),
+            if (onCode != null) ...[
+              AppOutlineButton(label: 'Mã CLB', icon: Icons.key_outlined, compact: true, onPressed: () => onCode!(c, false)),
+              AppOutlineButton(label: 'Mã giải', icon: Icons.emoji_events_outlined, compact: true, onPressed: () => onCode!(c, true)),
+            ],
+            if (onRevoke != null && c.accessCode != null)
+              AppOutlineButton(label: 'Thu hồi mã CLB', compact: true, onPressed: () => onRevoke!(c, false)),
+            if (onRevoke != null && c.tournamentCode != null)
+              AppOutlineButton(label: 'Thu hồi mã giải', compact: true, onPressed: () => onRevoke!(c, true)),
+            if (onRename != null) AppOutlineButton(label: 'Đổi tên', compact: true, onPressed: () => onRename!(c)),
             if (contact != null)
               AppOutlineButton(
                 label: 'Liên hệ',
@@ -434,7 +451,7 @@ class _ClubRow extends StatelessWidget {
                 compact: true,
                 onPressed: () => showClubContactDialog(context, contact),
               ),
-            AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => onDelete(c)),
+            if (onDelete != null) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => onDelete!(c)),
           ]),
         ],
       ),
@@ -474,8 +491,10 @@ class _CoachesSection extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Tài khoản câu lạc bộ',
-          note: '${coaches.length} tài khoản. Sửa họ tên, số điện thoại, chức vụ, câu lạc bộ; đặt lại mật khẩu khi người dùng quên '
-              '(mật khẩu không được lưu, chỉ hiển thị một lần).',
+          note: state.isMaster
+              ? '${coaches.length} tài khoản. Sửa họ tên, số điện thoại, chức vụ, câu lạc bộ; đặt lại mật khẩu khi người dùng quên '
+                  '(mật khẩu không được lưu, chỉ hiển thị một lần).'
+              : '${coaches.length} tài khoản · chế độ chỉ xem.',
         ),
         const SizedBox(height: 8),
         if (coaches.isEmpty)
@@ -504,7 +523,7 @@ class _CoachesSection extends StatelessWidget {
                         Text(c.fullName, style: AppTextStyle.bodyStrong),
                         AppPill(c.accountLabel, red: !c.fullAccess),
                       ]),
-                      Text(['Đăng nhập: ${loginName(c.email)}', ?c.phone].join(' · '), style: AppTextStyle.small),
+                      Text(['Đăng nhập: ${loginName(c.email)}', ?c.phone, ?c.contactEmail].join(' · '), style: AppTextStyle.small),
                       Text(
                         '${state.clubName(c.clubId)} · đăng nhập gần nhất ${formatDateTime(c.lastSignInAt)}',
                         style: AppTextStyle.small,
@@ -513,28 +532,30 @@ class _CoachesSection extends StatelessWidget {
                   ]),
                   Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     c.active ? const AppPill('Đang hoạt động') : const AppPill('Đã khóa', red: true),
-                    AppOutlineButton(
-                      label: 'Sửa',
-                      icon: Icons.edit_outlined,
-                      compact: true,
-                      onPressed: () => showDialog(context: context, builder: (_) => _AccountDialog(account: c)),
-                    ),
-                    AppOutlineButton(
-                      label: 'Đặt lại mật khẩu',
-                      icon: Icons.key_outlined,
-                      compact: true,
-                      onPressed: () => showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email)),
-                    ),
-                    AppOutlineButton(
-                      label: c.active ? 'Khóa' : 'Mở khóa',
-                      compact: true,
-                      onPressed: () => runWithFeedback(
-                        context,
-                        () => state.updateCoach(c.userId, active: !c.active),
-                        success: c.active ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.',
+                    if (state.isMaster) ...[
+                      AppOutlineButton(
+                        label: 'Sửa',
+                        icon: Icons.edit_outlined,
+                        compact: true,
+                        onPressed: () => showDialog(context: context, builder: (_) => _AccountDialog(account: c)),
                       ),
-                    ),
-                    AppOutlineButton(label: 'Gỡ', compact: true, danger: true, onPressed: () => _remove(context, c)),
+                      AppOutlineButton(
+                        label: 'Đặt lại mật khẩu',
+                        icon: Icons.key_outlined,
+                        compact: true,
+                        onPressed: () => showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email)),
+                      ),
+                      AppOutlineButton(
+                        label: c.active ? 'Khóa' : 'Mở khóa',
+                        compact: true,
+                        onPressed: () => runWithFeedback(
+                          context,
+                          () => state.updateCoach(c.userId, active: !c.active),
+                          success: c.active ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.',
+                        ),
+                      ),
+                      AppOutlineButton(label: 'Gỡ', compact: true, danger: true, onPressed: () => _remove(context, c)),
+                    ],
                   ]),
                 ],
               ),

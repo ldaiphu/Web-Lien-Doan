@@ -55,6 +55,9 @@ class AppException implements Exception {
         return const AppException('Tài khoản giải đấu chỉ gửi được danh sách thi đấu.');
       }
       if (m.contains('exam_not_found')) return const AppException('Kỳ thi không còn tồn tại.');
+      if (m.contains('team_full')) {
+        return const AppException('Đội đã đủ số người tối đa của nội dung đồng đội này. Hãy tạo đội mới.');
+      }
       if (m.contains('not_allowed')) return const AppException('Bạn không có quyền thực hiện thao tác này.');
       switch (error.code) {
         case '23505':
@@ -116,6 +119,8 @@ String _functionMessage(FunctionException e) {
     'cannot_demote_self' => 'Không thể tự hạ quyền của chính mình.',
     'is_club_account' => 'Email này là tài khoản câu lạc bộ, không dùng làm tài khoản quản trị.',
     'email_exists' => 'Email này đã có tài khoản. Hãy đăng nhập hoặc dùng email khác.',
+    'username_taken' => 'Tên tài khoản này đã có người dùng. Hãy chọn tên khác.',
+    'invalid_username' => 'Tên tài khoản 3–32 ký tự: chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.',
     'invalid_email' => 'Email không hợp lệ.',
     'weak_password' => 'Mật khẩu cần ít nhất 8 ký tự.',
     'invalid_name' => 'Vui lòng nhập họ và tên.',

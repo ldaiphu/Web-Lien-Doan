@@ -41,7 +41,24 @@ class ExportColumn {
   final double width;
   final bool center;
 
-  const ExportColumn(this.title, {this.width = 16, this.center = false});
+  /// Amount of money: a number with a thousands separator ("1.250.000").
+  final bool money;
+
+  const ExportColumn(this.title, {this.width = 16, this.center = false, this.money = false});
+
+  /// Text of a cell in Word, PDF and the preview.
+  String text(Object? v) => money && v is num ? groupThousands(v.round()) : '${v ?? ''}';
+}
+
+/// 1250000 → "1.250.000".
+String groupThousands(int n) {
+  final s = n.abs().toString();
+  final b = StringBuffer(n < 0 ? '-' : '');
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write('.');
+    b.write(s[i]);
+  }
+  return b.toString();
 }
 
 /// One printable list: header lines, a table and optional signature boxes.
@@ -65,6 +82,12 @@ class ExportTable {
 
   /// Word for the counted rows in "Tổng cộng: n người."
   final String unit;
+
+  /// Bold last row of the table (e.g. the fee total), not counted in [totalLine].
+  final List<Object?>? totalRow;
+
+  /// Replaces "Tổng cộng: n người." under the table.
+  final String? summary;
   final DateTime createdAt;
 
   ExportTable({
@@ -77,6 +100,8 @@ class ExportTable {
     this.qrLinks,
     this.qrTitle = 'Mã QR xác nhận',
     this.unit = 'người',
+    this.totalRow,
+    this.summary,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -92,7 +117,7 @@ class ExportTable {
   /// Columns as printed, including the QR column when there are links.
   List<ExportColumn> get printedColumns => [...columns, if (hasQr) ExportColumn(qrTitle, width: 12, center: true)];
 
-  String get totalLine => 'Tổng cộng: ${rows.length} $unit.';
+  String get totalLine => summary ?? 'Tổng cộng: ${rows.length} $unit.';
 
   Uint8List toXlsx() {
     final images = <String, List<int>>{};
@@ -164,7 +189,7 @@ class ExportTable {
           'th.c{background:#f3f3f3;color:#555;font-weight:normal;text-align:center;position:sticky;top:0}'
           'td.n{background:#f3f3f3;color:#555;text-align:center;min-width:28px}'
           '.h{background:#e8eeeb;font-weight:bold;text-align:center}.t{font-weight:bold;font-size:17px;text-align:center}'
-          '.b{font-weight:bold}.i{font-style:italic;text-align:center}.ce{text-align:center}'
+          '.b{font-weight:bold}.i{font-style:italic;text-align:center}.ce{text-align:center}.r{text-align:right}'
           '@page{size:A4 landscape;margin:12mm}@media print{th.c,td.n{display:none}}');
     } else {
       b.write('body{margin:0;background:#eef0f2;font:12pt "Times New Roman",serif;color:#000}'
@@ -173,7 +198,7 @@ class ExportTable {
           'h1{font-size:15pt;text-align:center;margin:14px 0 2px}.sub{text-align:center;font-style:italic;margin-bottom:10px}'
           'table.l{width:100%;border-collapse:collapse;table-layout:fixed}table.l td,table.l th{border:1px solid #000;padding:3px 5px;font-size:11pt;vertical-align:middle;word-wrap:break-word}'
           'table.l th{background:#e8eeeb}.ce{text-align:center}.sg{display:flex;justify-content:space-around;text-align:center;margin-top:16px}'
-          '.sg div{min-height:110px}.i{font-style:italic}'
+          '.sg div{min-height:110px}.i{font-style:italic}.b{font-weight:bold}.r{text-align:right}'
           '@page{size:A4 landscape;margin:0}@media print{body{background:#fff}.page{box-shadow:none;margin:0;width:auto}}');
     }
     b.write('</style></head><body>');
@@ -199,7 +224,16 @@ class ExportTable {
         for (var i = 0; i < columns.length; i++) {
           final qr = i == this.columns.length ? qrAt(r) : null;
           final v = i < row.length ? row[i] : null;
-          b.write('<td class="${columns[i].center ? 'ce' : ''}">${qr != null ? qrImg(qr, 66) : esc(v)}</td>');
+          b.write('<td class="${_cellClass(columns[i])}">${qr != null ? qrImg(qr, 66) : esc(columns[i].text(v))}</td>');
+        }
+        b.write('</tr>');
+      }
+      final total = totalRow;
+      if (total != null) {
+        b.write('<tr><td class="n">${_headerRow + 1 + rows.length}</td>');
+        for (var i = 0; i < columns.length; i++) {
+          final v = i < total.length ? total[i] : null;
+          b.write('<td class="b ${_cellClass(columns[i])}">${esc(columns[i].text(v))}</td>');
         }
         b.write('</tr>');
       }
@@ -227,7 +261,16 @@ class ExportTable {
         for (var i = 0; i < columns.length; i++) {
           final qr = i == this.columns.length ? qrAt(r) : null;
           final v = i < row.length ? row[i] : null;
-          b.write('<td class="${columns[i].center ? 'ce' : ''}">${qr != null ? qrImg(qr, 64) : esc(v)}</td>');
+          b.write('<td class="${_cellClass(columns[i])}">${qr != null ? qrImg(qr, 64) : esc(columns[i].text(v))}</td>');
+        }
+        b.write('</tr>');
+      }
+      final sum = totalRow;
+      if (sum != null) {
+        b.write('<tr>');
+        for (var i = 0; i < columns.length; i++) {
+          final v = i < sum.length ? sum[i] : null;
+          b.write('<td class="b ${_cellClass(columns[i])}">${esc(columns[i].text(v))}</td>');
         }
         b.write('</tr>');
       }
@@ -282,13 +325,17 @@ class ExportTable {
       b.write(qrAt(r) != null ? '<row r="$n" ht="58" customHeight="1">' : '<row r="$n">');
       for (var i = 0; i < columns.length; i++) {
         final v = i < rows[r].length ? rows[r][i] : null;
-        final ref = '${_colName(i)}$n';
-        final style = columns[i].center ? _sCenter : _sCell;
-        if (v is num) {
-          b.write('<c r="$ref" s="$style"><v>$v</v></c>');
-        } else {
-          b.write('<c r="$ref" s="$style" t="inlineStr"><is><t xml:space="preserve">${_esc('${v ?? ''}')}</t></is></c>');
-        }
+        _xlsxCell(b, '${_colName(i)}$n', v, columns[i].money ? _sMoney : (columns[i].center ? _sCenter : _sCell));
+      }
+      b.write('</row>');
+    }
+    final total = totalRow;
+    if (total != null) {
+      final n = headerRow + 1 + rows.length;
+      b.write('<row r="$n">');
+      for (var i = 0; i < columns.length; i++) {
+        final v = i < total.length ? total[i] : null;
+        _xlsxCell(b, '${_colName(i)}$n', v, columns[i].money ? _sTotalMoney : _sTotal);
       }
       b.write('</row>');
     }
@@ -331,6 +378,17 @@ class ExportTable {
   }
 
   static const _sTitle = 1, _sHeader = 2, _sCell = 3, _sCenter = 4, _sItalic = 5, _sBold = 6;
+  static const _sMoney = 7, _sTotal = 8, _sTotalMoney = 9;
+
+  static void _xlsxCell(StringBuffer b, String ref, Object? v, int style) {
+    if (v is num) {
+      b.write('<c r="$ref" s="$style"><v>$v</v></c>');
+    } else {
+      b.write('<c r="$ref" s="$style" t="inlineStr"><is><t xml:space="preserve">${_esc('${v ?? ''}')}</t></is></c>');
+    }
+  }
+
+  static String _cellClass(ExportColumn c) => c.money ? 'r' : (c.center ? 'ce' : '');
 
   // ---------------------------------------------------------------- docx
 
@@ -380,7 +438,17 @@ class ExportTable {
         final qr = i == this.columns.length ? qrRuns[r] : null;
         final cell = qr != null
             ? '<w:p><w:pPr><w:spacing w:before="40" w:after="40"/><w:jc w:val="center"/></w:pPr>$qr</w:p>'
-            : _p('${v ?? ''}', center: columns[i].center, size: 22);
+            : _p(columns[i].text(v), center: columns[i].center, right: columns[i].money, size: 22);
+        b.write('<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>$cell</w:tc>');
+      }
+      b.write('</w:tr>');
+    }
+    final sum = totalRow;
+    if (sum != null) {
+      b.write('<w:tr><w:trPr><w:cantSplit/></w:trPr>');
+      for (var i = 0; i < columns.length; i++) {
+        final v = i < sum.length ? sum[i] : null;
+        final cell = _p(columns[i].text(v), bold: true, center: columns[i].center, right: columns[i].money, size: 22);
         b.write('<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>$cell</w:tc>');
       }
       b.write('</w:tr>');
@@ -427,11 +495,17 @@ class ExportTable {
 
   /// One paragraph in Times New Roman; [size] in half-points.
   static String _p(String text,
-      {bool bold = false, bool italic = false, bool center = false, bool underline = false, int size = 24}) {
+      {bool bold = false,
+      bool italic = false,
+      bool center = false,
+      bool right = false,
+      bool underline = false,
+      int size = 24}) {
     final rPr = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'
         '${bold ? '<w:b/>' : ''}${italic ? '<w:i/>' : ''}${underline ? '<w:u w:val="single"/>' : ''}'
         '<w:sz w:val="$size"/><w:szCs w:val="$size"/></w:rPr>';
-    final pPr = '<w:pPr><w:spacing w:before="0" w:after="40"/>${center ? '<w:jc w:val="center"/>' : ''}$rPr</w:pPr>';
+    final jc = center ? '<w:jc w:val="center"/>' : (right ? '<w:jc w:val="right"/>' : '');
+    final pPr = '<w:pPr><w:spacing w:before="0" w:after="40"/>$jc$rPr</w:pPr>';
     final lines = text.split('\n');
     final runs = [
       for (var i = 0; i < lines.length; i++)
@@ -508,7 +582,7 @@ const _xlsxStyles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<border><left style="thin">$_thin</left><right style="thin">$_thin</right><top style="thin">$_thin</top>'
     '<bottom style="thin">$_thin</bottom><diagonal/></border></borders>'
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    '<cellXfs count="7">'
+    '<cellXfs count="10">'
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
     '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
@@ -517,6 +591,9 @@ const _xlsxStyles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
     '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    '<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
+    '<xf numFmtId="3" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 /// Excel column letters: 0 → A, 25 → Z, 26 → AA.

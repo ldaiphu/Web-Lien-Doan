@@ -1,6 +1,11 @@
 # web-lien-doan — Liên đoàn Karate tỉnh Lâm Đồng (Flutter web + Supabase)
 
-Rebuilt from the Canva site https://karatelamdong.my.canva.site/ and the federation's Word brief "Cải thiện và chỉnh sửa trang web liên đoàn" (2026-12). Pages: Trang chủ, Tổng quan (BCH, member search, stats), Giải đấu (VĐV/HLV registrations, cards, results), Thi thăng đai (club-opened exams), Liên hệ, Hồ sơ thành viên, Văn bản (with preview), Quản trị viên (tabs by role). Stand-alone routes: `/xac-nhan/<code>` (certificate QR) and `/trao-huy/<tournament>` (podium second screen), also as `?xac-nhan=` / `?trao-huy=`.
+Rebuilt from the Canva site https://karatelamdong.my.canva.site/ and the federation's Word brief "Cải thiện và chỉnh sửa trang web liên đoàn" (2026-12). Pages: Trang chủ, Tổng quan (BCH, member search, stats), Giải đấu (VĐV/HLV registrations, cards, results), Thi thăng đai (club-opened exams), Liên hệ, Hồ sơ thành viên, Văn bản (with preview), Quản trị viên (tabs by role). Stand-alone routes: `/xac-nhan/<code>` (certificate QR), `/the/<code>` (athlete / official card QR, valid once the club's fee is confirmed) and `/trao-huy/<tournament>` (podium second screen), also as `?xac-nhan=` / `?the=` / `?trao-huy=`. Round 2 of the brief (2026-12-08) added these features:
+- tournament fees (`TournamentFees`);
+- individual and team categories;
+- A6 cards drawn in `card_painter.dart`;
+- `fee_confirmations`;
+- the Chủ tịch role.
 
 Workspace packages:
 - `ui_kit/` — `UIColor`, `AppTextStyle` (Be Vietnam Pro bundled, `package: 'ui_kit'`), responsive helpers (`isWide` >= 900 sidebar, `isPhone` < 700), widgets `App*`.
@@ -10,8 +15,8 @@ Workspace packages:
 
 ## Access model
 - Anonymous visitors: tournaments, results, posts, confirmed exams, `federation_info`, board, stats RPCs, `club_directory`, `verify_certificate`.
-- Club accounts: club code → up to 3 accounts (trưởng CLB / HLV / trợ giảng, scope `full`); tournament code → scope `tournament` (Giải đấu only). RLS via `current_club_id()` / `current_club_scope()`.
-- Staff (`public.admins`): master (max 2, `master_slot`), bch, ke_toan, truyen_thong, thu_ky_giai, tong_thu_ky; capabilities in SQL `has_cap()`. Passwords are never stored: masters reset them.
+- Club accounts: club code → up to 3 accounts (trưởng CLB / HLV / trợ giảng, scope `full`); tournament code → scope `tournament` (Giải đấu only). RLS via `current_club_id()` / `current_club_scope()`. They sign in with a username (`<username>@karatelamdong.test`, see `loginToEmail`); `club_members.contact_email` is only for contact.
+- Staff (`public.admins`): master (max 2, `master_slot`), chu_tich (`president` flag: views and downloads everything, changes nothing), bch, ke_toan, truyen_thong, thu_ky_giai, tong_thu_ky. Capabilities live in SQL `has_cap()`, including `tournament_fees` / `exam_fees`. Files sent by clubs are deleted only by masters (or the sender). Passwords are never stored: masters reset them.
 
 ## Rules
 - Reply to the user in Vietnamese. **Code comments in English.**

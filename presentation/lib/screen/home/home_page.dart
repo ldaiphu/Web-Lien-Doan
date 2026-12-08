@@ -8,7 +8,7 @@ import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Federation slogan (top right of the home page).
+/// Federation slogan (large, on the right of the home page photo).
 const String kSlogan = 'Tinh thần võ đạo – kết nối câu lạc bộ';
 
 /// Landing page: hero, rotating quick news, news feed, upcoming events and a coach guide,
@@ -72,47 +72,91 @@ class HomePage extends StatelessWidget {
   }
 }
 
+/// Karate photo (the federation's own upload, else the built-in artwork) with the
+/// federation name, a large slogan filling the right side, quick links and the news ticker.
 class _Hero extends StatelessWidget {
   const _Hero();
+
+  static const asset = 'assets/images/home_hero.jpg';
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final phone = isPhone(context);
+    final wide = MediaQuery.sizeOf(context).width >= 900;
     final pad = contentPadding(context);
+    final hero = state.federation.heroPath;
+    final fallback = Image.asset(asset, fit: BoxFit.cover, alignment: const Alignment(-0.55, 0));
+    final image = hero == null
+        ? fallback
+        : Image.network(
+            state.publicImageUrl(hero),
+            fit: BoxFit.cover,
+            alignment: const Alignment(-0.4, 0),
+            errorBuilder: (_, _, _) => fallback,
+          );
+    final buttons = Wrap(spacing: 10, runSpacing: 10, alignment: wide ? WrapAlignment.end : WrapAlignment.start, children: [
+      AppButton(label: 'Lịch giải đấu', icon: Icons.emoji_events_outlined, onPressed: () => state.go(AppPage.tournaments)),
+      AppOutlineButton(label: 'Thi thăng đai', icon: Icons.workspace_premium_outlined, onPressed: () => state.go(AppPage.exams)),
+      AppOutlineButton(label: 'Tìm câu lạc bộ', icon: Icons.contact_phone_outlined, onPressed: () => state.go(AppPage.contact)),
+      if (!state.hasDataAccess)
+        AppOutlineButton(
+          label: 'Đăng ký tài khoản',
+          icon: Icons.person_add_alt_1_outlined,
+          onPressed: () => showAccessDialog(context, register: true),
+        ),
+    ]);
+    final text = Column(
+      crossAxisAlignment: wide ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG',
+          textAlign: wide ? TextAlign.right : TextAlign.left,
+          style: AppTextStyle.eyebrow.copyWith(color: UIColor.white, fontSize: phone ? 12 : 14, letterSpacing: phone ? 1.6 : 3),
+        ),
+        const SizedBox(height: 12),
+        Container(width: 64, height: 4, decoration: BoxDecoration(color: UIColor.red, borderRadius: BorderRadius.circular(2))),
+        const SizedBox(height: 14),
+        _Slogan(phone: phone, wide: wide),
+        SizedBox(height: phone ? 20 : 28),
+        buttons,
+      ],
+    );
     return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: phone ? 360 : 430),
+      constraints: BoxConstraints(minHeight: phone ? 420 : 470),
       child: Stack(children: [
-        Positioned.fill(child: Image.asset('assets/images/home_hero.jpg', fit: BoxFit.cover, alignment: Alignment.center)),
-        const Positioned.fill(
+        Positioned.fill(child: image),
+        Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [UIColor.heroFadeStrong, UIColor.heroFadeWeak], stops: [0, 0.8]),
+              gradient: wide
+                  ? const LinearGradient(
+                      colors: [UIColor.heroShadeClear, UIColor.heroShadeSoft, UIColor.heroShade],
+                      stops: [0.05, 0.42, 0.75],
+                    )
+                  : const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [UIColor.heroShadeClear, UIColor.heroShadeSoft, UIColor.heroShade],
+                      stops: [0, 0.3, 0.62],
+                    ),
             ),
           ),
         ),
+        if (state.isMaster)
+          Positioned(top: 12, right: pad, child: const _HeroImageButton()),
         Padding(
-          padding: EdgeInsets.fromLTRB(pad, phone ? 18 : 26, pad, 18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Align(alignment: Alignment.topRight, child: _Slogan(compact: phone)),
-            SizedBox(height: phone ? 18 : 30),
-            Text(
-              'LIÊN ĐOÀN KARATE\nTỈNH LÂM ĐỒNG',
-              style: AppTextStyle.banner.copyWith(fontSize: phone ? 26 : 38, letterSpacing: phone ? 1.5 : 4),
-            ),
-            const SizedBox(height: 22),
-            Wrap(spacing: 10, runSpacing: 10, children: [
-              AppButton(label: 'Lịch giải đấu', icon: Icons.emoji_events_outlined, onPressed: () => state.go(AppPage.tournaments)),
-              AppOutlineButton(label: 'Thi thăng đai', icon: Icons.workspace_premium_outlined, onPressed: () => state.go(AppPage.exams)),
-              AppOutlineButton(label: 'Tìm câu lạc bộ', icon: Icons.contact_phone_outlined, onPressed: () => state.go(AppPage.contact)),
-              if (!state.hasDataAccess)
-                AppOutlineButton(
-                  label: 'Đăng ký tài khoản',
-                  icon: Icons.person_add_alt_1_outlined,
-                  onPressed: () => showAccessDialog(context, register: true),
-                ),
-            ]),
-            SizedBox(height: phone ? 26 : 48),
+          padding: EdgeInsets.fromLTRB(pad, phone ? 150 : 48, pad, 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (wide)
+              Row(children: [
+                const Spacer(flex: 4),
+                Expanded(flex: 6, child: text),
+              ])
+            else
+              text,
+            SizedBox(height: phone ? 24 : 40),
             const _NewsTicker(),
           ]),
         ),
@@ -121,32 +165,72 @@ class _Hero extends StatelessWidget {
   }
 }
 
-/// The slogan on a translucent ribbon in the hero's top-right corner.
+/// The slogan in large type, on two lines ("TINH THẦN VÕ ĐẠO" / "KẾT NỐI CÂU LẠC BỘ").
 class _Slogan extends StatelessWidget {
-  final bool compact;
+  final bool phone;
+  final bool wide;
 
-  const _Slogan({required this.compact});
+  const _Slogan({required this.phone, required this.wide});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 16, vertical: compact ? 7 : 9),
-        decoration: BoxDecoration(
-          color: UIColor.white.withValues(alpha: 0.86),
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: UIColor.redLine),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.sports_martial_arts_rounded, size: compact ? 15 : 17, color: UIColor.red),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              kSlogan.toUpperCase(),
-              style: AppTextStyle.eyebrow.copyWith(fontSize: compact ? 10.5 : 12, color: UIColor.redText),
-              textAlign: TextAlign.right,
-            ),
+  Widget build(BuildContext context) {
+    final lines = kSlogan.toUpperCase().split(' – ');
+    final width = MediaQuery.sizeOf(context).width;
+    final size = phone ? 30.0 : (width >= 1300 ? 56.0 : (width >= 1000 ? 48.0 : 40.0));
+    return Text.rich(
+      TextSpan(children: [
+        for (final (i, l) in lines.indexed)
+          TextSpan(
+            text: i == 0 ? l : '\n$l',
+            style: AppTextStyle.heroSlogan.copyWith(fontSize: size, color: i == 0 ? UIColor.white : UIColor.focus),
           ),
-        ]),
-      );
+      ]),
+      textAlign: wide ? TextAlign.right : TextAlign.left,
+    );
+  }
+}
+
+/// Master only: replace the hero photo (or go back to the built-in one).
+class _HeroImageButton extends StatefulWidget {
+  const _HeroImageButton();
+
+  @override
+  State<_HeroImageButton> createState() => _HeroImageButtonState();
+}
+
+class _HeroImageButtonState extends State<_HeroImageButton> {
+  bool _busy = false;
+
+  Future<void> _change({required bool reset}) async {
+    final state = AppScope.read(context);
+    PickedImage? img;
+    if (!reset) {
+      img = await pickImageFile(context, maxWidth: 2600, maxHeight: 1600);
+      if (img == null || !mounted) return;
+    }
+    setState(() => _busy = true);
+    await runWithFeedback(
+      context,
+      () => state.saveHeroImage(img),
+      success: reset ? 'Đã dùng lại ảnh nền mặc định.' : 'Đã đổi ảnh nền trang chủ.',
+    );
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final custom = AppScope.of(context).federation.heroPath != null;
+    return Wrap(spacing: 8, children: [
+      AppOutlineButton(
+        label: 'Đổi ảnh nền',
+        icon: Icons.wallpaper_rounded,
+        compact: true,
+        loading: _busy,
+        onPressed: () => _change(reset: false),
+      ),
+      if (custom) AppOutlineButton(label: 'Ảnh mặc định', compact: true, onPressed: _busy ? null : () => _change(reset: true)),
+    ]);
+  }
 }
 
 /// Floating "Liên hệ nhận mã HLV" button: fanpage, Zalo and phone of the federation.

@@ -41,8 +41,16 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   PickedImage? _portrait;
   bool _removePortrait = false;
 
-  /// Up to three certificates: saved storage paths (String) or new images (PickedImage).
+  /// Up to three certificates: saved storage paths (String) or new images (PickedImage),
+  /// each with its A4 frame (true = portrait).
   late final List<Object> _certificates = [...?widget.athlete?.certificatePaths];
+  late final List<bool> _portraitFrames = [
+    for (var i = 0; i < _certificates.length; i++) widget.athlete!.isPortraitCertificate(i),
+  ];
+
+  /// The federation's decision founding the club (required for a Trưởng CLB).
+  PickedImage? _decision;
+  bool _removeDecision = false;
   bool _saving = false;
   String? _error;
 
@@ -73,6 +81,12 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
       setState(() => _error = 'Vui lòng ghi rõ chức vụ "Khác".');
       return;
     }
+    final hasDecision = _decision != null || (!_removeDecision && widget.athlete?.clubDecisionPath != null);
+    final newHead = widget.athlete == null || widget.athlete!.position != MemberPosition.clubHead;
+    if (_position == MemberPosition.clubHead && !hasDecision && newHead) {
+      setState(() => _error = 'Trưởng CLB cần ảnh chụp quyết định thành lập câu lạc bộ của liên đoàn (khổ A4 dọc).');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -91,10 +105,13 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           beltCertificateDate: parseDate(_certDate.text),
           position: _position,
           positionOther: _positionOther.text,
+          certificatePortrait: _portraitFrames,
         ),
         portrait: _portrait,
         removePortrait: _removePortrait,
         certificates: _certificates,
+        clubDecision: _decision,
+        removeClubDecision: _removeDecision,
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -102,6 +119,68 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Frame of slot [i] (a new slot follows the last choice, landscape by default).
+  bool _isPortrait(int i) => i < _portraitFrames.length ? _portraitFrames[i] : false;
+
+  Future<void> _pickCertificate(int i, PickedImage img) async {
+    // Choose the frame from the picture itself (taller than wide = A4 portrait).
+    var portrait = _isPortrait(i);
+    try {
+      final decoded = await decodeImageFromList(img.bytes);
+      portrait = decoded.height > decoded.width;
+      decoded.dispose();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      if (i < _certificates.length) {
+        _certificates[i] = img;
+        _portraitFrames[i] = portrait;
+      } else {
+        _certificates.add(img);
+        _portraitFrames.add(portrait);
+      }
+    });
+  }
+
+  Widget _certificateSlot(int i) {
+    final has = i < _certificates.length;
+    final portrait = _isPortrait(i);
+    return SizedBox(
+      width: 330,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (has) ...[
+          SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text('A4 ngang', style: AppTextStyle.label)),
+              ButtonSegment(value: true, label: Text('A4 dọc', style: AppTextStyle.label)),
+            ],
+            selected: {portrait},
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => setState(() => _portraitFrames[i] = v.first),
+          ),
+          const SizedBox(height: 6),
+        ],
+        ImagePickField(
+          label: 'Giấy chứng nhận ${i + 1}',
+          frameText: portrait ? 'A4 dọc' : 'A4 ngang',
+          width: portrait ? 120 : 170,
+          height: portrait ? 170 : 120,
+          fit: BoxFit.contain,
+          picked: has && _certificates[i] is PickedImage ? _certificates[i] as PickedImage : null,
+          existingPath: has && _certificates[i] is String ? _certificates[i] as String : null,
+          onPicked: (img) => _pickCertificate(i, img),
+          onRemove: () => setState(() {
+            if (has) {
+              _certificates.removeAt(i);
+              _portraitFrames.removeAt(i);
+            }
+          }),
+          camera: portrait ? CameraGuide.documentPortrait : CameraGuide.document,
+        ),
+      ]),
+    );
   }
 
   @override
@@ -154,6 +233,28 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
             else
               const SizedBox(),
           ]),
+          if (_position == MemberPosition.clubHead) ...[
+            const SizedBox(height: 16),
+            ImagePickField(
+              label: 'Quyết định thành lập CLB của liên đoàn * (ảnh chụp, khổ A4 dọc)',
+              frameText: 'A4 dọc',
+              width: 120,
+              height: 170,
+              fit: BoxFit.contain,
+              picked: _decision,
+              existingPath: _removeDecision ? null : widget.athlete?.clubDecisionPath,
+              onPicked: (img) => setState(() {
+                _decision = img;
+                _removeDecision = false;
+              }),
+              onRemove: () => setState(() {
+                _decision = null;
+                _removeDecision = true;
+              }),
+              camera: CameraGuide.documentPortrait,
+              note: 'Bắt buộc khi thêm Trưởng CLB: chụp rõ toàn bộ quyết định của Liên đoàn Karate tỉnh Lâm Đồng.',
+            ),
+          ],
           const SizedBox(height: 16),
           FormRow(children: [
             AppTextField(label: 'Số điện thoại', controller: _phone, keyboardType: TextInputType.phone, maxLength: 30),
@@ -202,26 +303,10 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
             ),
           ]),
           const SizedBox(height: 18),
-          Text('Giấy chứng nhận (tối đa 3 giấy cao nhất · khung A4 ngang)', style: AppTextStyle.label),
+          Text('Giấy chứng nhận (tối đa 3 giấy cao nhất · khung A4 ngang hoặc dọc)', style: AppTextStyle.label),
           const SizedBox(height: 8),
           Wrap(spacing: 12, runSpacing: 12, children: [
-            for (var i = 0; i < _certificates.length + 1 && i < 3; i++)
-              SizedBox(
-                width: 330,
-                child: ImagePickField(
-                  label: 'Giấy chứng nhận ${i + 1}',
-                  frameText: 'A4 ngang',
-                  width: 170,
-                  height: 120,
-                  picked: i < _certificates.length && _certificates[i] is PickedImage ? _certificates[i] as PickedImage : null,
-                  existingPath: i < _certificates.length && _certificates[i] is String ? _certificates[i] as String : null,
-                  onPicked: (img) => setState(() => i < _certificates.length ? _certificates[i] = img : _certificates.add(img)),
-                  onRemove: () => setState(() {
-                    if (i < _certificates.length) _certificates.removeAt(i);
-                  }),
-                  camera: CameraGuide.document,
-                ),
-              ),
+            for (var i = 0; i < _certificates.length + 1 && i < 3; i++) _certificateSlot(i),
           ]),
           const SizedBox(height: 6),
           Text('Ảnh được lưu trên máy chủ, chỉ câu lạc bộ của bạn và liên đoàn xem được.', style: AppTextStyle.small),
@@ -356,7 +441,7 @@ class _AthleteDetailDialog extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               a.certificatePaths.isEmpty
-                  ? 'Chưa tải giấy chứng nhận. Bấm “Chỉnh sửa” để chụp hoặc tải tối đa 3 giấy (A4 ngang).'
+                  ? 'Chưa tải giấy chứng nhận. Bấm “Chỉnh sửa” để chụp hoặc tải tối đa 3 giấy (A4 ngang hoặc dọc).'
                   : 'Bấm vào ảnh để xem lớn, phóng to bằng hai ngón tay hoặc con lăn chuột.',
               style: AppTextStyle.muted,
             ),
@@ -366,12 +451,44 @@ class _AthleteDetailDialog extends StatelessWidget {
                 for (final (i, path) in a.certificatePaths.indexed)
                   InkWell(
                     onTap: () => showImageViewer(context, path, 'Giấy chứng nhận ${i + 1}'),
-                    child: StorageImage(path: path, width: 170, height: 120, placeholder: 'Giấy ${i + 1}', radius: 6),
+                    child: StorageImage(
+                      path: path,
+                      width: a.isPortraitCertificate(i) ? 120 : 170,
+                      height: a.isPortraitCertificate(i) ? 170 : 120,
+                      fit: BoxFit.contain,
+                      placeholder: 'Giấy ${i + 1}',
+                      radius: 6,
+                    ),
                   ),
               ]),
             ],
           ]),
         ),
+        if (a.position == MemberPosition.clubHead) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: UIColor.surfaceSoft,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: UIColor.line),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Quyết định thành lập câu lạc bộ', style: AppTextStyle.h3),
+              const SizedBox(height: 6),
+              if (a.clubDecisionPath == null)
+                Text('Chưa tải ảnh quyết định thành lập CLB của liên đoàn (khổ A4 dọc).', style: AppTextStyle.muted.copyWith(color: UIColor.redText))
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: InkWell(
+                    onTap: () => showImageViewer(context, a.clubDecisionPath!, 'Quyết định thành lập CLB'),
+                    child: StorageImage(path: a.clubDecisionPath, width: 120, height: 170, fit: BoxFit.contain, placeholder: 'A4 dọc', radius: 6),
+                  ),
+                ),
+            ]),
+          ),
+        ],
         const SizedBox(height: 20),
         _Achievements(athlete: a),
       ]),

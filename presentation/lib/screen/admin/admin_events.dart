@@ -81,7 +81,7 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
           padding: const EdgeInsets.all(20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             AppSectionHeader(
-              title: 'Danh sách tổng vận động viên đăng ký',
+              title: 'Danh sách tổng đăng ký (vận động viên và cán bộ đơn vị)',
               note: '${rows.length} / ${all.length} đăng ký',
               trailing: tournament == null
                   ? Text('Chọn một giải để xuất danh sách', style: AppTextStyle.small)
@@ -130,7 +130,12 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                   ]),
                   Text(state.clubName(r.clubId)),
                   Text(state.tournamentById(r.tournamentId)?.name ?? 'Giải đấu đã xóa'),
-                  Text(r.category),
+                  Text(switch (state.tournamentById(r.tournamentId)) {
+                    _ when r.isCoach => 'Cán bộ: ${r.category}',
+                    final t? when t.isTeam(r.category) => '${t.categoryLabel(r.category)} · Đội ${r.teamNo ?? 1}',
+                    final t? => t.categoryLabel(r.category),
+                    null => r.category,
+                  }),
                   Text(formatDate(r.createdAt?.toLocal())),
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     AppIconButton(
@@ -255,6 +260,15 @@ class _ExamsAdminState extends State<ExamsAdmin> {
                 '$applications đơn · $resultFiles file kết quả',
                 style: AppTextStyle.small,
               ),
+              if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed)
+                Builder(builder: (context) {
+                  final ids = {for (final x in entries) x.clubId};
+                  final paid = ids.where((c) => state.feeConfirmed(FeeKind.exam, e.id, c)).length;
+                  return Text(
+                    'Lệ phí thăng đai: $paid/${ids.length} CLB đã xác nhận',
+                    style: AppTextStyle.small.copyWith(color: paid < ids.length ? UIColor.redText : UIColor.success),
+                  );
+                }),
               if (e.resultsDue != null && e.status == ExamStatus.confirmed)
                 Text(
                   'Hạn gửi file kết quả: ${formatDateTime(e.resultsDue)}${e.resultsOpen ? '' : ' (đã hết hạn)'}',
@@ -264,17 +278,24 @@ class _ExamsAdminState extends State<ExamsAdmin> {
             ]),
           ),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            if (e.status == ExamStatus.proposed || e.status == ExamStatus.rejected)
+            if (state.canManageExams && (e.status == ExamStatus.proposed || e.status == ExamStatus.rejected))
               AppButton(label: 'Xác nhận kỳ thi', icon: Icons.verified_outlined, onPressed: () => showConfirmExamDialog(context, e)),
-            if (e.status == ExamStatus.proposed)
+            if (state.canManageExams && e.status == ExamStatus.proposed)
               AppOutlineButton(label: 'Không duyệt', compact: true, danger: true, onPressed: () => rejectExam(context, e)),
             AppOutlineButton(
-              label: e.status == ExamStatus.confirmed ? 'Chấm kết quả' : 'Danh sách',
+              label: e.status == ExamStatus.confirmed && state.canManageExams ? 'Chấm kết quả' : 'Danh sách',
               icon: Icons.fact_check_outlined,
               compact: true,
               onPressed: () => state.openExam(e.id!),
             ),
-            if (e.status == ExamStatus.confirmed) ...[
+            if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed)
+              AppOutlineButton(
+                label: 'Lệ phí thăng đai',
+                icon: Icons.payments_outlined,
+                compact: true,
+                onPressed: () => showDialog(context: context, builder: (_) => ExamFeesDialog(examId: e.id!)),
+              ),
+            if (state.canManageExams && e.status == ExamStatus.confirmed) ...[
               AppOutlineButton(
                 label: 'Hạn gửi kết quả',
                 icon: Icons.event_outlined,
@@ -296,12 +317,85 @@ class _ExamsAdminState extends State<ExamsAdmin> {
                 compact: true,
                 onPressed: () => showExamCertificates(context, e),
               ),
-            if (e.status != ExamStatus.completed)
+            if (state.canManageExams && e.status != ExamStatus.completed)
               AppOutlineButton(label: 'Sửa', compact: true, onPressed: () => showExamFormDialog(context, exam: e)),
-            AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => _delete(e)),
+            if (state.canManageExams) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => _delete(e)),
           ]),
         ],
       ),
+    );
+  }
+}
+
+/// Belt-exam fees per club: kế toán confirms full payment, then the belt certificates'
+/// QR codes of that club become valid.
+class ExamFeesDialog extends StatelessWidget {
+  final String examId;
+
+  const ExamFeesDialog({super.key, required this.examId});
+
+  Future<void> _toggle(BuildContext context, BeltExam e, String clubId, bool paid) async {
+    final state = AppScope.read(context);
+    final club = state.clubName(clubId);
+    final ok = await confirmDialog(
+      context,
+      title: paid ? 'Hủy xác nhận lệ phí' : 'Xác nhận lệ phí thăng đai',
+      message: paid
+          ? 'Hủy xác nhận lệ phí thi thăng đai của $club? Mã QR trên giấy chứng nhận đai của đơn vị sẽ báo chưa hợp lệ.'
+          : '$club đã nộp đủ lệ phí thi thăng đai ${e.name}? Mã QR trên giấy chứng nhận đai của đơn vị sẽ hợp lệ.',
+      confirmLabel: paid ? 'Hủy xác nhận' : 'Xác nhận',
+    );
+    if (!ok || !context.mounted) return;
+    await runWithFeedback(
+      context,
+      () => paid ? state.cancelFee(FeeKind.exam, e.id!, clubId) : state.confirmFee(FeeKind.exam, e.id!, clubId),
+      success: paid ? 'Đã hủy xác nhận lệ phí của $club.' : 'Đã xác nhận lệ phí của $club.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final e = state.examById(examId);
+    if (e == null) return AppDialog(title: 'Lệ phí thăng đai', body: Text('Không tìm thấy kỳ thi.', style: AppTextStyle.muted));
+    final entries = state.examEntries.where((x) => x.examId == e.id).toList();
+    final clubs = {for (final x in entries) x.clubId}.toList()..sort((a, b) => compareVi(state.clubName(a), state.clubName(b)));
+    final canConfirm = state.canConfirmExamFees;
+    return AppDialog(
+      title: 'Lệ phí thi thăng đai',
+      subtitle: '${e.name} · ngày thi ${formatDate(e.examDate)}',
+      maxWidth: 820,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+          'Mã QR trên giấy chứng nhận thăng đai chỉ hợp lệ sau khi kế toán xác nhận câu lạc bộ đã nộp đủ lệ phí thi.'
+          '${canConfirm ? '' : ' Chế độ chỉ xem.'}',
+          style: AppTextStyle.small,
+        ),
+        const SizedBox(height: 10),
+        if (clubs.isEmpty)
+          Text('Kỳ thi chưa có thí sinh.', style: AppTextStyle.muted)
+        else
+          AppTable(
+            minWidth: 640,
+            columnWidths: const {0: FlexColumnWidth(5), 1: FlexColumnWidth(2), 2: FlexColumnWidth(2), 3: FlexColumnWidth(4)},
+            columns: const ['Câu lạc bộ', 'Thí sinh', 'Đạt', 'Lệ phí'],
+            rows: [
+              for (final c in clubs)
+                [
+                  Text(state.clubName(c), style: AppTextStyle.bodyStrong),
+                  Text('${entries.where((x) => x.clubId == c).length}'),
+                  Text('${entries.where((x) => x.clubId == c && x.result == ExamResult.passed).length}'),
+                  Builder(builder: (context) {
+                    final paid = state.feeConfirmed(FeeKind.exam, e.id, c);
+                    if (!canConfirm) return AppPill(paid ? 'Đã nộp đủ' : 'Chưa xác nhận', red: !paid);
+                    return paid
+                        ? AppOutlineButton(label: 'Đã nộp · Hủy', icon: Icons.verified_outlined, compact: true, onPressed: () => _toggle(context, e, c, true))
+                        : AppButton(label: 'Xác nhận đã nộp đủ', onPressed: () => _toggle(context, e, c, false));
+                  }),
+                ],
+            ],
+          ),
+      ]),
     );
   }
 }

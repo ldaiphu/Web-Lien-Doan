@@ -159,7 +159,16 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
           ),
           const SizedBox(height: 14),
           FormRow(children: [
-            AppTextField(label: 'Chức vụ trong BCH', controller: _title, hint: 'VD: Chủ tịch, Phó Chủ tịch', maxLength: 120),
+            AppDropdown<String>(
+              label: 'Chức vụ trong BCH (xếp tầng kim tự tháp)',
+              value: _title.text.trim().isEmpty ? null : _title.text.trim(),
+              hint: 'Chọn chức vụ',
+              items: [
+                for (final t in kBoardTitles) (t, t),
+                if (_title.text.trim().isNotEmpty && !kBoardTitles.contains(_title.text.trim())) (_title.text.trim(), _title.text.trim()),
+              ],
+              onChanged: (v) => setState(() => _title.text = v ?? ''),
+            ),
             AppTextField(label: 'Thứ tự hiển thị', controller: _order, keyboardType: TextInputType.number, maxLength: 4),
           ]),
           const SizedBox(height: 14),

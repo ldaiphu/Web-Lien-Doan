@@ -43,10 +43,12 @@ abstract class LienDoanRepository {
   Future<SessionInfo> signIn(String login, String password);
 
   /// Creates a club account bound to the club of [clubCode]; returns the club name.
+  /// The account signs in with [username]; [email] is only kept for contact.
   /// [position] is required for the club code (trưởng CLB / HLV / trợ giảng) and ignored
   /// for a tournament-only code.
   Future<String> registerCoach({
-    required String email,
+    required String username,
+    String? email,
     required String password,
     required String fullName,
     String? phone,
@@ -165,6 +167,14 @@ abstract class LienDoanRepository {
   Future<List<Certificate>> certificates();
   Future<Certificate?> verifyCertificate(String code);
 
+  /// Athlete / official card behind a card QR code (null when unknown).
+  Future<CardCheck?> verifyCard(String code);
+
+  // fees ("đã đóng đủ lệ phí")
+  Future<List<FeeConfirmation>> feeConfirmations();
+  Future<void> confirmFee(FeeConfirmation confirmation);
+  Future<void> cancelFee(FeeKind kind, String eventId, String clubId);
+
   // notifications
   Future<List<AppNotification>> notifications();
   Future<void> markNotificationsRead(List<int> ids);
@@ -187,6 +197,9 @@ abstract class LienDoanRepository {
   Future<void> updateClubContact(ClubContact contact);
   Future<FederationInfo> federationInfo();
   Future<void> saveFederationInfo(FederationInfo info);
+
+  /// Home page background (public-media path), null = default image.
+  Future<void> saveHeroImage(String? path);
 }
 
 class SupabaseLienDoanRepository implements LienDoanRepository {
@@ -277,7 +290,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<String> registerCoach({
-    required String email,
+    required String username,
+    String? email,
     required String password,
     required String fullName,
     String? phone,
@@ -286,7 +300,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   }) =>
       _guard(() async {
         final res = await _db.functions.invoke('register-coach', body: {
-          'email': email.trim(),
+          'username': username.trim().toLowerCase(),
+          'email': email?.trim(),
           'password': password,
           'full_name': fullName.trim(),
           'phone': phone?.trim(),
@@ -577,7 +592,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<Coach>> coaches() => _guard(() async {
-        final rows = await _db.rpc('list_club_accounts') as List;
+        final rows = await _db.rpc('list_member_accounts') as List;
         return rows.cast<Map<String, dynamic>>().map(Coach.fromJson).toList();
       });
 
@@ -723,9 +738,36 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<Certificate?> verifyCertificate(String code) => _guard(() async {
-        final rows = await _db.rpc('verify_certificate', params: {'p_code': code.trim()}) as List;
+        final rows = await _db.rpc('check_certificate', params: {'p_code': code.trim()}) as List;
         return rows.isEmpty ? null : Certificate.fromJson(rows.first as Map<String, dynamic>);
       });
+
+  @override
+  Future<CardCheck?> verifyCard(String code) => _guard(() async {
+        final j = await _db.rpc('verify_card', params: {'p_code': code.trim()});
+        return j is Map ? CardCheck.fromJson(j.cast<String, dynamic>()) : null;
+      });
+
+  // ------------------------------------------------------------ fees
+
+  @override
+  Future<List<FeeConfirmation>> feeConfirmations() => _guard(() async {
+        if (_db.auth.currentUser == null) return const <FeeConfirmation>[];
+        final rows = await _db.from('fee_confirmations').select();
+        return rows.map(FeeConfirmation.fromJson).toList();
+      });
+
+  @override
+  Future<void> confirmFee(FeeConfirmation c) =>
+      _guard(() => _db.from('fee_confirmations').upsert(c.toJson(), onConflict: 'kind,event_id,club_id'));
+
+  @override
+  Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _guard(() => _db
+      .from('fee_confirmations')
+      .delete()
+      .eq('kind', kind.value)
+      .eq('event_id', eventId)
+      .eq('club_id', clubId));
 
   // ------------------------------------------------------------ notifications
 
@@ -849,6 +891,11 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<void> saveFederationInfo(FederationInfo info) => _guard(() => _db
       .from('federation_info')
       .update({...info.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
+
+  @override
+  Future<void> saveHeroImage(String? path) => _guard(() => _db
+      .from('federation_info')
+      .update({'hero_path': path, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
 
   String _randomId() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 

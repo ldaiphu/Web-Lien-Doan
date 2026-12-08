@@ -10,7 +10,8 @@ import 'package:ui_kit/ui_kit.dart';
 /// What the camera is framing: a 3×4 portrait or an A4 certificate.
 enum CameraGuide {
   portrait(3 / 4, 'Chụp ảnh chân dung', 'Đặt khuôn mặt vào khung oval, nhìn thẳng, đủ sáng.'),
-  document(297 / 210, 'Chụp giấy chứng nhận', 'Đặt giấy chứng nhận (A4 ngang) vừa khung, giữ máy thẳng và đủ sáng.');
+  document(297 / 210, 'Chụp giấy chứng nhận', 'Đặt giấy chứng nhận (A4 ngang) vừa khung, giữ máy thẳng và đủ sáng.'),
+  documentPortrait(210 / 297, 'Chụp giấy tờ khổ A4 dọc', 'Đặt giấy (A4 dọc) vừa khung, giữ máy thẳng và đủ sáng.');
 
   final double aspect;
   final String title;

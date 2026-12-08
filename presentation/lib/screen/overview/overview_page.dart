@@ -4,6 +4,7 @@ import 'package:presentation/screen/admin/board_admin.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/files.dart';
+import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -145,8 +146,6 @@ class _BoardSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final width = MediaQuery.sizeOf(context).width;
-    final cols = width < 700 ? 1 : (width < 1250 ? 2 : 3);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
         title: 'Ban chấp hành liên đoàn',
@@ -172,8 +171,55 @@ class _BoardSection extends StatelessWidget {
           ),
         )
       else
-        ResponsiveGrid(columns: cols, children: [for (final m in state.board) BoardMemberCard(m)]),
+        const BoardPyramid(),
     ]);
+  }
+}
+
+/// Inside one tier: the admin's order first, then vice-chairmen before the general secretary, then by name.
+int _pyramidOrder(BoardMember a, BoardMember b) {
+  int secretary(BoardMember m) => (m.title ?? '').toLowerCase().contains('tổng thư ký') ? 1 : 0;
+  if (a.sortOrder != b.sortOrder) return a.sortOrder.compareTo(b.sortOrder);
+  if (secretary(a) != secretary(b)) return secretary(a).compareTo(secretary(b));
+  return compareVi(a.fullName, b.fullName);
+}
+
+/// The board as a pyramid: chairman on top, vice-chairmen and the general secretary
+/// below, then the other members.
+class BoardPyramid extends StatelessWidget {
+  const BoardPyramid({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return LayoutBuilder(builder: (context, box) {
+      final phone = box.maxWidth < 640;
+      final cardWidth = phone ? box.maxWidth : (box.maxWidth - 2 * 14) / 3;
+      final tiers = [
+        for (final tier in BoardTier.values) (tier, state.board.where((m) => m.tier == tier).toList()..sort(_pyramidOrder)),
+      ].where((t) => t.$2.isNotEmpty).toList();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (i, (tier, members)) in tiers.indexed) ...[
+          if (i > 0)
+            const Center(
+              child: SizedBox(height: 22, child: VerticalDivider(width: 2, thickness: 2, color: UIColor.redLine)),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(tier.label.toUpperCase(), textAlign: TextAlign.center, style: AppTextStyle.eyebrow),
+          ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 14,
+            runSpacing: 14,
+            children: [
+              for (final m in members)
+                SizedBox(width: cardWidth, child: BoardMemberCard(m, highlight: tier == BoardTier.chairman)),
+            ],
+          ),
+        ],
+      ]);
+    });
   }
 }
 
@@ -181,7 +227,10 @@ class _BoardSection extends StatelessWidget {
 class BoardMemberCard extends StatelessWidget {
   final BoardMember member;
 
-  const BoardMemberCard(this.member, {super.key});
+  /// Red outline (the chairman at the top of the pyramid).
+  final bool highlight;
+
+  const BoardMemberCard(this.member, {super.key, this.highlight = false});
 
   @override
   Widget build(BuildContext context) {
@@ -189,8 +238,14 @@ class BoardMemberCard extends StatelessWidget {
     final m = member;
     final phones = phoneNumbers(m.phone);
     final placeholder = AppImagePlaceholder(width: 84, height: 112, text: '3×4');
-    return AppPanel(
+    return Container(
       padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: UIColor.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: highlight ? UIColor.red : UIColor.line, width: highlight ? 1.5 : 1),
+        boxShadow: const [BoxShadow(color: UIColor.shadow, blurRadius: 18, offset: Offset(0, 5))],
+      ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
@@ -244,8 +299,8 @@ class _Line extends StatelessWidget {
 
 // ------------------------------------------------------------------ member search
 
-/// "Tra cứu thành viên": photo, name, position, birth year, club, belt and achievements;
-/// the phone only for club accounts and staff.
+/// "Tra cứu thành viên": results show the photo, name and birth year; a click opens the
+/// public profile (no phone number, no certificate data).
 class MemberSearchSection extends StatefulWidget {
   const MemberSearchSection({super.key});
 
@@ -292,7 +347,7 @@ class _MemberSearchSectionState extends State<MemberSearchSection> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const AppSectionHeader(
         title: 'Tra cứu thành viên',
-        note: 'Tìm theo họ tên hoặc tên câu lạc bộ (không cần gõ dấu).',
+        note: 'Tìm theo họ tên hoặc tên câu lạc bộ (không cần gõ dấu). Bấm vào một người để xem hồ sơ.',
       ),
       const SizedBox(height: 14),
       AppPanel(
@@ -327,7 +382,13 @@ class _MemberSearchSectionState extends State<MemberSearchSection> {
             else ...[
               Text('${found.length} kết quả${found.length >= 40 ? ' (hiển thị 40 kết quả đầu)' : ''}', style: AppTextStyle.small),
               const SizedBox(height: 10),
-              for (final m in found) _MemberResult(m),
+              LayoutBuilder(builder: (context, box) {
+                final cols = box.maxWidth >= 900 ? 4 : (box.maxWidth >= 560 ? 3 : 2);
+                final w = (box.maxWidth - (cols - 1) * 10) / cols;
+                return Wrap(spacing: 10, runSpacing: 10, children: [
+                  for (final m in found) SizedBox(width: w, child: _MemberTile(m)),
+                ]);
+              }),
             ],
           ],
         ]),
@@ -336,60 +397,87 @@ class _MemberSearchSectionState extends State<MemberSearchSection> {
   }
 }
 
-class _MemberResult extends StatelessWidget {
+/// Photo, name and birth year; opens the public profile.
+class _MemberTile extends StatelessWidget {
   final MemberSearchResult m;
 
-  const _MemberResult(this.m);
+  const _MemberTile(this.m);
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: UIColor.white,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => showDialog(context: context, builder: (_) => _MemberProfileDialog(m)),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              StorageImage(path: m.portraitPath, width: 48, height: 64, placeholder: '3×4', radius: 6),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(m.fullName, style: AppTextStyle.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text('Năm sinh ${m.birthYear}', style: AppTextStyle.small),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Public profile from the member search: no phone number and no certificate data.
+class _MemberProfileDialog extends StatelessWidget {
+  final MemberSearchResult m;
+
+  const _MemberProfileDialog(this.m);
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final phones = phoneNumbers(m.phone);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(12)),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        StorageImage(path: m.portraitPath, width: 72, height: 96, placeholder: '3×4', radius: 8),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text(m.fullName, style: AppTextStyle.h3),
-              AppPill(m.positionLabel, red: m.position.isStaffOfClub),
-            ]),
-            const SizedBox(height: 6),
-            Text('Năm sinh ${m.birthYear}${m.gender == null ? '' : ' · ${m.gender}'} · ${m.clubName}', style: AppTextStyle.muted),
-            const SizedBox(height: 6),
-            if (m.beltRank != null) BeltBadge(m.beltRank),
-            if (state.canSeePhones && m.phone != null) ...[
-              const SizedBox(height: 6),
-              InkWell(
-                onTap: phones.isEmpty ? null : () => openUrl(telUrl(phones.first)),
-                child: _Line(Icons.call_outlined, m.phone!),
-              ),
-            ],
-            if (m.achievements.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text('Thành tích', style: AppTextStyle.label),
-              const SizedBox(height: 4),
-              for (final a in m.achievements.take(6))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    MedalDot(a.medal),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        '${a.medal.label} · ${a.eventName}${a.category == null ? '' : ' · ${a.category}'}',
-                        style: AppTextStyle.small,
-                      ),
-                    ),
-                  ]),
+    final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(m.fullName, style: AppTextStyle.h2),
+      const SizedBox(height: 6),
+      AppPill(m.positionLabel, red: m.position.isStaffOfClub),
+      const SizedBox(height: 10),
+      _Line(Icons.cake_outlined, 'Năm sinh ${m.birthYear}${m.gender == null ? '' : ' · ${m.gender}'}'),
+      const SizedBox(height: 4),
+      _Line(Icons.groups_outlined, m.clubName),
+      if (m.beltRank != null) ...[const SizedBox(height: 8), BeltBadge(m.beltRank)],
+    ]);
+    return AppDialog(
+      title: 'Hồ sơ thành viên',
+      maxWidth: 560,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        LayoutBuilder(builder: (context, box) {
+          final photo = StorageImage(path: m.portraitPath, width: 120, height: 160, placeholder: 'Ảnh 3×4', radius: 10);
+          if (box.maxWidth < 360) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [photo, const SizedBox(height: 12), info]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [photo, const SizedBox(width: 16), Expanded(child: info)]);
+        }),
+        const SizedBox(height: 16),
+        Text('Thành tích', style: AppTextStyle.label),
+        const SizedBox(height: 6),
+        if (m.achievements.isEmpty)
+          Text('Chưa có thành tích được ghi nhận.', style: AppTextStyle.muted)
+        else
+          for (final a in m.achievements)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                MedalDot(a.medal),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${a.medal.label} · ${a.eventName}${a.category == null ? '' : ' · ${a.category}'}',
+                    style: AppTextStyle.small,
+                  ),
                 ),
-            ],
-          ]),
-        ),
+              ]),
+            ),
       ]),
     );
   }

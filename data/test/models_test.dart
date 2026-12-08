@@ -56,6 +56,14 @@ void main() {
       'regulation_name': null,
       'athlete_card_path': null,
       'coach_card_path': null,
+      'category_kinds': <String, dynamic>{},
+      'fee_individual_1': null,
+      'fee_individual_2': null,
+      'fee_team_4': null,
+      'fee_team_7': null,
+      'signer_name': null,
+      'signer_title': null,
+      'cover_path': null,
     });
     expect(t.endDate, DateTime(2027, 3, 14));
   });
@@ -308,6 +316,119 @@ void main() {
           contains('Trưởng CLB'));
       expect(AppException.from(const PostgrestException(message: 'exam_results_closed', code: 'P0001')).message,
           contains('hết thời hạn'));
+    });
+  });
+
+  group('federation brief round two', () {
+    final t = Tournament(
+      id: 't1',
+      name: 'Giải A',
+      startDate: DateTime(2099, 3, 1),
+      days: 1,
+      categories: const ['Kata nam', 'Kumite nam', 'Kata đồng đội', 'Kumite đồng đội'],
+      categoryKinds: const {'Kata đồng đội': CategoryKind.team4, 'Kumite đồng đội': CategoryKind.team7},
+      feeIndividual1: 200000,
+      feeIndividual2: 100000,
+      feeTeam4: 300000,
+      feeTeam7: 500000,
+      signerName: 'Nguyễn Văn Ký',
+      signerTitle: 'Chủ tịch',
+    );
+    Registration reg(String name, String category, {String club = 'c1', int? team, bool coach = false, int minute = 0}) =>
+        Registration(
+          id: '$name|$category',
+          tournamentId: 't1',
+          clubId: club,
+          fullName: name,
+          birthYear: 2010,
+          gender: 'Nam',
+          category: category,
+          teamNo: team,
+          isCoach: coach,
+          createdAt: DateTime(2099, 1, 1, 8, minute),
+        );
+
+    test('tournament keeps category kinds, fees and the signer', () {
+      final json = t.toJson();
+      expect(json['category_kinds'], {'Kata đồng đội': 'team4', 'Kumite đồng đội': 'team7'});
+      final back = Tournament.fromJson({...json, 'id': 't1'});
+      expect(back.kindOf('Kata nam'), CategoryKind.individual);
+      expect(back.kindOf('Kumite đồng đội').maxPeople, 7);
+      expect(back.teamCategories, ['Kata đồng đội', 'Kumite đồng đội']);
+      expect(back.feeTeam7, 500000);
+      expect(back.signerName, 'Nguyễn Văn Ký');
+      expect(t.copyWith(clearDeadline: true).feeIndividual2, 100000);
+    });
+
+    test('fees: first individual category, further ones, one fee per team, officials free', () {
+      final fees = TournamentFees.compute(t, [
+        reg('An', 'Kata nam', minute: 1),
+        reg('An', 'Kumite nam', minute: 2),
+        reg('Bình', 'Kata nam', minute: 3),
+        reg('An', 'Kata đồng đội', team: 1, minute: 4),
+        reg('Bình', 'Kata đồng đội', team: 1, minute: 5),
+        reg('Cường', 'Kata đồng đội', team: 2, minute: 6),
+        reg('Dũng', 'Kumite đồng đội', club: 'c2', team: 1, minute: 7),
+        reg('HLV', 'Huấn luyện viên', coach: true, minute: 8),
+      ]);
+      final c1 = fees.of('c1');
+      expect(c1.individualFirst, 2);
+      expect(c1.individualFurther, 1);
+      expect(c1.teams4, 2);
+      expect(c1.athletes, 3);
+      expect(c1.officials, 1);
+      expect(c1.total, 200000 * 2 + 100000 + 300000 * 2);
+      expect(fees.of('c2').total, 500000);
+      expect(fees.total, c1.total + 500000);
+      expect(fees.amountOf(reg('Bình', 'Kata đồng đội', team: 1, minute: 5)), 0); // team fee sits on the first member
+      expect(formatVnd(1250000), '1.250.000 đ');
+    });
+
+    test('board tiers build the pyramid', () {
+      expect(BoardTier.of('Chủ tịch Liên đoàn'), BoardTier.chairman);
+      expect(BoardTier.of('Phó Chủ tịch thường trực'), BoardTier.deputy);
+      expect(BoardTier.of('Tổng thư ký Liên đoàn'), BoardTier.deputy);
+      expect(BoardTier.of('Ủy viên'), BoardTier.member);
+      expect(BoardTier.of(null), BoardTier.member);
+    });
+
+    test('athletes keep certificate frames and the club decision', () {
+      const a = Athlete(
+        clubId: 'c1',
+        fullName: 'Trưởng',
+        birthYear: 1980,
+        position: MemberPosition.clubHead,
+        certificatePaths: ['c1/a.jpg', 'c1/b.jpg'],
+        certificatePortrait: [false, true],
+        clubDecisionPath: 'c1/qd.jpg',
+      );
+      final json = a.toJson();
+      expect(json['certificate_portrait'], [false, true]);
+      final back = Athlete.fromJson({...json, 'id': 'a1'});
+      expect(back.isPortraitCertificate(1), isTrue);
+      expect(back.isPortraitCertificate(2), isFalse);
+      expect(back.imagePaths, ['c1/a.jpg', 'c1/b.jpg', 'c1/qd.jpg']);
+    });
+
+    test('usernames, the president role and the card QR helpers', () {
+      expect(isValidUsername('hlv.quangtrung'), isTrue);
+      expect(isValidUsername('Có dấu'), isFalse);
+      expect(loginToEmail('hlv01'), 'hlv01@$kUsernameDomain');
+      expect(StaffRole.parse('chu_tich'), StaffRole.president);
+      expect(StaffRole.lower.first, StaffRole.president);
+      final modules = qrModules('https://karatelamdong.pages.dev/the/ABC123');
+      expect(modules.length, greaterThanOrEqualTo(21));
+      expect(modules.every((row) => row.length == modules.length), isTrue);
+    });
+
+    test('team registrations carry the team number, individual ones do not', () {
+      final team = reg('An', 'Kata đồng đội', team: 2);
+      expect(team.toJson()['team_no'], 2);
+      expect(team.teamKey, 't1|c1|Kata đồng đội|2');
+      expect(reg('HLV', 'Huấn luyện viên', coach: true, team: 3).toJson()['team_no'], isNull);
+      final back = Registration.fromJson({...team.toJson(), 'id': 'r1', 'card_code': 'ABCDEF123456'});
+      expect(back.cardCode, 'ABCDEF123456');
+      expect(back.teamNo, 2);
     });
   });
 }

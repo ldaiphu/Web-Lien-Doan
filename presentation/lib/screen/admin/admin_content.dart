@@ -569,65 +569,67 @@ class _StaffAdminState extends State<StaffAdmin> {
         return slot != 0 ? slot : compareVi(a.login, b.login);
       });
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      AppPanel(
-        child: Form(
-          key: _form,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const AppSectionHeader(
-              title: 'Tạo tài khoản quản trị',
-              note: 'Chỉ Master vào được trang này. Master đặt tên đăng nhập và mật khẩu cho các tài khoản cấp dưới; '
-                  'mật khẩu không được lưu lại, quên thì đặt lại mật khẩu mới.',
-            ),
-            const SizedBox(height: 18),
-            FormRow(children: [
-              AppTextField(
-                label: 'Tên đăng nhập *',
-                controller: _login,
-                maxLength: 120,
-                hint: 'VD: ketoan01 (hoặc một email)',
-                validator: (v) {
-                  final t = (v ?? '').trim().toLowerCase();
-                  if (t.isEmpty) return 'Nhập tên đăng nhập.';
-                  if (t.contains('@')) return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t) ? null : 'Email không hợp lệ.';
-                  return isValidUsername(t) ? null : '3–32 ký tự: chữ không dấu, số, dấu chấm, gạch ngang.';
-                },
+      if (state.isMaster) ...[
+        AppPanel(
+          child: Form(
+            key: _form,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const AppSectionHeader(
+                title: 'Tạo tài khoản quản trị',
+                note: 'Chỉ Master vào được trang này. Master đặt tên đăng nhập và mật khẩu cho các tài khoản cấp dưới; '
+                    'mật khẩu không được lưu lại, quên thì đặt lại mật khẩu mới.',
               ),
-              AppField(
-                label: 'Mật khẩu ban đầu *',
-                child: Row(children: [
-                  Expanded(
-                    child: AppTextField(
-                      controller: _password,
-                      maxLength: 72,
-                      validator: (v) => (v ?? '').length < 8 ? 'Ít nhất 8 ký tự.' : null,
+              const SizedBox(height: 18),
+              FormRow(children: [
+                AppTextField(
+                  label: 'Tên đăng nhập *',
+                  controller: _login,
+                  maxLength: 120,
+                  hint: 'VD: ketoan01 (hoặc một email)',
+                  validator: (v) {
+                    final t = (v ?? '').trim().toLowerCase();
+                    if (t.isEmpty) return 'Nhập tên đăng nhập.';
+                    if (t.contains('@')) return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t) ? null : 'Email không hợp lệ.';
+                    return isValidUsername(t) ? null : '3–32 ký tự: chữ không dấu, số, dấu chấm, gạch ngang.';
+                  },
+                ),
+                AppField(
+                  label: 'Mật khẩu ban đầu *',
+                  child: Row(children: [
+                    Expanded(
+                      child: AppTextField(
+                        controller: _password,
+                        maxLength: 72,
+                        validator: (v) => (v ?? '').length < 8 ? 'Ít nhất 8 ký tự.' : null,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  AppIconButton(
-                    icon: Icons.casino_outlined,
-                    tooltip: 'Tạo mật khẩu ngẫu nhiên',
-                    onPressed: () => _password.text = randomPassword(),
-                  ),
-                ]),
-              ),
-              AppDropdown<StaffRole>(
-                label: 'Vai trò',
-                value: _role,
-                items: [for (final r in roles) (r, r == StaffRole.master ? 'Master ${masters + 1}' : r.label)],
-                onChanged: (v) => setState(() => _role = v ?? StaffRole.board),
+                    const SizedBox(width: 8),
+                    AppIconButton(
+                      icon: Icons.casino_outlined,
+                      tooltip: 'Tạo mật khẩu ngẫu nhiên',
+                      onPressed: () => _password.text = randomPassword(),
+                    ),
+                  ]),
+                ),
+                AppDropdown<StaffRole>(
+                  label: 'Vai trò',
+                  value: _role,
+                  items: [for (final r in roles) (r, r == StaffRole.master ? 'Master ${masters + 1}' : r.label)],
+                  onChanged: (v) => setState(() => _role = v ?? StaffRole.board),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              Text(_role.description, style: AppTextStyle.small),
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: AppButton(label: 'Tạo tài khoản', icon: Icons.person_add_alt_1_outlined, loading: _saving, onPressed: _create),
               ),
             ]),
-            const SizedBox(height: 8),
-            Text(_role.description, style: AppTextStyle.small),
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: AppButton(label: 'Tạo tài khoản', icon: Icons.person_add_alt_1_outlined, loading: _saving, onPressed: _create),
-            ),
-          ]),
+          ),
         ),
-      ),
-      const SizedBox(height: 18),
+        const SizedBox(height: 18),
+      ],
       AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           AppSectionHeader(
@@ -684,6 +686,7 @@ class _StaffRow extends StatelessWidget {
               Text('Đăng nhập gần nhất ${formatDateTime(m.lastSignInAt)}', style: AppTextStyle.small),
             ]),
           ]),
+          if (state.isMaster)
           Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (!me)
               SizedBox(

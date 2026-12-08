@@ -26,7 +26,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<SessionInfo> signIn(String login, String password) => _fail();
   @override
   Future<String> registerCoach({
-    required String email,
+    required String username,
+    String? email,
     required String password,
     required String fullName,
     String? phone,
@@ -76,6 +77,16 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<List<Certificate>> certificates() async => const [];
   @override
   Future<Certificate?> verifyCertificate(String code) => _fail();
+  @override
+  Future<CardCheck?> verifyCard(String code) => _fail();
+  @override
+  Future<List<FeeConfirmation>> feeConfirmations() async => const [];
+  @override
+  Future<void> confirmFee(FeeConfirmation confirmation) => _fail();
+  @override
+  Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _fail();
+  @override
+  Future<void> saveHeroImage(String? path) => _fail();
   @override
   Future<List<AppNotification>> notifications() async => const [];
   @override
