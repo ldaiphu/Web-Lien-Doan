@@ -51,9 +51,15 @@ jobs:
             done
           fi
 
-          # 3. Ask Pages to validate again, then show the state of each domain.
+          # 3. Ask Pages to validate again only the domains that are not active yet, then show the state.
+          for d in $DOMAINS; do
+            status=$(api "$pages/$d" | jq -r '.result.status')
+            if [ "$status" != "active" ]; then
+              echo "$d is $status: retrying validation"
+              api -X PATCH "$pages/$d" > /dev/null
+            fi
+          done
           sleep 20
           for d in $DOMAINS; do
-            api -X PATCH "$pages/$d" > /dev/null
             api "$pages/$d" | jq '{name: .result.name, status: .result.status, validation: .result.validation_data, verification: .result.verification_data}'
           done
