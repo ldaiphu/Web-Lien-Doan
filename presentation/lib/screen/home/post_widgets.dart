@@ -99,9 +99,9 @@ class _NewsSectionState extends State<NewsSection> {
     final feed = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (shown.isEmpty)
         AppPanel(
-          // Wide home page: a taller board (about 3x) with the message kept at the top.
+          // Wide home page: a taller board (about 1.5x) with the message kept at the top.
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: widget.aside == null ? 0 : 700),
+            constraints: BoxConstraints(minHeight: widget.aside == null ? 0 : 330),
             child: const Align(
               alignment: Alignment.topCenter,
               child: AppEmptyState(
