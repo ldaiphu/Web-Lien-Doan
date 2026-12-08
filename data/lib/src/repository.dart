@@ -714,8 +714,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<BoardMember>> boardMembers() => _guard(() async {
-        // Masters read the table (phone included); everyone else gets the public list.
-        if (await _isMaster()) {
+        // Masters and the general secretary read the table (everything); others get the public list.
+        if (await _keepsBoard()) {
           final rows = await _db.from('board_members').select().order('sort_order').order('full_name');
           return rows.map(BoardMember.fromJson).toList();
         }
@@ -723,10 +723,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         return rows.cast<Map<String, dynamic>>().map(BoardMember.fromJson).toList();
       });
 
-  Future<bool> _isMaster() async {
+  Future<bool> _keepsBoard() async {
     final user = _db.auth.currentUser;
     if (user == null || user.isAnonymous) return false;
-    return await _db.rpc('staff_role') == 'master';
+    return await _db.rpc('has_cap', params: {'p_cap': 'board'}) == true;
   }
 
   @override
@@ -1034,9 +1034,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       .update({...info.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
 
   @override
-  Future<void> saveFederationImage(FederationImage which, String? path) => _guard(() => _db
-      .from('federation_info')
-      .update({which.column: path, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
+  Future<void> saveFederationImage(FederationImage which, String? path) => _guard(() => which == FederationImage.boardBackground
+      // the general secretary changes the board background too, through its own RPC
+      ? _db.rpc('set_board_background', params: {'p_path': path})
+      : _db
+          .from('federation_info')
+          .update({which.column: path, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
 
   @override
   Future<void> saveZaloBusiness(String? number) => _guard(() => _db.from('federation_info').update({

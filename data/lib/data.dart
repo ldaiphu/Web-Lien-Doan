@@ -12,3 +12,4 @@ export 'src/fees.dart';
 export 'src/models.dart';
 export 'src/repository.dart';
 export 'src/unconfigured_repository.dart';
+export 'src/vn_places.dart';

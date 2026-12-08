@@ -46,6 +46,9 @@ class AppException implements Exception {
         return const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
       }
       if (m.contains('club_not_found')) return const AppException('Không tìm thấy câu lạc bộ.');
+      if (m.contains('invalid_schedule') || m.contains('clubs_schedule_slots_valid')) {
+        return const AppException('Lịch tập chưa đúng: mỗi khung giờ cần ít nhất một thứ và giờ kết thúc sau giờ bắt đầu.');
+      }
       if (m.contains('max_masters')) return const AppException('Chỉ được có tối đa 2 tài khoản Master (Master 1 và Master 2).');
       if (m.contains('code_taken')) return const AppException('Mã này đang được dùng (mã CLB hoặc mã giải đấu khác).');
       if (m.contains('exam_results_closed')) {

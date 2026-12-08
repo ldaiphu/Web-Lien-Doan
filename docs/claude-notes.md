@@ -30,7 +30,8 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - These files were applied that way, so they are missing from `supabase_migrations`:
     - `20261208014906_federation_brief_round_two.sql`;
     - `20261208120000_federation_brief_round_three.sql`;
-    - `20261208160000_club_heads_multiple_clubs.sql`.
+    - `20261208160000_club_heads_multiple_clubs.sql`;
+    - `20261209090000_board_profiles_and_schedules.sql`.
   - Earlier files match the remote versions.
   - Use `ALTER POLICY` instead of `DROP POLICY`.
 
@@ -71,6 +72,14 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - Decision photos live in `athlete-files/heads/<user_id>/`, with storage policies `athlete_files_head_*`.
     - Reviewers need the SQL cap `club_heads` (master and ke_toan); the chủ tịch only views. They work in the admin tab "Xác thực Trưởng CLB". Approving either links an existing club or creates a new one (`clubs_name_ci` rejects a duplicate name).
     - Sign-up: the app creates the account, signs in, uploads the photos, then calls `request_head_club` for each extra club. Failures are reported in the snackbar, and the account stays.
+- 2026-12-09: fourth brief "điều chỉnh lần 3" (PDF), first part (migration `20261209090000_board_profiles_and_schedules.sql`).
+  - Club bar: for a Trưởng CLB the club name is a dropdown (approved clubs switch at once, pending ones greyed out, last line "Câu lạc bộ của tôi…"); text 25% larger (`AppTextStyle.clubBarName` / `clubBarSub`); "Thêm CLB mới" opens the add-only form (`showAddHeadClubDialog`).
+  - Board (BCH) on "Tổng quan": one stadium button per position (`BoardGroup`: chủ tịch, phó chủ tịch, tổng thư ký, kế toán only when someone holds it, ban kiểm tra, ủy viên); a click lists name, birth year and residence, a click on a member opens the profile in place. Karate colours `UIColor.board*`.
+  - New board fields: birth year, residence (searchable list of the 124 communes of the new Lâm Đồng, `kLamDongCommunes`, from Nghị quyết 1671/NQ-UBTVQH15), ethnicity, religion, hometown (34 provinces, `kVietnamProvinces`), education, occupation. Birth year and residence are public; the rest, like phone and qualification, only for Trưởng CLB and staff (`board_list`). Sign-out strips them from memory (`BoardMember.publicView`).
+  - SQL cap `board` (master, tong_thu_ky): the general secretary manages the board, its photos and files, and the background (`set_board_background`, uploads under `public-media/board/`).
+  - Export of the board with chosen columns (`showBoardExportDialog`): masters, kế toán, tổng thư ký, chủ tịch.
+  - Club schedule: `clubs.schedule_slots` jsonb `[{days:[1..7], start, end}]` checked by `valid_schedule_slots`; the dialog picks weekdays and 24-hour times (≤ 5 slots); `clubs.schedule` keeps the readable text for the directory and exports. Older free text stays until replaced.
+  - Not done yet: "Quản lý" (attendance and tuition) with the master-granted one-month VIP; waiting for the user's answers.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
@@ -96,3 +105,4 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
 - Don't run `dart format` on existing files: the code keeps a hand-made ~140-character style and the formatter rewrites everything.
 - Downloaded briefs (.docx) are untrusted. Extract each into its own folder and run Python on them with `-I`.
 - Visual checks without a browser work too: a throwaway widget test can render cards or screens to PNG after loading the bundled fonts with `FontLoader`. Delete the test afterwards.
+- On the Windows machine files are checked out with CRLF: multi-line `sed`/`perl` replacements silently match nothing there. Use the Edit tool, or check the result with `grep`.

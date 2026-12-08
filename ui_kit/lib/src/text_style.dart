@@ -95,6 +95,13 @@ class AppTextStyle {
   /// Big slogan over the home page photo.
   static TextStyle get heroSlogan => _base(44, FontWeight.w800, UIColor.white, height: 1.18, spacing: 1);
 
+  /// Group buttons of the executive board ("CHỦ TỊCH LIÊN ĐOÀN" …).
+  static TextStyle get boardButton => _base(14, FontWeight.w800, UIColor.white, height: 1.25, spacing: 1.1);
+
+  /// Club name and account line of the club bar, 25% larger than body text.
+  static TextStyle get clubBarName => _base(16.25, FontWeight.w700, UIColor.ink, height: 1.35);
+  static TextStyle get clubBarSub => _base(13.75, FontWeight.w400, UIColor.textMuted, height: 1.45);
+
   /// Federation name centred at the top of the home page.
   static TextStyle get heroTitle => _base(40, FontWeight.w900, UIColor.white, height: 1.15, spacing: 1.2).copyWith(
         shadows: const [Shadow(color: UIColor.heroShade, blurRadius: 14, offset: Offset(0, 2))],

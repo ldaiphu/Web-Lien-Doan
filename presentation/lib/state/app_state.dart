@@ -103,7 +103,7 @@ class AppState extends ChangeNotifier {
   bool _role(Set<StaffRole> roles) => isMaster || roles.contains(staffRole);
   bool _view(Set<StaffRole> roles) => isPresident || _role(roles);
 
-  /// Clubs, codes, club accounts, board members and staff accounts.
+  /// Clubs, codes, club accounts and staff accounts.
   bool get canManageClubs => isMaster;
   bool get canManageTournaments => _role({StaffRole.accountant, StaffRole.tournamentSecretary});
 
@@ -119,6 +119,12 @@ class AppState extends ChangeNotifier {
 
   /// Tổng thư ký and masters keep the legal documents.
   bool get canManageLegalDocuments => _role({StaffRole.generalSecretary});
+
+  /// Tổng thư ký and masters keep the executive board on "Tổng quan" (SQL cap board).
+  bool get canManageBoard => _role({StaffRole.generalSecretary});
+
+  /// Download the board list with chosen fields (kế toán, tổng thư ký, chủ tịch, masters).
+  bool get canExportBoard => _view({StaffRole.accountant, StaffRole.generalSecretary});
   bool get canManageExams => _role({StaffRole.accountant});
   bool get canManageNews => _role({StaffRole.media});
   bool get canEditAchievements => _role({StaffRole.tournamentSecretary});
@@ -496,6 +502,8 @@ class AppState extends ChangeNotifier {
     headClubs = [];
     headClubRequests = [];
     directory = [for (final c in directory) if (c.listed) c];
+    // board phones, qualifications and personal details belong to the signed-out account
+    board = [for (final b in board) b.publicView];
     imageUrls.clear();
     _failedUrls.clear();
     adminClubId = null;
@@ -948,6 +956,13 @@ class AppState extends ChangeNotifier {
           sortOrder: m.sortOrder,
           qualification: m.qualification,
           qualificationPaths: [...m.qualificationPaths, ...uploaded],
+          birthYear: m.birthYear,
+          residence: m.residence,
+          ethnicity: m.ethnicity,
+          religion: m.religion,
+          hometown: m.hometown,
+          education: m.education,
+          occupation: m.occupation,
         )));
     await repo.removeDocumentFiles([for (final p in before) if (!m.qualificationPaths.contains(p)) p]);
   }
@@ -1039,7 +1054,12 @@ class AppState extends ChangeNotifier {
 
   /// Home photo, logo or board background chosen by a master; null restores the built-in one.
   Future<void> saveFederationImage(FederationImage which, PickedImage? img) async {
-    final folder = which == FederationImage.hero ? 'hero' : 'brand';
+    final folder = switch (which) {
+      FederationImage.hero => 'hero',
+      FederationImage.logo => 'brand',
+      // the general secretary may upload here too (storage policy public_media_board_*)
+      FederationImage.boardBackground => 'board',
+    };
     final path = img == null ? null : await repo.uploadPublicImage(img.bytes, img.mimeType, folder: folder);
     await _run(() => repo.saveFederationImage(which, path));
   }

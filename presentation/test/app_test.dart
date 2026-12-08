@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/admin_page.dart';
+import 'package:presentation/screen/overview/board_export.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
@@ -32,6 +33,22 @@ Future<void> _openNav(WidgetTester tester, String label) async {
 }
 
 Finder _button(String label) => find.widgetWithText(AppButton, label);
+
+/// Opens one position of the board on "Tổng quan" (its button label, upper case).
+Future<void> _openBoardGroup(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label));
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
+/// Opens a board member's profile, first opening [group] when the list is closed.
+Future<void> _openBoardMember(WidgetTester tester, String name, {String? group}) async {
+  if (group != null && find.text(name).evaluate().isEmpty) await _openBoardGroup(tester, group);
+  if (find.byKey(ValueKey('board-profile:$name')).evaluate().isNotEmpty) return; // already open
+  await tester.ensureVisible(find.text(name));
+  await tester.tap(find.text(name));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('home page: federation name, news, upcoming events and every sidebar link', (tester) async {
@@ -314,6 +331,44 @@ void main() {
     expect(find.byTooltip('Cập nhật thông tin liên hệ'), findsNWidgets(3));
     expect(find.text('Sửa thông tin'), findsOneWidget);
     expect(find.text('Xuất danh bạ:'), findsOneWidget);
+  });
+
+  testWidgets('a club picks its training weekdays and 24-hour times', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Liên hệ');
+    await tester.tap(find.byTooltip('Cập nhật thông tin liên hệ'));
+    await tester.pumpAndSettle();
+    // c1 still has the free text typed before the picker
+    expect(find.textContaining('Lịch đang ghi'), findsOneWidget);
+    await tester.ensureVisible(find.text('Chọn lịch tập'));
+    await tester.tap(find.text('Chọn lịch tập'));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Lưu thông tin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Khung giờ: chọn ít nhất một thứ trong tuần.'), findsOneWidget);
+
+    await tester.tap(find.text('Thứ 3'));
+    await tester.tap(find.text('Thứ 5'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Giờ bắt đầu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn')); // keeps the offered 17:30
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Giờ kết thúc'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn')); // 19:00
+    await tester.pumpAndSettle();
+    expect(find.text('17:30'), findsOneWidget);
+    expect(find.text('19:00'), findsOneWidget);
+    await tester.tap(_button('Lưu thông tin'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    final c1 = repo.contactList.first;
+    expect(c1.scheduleSlots.single.days, [2, 4]);
+    expect(c1.schedule, 'Thứ 3, 5 · 17:30–19:00');
+    expect(find.text('Thứ 3, 5 · 17:30–19:00'), findsOneWidget); // directory card
   });
 
   testWidgets('exports contain only the requested club', (tester) async {
@@ -697,21 +752,120 @@ void main() {
       ]);
     final state = await _pump(tester, repo);
     await _openNav(tester, 'Tổng quan');
+    // one button per position; the accountant's only because someone holds it
+    for (final label in ['CHỦ TỊCH LIÊN ĐOÀN', 'PHÓ CHỦ TỊCH LIÊN ĐOÀN', 'TỔNG THƯ KÝ LIÊN ĐOÀN', 'KẾ TOÁN LIÊN ĐOÀN', 'BAN KIỂM TRA']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('Mai Kế Toán'), findsNothing); // lists open on a click
+    await _openBoardGroup(tester, 'KẾ TOÁN LIÊN ĐOÀN');
+    await _openBoardGroup(tester, 'BAN KIỂM TRA');
     expect(find.text('Mai Kế Toán'), findsOneWidget);
     expect(find.text('Lý Kiểm Tra'), findsOneWidget);
-    expect(find.text('0900 000 001'), findsNothing);
+    expect(find.text('Trưởng ban Kiểm tra'), findsOneWidget);
+    await _openBoardGroup(tester, 'CHỦ TỊCH LIÊN ĐOÀN');
+    await _openBoardMember(tester, 'Nguyễn Chủ Tịch');
+    expect(find.text('0900 000 001', findRichText: true), findsNothing);
+    expect(find.textContaining('Lý lịch chi tiết và số điện thoại chỉ hiển thị'), findsOneWidget);
 
     await state.signIn(FakeRepository.coachEmail, FakeRepository.password); // HLV
     await tester.pumpAndSettle();
-    expect(find.text('0900 000 001'), findsNothing);
-    expect(find.text('Cử nhân TDTT'), findsNothing);
+    await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
+    expect(find.textContaining('0900 000 001', findRichText: true), findsNothing);
+    expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsNothing);
 
     repo.positions[FakeRepository.coachEmail] = MemberPosition.clubHead;
     await state.signOut();
     await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
     await tester.pumpAndSettle();
-    expect(find.text('0900 000 001'), findsOneWidget);
-    expect(find.text('Cử nhân TDTT'), findsOneWidget);
+    await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
+    expect(find.textContaining('0900 000 001', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('the general secretary keeps the board: personal details, commune picker, export', (tester) async {
+    final repo = FakeRepository();
+    repo.boardList.clear();
+    repo.users[loginToEmail('ketoan')] = (StaffRole.accountant, null, null);
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.viewerEmail, FakeRepository.password); // tổng thư ký
+    await tester.pumpAndSettle();
+    expect(state.canManageBoard, isTrue);
+    await _openNav(tester, 'Tổng quan');
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý BCH'));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Thêm thành viên BCH'));
+    await tester.pumpAndSettle();
+
+    final dialog = find.byWidgetPredicate((w) => w is AppDialog && w.title == 'Thêm thành viên Ban chấp hành');
+    Finder field(String label) =>
+        find.descendant(of: find.ancestor(of: find.text(label), matching: find.byType(AppField)), matching: find.byType(TextFormField));
+    await tester.enterText(field('Họ và tên *'), 'Trần Phó Chủ Tịch');
+    await tester.enterText(field('Năm sinh'), '1972');
+    await tester.enterText(field('Dân tộc'), 'Kinh');
+    await tester.enterText(field('Tôn giáo'), 'Không');
+    await tester.enterText(field('Trình độ văn hóa'), '12/12');
+    await tester.enterText(field('Nghề nghiệp'), 'Giáo viên');
+    final titleField = find.descendant(of: dialog, matching: find.byType(DropdownButtonFormField<String>));
+    await tester.ensureVisible(titleField);
+    await tester.pumpAndSettle();
+    await tester.tap(titleField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phó Chủ tịch Liên đoàn').last);
+    await tester.pumpAndSettle();
+    // searchable pickers: accents are optional
+    await tester.tap(find.text('Chọn tỉnh, thành phố'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'nghe an');
+    await tester.pumpAndSettle();
+    expect(find.text('1 kết quả'), findsOneWidget);
+    await tester.tap(find.text('Tỉnh Nghệ An'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Chọn xã, phường, đặc khu'));
+    await tester.tap(find.text('Chọn xã, phường, đặc khu'));
+    await tester.pumpAndSettle();
+    expect(find.text('124 kết quả'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'xuan huong');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phường Xuân Hương - Đà Lạt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: dialog, matching: _button('Lưu')));
+    await tester.pumpAndSettle();
+    final saved = repo.boardList.single;
+    expect(saved.birthYear, 1972);
+    expect(saved.hometown, 'Tỉnh Nghệ An');
+    expect(saved.residence, 'Phường Xuân Hương - Đà Lạt');
+    expect(saved.ethnicity, 'Kinh');
+    expect(saved.group, BoardGroup.viceChairman);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+
+    // The public list shows name, birth year and residence; details stay for Trưởng CLB and staff.
+    await state.signOut();
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Tổng quan');
+    if (find.text('Trần Phó Chủ Tịch').evaluate().isEmpty) await _openBoardGroup(tester, 'PHÓ CHỦ TỊCH LIÊN ĐOÀN');
+    expect(find.text('Năm sinh 1972 · Thường trú: Phường Xuân Hương - Đà Lạt'), findsOneWidget);
+    await _openBoardMember(tester, 'Trần Phó Chủ Tịch');
+    expect(find.textContaining('Kinh', findRichText: true), findsNothing);
+    expect(find.text('Xuất danh sách'), findsNothing);
+
+    // The accountant exports the list with the chosen columns.
+    await state.signIn('ketoan', FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Tổng quan');
+    expect(state.canManageBoard, isFalse);
+    expect(find.text('Quản lý BCH'), findsNothing);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Xuất danh sách'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xuất danh sách Ban chấp hành'), findsOneWidget);
+    await tester.tap(find.text('Bỏ chọn tất cả'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quê quán'));
+    await tester.tap(find.text('Năm sinh'));
+    await tester.pumpAndSettle();
+    final table = boardExport(state.board, {BoardExportField.hometown, BoardExportField.birthYear});
+    expect([for (final c in table.columns) c.title], ['STT', 'Họ và tên', 'Năm sinh', 'Quê quán']);
+    expect(table.rows.single, [1, 'Trần Phó Chủ Tịch', 1972, 'Tỉnh Nghệ An']);
   });
 
   testWidgets('a thư ký giải bound to one tournament manages only that tournament', (tester) async {
@@ -840,16 +994,34 @@ void main() {
     expect(state.canViewHeadClubs, isTrue);
     expect(state.canReviewHeadClubs, isFalse);
 
-    // Back as the Trưởng CLB: switch to the new club from the club bar.
+    // Back as the Trưởng CLB: the club name of the club bar is a dropdown of their clubs.
     await state.signIn('truong.clb', FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Hồ sơ thành viên');
-    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đổi câu lạc bộ'));
+    expect(find.text('Lê Văn Cường'), findsOneWidget); // a member of c2
+    await tester.tap(find.byTooltip('Chọn câu lạc bộ'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppOutlineButton, 'Chuyển sang CLB này'));
+    expect(find.text('Câu lạc bộ của tôi…'), findsOneWidget);
+    await tester.tap(find.text('CLB Karate Đà Lạt').last);
     await tester.pumpAndSettle();
     expect(state.session.club?.clubName, 'CLB Karate Đà Lạt');
     expect(state.headClubs.first.clubName, 'CLB Karate Đà Lạt');
     expect(find.text('Lê Văn Cường'), findsNothing); // a member of the previous club (c2)
+
+    // "Thêm CLB mới" opens only the form for one more club.
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Thêm CLB mới'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thêm câu lạc bộ mới'), findsOneWidget);
+    expect(find.text('Đang làm việc'), findsNothing); // no club list in this dialog
+    expect(find.text('Tên câu lạc bộ *'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+
+    // An HLV account has neither the dropdown nor "Thêm CLB mới".
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Chọn câu lạc bộ'), findsNothing);
+    expect(find.text('Thêm CLB mới'), findsNothing);
+    expect(find.text('Quang Trung Karate'), findsWidgets);
   });
 }

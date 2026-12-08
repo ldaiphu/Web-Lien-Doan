@@ -86,6 +86,13 @@ class UIColor {
   static const deadlineLine = Color(0xFFF0C9A0);
   static const deadlineText = Color(0xFFB24A12);
 
+  // executive board on "Tổng quan": black belt, red and a gold trim
+  static const boardBlack = Color(0xFF15181A);
+  static const boardRed = Color(0xFFB0241C);
+  static const boardRedDeep = Color(0xFF7E1912);
+  static const boardGold = Color(0xFFD9A93A);
+  static const boardGoldSoft = Color(0xFFFFF6E0);
+
   // karate belts (kyu / dan)
   static const beltWhite = Color(0xFFF3F1EA);
   static const beltYellow = Color(0xFFE9C243);

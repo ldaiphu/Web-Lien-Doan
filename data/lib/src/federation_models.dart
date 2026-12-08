@@ -24,7 +24,7 @@ enum StaffRole {
   tournamentSecretary('thu_ky_giai', 'Thư ký giải',
       'Quản lý giải đấu, xác nhận lệ phí thi đấu, kết quả và thành tích (có thể giới hạn trong một giải)'),
   generalSecretary('tong_thu_ky', 'Tổng thư ký',
-      'Xem toàn bộ tổng quan, giải đấu, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu; quản lý hồ sơ pháp lý');
+      'Xem toàn bộ tổng quan, giải đấu, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu; quản lý Ban chấp hành và hồ sơ pháp lý');
 
   final String value;
   final String label;
@@ -763,6 +763,20 @@ class BoardMember {
   final String? qualification;
   final List<String> qualificationPaths;
 
+  /// Public, like the name: shown in the board list.
+  final int? birthYear;
+
+  /// Thường trú / tạm trú: a commune of Lâm Đồng (`kLamDongCommunes`).
+  final String? residence;
+
+  /// Dân tộc, tôn giáo, quê quán (a province, `kVietnamProvinces`), trình độ văn hóa and nghề
+  /// nghiệp: like [phone], only returned to Trưởng CLB accounts and staff.
+  final String? ethnicity;
+  final String? religion;
+  final String? hometown;
+  final String? education;
+  final String? occupation;
+
   const BoardMember({
     this.id,
     required this.fullName,
@@ -773,6 +787,13 @@ class BoardMember {
     this.sortOrder = 0,
     this.qualification,
     this.qualificationPaths = const [],
+    this.birthYear,
+    this.residence,
+    this.ethnicity,
+    this.religion,
+    this.hometown,
+    this.education,
+    this.occupation,
   });
 
   factory BoardMember.fromJson(Map<String, dynamic> j) => BoardMember(
@@ -785,11 +806,32 @@ class BoardMember {
         sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
         qualification: j['qualification'] as String?,
         qualificationPaths: ((j['qualification_paths'] as List?) ?? const []).cast<String>(),
+        birthYear: (j['birth_year'] as num?)?.toInt(),
+        residence: _blank(j['residence'] as String?),
+        ethnicity: _blank(j['ethnicity'] as String?),
+        religion: _blank(j['religion'] as String?),
+        hometown: _blank(j['hometown'] as String?),
+        education: _blank(j['education'] as String?),
+        occupation: _blank(j['occupation'] as String?),
       );
 
   BoardTier get tier => BoardTier.of(title);
 
   BoardRank? get rank => BoardRank.of(title);
+
+  BoardGroup get group => BoardGroup.of(title);
+
+  /// What every visitor may see; the rest is dropped as soon as an account signs out.
+  BoardMember get publicView => BoardMember(
+        id: id,
+        fullName: fullName,
+        title: title,
+        workplace: workplace,
+        photoPath: photoPath,
+        sortOrder: sortOrder,
+        birthYear: birthYear,
+        residence: residence,
+      );
 
   Map<String, dynamic> toJson() => {
         'full_name': fullName.trim(),
@@ -800,6 +842,39 @@ class BoardMember {
         'sort_order': sortOrder,
         'qualification': _blank(qualification),
         'qualification_paths': qualificationPaths,
+        'birth_year': birthYear,
+        'residence': _blank(residence),
+        'ethnicity': _blank(ethnicity),
+        'religion': _blank(religion),
+        'hometown': _blank(hometown),
+        'education': _blank(education),
+        'occupation': _blank(occupation),
+      };
+}
+
+/// The buttons of the board on "Tổng quan", top to bottom; a click lists the members of one group.
+enum BoardGroup {
+  chairman('Chủ tịch Liên đoàn'),
+  viceChairman('Phó Chủ tịch Liên đoàn'),
+  generalSecretary('Tổng thư ký Liên đoàn'),
+  accountant('Kế toán Liên đoàn'),
+  control('Ban Kiểm tra'),
+  member('Ủy viên Ban chấp hành');
+
+  final String label;
+
+  const BoardGroup(this.label);
+
+  /// Shown even when nobody holds them yet (the federation's standard list); the accountant
+  /// only when someone has that title.
+  bool get standard => this != accountant;
+
+  static BoardGroup of(String? title) => switch (BoardRank.of(title)) {
+        BoardRank.accountant => accountant,
+        BoardRank.generalSecretary => generalSecretary,
+        BoardRank.viceChairman => viceChairman,
+        BoardRank.controlHead || BoardRank.controlDeputy || BoardRank.controlMember => control,
+        null => BoardTier.of(title) == BoardTier.chairman ? chairman : member,
       };
 }
 

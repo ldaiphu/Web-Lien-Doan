@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/contact/schedule_editor.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/format.dart';
@@ -67,7 +68,10 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
   late final _phone = TextEditingController(text: widget.contact.phone);
   late final _email = TextEditingController(text: widget.contact.email);
   late final _person = TextEditingController(text: widget.contact.contactPerson);
-  late final _schedule = TextEditingController(text: widget.contact.schedule);
+  late final _slots = [for (final s in widget.contact.scheduleSlots) TrainingSlotDraft.of(s)];
+  // free text typed before the weekday picker, kept until replaced or cleared
+  late String? _legacySchedule = widget.contact.scheduleSlots.isEmpty ? widget.contact.schedule : null;
+  String? _scheduleError;
   late final _map = TextEditingController(text: widget.contact.mapUrl);
   late final _facebook = TextEditingController(text: widget.contact.facebookUrl);
   late bool _listed = widget.contact.listed;
@@ -75,22 +79,26 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
 
   @override
   void dispose() {
-    for (final c in [_area, _address, _phone, _email, _person, _schedule, _map, _facebook]) {
+    for (final c in [_area, _address, _phone, _email, _person, _map, _facebook]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
+    final slotProblem = trainingSlotsProblem(_slots);
+    setState(() => _scheduleError = slotProblem);
+    if (!_form.currentState!.validate() || slotProblem != null) return;
     final state = AppScope.read(context);
+    final slots = [for (final d in _slots) d.slot!];
     final updated = widget.contact.copyWith(
       area: _area.text,
       address: _address.text,
       phone: _phone.text,
       email: _email.text,
       contactPerson: _person.text,
-      schedule: _schedule.text,
+      schedule: slots.isEmpty ? (_legacySchedule ?? '') : scheduleText(slots),
+      scheduleSlots: slots,
       mapUrl: _map.text,
       facebookUrl: _facebook.text,
       listed: _listed,
@@ -153,13 +161,13 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
             validator: _emailError,
           ),
         ]),
-        AppTextField(
-          label: 'Lịch tập',
-          controller: _schedule,
-          hint: 'VD: Thứ 2, 4, 6 · 17:30–19:00',
-          prefixIcon: Icons.schedule_rounded,
-          maxLength: 300,
+        TrainingScheduleEditor(
+          slots: _slots,
+          legacy: _legacySchedule,
+          onChanged: () => setState(() => _scheduleError = null),
+          onClearLegacy: () => setState(() => _legacySchedule = null),
         ),
+        if (_scheduleError != null) AppNotice(_scheduleError!, error: true),
         FormRow(children: [
           AppTextField(
             label: 'Link Google Maps',

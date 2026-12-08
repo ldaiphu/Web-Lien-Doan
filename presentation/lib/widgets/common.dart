@@ -794,32 +794,34 @@ class ClubBar extends StatelessWidget {
     }
     final club = state.session.club!;
     final coach = club.coachName;
+    final head = state.isClubHead;
     return AppPanel(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
         Row(mainAxisSize: MainAxisSize.min, children: [
-          AppIconBadge(coach != null ? Icons.sports_martial_arts_rounded : Icons.verified_user_outlined, size: 30),
-          const SizedBox(width: 10),
+          AppIconBadge(coach != null ? Icons.sports_martial_arts_rounded : Icons.verified_user_outlined, size: 38),
+          const SizedBox(width: 12),
           Flexible(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(club.clubName, style: AppTextStyle.bodyStrong),
+              // a Trưởng CLB switches between their clubs from the club name
+              if (head) _HeadClubMenu(current: club) else Text(club.clubName, style: AppTextStyle.clubBarName),
               Text(
                 coach != null
                     ? '${club.position?.label ?? (club.fullAccess ? 'HLV' : 'Tài khoản giải đấu')} $coach'
                         '${state.session.email == null ? '' : ' · ${state.session.email}'}'
                     : 'Mã có hiệu lực đến ${formatDateTime(club.expiresAt)}',
-                style: AppTextStyle.small,
+                style: AppTextStyle.clubBarSub,
               ),
             ]),
           ),
         ]),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (state.isClubHead)
+          if (head)
             AppOutlineButton(
-              label: state.approvedHeadClubs.length > 1 ? 'Đổi câu lạc bộ' : 'Câu lạc bộ của tôi',
-              icon: Icons.swap_horiz_rounded,
+              label: 'Thêm CLB mới',
+              icon: Icons.add_business_outlined,
               compact: true,
-              onPressed: () => showMyClubsDialog(context),
+              onPressed: () => showAddHeadClubDialog(context),
             ),
           AppOutlineButton(
             label: 'Đăng xuất',
@@ -832,6 +834,97 @@ class ClubBar extends StatelessWidget {
           ),
         ]),
       ]),
+    );
+  }
+}
+
+/// The club name of a Trưởng CLB as a dropdown: approved clubs switch at once, clubs waiting
+/// for review are listed greyed out, and the last line opens "Câu lạc bộ của tôi".
+class _HeadClubMenu extends StatefulWidget {
+  final ClubAccess current;
+
+  const _HeadClubMenu({required this.current});
+
+  @override
+  State<_HeadClubMenu> createState() => _HeadClubMenuState();
+}
+
+class _HeadClubMenuState extends State<_HeadClubMenu> {
+  static const _manage = '__manage';
+  bool _busy = false;
+
+  Future<void> _select(String value) async {
+    if (value == _manage) {
+      await showMyClubsDialog(context);
+      return;
+    }
+    if (value == widget.current.clubId) return;
+    final state = AppScope.read(context);
+    final name = state.headClubs.where((h) => h.clubId == value).firstOrNull?.clubName ?? '';
+    setState(() => _busy = true);
+    await runWithFeedback(context, () => state.switchHeadClub(value), success: 'Đã chuyển sang $name.');
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final others = [for (final h in state.headClubs) if (h.clubId != widget.current.clubId) h];
+    return PopupMenuButton<String>(
+      tooltip: 'Chọn câu lạc bộ',
+      color: UIColor.white,
+      surfaceTintColor: UIColor.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: UIColor.line)),
+      enabled: !_busy,
+      position: PopupMenuPosition.under,
+      onSelected: _select,
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: widget.current.clubId,
+          child: Row(children: [
+            const Icon(Icons.check_rounded, size: 18, color: UIColor.success),
+            const SizedBox(width: 8),
+            Flexible(child: Text(widget.current.clubName, style: AppTextStyle.bodyStrong)),
+          ]),
+        ),
+        for (final h in others)
+          PopupMenuItem(
+            value: h.clubId ?? h.id,
+            enabled: h.approved && h.clubId != null,
+            child: Row(children: [
+              const SizedBox(width: 26),
+              Flexible(
+                child: Text(
+                  h.approved ? h.clubName : '${h.clubName} · ${h.status.label.toLowerCase()}',
+                  style: h.approved ? AppTextStyle.body : AppTextStyle.small,
+                ),
+              ),
+            ]),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: _manage,
+          child: Row(children: [
+            const Icon(Icons.apartment_outlined, size: 18, color: UIColor.iconFg),
+            const SizedBox(width: 8),
+            Flexible(child: Text('Câu lạc bộ của tôi…', style: AppTextStyle.body)),
+          ]),
+        ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+        decoration: BoxDecoration(border: Border.all(color: UIColor.fieldLine), borderRadius: BorderRadius.circular(8)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: Text(widget.current.clubName, style: AppTextStyle.clubBarName, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 4),
+          _busy
+              ? const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: UIColor.red)),
+                )
+              : const Icon(Icons.arrow_drop_down_rounded, size: 26, color: UIColor.textMuted),
+        ]),
+      ),
     );
   }
 }

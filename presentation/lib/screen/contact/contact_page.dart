@@ -325,7 +325,11 @@ class ClubContactCard extends StatelessWidget {
           url: numbers.isEmpty ? null : telUrl(numbers.first),
         ),
         if (c.contactPerson != null) _InfoLine(icon: Icons.person_outline_rounded, text: 'Phụ trách: ${c.contactPerson}'),
-        if (c.schedule != null) _InfoLine(icon: Icons.schedule_rounded, text: c.schedule!),
+        if (c.schedule != null)
+          _InfoLine(
+            icon: Icons.schedule_rounded,
+            text: c.scheduleSlots.isEmpty ? c.schedule! : [for (final s in c.scheduleSlots) s.label].join('\n'),
+          ),
         if (c.email != null) _InfoLine(icon: Icons.mail_outline_rounded, text: c.email!, url: 'mailto:${c.email}'),
         const Spacer(),
         if (numbers.isNotEmpty || map != null || c.facebookUrl != null) ...[

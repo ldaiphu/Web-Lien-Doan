@@ -398,8 +398,18 @@ class FakeRepository implements LienDoanRepository {
             sortOrder: b.sortOrder,
             qualification: _boardDetails ? b.qualification : null,
             qualificationPaths: _boardDetails ? b.qualificationPaths : const [],
+            birthYear: b.birthYear,
+            residence: b.residence,
+            ethnicity: _boardDetails ? b.ethnicity : null,
+            religion: _boardDetails ? b.religion : null,
+            hometown: _boardDetails ? b.hometown : null,
+            education: _boardDetails ? b.education : null,
+            occupation: _boardDetails ? b.occupation : null,
           ),
       ];
+
+  /// Masters and the general secretary keep the board (SQL cap board).
+  bool get _keepsBoard => session.staffRole == StaffRole.master || session.staffRole == StaffRole.generalSecretary;
 
   /// Staff and Trưởng CLB accounts see board phones and qualifications.
   bool get _boardDetails =>
@@ -407,15 +417,9 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<void> saveBoardMember(BoardMember member) async {
+    if (!_keepsBoard) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     boardList.removeWhere((b) => b.id == member.id);
-    boardList.add(BoardMember(
-      id: member.id ?? _next('b'),
-      fullName: member.fullName,
-      title: member.title,
-      phone: member.phone,
-      qualification: member.qualification,
-      qualificationPaths: member.qualificationPaths,
-    ));
+    boardList.add(BoardMember.fromJson({...member.toJson(), 'id': member.id ?? _next('b')}));
   }
 
   final boardFiles = <String>[];
@@ -682,7 +686,9 @@ class FakeRepository implements LienDoanRepository {
   final federationImages = <FederationImage, String?>{};
   @override
   Future<void> saveFederationImage(FederationImage which, String? path) async {
-    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (!(_admin || (which == FederationImage.boardBackground && _keepsBoard))) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
     federationImages[which] = path;
     if (which == FederationImage.hero) heroPath = path;
     federation = FederationInfo(

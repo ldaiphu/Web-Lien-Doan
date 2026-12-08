@@ -176,8 +176,15 @@ class HeadDecisionThumb extends StatelessWidget {
 Future<void> showMyClubsDialog(BuildContext context) =>
     showDialog(context: context, builder: (_) => const _MyClubsDialog());
 
+/// "Thêm CLB mới" of the club bar: only the form for one more club (sent for review).
+Future<void> showAddHeadClubDialog(BuildContext context) =>
+    showDialog(context: context, builder: (_) => const _MyClubsDialog(addOnly: true));
+
 class _MyClubsDialog extends StatefulWidget {
-  const _MyClubsDialog();
+  /// Only the "add a club" form, closed once sent.
+  final bool addOnly;
+
+  const _MyClubsDialog({this.addOnly = false});
 
   @override
   State<_MyClubsDialog> createState() => _MyClubsDialogState();
@@ -247,7 +254,9 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
     try {
       await AppScope.read(context).addHeadClub(_draft.name.text.trim(), _draft.decision!);
       messenger.showSnackBar(const SnackBar(content: Text('Đã gửi. Câu lạc bộ dùng được sau khi Master hoặc Kế toán xác thực.')));
-      if (mounted) {
+      if (mounted && widget.addOnly) {
+        Navigator.of(context).pop();
+      } else if (mounted) {
         setState(() {
           _draft.name.clear();
           _draft.decision = null;
@@ -314,18 +323,24 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final addOnly = widget.addOnly;
     return AppDialog(
-      title: 'Câu lạc bộ của tôi',
-      subtitle: 'Tài khoản Trưởng CLB làm việc với một câu lạc bộ tại một thời điểm. '
-          'Câu lạc bộ thêm dùng được sau khi Master hoặc Kế toán liên đoàn xác thực.',
+      title: addOnly ? 'Thêm câu lạc bộ mới' : 'Câu lạc bộ của tôi',
+      subtitle: addOnly
+          ? 'Câu lạc bộ thêm dùng được sau khi Master hoặc Kế toán liên đoàn xác thực; '
+              'sau đó chọn câu lạc bộ ở tên câu lạc bộ trên đầu trang.'
+          : 'Tài khoản Trưởng CLB làm việc với một câu lạc bộ tại một thời điểm. '
+              'Câu lạc bộ thêm dùng được sau khi Master hoặc Kế toán liên đoàn xác thực.',
       maxWidth: 620,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (state.headClubs.isEmpty)
-          Text('Chưa tải được danh sách câu lạc bộ. Vui lòng thử lại.', style: AppTextStyle.muted)
-        else
-          for (final h in state.headClubs) _row(h),
-        const SizedBox(height: 10),
-        Text('Thêm câu lạc bộ', style: AppTextStyle.h3),
+        if (!addOnly) ...[
+          if (state.headClubs.isEmpty)
+            Text('Chưa tải được danh sách câu lạc bộ. Vui lòng thử lại.', style: AppTextStyle.muted)
+          else
+            for (final h in state.headClubs) _row(h),
+          const SizedBox(height: 10),
+          Text('Thêm câu lạc bộ', style: AppTextStyle.h3),
+        ],
         const SizedBox(height: 4),
         Text('Nhập đúng tên câu lạc bộ và chụp rõ quyết định thành lập của Liên đoàn Karate tỉnh Lâm Đồng.',
             style: AppTextStyle.small),

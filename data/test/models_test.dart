@@ -614,4 +614,94 @@ void main() {
       expect(HeadClubStatus.parse('nonsense'), HeadClubStatus.pending);
     });
   });
+
+  group('Board profiles (brief "điều chỉnh lần 3")', () {
+    test('personal details round-trip and blank values become null', () {
+      final m = BoardMember.fromJson({
+        'id': 'b1',
+        'full_name': 'Nguyễn Văn A',
+        'title': 'Phó Chủ tịch Liên đoàn',
+        'birth_year': 1975,
+        'residence': 'Phường Xuân Hương - Đà Lạt',
+        'ethnicity': 'Kinh',
+        'religion': ' ',
+        'hometown': 'Tỉnh Nghệ An',
+        'education': '12/12',
+        'occupation': 'Giáo viên',
+      });
+      expect(m.birthYear, 1975);
+      expect(m.religion, isNull);
+      expect(m.group, BoardGroup.viceChairman);
+      final j = m.toJson();
+      expect(j['birth_year'], 1975);
+      expect(j['hometown'], 'Tỉnh Nghệ An');
+      expect(j['religion'], isNull);
+    });
+
+    test('titles fall into the buttons of the board', () {
+      expect(BoardGroup.of('Chủ tịch Liên đoàn'), BoardGroup.chairman);
+      expect(BoardGroup.of('Phó Chủ tịch thường trực'), BoardGroup.viceChairman);
+      expect(BoardGroup.of('Tổng thư ký Liên đoàn'), BoardGroup.generalSecretary);
+      expect(BoardGroup.of('Kế toán'), BoardGroup.accountant);
+      expect(BoardGroup.of('Uỷ viên Ban kiểm tra'), BoardGroup.control);
+      expect(BoardGroup.of('Trưởng ban Kiểm tra'), BoardGroup.control);
+      expect(BoardGroup.of('Ủy viên Ban chấp hành'), BoardGroup.member);
+      expect(BoardGroup.of(null), BoardGroup.member);
+      expect([for (final g in BoardGroup.values) if (g.standard) g.label], [
+        'Chủ tịch Liên đoàn',
+        'Phó Chủ tịch Liên đoàn',
+        'Tổng thư ký Liên đoàn',
+        'Ban Kiểm tra',
+        'Ủy viên Ban chấp hành',
+      ]);
+    });
+
+    test('34 provinces and the 124 communes of Lâm Đồng', () {
+      expect(kVietnamProvinces, hasLength(34));
+      expect(kVietnamProvinces.toSet(), hasLength(34));
+      expect(kLamDongCommunes, hasLength(124));
+      expect(kLamDongCommunes.toSet(), hasLength(124));
+      expect(kLamDongCommunes.where((c) => c.startsWith('Phường ')), hasLength(20));
+      expect(kLamDongCommunes.where((c) => c.startsWith('Xã ')), hasLength(103));
+      expect(kLamDongCommunes.where((c) => c.startsWith('Đặc khu ')), ['Đặc khu Phú Quý']);
+    });
+  });
+
+  group('Training schedule', () {
+    test('slots read, label and write 24-hour times', () {
+      final c = ClubContact.fromJson({
+        'id': 'c1',
+        'name': 'CLB A',
+        'schedule_slots': [
+          {'days': [5, 1, 3, 3], 'start': '17:30', 'end': '19:00'},
+          {'days': [6, 7], 'start': '07:00', 'end': '09:00'},
+          {'days': [2], 'start': '19:00', 'end': '18:00'}, // ends before it starts: dropped
+          {'days': [], 'start': '07:00', 'end': '09:00'}, // no day: dropped
+          'nonsense',
+        ],
+      });
+      expect(c.scheduleSlots, hasLength(2));
+      expect(c.scheduleSlots.first.days, [1, 3, 5]);
+      expect(c.scheduleSlots.first.label, 'Thứ 2, 4, 6 · 17:30–19:00');
+      expect(c.scheduleSlots.last.label, 'Thứ 7, Chủ nhật · 07:00–09:00');
+      expect(TrainingSlot(days: [7], start: 0, end: 90).label, 'Chủ nhật · 00:00–01:30');
+      expect(scheduleText(c.scheduleSlots), 'Thứ 2, 4, 6 · 17:30–19:00; Thứ 7, Chủ nhật · 07:00–09:00');
+      expect(c.trainingDays, {1, 3, 5, 6, 7});
+      expect(c.toParams()['p_schedule_slots'], [
+        {'days': [1, 3, 5], 'start': '17:30', 'end': '19:00'},
+        {'days': [6, 7], 'start': '07:00', 'end': '09:00'},
+      ]);
+      expect(ClubContact.fromJson({'id': 'c2', 'name': 'CLB B'}).scheduleSlots, isEmpty);
+    });
+
+    test('clock helpers', () {
+      expect(parseClock('07:05'), 425);
+      expect(parseClock('24:00'), isNull);
+      expect(parseClock('7:05'), isNull);
+      expect(formatClock(425), '07:05');
+      expect(weekdayLabel(1), 'Thứ 2');
+      expect(weekdayLabel(7), 'Chủ nhật');
+      expect(weekdayShort(6), 'T7');
+    });
+  });
 }

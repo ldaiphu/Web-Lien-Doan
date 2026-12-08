@@ -1,10 +1,12 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/overview/board_export.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
+import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Executive board profiles (Ban chấp hành), kept apart from club member profiles.
@@ -19,13 +21,21 @@ class BoardAdmin extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
         title: 'Ban chấp hành liên đoàn',
-        note: 'Hiển thị ở trang Tổng quan: ảnh, họ tên, chức vụ, nơi công tác; số điện thoại và trình độ chuyên môn '
-            'chỉ tài khoản Trưởng CLB trở lên thấy.',
-        trailing: AppButton(
-          label: 'Thêm thành viên BCH',
-          icon: Icons.person_add_alt_1_outlined,
-          onPressed: () => showBoardMemberDialog(context, null),
-        ),
+        note: 'Hiển thị ở trang Tổng quan theo chức vụ. Họ tên, năm sinh, thường trú, ảnh và nơi công tác là công khai; '
+            'số điện thoại, dân tộc, tôn giáo, quê quán, trình độ và nghề nghiệp chỉ tài khoản Trưởng CLB trở lên thấy.',
+        trailing: Wrap(spacing: 8, runSpacing: 8, children: [
+          if (list.isNotEmpty && state.canExportBoard)
+            AppOutlineButton(
+              label: 'Xuất danh sách',
+              icon: Icons.file_download_outlined,
+              onPressed: () => showBoardExportDialog(context),
+            ),
+          AppButton(
+            label: 'Thêm thành viên BCH',
+            icon: Icons.person_add_alt_1_outlined,
+            onPressed: () => showBoardMemberDialog(context, null),
+          ),
+        ]),
       ),
       const SizedBox(height: 14),
       if (list.isEmpty)
@@ -55,6 +65,8 @@ class BoardAdmin extends StatelessWidget {
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(m.fullName, style: AppTextStyle.bodyStrong),
                     if (m.title != null) Text(m.title!, style: AppTextStyle.small),
+                    if (m.birthYear != null || m.residence != null)
+                      Text([if (m.birthYear != null) 'Năm sinh ${m.birthYear}', ?m.residence].join(' · '), style: AppTextStyle.small),
                   ]),
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(m.workplace ?? '—'),
@@ -99,6 +111,13 @@ Future<void> showBoardAdminDialog(BuildContext context) => showDialog(
 Future<void> showBoardMemberDialog(BuildContext context, BoardMember? member) =>
     showDialog(context: context, builder: (_) => _BoardMemberDialog(member: member));
 
+String? _yearError(String? v) {
+  final t = v?.trim() ?? '';
+  if (t.isEmpty) return null;
+  final y = int.tryParse(t);
+  return y == null || y < 1900 || y > DateTime.now().year ? 'Năm sinh chưa đúng.' : null;
+}
+
 class _BoardMemberDialog extends StatefulWidget {
   final BoardMember? member;
 
@@ -115,6 +134,13 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
   late final _workplace = TextEditingController(text: widget.member?.workplace);
   late final _phone = TextEditingController(text: widget.member?.phone);
   late final _qualification = TextEditingController(text: widget.member?.qualification);
+  late final _birthYear = TextEditingController(text: widget.member?.birthYear?.toString());
+  late final _ethnicity = TextEditingController(text: widget.member?.ethnicity);
+  late final _religion = TextEditingController(text: widget.member?.religion);
+  late final _education = TextEditingController(text: widget.member?.education);
+  late final _occupation = TextEditingController(text: widget.member?.occupation);
+  late String? _hometown = widget.member?.hometown;
+  late String? _residence = widget.member?.residence;
   late final List<String> _files = [...?widget.member?.qualificationPaths];
   final List<PickedFile> _newFiles = [];
   static const _maxFiles = 5;
@@ -125,7 +151,7 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _title, _workplace, _phone, _order, _qualification]) {
+    for (final c in [_name, _title, _workplace, _phone, _order, _qualification, _birthYear, _ethnicity, _religion, _education, _occupation]) {
       c.dispose();
     }
     super.dispose();
@@ -144,6 +170,13 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
       sortOrder: int.tryParse(_order.text.trim()) ?? 0,
       qualification: _qualification.text,
       qualificationPaths: _files,
+      birthYear: int.tryParse(_birthYear.text.trim()),
+      residence: _residence,
+      ethnicity: _ethnicity.text,
+      religion: _religion.text,
+      hometown: _hometown,
+      education: _education.text,
+      occupation: _occupation.text,
     );
     setState(() => _saving = true);
     final ok = await runWithFeedback(
@@ -175,7 +208,7 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
           const SizedBox(height: 14),
           FormRow(children: [
             AppDropdown<String>(
-              label: 'Chức vụ trong BCH (xếp tầng kim tự tháp)',
+              label: 'Chức vụ trong BCH',
               value: _title.text.trim().isEmpty ? null : _title.text.trim(),
               hint: 'Chọn chức vụ',
               items: [
@@ -187,7 +220,46 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
             AppTextField(label: 'Thứ tự hiển thị', controller: _order, keyboardType: TextInputType.number, maxLength: 4),
           ]),
           const SizedBox(height: 14),
-          AppTextField(label: 'Nơi công tác', controller: _workplace, maxLength: 200),
+          FormRow(children: [
+            AppTextField(
+              label: 'Năm sinh',
+              controller: _birthYear,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              hint: 'VD: 1975',
+              validator: _yearError,
+            ),
+            AppTextField(label: 'Dân tộc', controller: _ethnicity, maxLength: 60, hint: 'VD: Kinh'),
+          ]),
+          const SizedBox(height: 14),
+          FormRow(children: [
+            AppTextField(label: 'Tôn giáo', controller: _religion, maxLength: 60, hint: 'VD: Không'),
+            AppTextField(label: 'Trình độ văn hóa', controller: _education, maxLength: 120, hint: 'VD: 12/12'),
+          ]),
+          const SizedBox(height: 14),
+          FormRow(children: [
+            SearchPickField(
+              label: 'Quê quán',
+              title: 'Quê quán (tỉnh, thành phố)',
+              hint: 'Chọn tỉnh, thành phố',
+              value: _hometown,
+              options: kVietnamProvinces,
+              onChanged: (v) => setState(() => _hometown = v),
+            ),
+            SearchPickField(
+              label: 'Thường trú / tạm trú',
+              title: 'Thường trú / tạm trú (xã, phường, đặc khu tỉnh Lâm Đồng)',
+              hint: 'Chọn xã, phường, đặc khu',
+              value: _residence,
+              options: kLamDongCommunes,
+              onChanged: (v) => setState(() => _residence = v),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          FormRow(children: [
+            AppTextField(label: 'Nghề nghiệp', controller: _occupation, maxLength: 160),
+            AppTextField(label: 'Nơi công tác', controller: _workplace, maxLength: 200),
+          ]),
           const SizedBox(height: 14),
           AppTextField(label: 'Số điện thoại', controller: _phone, keyboardType: TextInputType.phone, maxLength: 60),
           const SizedBox(height: 14),
