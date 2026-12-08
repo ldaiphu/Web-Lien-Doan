@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Cloudflare Pages project → https://karatelamdong.pages.dev
+  # Cloudflare Pages project → https://karatelamdong.com (custom domain, see custom-domain.yml)
   PAGES_PROJECT: karatelamdong
   WRANGLER: wrangler@4.171.0
 

@@ -1,6 +1,6 @@
 # Liên đoàn Karate tỉnh Lâm Đồng — Web hồ sơ thành viên, thi thăng đai & giải đấu
 
-Flutter web + Supabase, deploy lên Cloudflare Pages (project `karatelamdong` → https://karatelamdong.pages.dev).
+Flutter web + Supabase, deploy lên Cloudflare Pages (project `karatelamdong` → **https://karatelamdong.com**; địa chỉ cũ https://karatelamdong.pages.dev và www tự chuyển sang).
 Khẩu hiệu: *Tinh thần võ đạo – kết nối câu lạc bộ*.
 
 ## Chức năng
@@ -62,6 +62,11 @@ cd presentation && flutter run -d chrome --dart-define-from-file=../env.json
 Push lên `main` → GitHub Actions kiểm tra, build và deploy lên Cloudflare Pages project `karatelamdong` (lần chạy đầu tự tạo project). Cần khai báo trong repo GitHub (Settings → Secrets and variables → Actions):
 - Variables (hoặc Secrets): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
 - Secret: `CLOUDFLARE_API_TOKEN` có quyền **Account → Cloudflare Pages → Edit** (dán đúng token, không kèm khoảng trắng, dấu nháy hay chữ `Bearer`)
+
+Tên miền **karatelamdong.com** (mua qua Cloudflare Registrar):
+1. Actions → **Attach custom domain** → Run workflow: gắn `karatelamdong.com` và `www.karatelamdong.com` vào project Pages.
+2. Cloudflare → karatelamdong.com → DNS → Records: hai bản ghi `CNAME` `@` và `www` → `karatelamdong.pages.dev`, bật Proxied. Token CI không có quyền sửa DNS nên bước này làm trong dashboard; cũng có thể bấm kích hoạt domain trong Workers & Pages → karatelamdong → Custom domains.
+3. Supabase → Authentication → URL Configuration: **Site URL** `https://karatelamdong.com`; **Redirect URLs** thêm `https://karatelamdong.com/**`.
 
 ## Kiểm tra
 ```bash

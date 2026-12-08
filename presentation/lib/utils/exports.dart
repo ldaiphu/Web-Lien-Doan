@@ -21,10 +21,16 @@ String exportFileName(List<String> parts) => parts
     .replaceAll(RegExp(r'_+'), '_')
     .replaceAll(RegExp(r'^_|_$'), '');
 
-/// Site address for links printed on paper (the live site when running elsewhere, e.g. tests).
+/// The federation's public address.
+const String kSiteOrigin = 'https://karatelamdong.com';
+
+/// Site address for links and QR codes printed on paper: always the public domain, whichever
+/// address the page was opened from, so printed cards and certificates keep working.
+/// A local run (localhost) links to itself for testing.
 String siteOrigin() {
   final b = Uri.base;
-  return (b.scheme == 'http' || b.scheme == 'https') ? b.origin : 'https://karatelamdong.pages.dev';
+  final local = (b.scheme == 'http' || b.scheme == 'https') && (b.host == 'localhost' || b.host == '127.0.0.1');
+  return local ? b.origin : kSiteOrigin;
 }
 
 /// Page that a certificate QR code opens.

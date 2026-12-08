@@ -18,6 +18,12 @@
   </style>
 </head>
 <body>
+  <script>
+    // The site lives at karatelamdong.com: old pages.dev links, printed QR codes and www follow it.
+    if (location.hostname === 'karatelamdong.pages.dev' || location.hostname === 'www.karatelamdong.com') {
+      location.replace('https://karatelamdong.com' + location.pathname + location.search + location.hash);
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
