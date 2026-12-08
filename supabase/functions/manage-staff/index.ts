@@ -2,8 +2,11 @@
 // Actions:
 //   create          new staff account (login = username or email) or grant a role to an existing one
 //   set_role        change a staff role (master / chu_tich / bch / ke_toan / truyen_thong / thu_ky_giai / tong_thu_ky)
+//   update          change the Zalo number and the tournament a thư ký giải is bound to
 //   remove          revoke staff rights (username-only accounts are deleted, they have no other use)
 //   reset_password  set a new password for a staff or club account (passwords are never stored or shown later)
+// create / set_role / update also take an optional Zalo number (business Zalo notices) and,
+// for thu_ky_giai, the one tournament the account works on (removed 7 days after it ends).
 // Runs with the service role; the caller must be a master (checked here).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -26,6 +29,24 @@ function staffRow(role: string) {
   if (role === "master") return { role: "master", duty: null, president: false };
   if (role === "chu_tich") return { role: "viewer", duty: null, president: true };
   return { role: "viewer", duty: role, president: false };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Optional fields of a staff row present in [body]: undefined = not sent, "invalid" = refused.
+function extraFields(body: Record<string, unknown>, role: string | null): Record<string, unknown> | "invalid" {
+  const out: Record<string, unknown> = {};
+  if ("zalo" in body) {
+    const zalo = String(body.zalo ?? "").trim();
+    if (zalo && !/^[0-9+ .()-]{6,30}$/.test(zalo)) return "invalid";
+    out.zalo = zalo || null;
+  }
+  if ("tournament_id" in body) {
+    const id = String(body.tournament_id ?? "").trim();
+    if (id && !UUID.test(id)) return "invalid";
+    out.tournament_id = id && (role === null || role === "thu_ky_giai") ? id : null;
+  }
+  return out;
 }
 
 function loginToEmail(login: string): string | null {
@@ -70,6 +91,8 @@ Deno.serve(async (req) => {
       const password = String(body.password ?? "");
       if (!email) return reply(400, { error: "invalid_login" });
       if (!ROLES.includes(role)) return reply(400, { error: "invalid_role" });
+      const extra = extraFields(body, role);
+      if (extra === "invalid") return reply(400, { error: "invalid_field" });
       let { data: existing } = await svc.rpc("auth_user_id_by_email", { p_email: email });
       let created = false;
       if (!existing) {
@@ -82,7 +105,7 @@ Deno.serve(async (req) => {
         const { data: member } = await svc.from("club_members").select("user_id").eq("user_id", existing).maybeSingle();
         if (member) return reply(409, { error: "is_club_account" });
       }
-      const { error } = await svc.from("admins").upsert({ user_id: existing, ...staffRow(role) }, { onConflict: "user_id" });
+      const { error } = await svc.from("admins").upsert({ user_id: existing, ...staffRow(role), ...extra }, { onConflict: "user_id" });
       if (error) {
         if (created) await svc.auth.admin.deleteUser(existing as string);
         return dbError(error);
@@ -92,7 +115,18 @@ Deno.serve(async (req) => {
     case "set_role": {
       if (!ROLES.includes(role)) return reply(400, { error: "invalid_role" });
       if (userId === who.user.id && role !== "master") return reply(400, { error: "cannot_demote_self" });
-      const { data, error } = await svc.from("admins").update(staffRow(role)).eq("user_id", userId).select("user_id");
+      const extra = extraFields(body, role);
+      if (extra === "invalid") return reply(400, { error: "invalid_field" });
+      const { data, error } = await svc.from("admins").update({ ...staffRow(role), ...extra }).eq("user_id", userId).select("user_id");
+      if (error) return dbError(error);
+      if (!data?.length) return reply(404, { error: "not_found" });
+      return reply(200, { ok: true });
+    }
+    case "update": {
+      const extra = extraFields(body, null);
+      if (extra === "invalid") return reply(400, { error: "invalid_field" });
+      if (!Object.keys(extra).length) return reply(400, { error: "bad_request" });
+      const { data, error } = await svc.from("admins").update(extra).eq("user_id", userId).select("user_id");
       if (error) return dbError(error);
       if (!data?.length) return reply(404, { error: "not_found" });
       return reply(200, { ok: true });
