@@ -66,7 +66,10 @@ class _CategoryTag extends StatelessWidget {
 
 /// News feed with category filter: a featured post and a grid of the rest.
 class NewsSection extends StatefulWidget {
-  const NewsSection({super.key});
+  /// Shown to the right of the feed (wide screens), its top edge level with the feed's first card.
+  final Widget? aside;
+
+  const NewsSection({super.key, this.aside});
 
   @override
   State<NewsSection> createState() => _NewsSectionState();
@@ -93,17 +96,7 @@ class _NewsSectionState extends State<NewsSection> {
             _all = false;
           }),
         );
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const AppSectionHeader(title: 'Tin tức & thông báo', note: 'Sự kiện, thông báo hằng tháng và các kỳ thi thăng đai của liên đoàn.'),
-      const SizedBox(height: 12),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          chip(null, 'Tất cả'),
-          for (final c in PostCategory.values) ...[const SizedBox(width: 8), chip(c, c.label)],
-        ]),
-      ),
-      const SizedBox(height: 14),
+    final feed = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (shown.isEmpty)
         const AppPanel(
           child: AppEmptyState(
@@ -136,6 +129,26 @@ class _NewsSectionState extends State<NewsSection> {
           ),
         ),
       ],
+    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const AppSectionHeader(title: 'Tin tức & thông báo', note: 'Sự kiện, thông báo hằng tháng và các kỳ thi thăng đai của liên đoàn.'),
+      const SizedBox(height: 12),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          chip(null, 'Tất cả'),
+          for (final c in PostCategory.values) ...[const SizedBox(width: 8), chip(c, c.label)],
+        ]),
+      ),
+      const SizedBox(height: 14),
+      if (widget.aside == null)
+        feed
+      else
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 3, child: feed),
+          const SizedBox(width: 24),
+          Expanded(flex: 2, child: widget.aside!),
+        ]),
     ]);
   }
 }

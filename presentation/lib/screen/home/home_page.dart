@@ -50,11 +50,7 @@ class HomePage extends StatelessWidget {
                   const SizedBox(height: 18),
                 ],
                 if (wide)
-                  const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(flex: 3, child: NewsSection()),
-                    SizedBox(width: 24),
-                    Expanded(flex: 2, child: _Upcoming()),
-                  ])
+                  const NewsSection(aside: _Upcoming())
                 else ...const [NewsSection(), SizedBox(height: 24), _Upcoming()],
                 const SizedBox(height: 28),
                 const _CoachGuide(),
