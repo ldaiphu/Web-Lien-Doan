@@ -64,6 +64,10 @@ void main() {
       'signer_name': null,
       'signer_title': null,
       'cover_path': null,
+      'registration_opens_at': null,
+      'certificate_issuer': null,
+      'fee_late': null,
+      'card_layout': <String, dynamic>{},
     });
     expect(t.endDate, DateTime(2027, 3, 14));
   });
@@ -429,6 +433,146 @@ void main() {
       final back = Registration.fromJson({...team.toJson(), 'id': 'r1', 'card_code': 'ABCDEF123456'});
       expect(back.cardCode, 'ABCDEF123456');
       expect(back.teamNo, 2);
+    });
+  });
+
+  group('federation brief round three', () {
+    test('CardLayout reads, clamps and writes the per-tournament layout', () {
+      expect(CardLayout.fromJson(null), CardLayout.standard);
+      expect(CardLayout.standard.toJson(), isEmpty);
+      final l = CardLayout.fromJson({'info_top': 40, 'info_bottom': 200, 'margin': 1, 'qr_size': 22, 'qr_top_right': false});
+      expect(l.infoTop, 40);
+      expect(l.infoBottom, 145);
+      expect(l.margin, 2);
+      expect(l.qrSize, 22);
+      expect(l.qrTopRight, isFalse);
+      expect(CardLayout.fromJson(l.toJson()), l);
+      // the details area keeps a usable height
+      final squeezed = CardLayout.fromJson({'info_top': 70, 'info_bottom': 95});
+      expect(squeezed.infoBottom - squeezed.infoTop, CardLayout.minInfoHeight);
+      final t = Tournament.fromJson({
+        'id': 't1',
+        'name': 'Giải',
+        'start_date': '2027-03-13',
+        'days': 1,
+        'categories': ['Kata'],
+        'card_layout': {'info_top': 38},
+        'registration_opens_at': '2027-02-01T00:00:00Z',
+        'certificate_issuer': 'Sở VH-TT-DL',
+        'fee_late': 50000,
+      });
+      expect(t.cardLayout.infoTop, 38);
+      expect(t.certificateIssuer, 'Sở VH-TT-DL');
+      expect(t.toJson()['card_layout'], containsPair('info_top', 38.0));
+      expect(t.copyWith(cardLayout: CardLayout.standard).toJson()['card_layout'], isEmpty);
+    });
+
+    test('registration window opens and closes', () {
+      final t = Tournament(
+        name: 'Giải',
+        startDate: DateTime(2027, 3, 13),
+        days: 1,
+        categories: const ['Kata'],
+        registrationOpensAt: DateTime.utc(2027, 2, 1),
+        registrationDeadline: DateTime.utc(2027, 3, 1),
+      );
+      expect(t.isOpenAt(DateTime.utc(2027, 1, 31)), isFalse);
+      expect(t.notYetOpenAt(DateTime.utc(2027, 1, 31)), isTrue);
+      expect(t.isOpenAt(DateTime.utc(2027, 2, 15)), isTrue);
+      expect(t.isOpenAt(DateTime.utc(2027, 3, 2)), isFalse);
+    });
+
+    test('board titles: second row order and control committee', () {
+      expect(BoardTier.of('Kế toán'), BoardTier.deputy);
+      expect(BoardTier.of('Trưởng ban Kiểm tra'), BoardTier.deputy);
+      expect(BoardTier.of('Uỷ viên Ban kiểm tra'), BoardTier.deputy);
+      expect(BoardTier.of('Ủy viên Ban chấp hành'), BoardTier.member);
+      expect(BoardTier.of('Chủ tịch Liên đoàn'), BoardTier.chairman);
+      expect(BoardRank.of('Uỷ viên Ban kiểm tra'), BoardRank.controlMember);
+      expect(BoardRank.of('Phó ban Kiểm tra'), BoardRank.controlDeputy);
+      expect(BoardRank.of('Phó Chủ tịch Liên đoàn'), BoardRank.viceChairman);
+      expect(BoardRank.of('Tổng thư ký'), BoardRank.generalSecretary);
+      final order = [
+        for (final t in ['Ủy viên ban Kiểm tra', 'Phó Chủ tịch', 'Kế toán', 'Trưởng ban Kiểm tra', 'Tổng thư ký'])
+          BoardRank.of(t)!,
+      ]..sort((a, b) => a.index.compareTo(b.index));
+      expect(order.map((r) => r.label), [
+        'Kế toán',
+        'Tổng thư ký',
+        'Phó Chủ tịch',
+        'Trưởng ban Kiểm tra',
+        'Ủy viên ban Kiểm tra',
+      ]);
+      final m = BoardMember.fromJson({
+        'id': 'b1',
+        'full_name': 'Nguyễn Văn A',
+        'title': 'Kế toán',
+        'qualification': 'Cử nhân kế toán',
+        'qualification_paths': ['board/a.pdf'],
+      });
+      expect(m.qualificationPaths, ['board/a.pdf']);
+      expect(m.toJson()['qualification'], 'Cử nhân kế toán');
+    });
+
+    test('late entries add the late fee once per athlete', () {
+      final t = Tournament(
+        id: 't1',
+        name: 'Giải',
+        startDate: DateTime(2027, 3, 13),
+        days: 1,
+        categories: const ['Kata', 'Kumite'],
+        feeIndividual1: 200000,
+        feeIndividual2: 100000,
+        feeLate: 50000,
+      );
+      Registration reg(String name, String category, {bool late = false}) => Registration(
+            tournamentId: 't1',
+            clubId: 'c1',
+            fullName: name,
+            birthYear: 2010,
+            gender: kGenderMale,
+            category: category,
+            isLate: late,
+          );
+      final fees = TournamentFees.compute(t, [
+        reg('An', 'Kata'),
+        reg('Bình', 'Kata', late: true),
+        reg('Bình', 'Kumite', late: true),
+      ]);
+      final c = fees.of('c1');
+      expect(c.lateAthletes, 1);
+      expect(c.lateTotal, 50000);
+      expect(c.total, 200000 + 200000 + 100000 + 50000);
+      expect(fees.lines[1].label, contains('đăng ký muộn'));
+      expect(Registration.fromJson({
+        'id': 'r1',
+        'club_id': 'c1',
+        'full_name': 'A',
+        'birth_year': 2010,
+        'gender': 'Nam',
+        'category': 'Kata',
+        'is_late': true,
+      }).isLate, isTrue);
+    });
+
+    test('legal documents, staff Zalo and guest units', () {
+      final d = LegalDocument.fromJson({
+        'id': 'l1',
+        'title': 'Điều lệ',
+        'note': ' ',
+        'file_path': 'legal/x.pdf',
+        'file_name': 'dieu-le.pdf',
+      });
+      expect(d.toJson()['note'], isNull);
+      final s = StaffMember.fromJson({'user_id': 'u', 'email': 'tk@karatelamdong.test', 'role': 'thu_ky_giai', 'zalo': '0912 345 678', 'tournament_id': 't1'});
+      expect(s.zalo, '0912 345 678');
+      expect(s.tournamentId, 't1');
+      final c = Club.fromJson({'id': 'c', 'name': 'Đơn vị khách', 'guest': true, 'guest_tournament_id': 't1'});
+      expect(c.guest, isTrue);
+      expect(c.withTournamentCode(null, null).guestTournamentId, 't1');
+      final f = FederationInfo.fromJson({'logo_path': 'brand/logo.png', 'board_bg_path': 'brand/bg.jpg', 'zalo_business': '0900'});
+      expect(f.logoPath, 'brand/logo.png');
+      expect(f.toJson().containsKey('logo_path'), isFalse);
     });
   });
 }

@@ -106,7 +106,7 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                 child: AppDropdown<String?>(
                   value: _clubId,
                   hint: 'Tất cả câu lạc bộ',
-                  items: [(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.name)],
+                  items: [(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.label)],
                   onChanged: (v) => setState(() => _clubId = v),
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_content.dart';
 import 'package:presentation/screen/admin/admin_events.dart';
+import 'package:presentation/screen/admin/appearance_admin.dart';
 import 'package:presentation/screen/admin/board_admin.dart';
 import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/screen/contact/contact_dialogs.dart';
@@ -68,6 +69,7 @@ class _AdminPageState extends State<AdminPage> {
       if (state.canManageClubs || president)
         (Icons.groups_outlined, 'CLB & tài khoản', const Column(children: [_ClubsSection(), SizedBox(height: 18), _CoachesSection()])),
       if (state.canManageClubs) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
+      if (state.isMaster) (Icons.palette_outlined, 'Giao diện & Zalo', const AppearanceAdmin()),
       if (state.canManageTournaments || president)
         (Icons.emoji_events_outlined, 'Giải đấu', const Column(children: [TournamentsAdmin(), SizedBox(height: 18), RegistrationsAdmin()])),
       if (state.canManageExams || president) (Icons.workspace_premium_outlined, 'Thi thăng đai', const ExamsAdmin()),
@@ -325,7 +327,8 @@ class _ClubsSectionState extends State<_ClubsSection> {
             label: 'Câu lạc bộ',
             value: _clubId,
             hint: 'Chọn câu lạc bộ',
-            items: [for (final c in state.clubs) (c.id, c.name)],
+            // Guest units sign up without codes.
+            items: [for (final c in state.clubs) if (!c.guest) (c.id, c.name)],
             onChanged: (v) => setState(() => _clubId = v),
           ),
           AppField(
@@ -406,6 +409,8 @@ class _ClubRow extends StatelessWidget {
         );
     final accounts = state.coaches.where((x) => x.clubId == c.id).toList();
     final full = accounts.where((x) => x.fullAccess).length;
+    final guestOf = c.guest ? state.tournamentById(c.guestTournamentId) : null;
+    final codes = onCode != null && !c.guest;
     return Container(
       margin: const EdgeInsets.only(top: 9),
       padding: const EdgeInsets.all(12),
@@ -417,17 +422,23 @@ class _ClubRow extends StatelessWidget {
         runSpacing: 10,
         children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c.name, style: AppTextStyle.bodyStrong),
+            Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(c.name, style: AppTextStyle.bodyStrong),
+              if (c.guest) const AppPill('Đơn vị ngoài LĐ', red: true),
+            ]),
             Text(
-              '${state.athletes.where((a) => a.clubId == c.id).length} hồ sơ · $full/3 tài khoản CLB'
-              '${accounts.length > full ? ' · ${accounts.length - full} tài khoản giải đấu' : ''}',
+              c.guest
+                  ? '${state.athletes.where((a) => a.clubId == c.id).length} hồ sơ · ${accounts.length} tài khoản giải đấu'
+                      ' · ${guestOf?.name ?? 'giải đã xóa'}'
+                  : '${state.athletes.where((a) => a.clubId == c.id).length} hồ sơ · $full/3 tài khoản CLB'
+                      '${accounts.length > full ? ' · ${accounts.length - full} tài khoản giải đấu' : ''}',
               style: AppTextStyle.small,
             ),
             if (contact != null && contact.hasContact)
               Text([?contact.phone, ?contact.address].join(' · '), style: AppTextStyle.small)
             else
               Text('Chưa có địa chỉ, số điện thoại trong danh bạ', style: AppTextStyle.small.copyWith(color: UIColor.warning)),
-            if (onCode != null) ...[
+            if (codes) ...[
               const SizedBox(height: 5),
               codeLine('Mã CLB', c.accessCode, c.hasActiveCode, c.codeExpiresAt),
               const SizedBox(height: 4),
@@ -435,7 +446,7 @@ class _ClubRow extends StatelessWidget {
             ],
           ]),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            if (onCode != null) ...[
+            if (codes) ...[
               AppOutlineButton(label: 'Mã CLB', icon: Icons.key_outlined, compact: true, onPressed: () => onCode!(c, false)),
               AppOutlineButton(label: 'Mã giải', icon: Icons.emoji_events_outlined, compact: true, onPressed: () => onCode!(c, true)),
             ],
@@ -649,7 +660,7 @@ class _AccountDialogState extends State<_AccountDialog> {
             AppDropdown<String>(
               label: 'Câu lạc bộ',
               value: _clubId,
-              items: [for (final c in state.clubs) (c.id, c.name)],
+              items: [for (final c in state.clubs) (c.id, c.label)],
               onChanged: (v) => setState(() => _clubId = v ?? _clubId),
             ),
           ]),

@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/exports.dart';
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
@@ -322,7 +324,7 @@ class _ExportAdminState extends State<ExportAdmin> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final clubItems = <(String?, String)>[(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.name)];
+    final clubItems = <(String?, String)>[(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.label)];
     final exam = state.examById(_examId) ?? state.beltExams.firstOrNull;
     final tournament = state.tournamentById(_tournamentId) ?? state.tournaments.firstOrNull;
 
@@ -517,29 +519,42 @@ class _StaffAdminState extends State<StaffAdmin> {
   final _form = GlobalKey<FormState>();
   final _login = TextEditingController();
   final _password = TextEditingController(text: randomPassword());
+  final _zalo = TextEditingController();
   StaffRole _role = StaffRole.board;
+
+  /// Tournament a new thư ký giải is bound to (null: every tournament).
+  String? _tournamentId;
   bool _saving = false;
 
   @override
   void dispose() {
     _login.dispose();
     _password.dispose();
+    _zalo.dispose();
     super.dispose();
   }
 
   Future<void> _create() async {
     if (!_form.currentState!.validate()) return;
     final login = _login.text.trim().toLowerCase(), password = _password.text;
+    final secretary = _role == StaffRole.tournamentSecretary;
     setState(() => _saving = true);
     final ok = await runWithFeedback(
       context,
-      () => AppScope.read(context).createStaff(login, password, _role),
+      () => AppScope.read(context).createStaff(
+        login,
+        password,
+        _role,
+        zalo: _role == StaffRole.master ? null : _zalo.text,
+        tournamentId: secretary ? _tournamentId : null,
+      ),
       success: 'Đã tạo tài khoản ${_role.label}.',
     );
     if (mounted) setState(() => _saving = false);
     if (!ok || !mounted) return;
     await showCredentialsDialog(context, login: login, password: password);
     _login.clear();
+    _zalo.clear();
     _password.text = randomPassword();
   }
 
@@ -620,6 +635,23 @@ class _StaffAdminState extends State<StaffAdmin> {
               ]),
               const SizedBox(height: 8),
               Text(_role.description, style: AppTextStyle.small),
+              if (_role != StaffRole.master) ...[
+                const SizedBox(height: 14),
+                FormRow(children: [
+                  AppTextField(
+                    label: 'Số Zalo (nhận thông báo từ Zalo doanh nghiệp)',
+                    controller: _zalo,
+                    maxLength: 30,
+                    keyboardType: TextInputType.phone,
+                    hint: 'VD: 0912 345 678',
+                    validator: _validZalo,
+                  ),
+                  if (_role == StaffRole.tournamentSecretary)
+                    _TournamentScopeField(value: _tournamentId, onChanged: (v) => setState(() => _tournamentId = v))
+                  else
+                    const SizedBox.shrink(),
+                ]),
+              ],
               const SizedBox(height: 14),
               Align(
                 alignment: Alignment.centerLeft,
@@ -648,6 +680,113 @@ class _StaffAdminState extends State<StaffAdmin> {
         ]),
       ),
     ]);
+  }
+}
+
+String? _validZalo(String? v) {
+  final t = (v ?? '').trim();
+  if (t.isEmpty) return null;
+  return RegExp(r'^[0-9+ .()-]{6,30}$').hasMatch(t) ? null : 'Số Zalo chỉ gồm chữ số (6–30 ký tự).';
+}
+
+/// The one tournament a thư ký giải works on; the account is removed 7 days after it ends.
+class _TournamentScopeField extends StatelessWidget {
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  const _TournamentScopeField({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final tournaments = AppScope.of(context).tournaments;
+    return AppDropdown<String?>(
+      label: 'Giải đấu được giao',
+      value: value,
+      items: [
+        (null, 'Tất cả giải đấu (không tự xóa)'),
+        for (final t in tournaments) (t.id, t.name),
+      ],
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// Zalo number and (thư ký giải) bound tournament of one staff account.
+Future<void> showStaffDetailsDialog(BuildContext context, StaffMember m) =>
+    showDialog(context: context, builder: (_) => _StaffDetailsDialog(member: m));
+
+class _StaffDetailsDialog extends StatefulWidget {
+  final StaffMember member;
+
+  const _StaffDetailsDialog({required this.member});
+
+  @override
+  State<_StaffDetailsDialog> createState() => _StaffDetailsDialogState();
+}
+
+class _StaffDetailsDialogState extends State<_StaffDetailsDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _zalo = TextEditingController(text: widget.member.zalo);
+  late String? _tournamentId = widget.member.tournamentId;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _zalo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _saving = true);
+    final secretary = widget.member.role == StaffRole.tournamentSecretary;
+    final ok = await runWithFeedback(
+      context,
+      () => AppScope.read(context).updateStaff(
+        widget.member.userId,
+        zalo: _zalo.text,
+        tournamentId: secretary ? _tournamentId : null,
+      ),
+      success: 'Đã lưu thông tin của ${widget.member.login}.',
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final secretary = widget.member.role == StaffRole.tournamentSecretary;
+    return AppDialog(
+      title: 'Zalo và phạm vi · ${widget.member.login}',
+      subtitle: widget.member.role.label,
+      maxWidth: 520,
+      body: Form(
+        key: _form,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppTextField(
+            label: 'Số Zalo (nhận thông báo từ Zalo doanh nghiệp)',
+            controller: _zalo,
+            maxLength: 30,
+            keyboardType: TextInputType.phone,
+            validator: _validZalo,
+          ),
+          if (secretary) ...[
+            const SizedBox(height: 14),
+            _TournamentScopeField(value: _tournamentId, onChanged: (v) => setState(() => _tournamentId = v)),
+            const SizedBox(height: 6),
+            Text(
+              'Thư ký giải được giao một giải chỉ quản lý giải đó; tài khoản tự xóa 7 ngày sau khi giải kết thúc.',
+              style: AppTextStyle.small,
+            ),
+          ],
+        ]),
+      ),
+      actions: [
+        AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
+        AppButton(label: 'Lưu', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
+      ],
+    );
   }
 }
 
@@ -684,6 +823,14 @@ class _StaffRow extends StatelessWidget {
                 AppPill(state.staffLabel(m), red: master),
               ]),
               Text('Đăng nhập gần nhất ${formatDateTime(m.lastSignInAt)}', style: AppTextStyle.small),
+              if (m.zalo != null || m.tournamentId != null)
+                Text(
+                  [
+                    if (m.zalo != null) 'Zalo ${m.zalo}',
+                    if (m.tournamentId != null) 'Giải: ${state.tournamentById(m.tournamentId)?.name ?? 'đã xóa'}',
+                  ].join(' · '),
+                  style: AppTextStyle.small,
+                ),
             ]),
           ]),
           if (state.isMaster)
@@ -700,6 +847,15 @@ class _StaffRow extends StatelessWidget {
                   },
                 ),
               ),
+            if (!master)
+              AppOutlineButton(
+                label: m.zalo == null ? 'Thêm Zalo' : 'Zalo',
+                icon: Icons.chat_outlined,
+                compact: true,
+                onPressed: () => showStaffDetailsDialog(context, m),
+              ),
+            if (federationZaloUrl(m.zalo) case final url?)
+              AppIconButton(icon: Icons.open_in_new_rounded, tooltip: 'Mở Zalo ${m.zalo}', onPressed: () => openUrl(url)),
             AppOutlineButton(
               label: 'Đặt lại mật khẩu',
               icon: Icons.key_outlined,

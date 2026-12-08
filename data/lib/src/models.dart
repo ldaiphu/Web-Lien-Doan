@@ -29,6 +29,10 @@ class Club {
   final String? tournamentCode;
   final DateTime? tournamentCodeExpiresAt;
 
+  /// A unit outside the federation that signed up for one tournament without a code.
+  final bool guest;
+  final String? guestTournamentId;
+
   const Club({
     required this.id,
     required this.name,
@@ -37,6 +41,8 @@ class Club {
     this.codeUpdatedAt,
     this.tournamentCode,
     this.tournamentCodeExpiresAt,
+    this.guest = false,
+    this.guestTournamentId,
   });
 
   factory Club.fromJson(Map<String, dynamic> j) => Club(
@@ -47,6 +53,8 @@ class Club {
         codeUpdatedAt: _date(j['code_updated_at']),
         tournamentCode: j['tournament_code'] as String?,
         tournamentCodeExpiresAt: _date(j['tournament_code_expires_at']),
+        guest: j['guest'] == true,
+        guestTournamentId: j['guest_tournament_id'] as String?,
       );
 
   Club withTournamentCode(String? code, DateTime? expiresAt) => Club(
@@ -57,7 +65,12 @@ class Club {
         codeUpdatedAt: codeUpdatedAt,
         tournamentCode: code,
         tournamentCodeExpiresAt: expiresAt,
+        guest: guest,
+        guestTournamentId: guestTournamentId,
       );
+
+  /// Name for pickers: guest units are marked so they are not mistaken for member clubs.
+  String get label => guest ? '$name (ngoài LĐ)' : name;
 
   bool get hasActiveCode =>
       accessCode != null && codeExpiresAt != null && codeExpiresAt!.isAfter(DateTime.now());
@@ -260,6 +273,18 @@ class Tournament {
   /// Background of the tournament card (public-media), null = default karate image.
   final String? coverPath;
 
+  /// Clubs may register from this moment (null = as soon as the tournament is published).
+  final DateTime? registrationOpensAt;
+
+  /// Body named on the tournament's certificates (null = the federation).
+  final String? certificateIssuer;
+
+  /// Added once per athlete entered after the deadline (staff only can still enter them).
+  final int? feeLate;
+
+  /// Where the details sit on this tournament's printed cards.
+  final CardLayout cardLayout;
+
   const Tournament({
     this.id,
     required this.name,
@@ -284,6 +309,10 @@ class Tournament {
     this.signerName,
     this.signerTitle,
     this.coverPath,
+    this.registrationOpensAt,
+    this.certificateIssuer,
+    this.feeLate,
+    this.cardLayout = CardLayout.standard,
   });
 
   factory Tournament.fromJson(Map<String, dynamic> j) => Tournament(
@@ -315,6 +344,10 @@ class Tournament {
         signerName: j['signer_name'] as String?,
         signerTitle: j['signer_title'] as String?,
         coverPath: j['cover_path'] as String?,
+        registrationOpensAt: _date(j['registration_opens_at']),
+        certificateIssuer: j['certificate_issuer'] as String?,
+        feeLate: (j['fee_late'] as num?)?.toInt(),
+        cardLayout: CardLayout.fromJson(j['card_layout']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -345,6 +378,10 @@ class Tournament {
         'signer_name': _blankToNull(signerName),
         'signer_title': _blankToNull(signerTitle),
         'cover_path': coverPath,
+        'registration_opens_at': registrationOpensAt?.toUtc().toIso8601String(),
+        'certificate_issuer': _blankToNull(certificateIssuer),
+        'fee_late': feeLate,
+        'card_layout': cardLayout.toJson(),
       };
 
   Tournament copyWith({
@@ -353,6 +390,7 @@ class Tournament {
     String? athleteCardPath,
     String? coachCardPath,
     DateTime? registrationDeadline,
+    CardLayout? cardLayout,
     bool clearRegulation = false,
     bool clearAthleteCard = false,
     bool clearCoachCard = false,
@@ -382,6 +420,10 @@ class Tournament {
         signerName: signerName,
         signerTitle: signerTitle,
         coverPath: coverPath,
+        registrationOpensAt: registrationOpensAt,
+        certificateIssuer: certificateIssuer,
+        feeLate: feeLate,
+        cardLayout: cardLayout ?? this.cardLayout,
       );
 
   CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;
@@ -397,7 +439,8 @@ class Tournament {
         CategoryKind.individual => null,
       };
 
-  bool get hasFees => feeIndividual1 != null || feeIndividual2 != null || feeTeam4 != null || feeTeam7 != null;
+  bool get hasFees =>
+      feeIndividual1 != null || feeIndividual2 != null || feeTeam4 != null || feeTeam7 != null || feeLate != null;
 
   /// "Kata cá nhân nam · Thiếu niên (12–14 tuổi)"; team categories add "(đồng đội tối đa 4)".
   String categoryLabel(String category) {
@@ -413,12 +456,93 @@ class Tournament {
   /// Whether [birthYear] fits the category's age group (true when the category has none).
   bool fitsAge(String category, int birthYear) => categoryAges[category]?.contains(ageOf(birthYear)) ?? true;
 
-  bool isOpenAt(DateTime now) => registrationDeadline == null || !now.isAfter(registrationDeadline!);
+  bool isOpenAt(DateTime now) =>
+      !notYetOpenAt(now) && (registrationDeadline == null || !now.isAfter(registrationDeadline!));
+
+  /// Registration has not started yet.
+  bool notYetOpenAt(DateTime now) => registrationOpensAt != null && now.isBefore(registrationOpensAt!);
 
   /// Clubs may still register / change registrations.
   bool get isOpen => isOpenAt(DateTime.now());
 
+  bool get notYetOpen => notYetOpenAt(DateTime.now());
+
+  /// After the deadline: only staff can enter people, as late entries.
+  bool get isPastDeadline => registrationDeadline != null && DateTime.now().isAfter(registrationDeadline!);
+
   DateTime get endDate => startDate.add(Duration(days: days - 1));
+}
+
+/// Where the details sit on an A6 card (millimetres), set per tournament by masters so the
+/// details fit the tournament's own template (phôi).
+class CardLayout {
+  /// Top and bottom edges of the details area (photo, name, categories).
+  final double infoTop;
+  final double infoBottom;
+
+  /// Left and right margin of the details area.
+  final double margin;
+
+  /// Side of the QR code.
+  final double qrSize;
+
+  /// QR code in the top right corner (as in the federation's sample) or in the details area.
+  final bool qrTopRight;
+
+  const CardLayout({
+    this.infoTop = 35,
+    this.infoBottom = 123,
+    this.margin = 6,
+    this.qrSize = 18,
+    this.qrTopRight = true,
+  });
+
+  static const CardLayout standard = CardLayout();
+
+  static const double minInfoHeight = 60;
+
+  factory CardLayout.fromJson(Object? v) {
+    if (v is! Map) return standard;
+    double read(String key, double fallback, double min, double max) {
+      final x = v[key];
+      return x is num ? x.toDouble().clamp(min, max) : fallback;
+    }
+
+    final top = read('info_top', standard.infoTop, 10, 70);
+    final bottom = read('info_bottom', standard.infoBottom, 90, 145);
+    return CardLayout(
+      infoTop: top,
+      infoBottom: bottom - top < minInfoHeight ? top + minInfoHeight : bottom,
+      margin: read('margin', standard.margin, 2, 15),
+      qrSize: read('qr_size', standard.qrSize, 14, 28),
+      qrTopRight: v['qr_top_right'] is bool ? v['qr_top_right'] as bool : standard.qrTopRight,
+    );
+  }
+
+  Map<String, dynamic> toJson() => this == standard
+      ? const {}
+      : {'info_top': infoTop, 'info_bottom': infoBottom, 'margin': margin, 'qr_size': qrSize, 'qr_top_right': qrTopRight};
+
+  CardLayout copyWith({double? infoTop, double? infoBottom, double? margin, double? qrSize, bool? qrTopRight}) =>
+      CardLayout(
+        infoTop: infoTop ?? this.infoTop,
+        infoBottom: infoBottom ?? this.infoBottom,
+        margin: margin ?? this.margin,
+        qrSize: qrSize ?? this.qrSize,
+        qrTopRight: qrTopRight ?? this.qrTopRight,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CardLayout &&
+      other.infoTop == infoTop &&
+      other.infoBottom == infoBottom &&
+      other.margin == margin &&
+      other.qrSize == qrSize &&
+      other.qrTopRight == qrTopRight;
+
+  @override
+  int get hashCode => Object.hash(infoTop, infoBottom, margin, qrSize, qrTopRight);
 }
 
 /// Age group of a tournament category ("Thiếu niên", 12–14 tuổi).
@@ -487,6 +611,12 @@ class Registration {
   /// Code behind the QR on this person's card (set by the server).
   final String? cardCode;
 
+  /// Entered after the registration deadline (set by the server; adds the late fee).
+  final bool isLate;
+
+  /// Account that entered the row (set by the server).
+  final String? createdBy;
+
   const Registration({
     this.id,
     required this.tournamentId,
@@ -501,6 +631,8 @@ class Registration {
     this.isCoach = false,
     this.teamNo,
     this.cardCode,
+    this.isLate = false,
+    this.createdBy,
   });
 
   factory Registration.fromJson(Map<String, dynamic> j) => Registration(
@@ -517,6 +649,8 @@ class Registration {
         isCoach: j['kind'] == 'coach',
         teamNo: (j['team_no'] as num?)?.toInt(),
         cardCode: j['card_code'] as String?,
+        isLate: j['is_late'] == true,
+        createdBy: j['created_by'] as String?,
       );
 
   Map<String, dynamic> toJson() => {

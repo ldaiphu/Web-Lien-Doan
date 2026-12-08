@@ -130,6 +130,15 @@ String _functionMessage(FunctionException e) {
     'last_master' => 'Phải còn ít nhất một tài khoản Master.',
     'cannot_remove_self' => 'Không thể tự gỡ quyền của chính mình.',
     'not_found' => 'Không tìm thấy tài khoản.',
+    'invalid_phone' => 'Số điện thoại không hợp lệ.',
+    'invalid_field' => 'Số Zalo hoặc giải đấu được chọn không hợp lệ.',
+    'invalid_tournament' => 'Vui lòng chọn giải đấu đang mở đăng ký.',
+    'tournament_closed' => 'Giải đấu này chưa mở hoặc đã hết hạn đăng ký.',
+    'invalid_unit' => 'Tên đơn vị cần 2–120 ký tự.',
+    'unit_is_club' =>
+      'Đơn vị này là câu lạc bộ thuộc liên đoàn: hãy đăng ký bằng mã câu lạc bộ hoặc mã giải đấu do liên đoàn cấp.',
+    'unit_taken' => 'Đơn vị này đã có tài khoản cho giải đấu. Hãy đăng nhập bằng tài khoản đã tạo hoặc liên hệ liên đoàn.',
+    'too_many_units' => 'Giải đấu đã đủ số đơn vị đăng ký không cần mã. Hãy liên hệ liên đoàn.',
     _ => 'Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại.',
   };
 }

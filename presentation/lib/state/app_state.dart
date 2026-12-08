@@ -40,6 +40,9 @@ class AppState extends ChangeNotifier {
   List<BeltExam> beltExams = [];
   List<TournamentResult> results = [];
   List<BoardMember> board = [];
+
+  /// "Hồ sơ pháp lý" on the overview page (public).
+  List<LegalDocument> legalDocuments = [];
   List<Club> clubs = [];
   List<Athlete> athletes = [];
   List<Registration> registrations = [];
@@ -96,6 +99,19 @@ class AppState extends ChangeNotifier {
   /// Clubs, codes, club accounts, board members and staff accounts.
   bool get canManageClubs => isMaster;
   bool get canManageTournaments => _role({StaffRole.accountant, StaffRole.tournamentSecretary});
+
+  /// The one tournament a thư ký giải works on (null: every tournament).
+  String? get staffTournamentId => isMaster ? null : session.staffTournamentId;
+
+  /// May change [tournamentId] (its settings, entries, results and fees).
+  bool canManageTournament(String? tournamentId) =>
+      canManageTournaments && (staffTournamentId == null || staffTournamentId == tournamentId);
+
+  /// May create or delete tournaments (not a secretary bound to one tournament).
+  bool get canCreateTournaments => canManageTournaments && staffTournamentId == null;
+
+  /// Tổng thư ký and masters keep the legal documents.
+  bool get canManageLegalDocuments => _role({StaffRole.generalSecretary});
   bool get canManageExams => _role({StaffRole.accountant});
   bool get canManageNews => _role({StaffRole.media});
   bool get canEditAchievements => _role({StaffRole.tournamentSecretary});
@@ -103,6 +119,10 @@ class AppState extends ChangeNotifier {
 
   /// Kế toán / thư ký giải confirm a club's tournament fees (card QR codes become valid).
   bool get canConfirmTournamentFees => _role({StaffRole.accountant, StaffRole.tournamentSecretary});
+
+  /// Fee confirmation of one tournament (a bound secretary: only theirs).
+  bool canConfirmFeesOf(String? tournamentId) =>
+      canConfirmTournamentFees && (staffTournamentId == null || staffTournamentId == tournamentId);
 
   /// Kế toán confirms a club's belt-exam fees (belt certificate QR codes become valid).
   bool get canConfirmExamFees => _role({StaffRole.accountant});
@@ -113,14 +133,15 @@ class AppState extends ChangeNotifier {
   /// Bulk card export of a tournament.
   bool get canExportCards => canManageTournaments || isPresident;
 
-  /// Read-only access to every club's member profiles.
+  /// Read-only access to every club's member profiles (not a secretary bound to one tournament).
   bool get canViewProfiles =>
-      _view({StaffRole.board, StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary});
+      _view({StaffRole.board, StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary}) &&
+      staffTournamentId == null;
   bool get canViewTournaments =>
       _view({StaffRole.accountant, StaffRole.tournamentSecretary, StaffRole.generalSecretary});
   bool get canViewExams => _view({StaffRole.accountant, StaffRole.generalSecretary});
   bool get canViewDocuments =>
-      _view({StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary});
+      _view({StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary}) && staffTournamentId == null;
 
   /// Ban chấp hành: profiles and overview, plus live statistics of tournaments and exams.
   bool get isBoard => staffRole == StaffRole.board;
@@ -171,8 +192,11 @@ class AppState extends ChangeNotifier {
   /// May add / edit exam entries.
   bool get canEditExamEntries => clubFullAccess || canManageExams;
 
-  /// Phone numbers of members and board members (club accounts and staff).
+  /// Phone numbers of club members (club accounts and staff).
   bool get canSeePhones => isStaff || clubFullAccess;
+
+  /// Phone numbers and qualifications of the executive board: Trưởng CLB accounts and staff.
+  bool get canSeeBoardDetails => isStaff || (clubFullAccess && session.club?.position == MemberPosition.clubHead);
 
   /// Whether the session may open [p] (others are hidden from the sidebar).
   bool canOpen(AppPage p) => switch (p) {
@@ -377,6 +401,7 @@ class AppState extends ChangeNotifier {
         repo.federationInfo(),
         repo.tournamentResults(),
         repo.boardMembers(),
+        repo.legalDocuments().catchError((_) => <LegalDocument>[]),
       ]);
       tournaments = public[0] as List<Tournament>;
       posts = public[1] as List<Post>;
@@ -386,6 +411,7 @@ class AppState extends ChangeNotifier {
       results = public[5] as List<TournamentResult>;
       board = (public[6] as List<BoardMember>)
         ..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.fullName, b.fullName));
+      legalDocuments = public[7] as List<LegalDocument>;
       if (hasDataAccess) {
         final seesCertificates = canViewProfiles || canViewTournaments || canViewExams || clubFullAccess;
         final data = await Future.wait([
@@ -473,16 +499,19 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
-  /// Creates the club account, then signs in with it. Returns the club name.
-  /// The account signs in with [username]; [email] is only a contact address.
+  /// Creates the club account, then signs in with it. Returns the club (unit) name.
+  /// The account signs in with [username]; [email] is only a contact address. Without a
+  /// [clubCode], [tournamentId] and [unitName] create a tournament-only guest unit.
   Future<String> registerCoach({
     required String username,
     String? email,
     required String password,
     required String fullName,
     String? phone,
-    required String clubCode,
+    String? clubCode,
     MemberPosition? position,
+    String? tournamentId,
+    String? unitName,
   }) async {
     final club = await repo.registerCoach(
       username: username,
@@ -492,6 +521,8 @@ class AppState extends ChangeNotifier {
       phone: phone,
       clubCode: clubCode,
       position: position,
+      tournamentId: tournamentId,
+      unitName: unitName,
     );
     await signIn(username, password);
     return club;
@@ -772,8 +803,10 @@ class AppState extends ChangeNotifier {
 
   // ------------------------------------------------------------ staff, club accounts, board
 
-  Future<void> createStaff(String login, String password, StaffRole role) =>
-      _run(() => repo.createStaff(login, password, role));
+  Future<void> createStaff(String login, String password, StaffRole role, {String? zalo, String? tournamentId}) =>
+      _run(() => repo.createStaff(login, password, role, zalo: zalo, tournamentId: tournamentId));
+  Future<void> updateStaff(String userId, {required String? zalo, required String? tournamentId}) =>
+      _run(() => repo.updateStaff(userId, zalo: zalo, tournamentId: tournamentId));
   Future<void> setStaffRole(String userId, StaffRole role) => _run(() => repo.setStaffRole(userId, role));
   Future<void> removeStaff(String userId) => _run(() => repo.removeStaff(userId));
 
@@ -791,10 +824,18 @@ class AppState extends ChangeNotifier {
       _run(() => repo.updateCoach(userId, active: active, clubId: clubId, fullName: fullName, phone: phone, position: position));
   Future<void> removeCoach(String userId) => _run(() => repo.removeCoach(userId));
 
-  Future<void> saveBoardMember(BoardMember m, {PickedImage? photo, bool removePhoto = false}) async {
+  /// [addFiles] are new qualification files; [m]'s paths no longer listed are deleted.
+  Future<void> saveBoardMember(
+    BoardMember m, {
+    PickedImage? photo,
+    bool removePhoto = false,
+    List<PickedFile> addFiles = const [],
+  }) async {
     final path = photo != null
         ? await repo.uploadPublicImage(photo.bytes, photo.mimeType, folder: 'board')
         : (removePhoto ? null : m.photoPath);
+    final uploaded = [for (final f in addFiles) await repo.uploadBoardFile(f)];
+    final before = board.where((b) => b.id != null && b.id == m.id).firstOrNull?.qualificationPaths ?? const [];
     await _run(() => repo.saveBoardMember(BoardMember(
           id: m.id,
           fullName: m.fullName,
@@ -803,8 +844,27 @@ class AppState extends ChangeNotifier {
           phone: m.phone,
           photoPath: path,
           sortOrder: m.sortOrder,
+          qualification: m.qualification,
+          qualificationPaths: [...m.qualificationPaths, ...uploaded],
         )));
+    await repo.removeDocumentFiles([for (final p in before) if (!m.qualificationPaths.contains(p)) p]);
   }
+
+  /// Short-lived link to a board member's qualification file.
+  Future<String?> boardFileUrl(String path) => repo.documentUrl(path);
+
+  // ------------------------------------------------------------ legal documents
+
+  /// Saves [d]; a new [file] replaces the old one (which is then deleted).
+  Future<void> saveLegalDocument(LegalDocument d, {PickedFile? file}) async {
+    var doc = d;
+    if (file != null) doc = d.copyWith(filePath: await repo.uploadLegalFile(file), fileName: file.name);
+    await _run(() => repo.saveLegalDocument(doc));
+    if (file != null && d.id != null && d.filePath.isNotEmpty) await repo.removeDocumentFiles([d.filePath]);
+  }
+
+  Future<void> deleteLegalDocument(LegalDocument d) => _run(() => repo.deleteLegalDocument(d));
+  Future<String?> legalFileUrl(LegalDocument d) => repo.documentUrl(d.filePath);
 
   Future<void> deleteBoardMember(String id) => _run(() => repo.deleteBoardMember(id));
 
@@ -873,10 +933,19 @@ class AppState extends ChangeNotifier {
   Future<void> saveFederationInfo(FederationInfo f) => _run(() => repo.saveFederationInfo(f));
 
   /// Photo behind the home page slogan; null restores the built-in one.
-  Future<void> saveHeroImage(PickedImage? img) async {
-    final path = img == null ? null : await repo.uploadPublicImage(img.bytes, img.mimeType, folder: 'hero');
-    await _run(() => repo.saveHeroImage(path));
+  Future<void> saveHeroImage(PickedImage? img) => saveFederationImage(FederationImage.hero, img);
+
+  /// Home photo, logo or board background chosen by a master; null restores the built-in one.
+  Future<void> saveFederationImage(FederationImage which, PickedImage? img) async {
+    final folder = which == FederationImage.hero ? 'hero' : 'brand';
+    final path = img == null ? null : await repo.uploadPublicImage(img.bytes, img.mimeType, folder: folder);
+    await _run(() => repo.saveFederationImage(which, path));
   }
+
+  Future<void> saveZaloBusiness(String? number) => _run(() => repo.saveZaloBusiness(number));
+
+  /// Federation logo: the master's upload, else null (the bundled asset).
+  String? get logoUrl => federation.logoPath == null ? null : repo.publicImageUrl(federation.logoPath!);
 }
 
 /// Makes [AppState] available to the widget tree and rebuilds dependents on change.

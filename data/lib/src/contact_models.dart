@@ -135,6 +135,15 @@ class FederationInfo {
 
   /// Home page background chosen by the federation (public-media), null = default image.
   final String? heroPath;
+
+  /// Federation logo chosen by masters (public-media), null = the bundled logo.
+  final String? logoPath;
+
+  /// Background of the executive board section on "Tổng quan" (public-media), null = default.
+  final String? boardBgPath;
+
+  /// Business Zalo (Zalo OA) number the federation sends its notices from.
+  final String? zaloBusiness;
   final DateTime? updatedAt;
 
   const FederationInfo({
@@ -150,6 +159,9 @@ class FederationInfo {
     this.signerName,
     this.signerTitle,
     this.heroPath,
+    this.logoPath,
+    this.boardBgPath,
+    this.zaloBusiness,
     this.updatedAt,
   });
 
@@ -168,10 +180,13 @@ class FederationInfo {
         signerName: _blank(j['signer_name']),
         signerTitle: _blank(j['signer_title']),
         heroPath: _blank(j['hero_path']),
+        logoPath: _blank(j['logo_path']),
+        boardBgPath: _blank(j['board_bg_path']),
+        zaloBusiness: _blank(j['zalo_business']),
         updatedAt: _date(j['updated_at']),
       );
 
-  /// Every contact column (the hero image is saved on its own); blank values clear the field.
+  /// Every contact column (images and the business Zalo are saved on their own); blank values clear the field.
   Map<String, dynamic> toJson() => {
         'office_name': _blank(officeName),
         'address': _blank(address),

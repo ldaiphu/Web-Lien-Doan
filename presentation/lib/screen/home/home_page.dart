@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/state/app_state.dart';
@@ -110,12 +111,6 @@ class _Hero extends StatelessWidget {
       crossAxisAlignment: wide ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG',
-          textAlign: wide ? TextAlign.right : TextAlign.left,
-          style: AppTextStyle.eyebrow.copyWith(color: UIColor.white, fontSize: phone ? 12 : 14, letterSpacing: phone ? 1.6 : 3),
-        ),
-        const SizedBox(height: 12),
         Container(width: 64, height: 4, decoration: BoxDecoration(color: UIColor.red, borderRadius: BorderRadius.circular(2))),
         const SizedBox(height: 14),
         _Slogan(phone: phone, wide: wide),
@@ -144,11 +139,34 @@ class _Hero extends StatelessWidget {
             ),
           ),
         ),
-        if (state.isMaster)
-          Positioned(top: 12, right: pad, child: const _HeroImageButton()),
+        // keeps the federation name readable on any photo
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 190,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [UIColor.heroShadeTop, UIColor.heroShadeClear],
+              ),
+            ),
+          ),
+        ),
         Padding(
-          padding: EdgeInsets.fromLTRB(pad, phone ? 150 : 48, pad, 18),
+          padding: EdgeInsets.fromLTRB(pad, phone ? 14 : 22, pad, 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (state.isMaster) ...[
+              const Align(
+                alignment: Alignment.centerRight,
+                child: BackgroundImageButton(which: FederationImage.hero, label: 'Đổi ảnh nền'),
+              ),
+              const SizedBox(height: 10),
+            ],
+            const _FederationTitle(),
+            SizedBox(height: phone ? 96 : 34),
             if (wide)
               Row(children: [
                 const Spacer(flex: 4),
@@ -162,6 +180,29 @@ class _Hero extends StatelessWidget {
         ),
       ]),
     );
+  }
+}
+
+/// "LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG", large and centred at the top of the home page, with the logo.
+class _FederationTitle extends StatelessWidget {
+  const _FederationTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final phone = width < 700;
+    final size = phone ? 23.0 : (width >= 1300 ? 46.0 : (width >= 1000 ? 40.0 : 32.0));
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      FederationLogo(size: phone ? 52 : size * 1.9),
+      SizedBox(width: phone ? 12 : 20),
+      Flexible(
+        child: Text(
+          phone ? 'LIÊN ĐOÀN KARATE\nTỈNH LÂM ĐỒNG' : 'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG',
+          textAlign: TextAlign.center,
+          style: AppTextStyle.heroTitle.copyWith(fontSize: size),
+        ),
+      ),
+    ]);
   }
 }
 
@@ -187,49 +228,6 @@ class _Slogan extends StatelessWidget {
       ]),
       textAlign: wide ? TextAlign.right : TextAlign.left,
     );
-  }
-}
-
-/// Master only: replace the hero photo (or go back to the built-in one).
-class _HeroImageButton extends StatefulWidget {
-  const _HeroImageButton();
-
-  @override
-  State<_HeroImageButton> createState() => _HeroImageButtonState();
-}
-
-class _HeroImageButtonState extends State<_HeroImageButton> {
-  bool _busy = false;
-
-  Future<void> _change({required bool reset}) async {
-    final state = AppScope.read(context);
-    PickedImage? img;
-    if (!reset) {
-      img = await pickImageFile(context, maxWidth: 2600, maxHeight: 1600);
-      if (img == null || !mounted) return;
-    }
-    setState(() => _busy = true);
-    await runWithFeedback(
-      context,
-      () => state.saveHeroImage(img),
-      success: reset ? 'Đã dùng lại ảnh nền mặc định.' : 'Đã đổi ảnh nền trang chủ.',
-    );
-    if (mounted) setState(() => _busy = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final custom = AppScope.of(context).federation.heroPath != null;
-    return Wrap(spacing: 8, children: [
-      AppOutlineButton(
-        label: 'Đổi ảnh nền',
-        icon: Icons.wallpaper_rounded,
-        compact: true,
-        loading: _busy,
-        onPressed: () => _change(reset: false),
-      ),
-      if (custom) AppOutlineButton(label: 'Ảnh mặc định', compact: true, onPressed: _busy ? null : () => _change(reset: true)),
-    ]);
   }
 }
 

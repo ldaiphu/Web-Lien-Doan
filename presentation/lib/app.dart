@@ -50,6 +50,7 @@ class LienDoanApp extends StatelessWidget {
             scaffoldBackgroundColor: UIColor.page,
             colorScheme: ColorScheme.fromSeed(seedColor: UIColor.red, primary: UIColor.red, surface: UIColor.white),
             dividerColor: UIColor.line,
+            inputDecorationTheme: appInputTheme(),
             tooltipTheme: TooltipThemeData(textStyle: AppTextStyle.small.copyWith(color: UIColor.white)),
           ),
           home: location == null ? const AppShell() : homeFor(location!),

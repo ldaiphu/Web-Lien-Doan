@@ -19,7 +19,10 @@ class SessionInfo {
   final String? email;
   final StaffRole? staffRole;
 
-  const SessionInfo({required this.role, this.club, this.email, this.staffRole});
+  /// The one tournament a thư ký giải account works on (null: every tournament).
+  final String? staffTournamentId;
+
+  const SessionInfo({required this.role, this.club, this.email, this.staffRole, this.staffTournamentId});
 
   static const none = SessionInfo(role: SessionRole.none);
 }
@@ -42,18 +45,22 @@ abstract class LienDoanRepository {
   /// Sign-in for club accounts and staff with an email or a username; the role comes from the server.
   Future<SessionInfo> signIn(String login, String password);
 
-  /// Creates a club account bound to the club of [clubCode]; returns the club name.
+  /// Creates a club account bound to the club of [clubCode]; returns the club (unit) name.
   /// The account signs in with [username]; [email] is only kept for contact.
   /// [position] is required for the club code (trưởng CLB / HLV / trợ giảng) and ignored
-  /// for a tournament-only code.
+  /// for a tournament-only code. Without a code, [tournamentId] and [unitName] create a
+  /// tournament-only account for a unit outside the federation; tournament-only accounts are
+  /// bound to [tournamentId] and removed 7 days after it ends.
   Future<String> registerCoach({
     required String username,
     String? email,
     required String password,
     required String fullName,
     String? phone,
-    required String clubCode,
+    String? clubCode,
     MemberPosition? position,
+    String? tournamentId,
+    String? unitName,
   });
   Future<void> signOut();
 
@@ -116,8 +123,12 @@ abstract class LienDoanRepository {
   Future<List<StaffMember>> staff();
 
   /// [login] is a username (signs in as `<username>@kUsernameDomain`) or an email.
-  Future<void> createStaff(String login, String password, StaffRole role);
+  /// [tournamentId] binds a thư ký giải to one tournament.
+  Future<void> createStaff(String login, String password, StaffRole role, {String? zalo, String? tournamentId});
   Future<void> setStaffRole(String userId, StaffRole role);
+
+  /// Zalo number and (thư ký giải) bound tournament of a staff account; null clears.
+  Future<void> updateStaff(String userId, {required String? zalo, required String? tournamentId});
   Future<void> removeStaff(String userId);
 
   /// New password for a staff or club account (master only; nothing is stored).
@@ -139,6 +150,20 @@ abstract class LienDoanRepository {
   Future<List<BoardMember>> boardMembers();
   Future<void> saveBoardMember(BoardMember member);
   Future<void> deleteBoardMember(String id);
+
+  /// Qualification file of a board member (documents bucket, folder `board/`); returns its path.
+  Future<String> uploadBoardFile(PickedFile file);
+  Future<void> removeDocumentFiles(List<String> paths);
+
+  // legal documents (Hồ sơ pháp lý)
+  Future<List<LegalDocument>> legalDocuments();
+  Future<void> saveLegalDocument(LegalDocument doc);
+
+  /// Deletes the row and its file.
+  Future<void> deleteLegalDocument(LegalDocument doc);
+
+  /// File under `legal/` (documents bucket); returns its path.
+  Future<String> uploadLegalFile(PickedFile file);
 
   /// Public member search on the overview page.
   Future<List<MemberSearchResult>> searchMembers(String query);
@@ -198,8 +223,22 @@ abstract class LienDoanRepository {
   Future<FederationInfo> federationInfo();
   Future<void> saveFederationInfo(FederationInfo info);
 
-  /// Home page background (public-media path), null = default image.
-  Future<void> saveHeroImage(String? path);
+  /// Home page background, logo or board background (public-media path), null = default image.
+  Future<void> saveFederationImage(FederationImage which, String? path);
+
+  /// Business Zalo number for notices, null clears.
+  Future<void> saveZaloBusiness(String? number);
+}
+
+/// Images of the federation chosen by masters.
+enum FederationImage {
+  hero('hero_path'),
+  logo('logo_path'),
+  boardBackground('board_bg_path');
+
+  final String column;
+
+  const FederationImage(this.column);
 }
 
 class SupabaseLienDoanRepository implements LienDoanRepository {
@@ -230,7 +269,16 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
     if (user == null) return SessionInfo.none;
     if (!user.isAnonymous) {
       final role = StaffRole.parse(await _db.rpc('staff_role'));
-      if (role != null) return SessionInfo(role: SessionRole.staff, email: user.email, staffRole: role);
+      if (role != null) {
+        // Own row (RLS: admins_self_read): the tournament a thư ký giải is bound to.
+        final me = await _db.from('admins').select('tournament_id').eq('user_id', user.id).maybeSingle();
+        return SessionInfo(
+          role: SessionRole.staff,
+          email: user.email,
+          staffRole: role,
+          staffTournamentId: me?['tournament_id'] as String?,
+        );
+      }
       final member = await _db.rpc('my_member');
       if (member is Map) {
         final c = member.cast<String, dynamic>();
@@ -295,8 +343,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
     required String password,
     required String fullName,
     String? phone,
-    required String clubCode,
+    String? clubCode,
     MemberPosition? position,
+    String? tournamentId,
+    String? unitName,
   }) =>
       _guard(() async {
         final res = await _db.functions.invoke('register-coach', body: {
@@ -305,8 +355,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           'password': password,
           'full_name': fullName.trim(),
           'phone': phone?.trim(),
-          'club_code': clubCode.trim(),
+          'club_code': clubCode?.trim() ?? '',
           'position': ?position?.value,
+          'tournament_id': ?tournamentId,
+          'unit_name': ?unitName?.trim(),
         });
         return (res.data as Map)['club_name'] as String;
       });
@@ -574,8 +626,24 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<void> createStaff(String login, String password, StaffRole role) => _guard(
-      () => _staffAction({'action': 'create', 'login': login.trim(), 'password': password, 'role': role.value}));
+  Future<void> createStaff(String login, String password, StaffRole role, {String? zalo, String? tournamentId}) =>
+      _guard(() => _staffAction({
+            'action': 'create',
+            'login': login.trim(),
+            'password': password,
+            'role': role.value,
+            'zalo': zalo?.trim() ?? '',
+            'tournament_id': tournamentId ?? '',
+          }));
+
+  @override
+  Future<void> updateStaff(String userId, {required String? zalo, required String? tournamentId}) =>
+      _guard(() => _staffAction({
+            'action': 'update',
+            'user_id': userId,
+            'zalo': zalo?.trim() ?? '',
+            'tournament_id': tournamentId ?? '',
+          }));
 
   @override
   Future<void> setStaffRole(String userId, StaffRole role) =>
@@ -642,6 +710,53 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteBoardMember(String id) => _guard(() => _db.from('board_members').delete().eq('id', id));
+
+  @override
+  Future<String> uploadBoardFile(PickedFile file) => _uploadDocumentFile('board', file);
+
+  @override
+  Future<void> removeDocumentFiles(List<String> paths) async {
+    if (paths.isEmpty) return;
+    try {
+      await _db.storage.from(documentsBucket).remove(paths);
+    } catch (_) {
+      // Orphaned files are harmless; never block the main action on cleanup.
+    }
+  }
+
+  Future<String> _uploadDocumentFile(String folder, PickedFile file) => _guard(() async {
+        final dot = file.name.lastIndexOf('.');
+        final ext = dot >= 0 ? file.name.substring(dot + 1).toLowerCase() : 'pdf';
+        final path = '$folder/${_randomId()}.$ext';
+        await _db.storage
+            .from(documentsBucket)
+            .uploadBinary(path, file.bytes, fileOptions: FileOptions(contentType: file.mimeType));
+        return path;
+      });
+
+  // ------------------------------------------------------------ legal documents
+
+  @override
+  Future<List<LegalDocument>> legalDocuments() => _guard(() async {
+        final rows = await _db.from('legal_documents').select().order('sort_order').order('created_at');
+        return rows.map(LegalDocument.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveLegalDocument(LegalDocument d) => _guard(() => d.id == null
+      ? _db.from('legal_documents').insert(d.toJson())
+      : _db
+          .from('legal_documents')
+          .update({...d.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', d.id!));
+
+  @override
+  Future<void> deleteLegalDocument(LegalDocument d) => _guard(() async {
+        await _db.from('legal_documents').delete().eq('id', d.id!);
+        await removeDocumentFiles([d.filePath]);
+      });
+
+  @override
+  Future<String> uploadLegalFile(PickedFile file) => _uploadDocumentFile('legal', file);
 
   @override
   Future<List<MemberSearchResult>> searchMembers(String query) => _guard(() async {
@@ -893,9 +1008,15 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       .update({...info.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
 
   @override
-  Future<void> saveHeroImage(String? path) => _guard(() => _db
+  Future<void> saveFederationImage(FederationImage which, String? path) => _guard(() => _db
       .from('federation_info')
-      .update({'hero_path': path, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
+      .update({which.column: path, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', 1));
+
+  @override
+  Future<void> saveZaloBusiness(String? number) => _guard(() => _db.from('federation_info').update({
+        'zalo_business': (number?.trim().isEmpty ?? true) ? null : number!.trim(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', 1));
 
   String _randomId() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 

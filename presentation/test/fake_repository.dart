@@ -120,14 +120,21 @@ class FakeRepository implements LienDoanRepository {
       throw const AppException('Tên đăng nhập / email hoặc mật khẩu không đúng.');
     }
     final (role, clubId, coach) = user;
-    if (role != null) return session = SessionInfo(role: SessionRole.staff, email: email, staffRole: role);
+    if (role != null) {
+      return session = SessionInfo(role: SessionRole.staff, email: email, staffRole: role, staffTournamentId: staffTournaments[email]);
+    }
     final club = clubList.firstWhere((c) => c.id == clubId);
     return session = SessionInfo(
       role: SessionRole.club,
       email: email,
-      club: ClubAccess(clubId: club.id, clubName: club.name, coachName: coach, position: MemberPosition.coach),
+      club: guestTournaments.containsKey(email)
+          ? ClubAccess(clubId: club.id, clubName: club.name, coachName: coach, fullAccess: false)
+          : ClubAccess(clubId: club.id, clubName: club.name, coachName: coach, position: positions[email] ?? MemberPosition.coach),
     );
   }
+
+  /// Login → position of a full club account (default: HLV).
+  final positions = <String, MemberPosition>{};
 
   @override
   Future<String> registerCoach({
@@ -136,12 +143,24 @@ class FakeRepository implements LienDoanRepository {
     required String password,
     required String fullName,
     String? phone,
-    required String clubCode,
+    String? clubCode,
     MemberPosition? position,
+    String? tournamentId,
+    String? unitName,
   }) async {
-    final club = clubList.where((c) => c.accessCode == clubCode.trim() && c.hasActiveCode).firstOrNull;
-    if (club == null) throw const AppException('Mã câu lạc bộ không đúng hoặc đã hết hạn.');
     final login = loginToEmail(username);
+    if ((clubCode ?? '').trim().isEmpty) {
+      // Guest unit for one tournament (no code).
+      if (tournamentId == null || (unitName ?? '').trim().isEmpty) throw const AppException('Chọn giải đấu và nhập tên đơn vị.');
+      if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
+      final unit = Club(id: _next('g'), name: unitName!.trim(), guest: true, guestTournamentId: tournamentId);
+      clubList.add(unit);
+      users[login] = (null, unit.id, fullName);
+      guestTournaments[login] = tournamentId;
+      return unit.name;
+    }
+    final club = clubList.where((c) => c.accessCode == clubCode!.trim() && c.hasActiveCode).firstOrNull;
+    if (club == null) throw const AppException('Mã câu lạc bộ không đúng hoặc đã hết hạn.');
     if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
     users[login] = (null, club.id, fullName);
     registeredPositions[login] = position;
@@ -150,6 +169,11 @@ class FakeRepository implements LienDoanRepository {
   }
 
   final registeredPositions = <String, MemberPosition?>{};
+
+  /// Login → tournament of a guest unit account / of a bound thư ký giải.
+  final guestTournaments = <String, String>{};
+  final staffTournaments = <String, String?>{};
+  final staffZalo = <String, String?>{};
   final contactEmails = <String, String?>{};
 
   @override
@@ -310,10 +334,23 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<List<StaffMember>> staff() async => [
         for (final MapEntry(key: email, value: (role, _, _)) in users.entries)
-          if (role != null) StaffMember(userId: 'u-$email', email: email, role: role),
+          if (role != null)
+            StaffMember(userId: 'u-$email', email: email, role: role, zalo: staffZalo[email], tournamentId: staffTournaments[email]),
       ];
   @override
-  Future<void> createStaff(String login, String password, StaffRole role) async => users[loginToEmail(login)] = (role, null, null);
+  Future<void> createStaff(String login, String password, StaffRole role, {String? zalo, String? tournamentId}) async {
+    final email = loginToEmail(login);
+    users[email] = (role, null, null);
+    staffZalo[email] = zalo;
+    staffTournaments[email] = role == StaffRole.tournamentSecretary ? tournamentId : null;
+  }
+
+  @override
+  Future<void> updateStaff(String userId, {required String? zalo, required String? tournamentId}) async {
+    final email = userId.substring(2);
+    staffZalo[email] = zalo;
+    staffTournaments[email] = tournamentId;
+  }
   @override
   Future<void> setStaffRole(String userId, StaffRole role) async {}
   @override
@@ -352,16 +389,73 @@ class FakeRepository implements LienDoanRepository {
             fullName: b.fullName,
             title: b.title,
             workplace: b.workplace,
-            phone: session.role == SessionRole.none ? null : b.phone,
+            phone: _boardDetails ? b.phone : null,
             photoPath: b.photoPath,
             sortOrder: b.sortOrder,
+            qualification: _boardDetails ? b.qualification : null,
+            qualificationPaths: _boardDetails ? b.qualificationPaths : const [],
           ),
       ];
+
+  /// Staff and Trưởng CLB accounts see board phones and qualifications.
+  bool get _boardDetails =>
+      session.role == SessionRole.staff || (session.club?.fullAccess == true && session.club?.position == MemberPosition.clubHead);
+
   @override
   Future<void> saveBoardMember(BoardMember member) async {
     boardList.removeWhere((b) => b.id == member.id);
-    boardList.add(BoardMember(id: member.id ?? _next('b'), fullName: member.fullName, title: member.title, phone: member.phone));
+    boardList.add(BoardMember(
+      id: member.id ?? _next('b'),
+      fullName: member.fullName,
+      title: member.title,
+      phone: member.phone,
+      qualification: member.qualification,
+      qualificationPaths: member.qualificationPaths,
+    ));
   }
+
+  final boardFiles = <String>[];
+  @override
+  Future<String> uploadBoardFile(PickedFile file) async {
+    final path = 'board/${_next('f')}-${file.name}';
+    boardFiles.add(path);
+    return path;
+  }
+
+  final removedDocumentFiles = <String>[];
+  @override
+  Future<void> removeDocumentFiles(List<String> paths) async => removedDocumentFiles.addAll(paths);
+
+  final legalList = <LegalDocument>[];
+  @override
+  Future<List<LegalDocument>> legalDocuments() async => [...legalList];
+  @override
+  Future<void> saveLegalDocument(LegalDocument doc) async {
+    final role = session.staffRole;
+    if (role != StaffRole.master && role != StaffRole.generalSecretary) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    final saved = LegalDocument(
+      id: doc.id ?? _next('l'),
+      title: doc.title,
+      note: doc.note,
+      filePath: doc.filePath,
+      fileName: doc.fileName,
+      sortOrder: doc.sortOrder,
+    );
+    legalList
+      ..removeWhere((d) => d.id == saved.id)
+      ..add(saved);
+  }
+
+  @override
+  Future<void> deleteLegalDocument(LegalDocument doc) async {
+    legalList.removeWhere((d) => d.id == doc.id);
+    removedDocumentFiles.add(doc.filePath);
+  }
+
+  @override
+  Future<String> uploadLegalFile(PickedFile file) async => 'legal/${_next('f')}-${file.name}';
 
   @override
   Future<void> deleteBoardMember(String id) async => boardList.removeWhere((b) => b.id == id);
@@ -581,9 +675,38 @@ class FakeRepository implements LienDoanRepository {
   }
 
   String? heroPath;
+  final federationImages = <FederationImage, String?>{};
   @override
-  Future<void> saveHeroImage(String? path) async {
+  Future<void> saveFederationImage(FederationImage which, String? path) async {
     if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
-    heroPath = path;
+    federationImages[which] = path;
+    if (which == FederationImage.hero) heroPath = path;
+    federation = FederationInfo(
+      officeName: federation.officeName,
+      address: federation.address,
+      phone: federation.phone,
+      email: federation.email,
+      zalo: federation.zalo,
+      heroPath: federationImages[FederationImage.hero] ?? federation.heroPath,
+      logoPath: federationImages[FederationImage.logo],
+      boardBgPath: federationImages[FederationImage.boardBackground],
+      zaloBusiness: federation.zaloBusiness,
+    );
+  }
+
+  @override
+  Future<void> saveZaloBusiness(String? number) async {
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    federation = FederationInfo(
+      officeName: federation.officeName,
+      address: federation.address,
+      phone: federation.phone,
+      email: federation.email,
+      zalo: federation.zalo,
+      heroPath: federation.heroPath,
+      logoPath: federation.logoPath,
+      boardBgPath: federation.boardBgPath,
+      zaloBusiness: number,
+    );
   }
 }

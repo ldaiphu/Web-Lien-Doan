@@ -31,8 +31,10 @@ class UnconfiguredRepository implements LienDoanRepository {
     required String password,
     required String fullName,
     String? phone,
-    required String clubCode,
+    String? clubCode,
     MemberPosition? position,
+    String? tournamentId,
+    String? unitName,
   }) =>
       _fail();
   @override
@@ -86,7 +88,21 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _fail();
   @override
-  Future<void> saveHeroImage(String? path) => _fail();
+  Future<void> saveFederationImage(FederationImage which, String? path) => _fail();
+  @override
+  Future<void> saveZaloBusiness(String? number) => _fail();
+  @override
+  Future<String> uploadBoardFile(PickedFile file) => _fail();
+  @override
+  Future<void> removeDocumentFiles(List<String> paths) async {}
+  @override
+  Future<List<LegalDocument>> legalDocuments() async => const [];
+  @override
+  Future<void> saveLegalDocument(LegalDocument doc) => _fail();
+  @override
+  Future<void> deleteLegalDocument(LegalDocument doc) => _fail();
+  @override
+  Future<String> uploadLegalFile(PickedFile file) => _fail();
   @override
   Future<List<AppNotification>> notifications() async => const [];
   @override
@@ -134,7 +150,10 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<StaffMember>> staff() => _fail();
   @override
-  Future<void> createStaff(String login, String password, StaffRole role) => _fail();
+  Future<void> createStaff(String login, String password, StaffRole role, {String? zalo, String? tournamentId}) =>
+      _fail();
+  @override
+  Future<void> updateStaff(String userId, {required String? zalo, required String? tournamentId}) => _fail();
   @override
   Future<void> setStaffRole(String userId, StaffRole role) => _fail();
   @override

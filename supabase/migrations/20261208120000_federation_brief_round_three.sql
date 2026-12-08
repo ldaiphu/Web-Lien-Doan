@@ -487,6 +487,51 @@ begin
   return new;
 end $$;
 
+-- People of guest units are not federation members: keep them out of the overview figures
+-- and the public member search (tournament figures still count them as participants).
+create or replace function public.overview_stats()
+returns json language sql stable security definer set search_path = public as $$
+  with members as (
+    select a.* from public.athletes a join public.clubs c on c.id = a.club_id where not c.guest
+  )
+  select json_build_object(
+    'athletes', (select count(*) from members),
+    'clubs', (select count(distinct club_id) from members),
+    'certified', (select count(*) from members
+                  where cardinality(certificate_paths) > 0 or certificate_path is not null
+                     or nullif(btrim(coalesce(belt_certificate_no, '')), '') is not null)
+  );
+$$;
+
+create or replace function public.search_members(p_query text)
+returns json language plpgsql stable security definer set search_path = public as $$
+declare
+  q text := public.fold_vi(btrim(coalesce(p_query, '')));
+  phones boolean := public.can_see_phones();
+begin
+  if length(q) < 2 then
+    return '[]'::json;
+  end if;
+  q := replace(replace(replace(q, '\', '\\'), '%', '\%'), '_', '\_');
+  return coalesce((
+    select json_agg(x) from (
+      select a.id, a.full_name, a.position, a.position_other, a.birth_year, a.gender, c.name as club_name,
+             a.belt_rank, a.portrait_path,
+             case when phones then a.phone end as phone,
+             coalesce((select json_agg(json_build_object('event_name', h.event_name, 'category', h.category,
+                                                         'medal', h.medal, 'achieved_on', h.achieved_on)
+                                       order by h.achieved_on desc nulls last)
+                       from public.achievements h where h.athlete_id = a.id), '[]'::json) as achievements
+      from public.athletes a
+      join public.clubs c on c.id = a.club_id
+      where not c.guest
+        and (public.fold_vi(a.full_name) like '%' || q || '%'
+             or public.fold_vi(c.name) like '%' || q || '%')
+      order by array_position(array['truong_clb', 'hlv', 'tro_giang', 'vo_sinh', 'khac'], a.position), a.full_name
+      limit 40
+    ) x), '[]'::json);
+end $$;
+
 -- ================================================================ automatic removal
 
 -- Seven days after a tournament ends: its tournament-only accounts and bound secretaries

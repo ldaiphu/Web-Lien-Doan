@@ -94,4 +94,9 @@ class AppTextStyle {
 
   /// Big slogan over the home page photo.
   static TextStyle get heroSlogan => _base(44, FontWeight.w800, UIColor.white, height: 1.18, spacing: 1);
+
+  /// Federation name centred at the top of the home page.
+  static TextStyle get heroTitle => _base(40, FontWeight.w900, UIColor.white, height: 1.15, spacing: 1.2).copyWith(
+        shadows: const [Shadow(color: UIColor.heroShade, blurRadius: 14, offset: Offset(0, 2))],
+      );
 }

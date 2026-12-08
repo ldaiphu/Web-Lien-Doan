@@ -335,7 +335,9 @@ class _TournamentsPageState extends State<TournamentsPage> {
     if (state.restoring) return const Center(child: CircularProgressIndicator());
     final phone = isPhone(context);
     final selected = _selected(state);
-    final locked = selected != null && !selected.isOpen && !state.canManageTournaments;
+    final locked = selected != null && !selected.isOpen && !state.canManageTournament(selected.id);
+    // Staff entering people after the deadline: late entries (late fee, masters are told).
+    final late = selected != null && selected.isPastDeadline && state.canManageTournament(selected.id);
     final canChange = state.canEditRegistrations && !locked;
     // Staff without tournament rights (board, media) only see the live statistics.
     final seesRegistrations = !state.isStaff || state.canViewTournaments;
@@ -436,24 +438,42 @@ class _TournamentsPageState extends State<TournamentsPage> {
               label: 'Giải đấu *',
               value: selected?.id,
               hint: 'Chọn giải đấu',
-              items: [for (final t in state.tournaments) (t.id!, '${t.name}${t.isOpen ? '' : ' (đã khóa)'}')],
+              items: [
+                for (final t in state.tournaments)
+                  (t.id!, '${t.name}${t.notYetOpen ? ' (chưa mở đăng ký)' : (t.isOpen ? '' : ' (đã khóa)')}'),
+              ],
               onChanged: (v) => setState(() {
                 _tournamentId = v;
                 _category = null;
                 _clearTeam();
               }),
             ),
-            if (locked) ...[
+            if (locked && selected.notYetOpen) ...[
+              const SizedBox(height: 16),
+              AppNotice(
+                'Giải mở đăng ký từ ${formatDateTime(selected.registrationOpensAt!.toLocal())}'
+                '${selected.registrationDeadline == null ? '' : ' đến ${formatDateTime(selected.registrationDeadline!.toLocal())}'}.',
+              ),
+            ] else if (locked) ...[
               const SizedBox(height: 16),
               AppNotice(
                 'Giải đã hết hạn đăng ký lúc ${formatDateTime(selected.registrationDeadline)}. '
-                'Trang đăng ký đã tự động khóa; liên hệ liên đoàn nếu cần điều chỉnh.',
+                'Trang đăng ký đã tự động khóa; liên hệ liên đoàn nếu cần đăng ký muộn.',
                 error: true,
               ),
             ] else if (!state.canEditRegistrations) ...[
               const SizedBox(height: 16),
               const AppNotice('Tài khoản chỉ xem: không thể thêm hoặc sửa đăng ký.'),
             ] else ...[
+              if (late && _editingId == null) ...[
+                const SizedBox(height: 16),
+                AppNotice(
+                  'Đã quá hạn đăng ký: người nhập bây giờ là đăng ký muộn'
+                  '${selected.feeLate == null ? '' : ', cộng ${formatVnd(selected.feeLate)} lệ phí muộn mỗi VĐV'}'
+                  ' và Master nhận thông báo kèm tài khoản đã nhập.',
+                  error: true,
+                ),
+              ],
               const SizedBox(height: 16),
               _form(state, selected),
               if (_status != null) ...[const SizedBox(height: 14), AppNotice(_status!, error: _statusError)],
@@ -513,6 +533,14 @@ class _TournamentsPageState extends State<TournamentsPage> {
           _category = v;
           _teamNo = null;
           _teamPicked.clear();
+          final a = AppScope.read(context).athleteById(_athleteId);
+          if (tournament != null && v != null && a != null && !tournament.fitsAge(v, a.birthYear)) {
+            _athleteId = null;
+            _name.clear();
+            _year.clear();
+            _gender = null;
+            _existingPhoto = null;
+          }
         }),
       );
 
@@ -535,7 +563,10 @@ class _TournamentsPageState extends State<TournamentsPage> {
     final clubId = state.activeClubId;
     final members = clubId == null ? <Athlete>[] : state.visibleAthletes;
     final staffOfClub = members.where((a) => a.position.isStaffOfClub).toList();
-    final clubAthletes = _coach ? (staffOfClub.isEmpty ? members : staffOfClub) : members;
+    // With a category chosen, only profiles of its age group are offered.
+    final fitting = _fitting(tournament, members);
+    final clubAthletes = _coach ? (staffOfClub.isEmpty ? members : staffOfClub) : fitting;
+    final filtered = !_coach && tournament != null && _category != null && tournament.categoryAges[_category] != null;
     final team = _teamMode(tournament);
     final editingTeam = !_coach && !team && tournament != null && _category != null && tournament.isTeam(_category!) && clubId != null;
     return Form(
@@ -562,8 +593,10 @@ class _TournamentsPageState extends State<TournamentsPage> {
           FormRow(children: [
             if (editingTeam) _teamField(state, tournament, clubId),
             AppDropdown<String?>(
-              label: 'Chọn hồ sơ có sẵn (không bắt buộc)',
-              value: _athleteId,
+              label: filtered
+                  ? 'Hồ sơ lứa tuổi ${tournament.categoryAges[_category]!.range} (${clubAthletes.length})'
+                  : 'Chọn hồ sơ có sẵn (không bắt buộc)',
+              value: clubAthletes.any((a) => a.id == _athleteId) ? _athleteId : null,
               hint: 'Chọn hồ sơ',
               items: [
                 (null, 'Không chọn'),
@@ -627,8 +660,13 @@ class _TournamentsPageState extends State<TournamentsPage> {
     );
   }
 
+  /// Profiles whose age fits the chosen category (all of them before a category is chosen).
+  List<Athlete> _fitting(Tournament? t, List<Athlete> members) =>
+      t == null || _category == null ? members : members.where((a) => t.fitsAge(_category!, a.birthYear)).toList();
+
   /// Team category: team number, members already in it, profiles to tick and people to type in.
-  Widget _teamSection(AppState state, Tournament t, String clubId, List<Athlete> members) {
+  Widget _teamSection(AppState state, Tournament t, String clubId, List<Athlete> all) {
+    final members = _fitting(t, all);
     final max = t.kindOf(_category!).maxPeople;
     final team = _team(state, t, clubId);
     final current = _teamOf(state, t, clubId, team);
@@ -673,7 +711,12 @@ class _TournamentsPageState extends State<TournamentsPage> {
         const SizedBox(height: 10),
       ],
       if (candidates.isEmpty)
-        Text(members.isEmpty ? 'Câu lạc bộ chưa có hồ sơ thành viên.' : 'Không còn hồ sơ phù hợp.', style: AppTextStyle.muted)
+        Text(
+          all.isEmpty
+              ? 'Câu lạc bộ chưa có hồ sơ thành viên.'
+              : (members.isEmpty ? 'Không có hồ sơ thuộc lứa tuổi của nội dung này.' : 'Không còn hồ sơ phù hợp.'),
+          style: AppTextStyle.muted,
+        )
       else
         ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 220),
@@ -686,7 +729,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
                   selectedColor: UIColor.redSoft,
                   checkmarkColor: UIColor.red,
                   backgroundColor: UIColor.white,
-                  side: const BorderSide(color: UIColor.inputLine),
+                  side: const BorderSide(color: UIColor.fieldLine),
                   onSelected: (v) => setState(() => v ? _teamPicked.add(a.id!) : _teamPicked.remove(a.id)),
                 ),
             ]),
@@ -796,6 +839,10 @@ class TournamentCard extends StatelessWidget {
             if (t.decisionNo != null) line(Icons.gavel_rounded, 'Quyết định số ${t.decisionNo}'),
             if (t.location != null) line(Icons.place_outlined, t.location!),
             const SizedBox(height: 12),
+            if (t.notYetOpen) ...[
+              line(Icons.schedule_rounded, 'Mở đăng ký từ ${formatDateTime(t.registrationOpensAt!.toLocal())}'),
+              const SizedBox(height: 8),
+            ],
             DeadlineBox(t.registrationDeadline),
             if (t.description != null) ...[
               const SizedBox(height: 10),
@@ -1096,6 +1143,8 @@ class _PersonRow extends StatelessWidget {
                         ].join(' · '),
                         style: AppTextStyle.small,
                       ),
+                      if (r.isLate)
+                        Text('Đăng ký muộn', style: AppTextStyle.small.copyWith(color: UIColor.redText)),
                     ]),
                   ),
                   if (onEdit != null) AppOutlineButton(label: 'Sửa', compact: true, onPressed: () => onEdit!(r)),

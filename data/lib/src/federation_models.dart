@@ -20,9 +20,10 @@ enum StaffRole {
   board('bch', 'Ban chấp hành', 'Xem toàn bộ hồ sơ thành viên và tổng quan; số liệu tổng hợp giải đấu, thi thăng đai'),
   accountant('ke_toan', 'Kế toán', 'Quản lý giải đấu, thi thăng đai, xác nhận lệ phí và xuất dữ liệu'),
   media('truyen_thong', 'Truyền thông', 'Quản lý tin tức'),
-  tournamentSecretary('thu_ky_giai', 'Thư ký giải', 'Quản lý giải đấu, xác nhận lệ phí thi đấu, kết quả và thành tích'),
+  tournamentSecretary('thu_ky_giai', 'Thư ký giải',
+      'Quản lý giải đấu, xác nhận lệ phí thi đấu, kết quả và thành tích (có thể giới hạn trong một giải)'),
   generalSecretary('tong_thu_ky', 'Tổng thư ký',
-      'Xem toàn bộ tổng quan, giải đấu, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu');
+      'Xem toàn bộ tổng quan, giải đấu, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu; quản lý hồ sơ pháp lý');
 
   final String value;
   final String label;
@@ -69,6 +70,13 @@ class StaffMember {
   final DateTime? createdAt;
   final DateTime? lastSignInAt;
 
+  /// Zalo number for the federation's business Zalo notices.
+  final String? zalo;
+
+  /// The one tournament a thư ký giải works on (null: every tournament); the account is
+  /// removed 7 days after that tournament ends.
+  final String? tournamentId;
+
   const StaffMember({
     required this.userId,
     required this.email,
@@ -76,6 +84,8 @@ class StaffMember {
     this.masterSlot,
     this.createdAt,
     this.lastSignInAt,
+    this.zalo,
+    this.tournamentId,
   });
 
   factory StaffMember.fromJson(Map<String, dynamic> j) => StaffMember(
@@ -85,6 +95,8 @@ class StaffMember {
         masterSlot: (j['master_slot'] as num?)?.toInt(),
         createdAt: _date(j['created_at']),
         lastSignInAt: _date(j['last_sign_in_at']),
+        zalo: _blank(j['zalo'] as String?),
+        tournamentId: j['tournament_id'] as String?,
       );
 
   String get login => loginName(email);
@@ -581,19 +593,53 @@ class ClubDocument {
 /// Row of the board pyramid on the overview page.
 enum BoardTier {
   chairman('Chủ tịch Liên đoàn'),
-  deputy('Phó Chủ tịch – Tổng thư ký'),
+  deputy('Kế toán – Tổng thư ký – Phó Chủ tịch – Ban Kiểm tra'),
   member('Ủy viên Ban chấp hành');
 
   final String label;
 
   const BoardTier(this.label);
 
-  /// "Chủ tịch …" → 1, "Phó Chủ tịch …" / "Tổng thư ký …" → 2, anything else → 3.
+  /// "Chủ tịch …" → 1; vice-chairmen, the general secretary, the accountant and the
+  /// control committee → 2; anything else → 3.
   static BoardTier of(String? title) {
-    final t = (title ?? '').trim().toLowerCase();
-    if (t.contains('phó chủ tịch') || t.contains('tổng thư ký')) return deputy;
-    if (t.startsWith('chủ tịch')) return chairman;
+    if (BoardRank.of(title) != null) return deputy;
+    if (_norm(title).startsWith('chủ tịch')) return chairman;
     return member;
+  }
+}
+
+/// Lower-case title with both spellings of "ủy" unified.
+String _norm(String? title) => (title ?? '').trim().toLowerCase().replaceAll('uỷ', 'ủy');
+
+/// Second row of the board, left to right: accountant and general secretary, the
+/// vice-chairmen in the middle, then the control committee.
+enum BoardRank {
+  accountant('Kế toán', 0),
+  generalSecretary('Tổng thư ký', 0),
+  viceChairman('Phó Chủ tịch', 1),
+  controlHead('Trưởng ban Kiểm tra', 2),
+  controlDeputy('Phó ban Kiểm tra', 2),
+  controlMember('Ủy viên ban Kiểm tra', 2);
+
+  final String label;
+
+  /// 0 = left block, 1 = centre, 2 = right block.
+  final int block;
+
+  const BoardRank(this.label, this.block);
+
+  static BoardRank? of(String? title) {
+    final t = _norm(title);
+    if (t.contains('ban kiểm tra')) {
+      if (t.contains('phó')) return controlDeputy;
+      if (t.contains('ủy viên')) return controlMember;
+      return controlHead;
+    }
+    if (t.contains('phó chủ tịch')) return viceChairman;
+    if (t.contains('tổng thư ký')) return generalSecretary;
+    if (t.contains('kế toán')) return accountant;
+    return null;
   }
 }
 
@@ -602,6 +648,10 @@ const List<String> kBoardTitles = [
   'Chủ tịch Liên đoàn',
   'Phó Chủ tịch Liên đoàn',
   'Tổng thư ký Liên đoàn',
+  'Kế toán',
+  'Trưởng ban Kiểm tra',
+  'Phó ban Kiểm tra',
+  'Ủy viên ban Kiểm tra',
   'Ủy viên Ban chấp hành',
 ];
 
@@ -623,6 +673,11 @@ class BoardMember {
   final String? photoPath;
   final int sortOrder;
 
+  /// Trình độ chuyên môn and its scanned files (documents bucket, folder `board/`).
+  /// Like [phone], only returned to Trưởng CLB accounts and staff.
+  final String? qualification;
+  final List<String> qualificationPaths;
+
   const BoardMember({
     this.id,
     required this.fullName,
@@ -631,6 +686,8 @@ class BoardMember {
     this.phone,
     this.photoPath,
     this.sortOrder = 0,
+    this.qualification,
+    this.qualificationPaths = const [],
   });
 
   factory BoardMember.fromJson(Map<String, dynamic> j) => BoardMember(
@@ -641,9 +698,13 @@ class BoardMember {
         phone: j['phone'] as String?,
         photoPath: j['photo_path'] as String?,
         sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
+        qualification: j['qualification'] as String?,
+        qualificationPaths: ((j['qualification_paths'] as List?) ?? const []).cast<String>(),
       );
 
   BoardTier get tier => BoardTier.of(title);
+
+  BoardRank? get rank => BoardRank.of(title);
 
   Map<String, dynamic> toJson() => {
         'full_name': fullName.trim(),
@@ -652,7 +713,61 @@ class BoardMember {
         'phone': _blank(phone),
         'photo_path': photoPath,
         'sort_order': sortOrder,
+        'qualification': _blank(qualification),
+        'qualification_paths': qualificationPaths,
       };
+}
+
+/// A file of "Hồ sơ pháp lý" (public; masters and the general secretary keep them).
+class LegalDocument {
+  final String? id;
+  final String title;
+  final String? note;
+
+  /// documents bucket, folder `legal/`.
+  final String filePath;
+  final String fileName;
+  final int sortOrder;
+  final DateTime? createdAt;
+
+  const LegalDocument({
+    this.id,
+    required this.title,
+    this.note,
+    required this.filePath,
+    required this.fileName,
+    this.sortOrder = 0,
+    this.createdAt,
+  });
+
+  factory LegalDocument.fromJson(Map<String, dynamic> j) => LegalDocument(
+        id: j['id'] as String,
+        title: j['title'] as String,
+        note: j['note'] as String?,
+        filePath: j['file_path'] as String,
+        fileName: j['file_name'] as String,
+        sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
+        createdAt: _date(j['created_at']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'title': title.trim(),
+        'note': _blank(note),
+        'file_path': filePath,
+        'file_name': fileName,
+        'sort_order': sortOrder,
+      };
+
+  LegalDocument copyWith({String? title, String? note, String? filePath, String? fileName, int? sortOrder}) =>
+      LegalDocument(
+        id: id,
+        title: title ?? this.title,
+        note: note ?? this.note,
+        filePath: filePath ?? this.filePath,
+        fileName: fileName ?? this.fileName,
+        sortOrder: sortOrder ?? this.sortOrder,
+        createdAt: createdAt,
+      );
 }
 
 /// One row of the public member search ("Tra cứu thành viên").

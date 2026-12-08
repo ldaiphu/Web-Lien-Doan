@@ -263,7 +263,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
                 label: 'Câu lạc bộ *',
                 value: _clubId,
                 hint: 'Chọn câu lạc bộ',
-                items: [for (final c in state.clubs) (c.id, c.name)],
+                items: [for (final c in state.clubs) (c.id, c.label)],
                 onChanged: (v) => setState(() => _clubId = v),
               )
             else

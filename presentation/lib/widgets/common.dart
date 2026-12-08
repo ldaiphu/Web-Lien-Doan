@@ -8,25 +8,42 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// The round federation badge on a thin white ring, like the printed emblem.
+/// The round federation badge on a thin white ring, like the printed emblem. Masters may
+/// replace the logo ("Quản trị viên" → "Giao diện"); the bundled one is the fallback.
 class FederationLogo extends StatelessWidget {
   final double size;
 
   const FederationLogo({super.key, required this.size});
 
+  static const asset = 'assets/images/logo.png';
+
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        padding: EdgeInsets.all(size * 0.03),
-        decoration: const BoxDecoration(color: UIColor.white, shape: BoxShape.circle),
-        child: Image.asset(
-          'assets/images/logo.png',
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
-        ),
-      );
+  Widget build(BuildContext context) {
+    final url = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier?.logoUrl;
+    final fallback = Image.asset(
+      asset,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+      semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
+    );
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(size * 0.03),
+      decoration: const BoxDecoration(color: UIColor.white, shape: BoxShape.circle),
+      child: ClipOval(
+        child: url == null
+            ? fallback
+            : Image.network(
+                url,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.medium,
+                semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
+                errorBuilder: (_, _, _) => fallback,
+              ),
+      ),
+    );
+  }
 }
 
 /// Scrollable page body with responsive padding, the global notice and load errors.
@@ -137,13 +154,18 @@ class _AccessGateState extends State<AccessGate> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _code = TextEditingController();
+  final _unit = TextEditingController();
   MemberPosition _position = MemberPosition.coach;
+
+  /// Sign-up without a code: a tournament-only account for a unit outside the federation.
+  bool _noCode = false;
+  String? _tournamentId;
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    for (final c in [_email, _username, _password, _confirm, _name, _phone, _code]) {
+    for (final c in [_email, _username, _password, _confirm, _name, _phone, _code, _unit]) {
       c.dispose();
     }
     super.dispose();
@@ -164,7 +186,13 @@ class _AccessGateState extends State<AccessGate> {
       if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) problem ??= 'Email liên hệ không hợp lệ.';
       if (password.length < 8) problem ??= 'Mật khẩu cần ít nhất 8 ký tự.';
       if (_confirm.text != password) problem ??= 'Mật khẩu nhập lại không khớp.';
-      if (_code.text.trim().length < 6) problem ??= 'Vui lòng nhập mã câu lạc bộ do liên đoàn cấp.';
+      if (_noCode) {
+        if (_tournamentId == null) problem ??= 'Vui lòng chọn giải đấu đang mở đăng ký.';
+        final unit = _unit.text.trim();
+        if (unit.length < 2 || unit.length > 120) problem ??= 'Vui lòng nhập tên đơn vị (2–120 ký tự).';
+      } else if (_code.text.trim().length < 6) {
+        problem ??= 'Vui lòng nhập mã câu lạc bộ do liên đoàn cấp.';
+      }
     }
     if (problem != null) {
       setState(() => _error = problem);
@@ -184,11 +212,14 @@ class _AccessGateState extends State<AccessGate> {
           password: password,
           fullName: _name.text,
           phone: _phone.text,
-          clubCode: _code.text,
-          position: _position,
+          clubCode: _noCode ? null : _code.text,
+          position: _noCode ? null : _position,
+          tournamentId: _noCode ? _tournamentId : null,
+          unitName: _noCode ? _unit.text : null,
         );
         final what = state.clubFullAccess ? 'tài khoản ${_position.label}' : 'tài khoản giải đấu';
-        messenger.showSnackBar(SnackBar(content: Text('Đã tạo $what cho câu lạc bộ $club. Lần sau đăng nhập bằng tên tài khoản "$username".')));
+        final unit = _noCode ? 'đơn vị' : 'câu lạc bộ';
+        messenger.showSnackBar(SnackBar(content: Text('Đã tạo $what cho $unit $club. Lần sau đăng nhập bằng tên tài khoản "$username".')));
       } else {
         await state.signIn(email, password);
       }
@@ -235,7 +266,9 @@ class _AccessGateState extends State<AccessGate> {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Text(
-                widget.staffOnly ? 'Đăng nhập liên đoàn' : (_register ? 'Đăng ký tài khoản câu lạc bộ' : 'Đăng nhập để tiếp tục'),
+                widget.staffOnly
+                    ? 'Đăng nhập liên đoàn'
+                    : (_register ? (_noCode ? 'Đăng ký tài khoản giải đấu' : 'Đăng ký tài khoản câu lạc bộ') : 'Đăng nhập để tiếp tục'),
                 style: AppTextStyle.h3.copyWith(fontSize: 17),
               ),
             ),
@@ -250,8 +283,11 @@ class _AccessGateState extends State<AccessGate> {
           const SizedBox(height: 8),
           Text(
             _register
-                ? 'Mỗi mã câu lạc bộ do liên đoàn cấp tạo được 3 tài khoản: Trưởng CLB, HLV và Trợ giảng. '
-                    'Mã giải đấu chỉ dùng để đăng ký thi đấu.'
+                ? (_noCode
+                    ? 'Đơn vị ngoài liên đoàn tạo tài khoản giải đấu không cần mã: chỉ dùng để đăng ký thi đấu cho giải đã chọn. '
+                        'Thông tin tài khoản tự xóa 7 ngày sau khi giải kết thúc; mã QR của thẻ đã xác nhận vẫn được giữ.'
+                    : 'Mỗi mã câu lạc bộ do liên đoàn cấp tạo được 3 tài khoản: Trưởng CLB, HLV và Trợ giảng. '
+                        'Mã giải đấu chỉ dùng để đăng ký thi đấu.')
                 : widget.message,
             style: AppTextStyle.body.copyWith(color: UIColor.textMuted),
           ),
@@ -265,15 +301,36 @@ class _AccessGateState extends State<AccessGate> {
           ],
           const SizedBox(height: 14),
           if (_register) ...[
-            AppTextField(label: 'Họ và tên *', controller: _name, maxLength: 120, autofillHints: const [AutofillHints.name]),
-            const SizedBox(height: 12),
-            AppDropdown<MemberPosition>(
-              label: 'Chức vụ trong câu lạc bộ *',
-              value: _position,
-              items: [for (final p in MemberPosition.accountPositions) (p, p.label)],
-              onChanged: (v) => setState(() => _position = v ?? MemberPosition.coach),
+            _AccountKindSwitch(
+              noCode: _noCode,
+              onChanged: (v) => setState(() {
+                _noCode = v;
+                _error = null;
+              }),
             ),
             const SizedBox(height: 12),
+            if (_noCode) ...[
+              _OpenTournamentPicker(value: _tournamentId, onChanged: (v) => setState(() => _tournamentId = v)),
+              const SizedBox(height: 12),
+              AppTextField(label: 'Tên đơn vị / câu lạc bộ *', controller: _unit, maxLength: 120),
+              const SizedBox(height: 12),
+            ],
+            AppTextField(
+              label: _noCode ? 'Họ và tên người phụ trách *' : 'Họ và tên *',
+              controller: _name,
+              maxLength: 120,
+              autofillHints: const [AutofillHints.name],
+            ),
+            const SizedBox(height: 12),
+            if (!_noCode) ...[
+              AppDropdown<MemberPosition>(
+                label: 'Chức vụ trong câu lạc bộ *',
+                value: _position,
+                items: [for (final p in MemberPosition.accountPositions) (p, p.label)],
+                onChanged: (v) => setState(() => _position = v ?? MemberPosition.coach),
+              ),
+              const SizedBox(height: 12),
+            ],
             AppTextField(
               label: 'Số điện thoại',
               controller: _phone,
@@ -321,8 +378,10 @@ class _AccessGateState extends State<AccessGate> {
               obscure: true,
               autofillHints: const [AutofillHints.newPassword],
             ),
-            const SizedBox(height: 12),
-            AppTextField(label: 'Mã câu lạc bộ / mã giải đấu *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
+            if (!_noCode) ...[
+              const SizedBox(height: 12),
+              AppTextField(label: 'Mã câu lạc bộ / mã giải đấu *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
+            ],
           ],
           if (_error != null) ...[
             const SizedBox(height: 10),
@@ -344,6 +403,53 @@ class _AccessGateState extends State<AccessGate> {
           ]),
         ]),
       ),
+    );
+  }
+}
+
+/// "Có mã" (club / tournament code) or "Không cần mã" (tournament-only guest unit).
+class _AccountKindSwitch extends StatelessWidget {
+  final bool noCode;
+  final ValueChanged<bool> onChanged;
+  const _AccountKindSwitch({required this.noCode, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget choice(bool value, String label) => ChoiceChip(
+          label: Text(label),
+          selected: noCode == value,
+          onSelected: (_) => onChanged(value),
+          labelStyle: AppTextStyle.label.copyWith(color: noCode == value ? UIColor.white : UIColor.ink),
+          selectedColor: UIColor.red,
+          backgroundColor: UIColor.white,
+          side: const BorderSide(color: UIColor.fieldLine),
+          showCheckmark: false,
+        );
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      choice(false, 'Có mã CLB / mã giải'),
+      choice(true, 'Tài khoản giải đấu (không cần mã)'),
+    ]);
+  }
+}
+
+/// Tournaments open for registration right now, for a no-code tournament account.
+class _OpenTournamentPicker extends StatelessWidget {
+  final String? value;
+  final ValueChanged<String?> onChanged;
+  const _OpenTournamentPicker({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final open = [for (final t in AppScope.of(context).tournaments) if (t.isOpen && t.id != null) t];
+    if (open.isEmpty) {
+      return const AppNotice('Hiện chưa có giải đấu nào đang mở đăng ký.');
+    }
+    return AppDropdown<String?>(
+      label: 'Giải đấu tham gia *',
+      hint: 'Chọn giải đang mở đăng ký',
+      value: open.any((t) => t.id == value) ? value : null,
+      items: [for (final t in open) (t.id, t.name)],
+      onChanged: onChanged,
     );
   }
 }
@@ -636,7 +742,7 @@ class ClubBar extends StatelessWidget {
               hint: allowAllForAdmin ? 'Tất cả câu lạc bộ' : 'Chọn câu lạc bộ',
               items: [
                 if (allowAllForAdmin) (null, 'Tất cả câu lạc bộ'),
-                for (final c in state.clubs) (c.id, c.name),
+                for (final c in state.clubs) (c.id, c.label),
               ],
               onChanged: state.selectAdminClub,
             ),
@@ -903,4 +1009,58 @@ class FormRow extends StatelessWidget {
           for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 18), Expanded(child: children[i])],
         ]);
       });
+}
+
+/// Master only: replace a federation image (home photo, logo, board background) or go
+/// back to the built-in one.
+class BackgroundImageButton extends StatefulWidget {
+  final FederationImage which;
+  final String label;
+
+  const BackgroundImageButton({super.key, required this.which, required this.label});
+
+  @override
+  State<BackgroundImageButton> createState() => _BackgroundImageButtonState();
+}
+
+class _BackgroundImageButtonState extends State<BackgroundImageButton> {
+  bool _busy = false;
+
+  String? _current(FederationInfo f) => switch (widget.which) {
+        FederationImage.hero => f.heroPath,
+        FederationImage.logo => f.logoPath,
+        FederationImage.boardBackground => f.boardBgPath,
+      };
+
+  Future<void> _change({required bool reset}) async {
+    final state = AppScope.read(context);
+    PickedImage? img;
+    if (!reset) {
+      final logo = widget.which == FederationImage.logo;
+      img = await pickImageFile(context, maxWidth: logo ? 800 : 2600, maxHeight: logo ? 800 : 1600);
+      if (img == null || !mounted) return;
+    }
+    setState(() => _busy = true);
+    await runWithFeedback(
+      context,
+      () => state.saveFederationImage(widget.which, img),
+      success: reset ? 'Đã dùng lại ảnh mặc định.' : 'Đã đổi ảnh.',
+    );
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final custom = _current(AppScope.of(context).federation) != null;
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      AppOutlineButton(
+        label: widget.label,
+        icon: widget.which == FederationImage.logo ? Icons.verified_outlined : Icons.wallpaper_rounded,
+        compact: true,
+        loading: _busy,
+        onPressed: () => _change(reset: false),
+      ),
+      if (custom) AppOutlineButton(label: 'Ảnh mặc định', compact: true, onPressed: _busy ? null : () => _change(reset: true)),
+    ]);
+  }
 }

@@ -11,12 +11,12 @@ import 'package:ui_kit/ui_kit.dart';
 /// Printed A6 tournament cards (10.5 × 14.8 cm), drawn on a canvas so the same code
 /// serves the on-screen preview, the PNG download and the bulk PDF / ZIP export.
 ///
-/// Layout follows the federation's samples: logo and tournament title in the top
-/// 3.5 cm, the person's details between 3.5 cm from the top and 2.5 cm from the
-/// bottom, the role (VẬN ĐỘNG VIÊN, HUẤN LUYỆN VIÊN…) in the bottom 2.5 cm.
-/// All text is Paytone One in capitals.
+/// Layout follows the federation's sample: logo top left, tournament title centred,
+/// QR code top right; the photo (red frame) with name, birth year and unit beside it;
+/// the categories in a framed panel; the role (VẬN ĐỘNG VIÊN…) in the bottom band.
+/// Masters move the details area per tournament ([CardLayout]) so it fits their template.
 
-/// Top and bottom edges (mm) of the area reserved for the person's details.
+/// Top and bottom edges (mm) of the details area in the default layout.
 const double kCardInfoTop = 35;
 const double kCardInfoBottom = kCardHeightMm - 25;
 
@@ -46,6 +46,9 @@ class CardData {
   final ui.Image? logo;
   final ui.Image? portrait;
 
+  /// Where the details sit (the tournament's layout).
+  final CardLayout layout;
+
   const CardData({
     required this.title,
     required this.official,
@@ -59,12 +62,30 @@ class CardData {
     this.customTemplate = false,
     this.logo,
     this.portrait,
+    this.layout = CardLayout.standard,
   });
+
+  CardData withLayout(CardLayout layout) => CardData(
+        title: title,
+        official: official,
+        role: role,
+        fullName: fullName,
+        birthYear: birthYear,
+        club: club,
+        categories: categories,
+        qrData: qrData,
+        background: background,
+        customTemplate: customTemplate,
+        logo: logo,
+        portrait: portrait,
+        layout: layout,
+      );
 }
 
 /// Draws [d] scaled to [size] (any size with the A6 ratio).
 void paintCard(Canvas canvas, Size size, CardData d) {
   final k = size.width / kCardWidthMm;
+  final l = d.layout;
   canvas.save();
   canvas.clipRect(Offset.zero & size);
   canvas.scale(k);
@@ -76,84 +97,119 @@ void paintCard(Canvas canvas, Size size, CardData d) {
     paintImage(canvas: canvas, rect: page, image: d.background!, fit: BoxFit.fill, filterQuality: FilterQuality.high);
   }
 
+  final qrTop = d.qrData != null && l.qrTopRight;
+  final qrRect = Rect.fromLTWH(kCardWidthMm - 4.5 - l.qrSize, 4.5, l.qrSize, l.qrSize);
+
   // header: a custom template already carries the logo and title
   if (!d.customTemplate) {
-    const logoRect = Rect.fromLTWH(4.5, 4.5, 27, 27);
+    const logoRect = Rect.fromLTWH(4.5, 4.5, 24, 24);
     canvas.drawOval(logoRect, Paint()..color = UIColor.white);
     if (d.logo != null) {
+      canvas.save();
+      canvas.clipPath(Path()..addOval(logoRect.deflate(0.7)));
       paintImage(
         canvas: canvas,
-        rect: logoRect.deflate(0.8),
+        rect: logoRect.deflate(0.7),
         image: d.logo!,
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
       );
+      canvas.restore();
     }
-    _fit(d.title.toUpperCase(), UIColor.cardRed, width: 65, height: 26, maxSize: 7.4, maxLines: 3, outline: 0.2)
-        .paint(canvas, const Offset(36, 5), boxHeight: 26);
+    // title between the logo and the QR code (centred on the card when there is no code)
+    final left = logoRect.right + 2;
+    final right = qrTop ? qrRect.left - 2 : kCardWidthMm - left;
+    final height = (l.infoTop - 7).clamp(12.0, 40.0);
+    _fit(d.title.toUpperCase(), UIColor.cardRed, width: right - left, height: height, maxSize: 7.4, maxLines: 4, outline: 0.2)
+        .paint(canvas, Offset(left, 5), boxHeight: height);
   }
+  if (qrTop) _qr(canvas, qrRect, d.qrData!);
 
   if (d.official) {
-    _paintOfficial(canvas, d);
+    _paintOfficial(canvas, d, qrTop: qrTop);
   } else {
-    _paintAthlete(canvas, d);
+    _paintAthlete(canvas, d, qrTop: qrTop);
   }
 
   // role band: athletes' templates print "VẬN ĐỘNG VIÊN" themselves; one officials'
   // template serves three roles, so the role is always drawn there.
   if (!d.customTemplate || d.official) {
-    _fit(d.role.toUpperCase(), UIColor.cardRed, width: 97, height: 16, maxSize: 11.5, minSize: 5, outline: 0.24)
-        .paint(canvas, const Offset(4, kCardInfoBottom + 3.5), boxHeight: 16);
+    final band = (kCardHeightMm - l.infoBottom - 6).clamp(7.0, 30.0);
+    _fit(d.role.toUpperCase(), UIColor.cardRed, width: 97, height: band, maxSize: 11.5, minSize: 4, outline: 0.24)
+        .paint(canvas, Offset(4, l.infoBottom + 3), boxHeight: band);
   }
   canvas.restore();
 }
 
-void _paintAthlete(Canvas canvas, CardData d) {
-  const photo = Rect.fromLTWH(6, kCardInfoTop + 2.5, 30, 40);
+void _paintAthlete(Canvas canvas, CardData d, {required bool qrTop}) {
+  final l = d.layout;
+  final m = l.margin;
+  final photo = Rect.fromLTWH(m, l.infoTop + 2.5, 28, 37.5);
   _portrait(canvas, photo, d.portrait);
 
-  const x = 40.0, w = 60.0;
-  var y = kCardInfoTop + 2.5;
+  final x = photo.right + 4;
+  final w = kCardWidthMm - m - x;
+  var y = l.infoTop + 2.5;
   y = _label(canvas, 'HỌ VÀ TÊN', x, y, w, TextAlign.left);
-  final name = _fit(d.fullName.toUpperCase(), UIColor.cardNavy, width: w, height: 12, maxSize: 6, maxLines: 2, align: TextAlign.left);
+  final name = _fit(d.fullName.trim(), UIColor.cardBlue, width: w, height: 12, maxSize: 5.8, maxLines: 2, align: TextAlign.left);
   name.paint(canvas, Offset(x, y));
-  y += name.height + 1.6;
+  y += name.height + 1.8;
   y = _label(canvas, 'NĂM SINH', x, y, w, TextAlign.left);
-  final year = _fit('${d.birthYear ?? ''}', UIColor.cardRed, width: w, height: 7, maxSize: 5.4, align: TextAlign.left);
+  final year = _fit('${d.birthYear ?? ''}', UIColor.cardRed, width: w, height: 7, maxSize: 5.2, align: TextAlign.left);
   year.paint(canvas, Offset(x, y));
-  y += year.height + 1.6;
+  y += year.height + 1.8;
   y = _label(canvas, 'ĐƠN VỊ', x, y, w, TextAlign.left);
-  final club = _fit(d.club.toUpperCase(), UIColor.cardRed, width: w, height: 11, maxSize: 5.6, maxLines: 2, align: TextAlign.left);
+  final club = _fit(d.club.toUpperCase(), UIColor.cardRed, width: w, height: 12, maxSize: 6.4, maxLines: 2, align: TextAlign.left);
   club.paint(canvas, Offset(x, y));
   y += club.height;
 
-  // categories (left) and QR (right) share the lower part of the info area
-  final qr = d.qrData != null;
-  final listWidth = qr ? 69.0 : 93.0;
-  var top = (y > photo.bottom ? y : photo.bottom) + 3;
-  final heading = _fit('NỘI DUNG THI ĐẤU', UIColor.cardNavy, width: listWidth, height: 7, maxSize: 5.6);
-  heading.paint(canvas, Offset(6, top));
-  top += heading.height + 1;
-  final lines = d.categories.map((c) => c.toUpperCase()).join('\n');
-  _fit(lines, UIColor.cardBlue, width: listWidth, height: kCardInfoBottom - 1 - top, maxSize: 4.3, minSize: 1.8, maxLines: 12)
-      .paint(canvas, Offset(6, top));
-  if (qr) _qr(canvas, Rect.fromLTWH(77.5, kCardInfoBottom - 25, 22, 22), d.qrData!);
+  // categories panel, sized to its content and resting on the role band; without the
+  // top-right QR the code sits at its right
+  const pad = 1.6;
+  final qrBelow = d.qrData != null && !qrTop;
+  final top = (y > photo.bottom ? y : photo.bottom) + 3;
+  final bottom = l.infoBottom - 1;
+  final right = qrBelow ? kCardWidthMm - m - l.qrSize - 2 : kCardWidthMm - m;
+  final innerWidth = right - m - 2 * pad;
+  final heading = _fit('NỘI DUNG THI ĐẤU', UIColor.cardNavy, width: innerWidth, height: 7, maxSize: 5.4);
+  final lines = d.categories.map((c) => c.trim()).where((c) => c.isNotEmpty).join('\n');
+  final room = bottom - top - 2 * pad - heading.height - 0.8;
+  final list = lines.isEmpty || room < 2
+      ? null
+      : _fit(lines, UIColor.cardRed, width: innerWidth, height: room, maxSize: 4.2, minSize: 1.8, maxLines: 12);
+  final content = 2 * pad + heading.height + (list == null ? 0 : 0.8 + list.height);
+  final panelTop = bottom - content > top ? bottom - content : top;
+  final panel = RRect.fromRectAndRadius(Rect.fromLTRB(m, panelTop, right, bottom), const Radius.circular(2.2));
+  canvas.drawRRect(panel, Paint()..color = UIColor.cardPanel);
+  canvas.drawRRect(
+    panel,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.35
+      ..color = UIColor.cardPanelLine,
+  );
+  heading.paint(canvas, Offset(m + pad, panelTop + pad));
+  list?.paint(canvas, Offset(m + pad, panelTop + pad + heading.height + 0.8));
+  if (qrBelow) _qr(canvas, Rect.fromLTWH(kCardWidthMm - m - l.qrSize, bottom - l.qrSize, l.qrSize, l.qrSize), d.qrData!);
 }
 
-void _paintOfficial(Canvas canvas, CardData d) {
-  const photo = Rect.fromLTWH(37.5, kCardInfoTop + 2, 30, 40);
+void _paintOfficial(Canvas canvas, CardData d, {required bool qrTop}) {
+  final l = d.layout;
+  final m = l.margin;
+  final photo = Rect.fromLTWH((kCardWidthMm - 30) / 2, l.infoTop + 2, 30, 40);
   _portrait(canvas, photo, d.portrait);
+  final w = kCardWidthMm - 2 * m;
   var y = photo.bottom + 2.5;
-  final name = _fit(d.fullName.toUpperCase(), UIColor.cardNavy, width: 93, height: 13, maxSize: 6.6, maxLines: 2);
-  name.paint(canvas, Offset(6, y));
+  final name = _fit(d.fullName.trim(), UIColor.cardBlue, width: w, height: 13, maxSize: 6.4, maxLines: 2);
+  name.paint(canvas, Offset(m, y));
   y += name.height + 1.2;
-  y = _label(canvas, 'ĐƠN VỊ', 6, y, 93, TextAlign.center);
-  final club = _fit(d.club.toUpperCase(), UIColor.cardRed, width: 93, height: 11, maxSize: 6, maxLines: 2);
-  club.paint(canvas, Offset(6, y));
+  y = _label(canvas, 'ĐƠN VỊ', m, y, w, TextAlign.center);
+  final club = _fit(d.club.toUpperCase(), UIColor.cardRed, width: w, height: 11, maxSize: 6, maxLines: 2);
+  club.paint(canvas, Offset(m, y));
   y += club.height + 1.5;
-  if (d.qrData != null) {
-    final side = (kCardInfoBottom - 1 - y).clamp(14.0, 20.0);
-    _qr(canvas, Rect.fromLTWH((kCardWidthMm - side) / 2, kCardInfoBottom - 1 - side, side, side), d.qrData!);
+  if (d.qrData != null && !qrTop) {
+    final side = (l.infoBottom - 1 - y).clamp(12.0, l.qrSize);
+    _qr(canvas, Rect.fromLTWH((kCardWidthMm - side) / 2, l.infoBottom - 1 - side, side, side), d.qrData!);
   }
 }
 
@@ -164,15 +220,23 @@ double _label(Canvas canvas, String text, double x, double y, double width, Text
   return y + t.height + 0.6;
 }
 
+/// Photo in a thin red frame (as in the federation's sample).
 void _portrait(Canvas canvas, Rect rect, ui.Image? image) {
-  canvas.drawRect(rect.inflate(0.8), Paint()..color = UIColor.white);
+  canvas.drawRect(rect.inflate(0.9), Paint()..color = UIColor.white);
   if (image != null) {
     paintImage(canvas: canvas, rect: rect, image: image, fit: BoxFit.cover, filterQuality: FilterQuality.high);
-    return;
+  } else {
+    canvas.drawRect(rect, Paint()..color = UIColor.cardSkyTop);
+    _fit('ẢNH 3×4', UIColor.cardNavy, width: rect.width, height: 5, maxSize: 3.4)
+        .paint(canvas, Offset(rect.left, rect.center.dy - 2.2));
   }
-  canvas.drawRect(rect, Paint()..color = UIColor.cardSkyTop);
-  _fit('ẢNH 3×4', UIColor.cardNavy, width: rect.width, height: 5, maxSize: 3.4)
-      .paint(canvas, Offset(rect.left, rect.center.dy - 2.2));
+  canvas.drawRect(
+    rect.inflate(0.45),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.5
+      ..color = UIColor.cardRed,
+  );
 }
 
 void _qr(Canvas canvas, Rect rect, String data) {
@@ -355,9 +419,16 @@ Future<CardData> buildCardData(AppState state, List<Registration> group, CardIma
     qrData: code == null ? null : cardLink(code),
     background: background,
     customTemplate: custom,
-    logo: custom ? null : await images.asset(_logoAsset),
+    logo: custom ? null : await cardLogo(state, images),
     portrait: portraitUrl == null ? null : await images.network(portraitUrl),
+    layout: tournament?.cardLayout ?? CardLayout.standard,
   );
+}
+
+/// The federation logo chosen by masters, else the bundled one.
+Future<ui.Image?> cardLogo(AppState state, CardImages images) async {
+  final url = state.logoUrl;
+  return (url == null ? null : await images.network(url)) ?? await images.asset(_logoAsset);
 }
 
 /// Pixel size of a card rendered at [dpi].

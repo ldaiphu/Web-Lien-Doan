@@ -263,6 +263,24 @@ class AppIconButton extends StatelessWidget {
 
 // ------------------------------------------------------------------ inputs
 
+/// Theme for fields built without [appInputDecoration]: the same thin visible frame.
+InputDecorationTheme appInputTheme() {
+  OutlineInputBorder border(Color c, [double w = 1]) =>
+      OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: c, width: w));
+  return InputDecorationTheme(
+    isDense: true,
+    filled: true,
+    fillColor: UIColor.white,
+    hintStyle: AppTextStyle.hint,
+    border: border(UIColor.fieldLine),
+    enabledBorder: border(UIColor.fieldLine),
+    focusedBorder: border(UIColor.red, 1.4),
+    errorBorder: border(UIColor.red),
+    focusedErrorBorder: border(UIColor.red, 1.4),
+    disabledBorder: border(UIColor.fieldLineDisabled),
+  );
+}
+
 /// Shared input decoration (thin border, red focus ring).
 InputDecoration appInputDecoration({String? hint, IconData? prefixIcon, String? helper}) {
   OutlineInputBorder border(Color c, [double w = 1]) =>
@@ -279,12 +297,12 @@ InputDecoration appInputDecoration({String? hint, IconData? prefixIcon, String? 
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
     prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 17, color: UIColor.iconMuted),
     prefixIconConstraints: const BoxConstraints(minWidth: 40),
-    border: border(UIColor.inputLine),
-    enabledBorder: border(UIColor.inputLine),
+    border: border(UIColor.fieldLine),
+    enabledBorder: border(UIColor.fieldLine),
     focusedBorder: border(UIColor.red, 1.4),
     errorBorder: border(UIColor.red),
     focusedErrorBorder: border(UIColor.red, 1.4),
-    disabledBorder: border(UIColor.line),
+    disabledBorder: border(UIColor.fieldLineDisabled),
     errorStyle: AppTextStyle.small.copyWith(color: UIColor.redText),
   );
 }
@@ -319,6 +337,9 @@ class AppTextField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final List<String>? autofillHints;
 
+  /// More than 1 for a multi-line field.
+  final int maxLines;
+
   const AppTextField({
     super.key,
     this.label,
@@ -333,6 +354,7 @@ class AppTextField extends StatelessWidget {
     this.onChanged,
     this.onSubmitted,
     this.autofillHints,
+    this.maxLines = 1,
   });
 
   @override
@@ -343,6 +365,8 @@ class AppTextField extends StatelessWidget {
       keyboardType: keyboardType,
       obscureText: obscure,
       maxLength: maxLength,
+      maxLines: obscure ? 1 : maxLines,
+      minLines: 1,
       enabled: enabled,
       validator: validator,
       onChanged: onChanged,
@@ -457,7 +481,10 @@ class AppEmptyState extends StatelessWidget {
   final String title;
   final String message;
 
-  const AppEmptyState({super.key, required this.icon, required this.title, required this.message});
+  /// White text, on a dark background.
+  final bool light;
+
+  const AppEmptyState({super.key, required this.icon, required this.title, required this.message, this.light = false});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -465,9 +492,17 @@ class AppEmptyState extends StatelessWidget {
         child: Column(children: [
           AppIconBadge(icon, size: 52),
           const SizedBox(height: 14),
-          Text(title, style: AppTextStyle.bodyStrong, textAlign: TextAlign.center),
+          Text(
+            title,
+            style: light ? AppTextStyle.bodyStrong.copyWith(color: UIColor.white) : AppTextStyle.bodyStrong,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 6),
-          Text(message, style: AppTextStyle.muted, textAlign: TextAlign.center),
+          Text(
+            message,
+            style: light ? AppTextStyle.muted.copyWith(color: UIColor.sidebarText) : AppTextStyle.muted,
+            textAlign: TextAlign.center,
+          ),
         ]),
       );
 }

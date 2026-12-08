@@ -5,6 +5,7 @@ import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/admin_page.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -201,7 +202,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Master'), findsWidgets);
-    for (final tab in ['CLB & tài khoản', 'Ban chấp hành', 'Giải đấu', 'Thi thăng đai', 'Tin tức', 'Xuất dữ liệu', 'Tài khoản quản trị']) {
+    for (final tab in [
+      'CLB & tài khoản',
+      'Ban chấp hành',
+      'Giao diện & Zalo',
+      'Giải đấu',
+      'Thi thăng đai',
+      'Tin tức',
+      'Xuất dữ liệu',
+      'Tài khoản quản trị',
+    ]) {
       expect(find.text(tab), findsWidgets);
     }
     expect(find.text('Phạm Huấn Luyện'), findsOneWidget); // coach account list
@@ -217,6 +227,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tin tức'), findsNothing);
     expect(find.text('Tài khoản quản trị'), findsNothing);
+    expect(find.text('Giao diện & Zalo'), findsNothing);
     expect(find.text('Xuất dữ liệu'), findsOneWidget);
 
     await _openNav(tester, 'Hồ sơ thành viên');
@@ -520,5 +531,202 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hồ sơ thành viên'), findsWidgets);
     expect(find.byIcon(Icons.call_outlined), findsNothing);
+  });
+
+  testWidgets('a unit outside the federation signs up for one tournament without a code', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await tester.tap(find.widgetWithText(AppButton, 'Đăng ký tài khoản').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tài khoản giải đấu (không cần mã)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mã câu lạc bộ / mã giải đấu *'), findsNothing);
+    expect(find.text('Chức vụ trong câu lạc bộ *'), findsNothing);
+
+    // unit, person in charge, phone, username, contact email, password, repeat
+    final dialog = find.byType(Dialog);
+    final fields = find.descendant(of: dialog, matching: find.byType(TextFormField));
+    await tester.enterText(fields.at(0), 'Võ đường Bảo Lộc');
+    await tester.enterText(fields.at(1), 'Hoàng Văn Khách');
+    await tester.enterText(fields.at(3), 'baoloc.giai');
+    await tester.enterText(fields.at(5), FakeRepository.password);
+    await tester.enterText(fields.at(6), FakeRepository.password);
+    await tester.tap(_button('Tạo tài khoản'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng chọn giải đấu đang mở đăng ký.'), findsOneWidget);
+
+    // Only tournaments open right now are offered.
+    final picker = find.descendant(of: dialog, matching: find.byType(AppDropdown<String?>));
+    expect(tester.widget<AppDropdown<String?>>(picker).items.map((e) => e.$2), ['Giải vô địch các CLB năm 2099']);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Giải vô địch các CLB năm 2099').last);
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Tạo tài khoản'));
+    await tester.pumpAndSettle();
+
+    expect(state.isCoach, isTrue);
+    expect(state.clubFullAccess, isFalse);
+    expect(state.session.club?.clubName, 'Võ đường Bảo Lộc');
+    expect(repo.guestTournaments[loginToEmail('baoloc.giai')], 't1');
+    expect(repo.clubList.last.guest, isTrue);
+
+    // The federation sees it marked as a unit outside the federation, without codes.
+    await state.signOut();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Quản trị viên');
+    expect(find.text('Đơn vị ngoài LĐ'), findsOneWidget);
+    expect(find.textContaining('1 tài khoản giải đấu · Giải vô địch các CLB năm 2099'), findsOneWidget);
+  });
+
+  testWidgets('choosing a category lists only the profiles of its age group', (tester) async {
+    final repo = FakeRepository();
+    repo.tournamentList[0] = Tournament(
+      id: 't1',
+      name: 'Giải vô địch các CLB năm 2099',
+      startDate: DateTime(2099, 3, 12),
+      days: 2,
+      categories: const ['Kata cá nhân nam', 'Kumite cá nhân nữ'],
+      categoryAges: const {'Kata cá nhân nam': AgeGroup('Thiếu niên', minAge: 12, maxAge: 14)},
+    );
+    repo.athleteList.addAll(const [
+      Athlete(id: 'a4', clubId: 'c1', fullName: 'Đỗ Thiếu Niên', birthYear: 2086, gender: 'Nam'),
+      Athlete(id: 'a5', clubId: 'c1', fullName: 'Vũ Trưởng Thành', birthYear: 2079, gender: 'Nam'),
+    ]);
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+
+    List<String> profiles() => [
+          for (final e in tester.widget<AppDropdown<String?>>(find.byType(AppDropdown<String?>).last).items) e.$2,
+        ];
+    expect(profiles(), hasLength(5)); // "Không chọn" + the club's 4 profiles
+
+    await tester.tap(find.text('Chọn nội dung thi đấu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kata cá nhân nam · Thiếu niên (12–14 tuổi)').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ lứa tuổi 12–14 tuổi (1)'), findsOneWidget);
+    expect(profiles(), ['Không chọn', 'Đỗ Thiếu Niên · 2086']);
+
+    await tester.tap(find.text('Kata cá nhân nam · Thiếu niên (12–14 tuổi)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kumite cá nhân nữ').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn hồ sơ có sẵn (không bắt buộc)'), findsOneWidget);
+    expect(profiles(), hasLength(5));
+  });
+
+  testWidgets('registration opens at its start time; staff entries after the deadline are late', (tester) async {
+    final repo = FakeRepository();
+    repo.tournamentList.add(Tournament(
+      id: 't2',
+      name: 'Giải mùa hè 2099',
+      startDate: DateTime(2099, 7, 1),
+      days: 1,
+      categories: const ['Kata cá nhân nam'],
+      registrationOpensAt: DateTime(2099, 5, 1, 8),
+      feeLate: 100000,
+    ));
+    final state = await _pump(tester, repo);
+    await _openNav(tester, 'Giải đấu');
+    expect(find.text('Mở đăng ký từ 01/05/2099 08:00'), findsOneWidget);
+
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    Future<void> open(String name) async {
+      final card = find.ancestor(of: find.text(name), matching: find.byType(TournamentCard));
+      await tester.tap(find.descendant(of: card, matching: find.widgetWithText(AppOutlineButton, 'Xem danh sách')));
+      await tester.pumpAndSettle();
+    }
+
+    await open('Giải mùa hè 2099');
+    expect(find.text('Giải mở đăng ký từ 01/05/2099 08:00.'), findsOneWidget);
+    expect(find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined), findsNothing);
+
+    // The federation still enters people after the deadline: they are marked late.
+    await state.signOut();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    await open('Giải trẻ đã khóa');
+    expect(find.textContaining('Đã quá hạn đăng ký: người nhập bây giờ là đăng ký muộn'), findsOneWidget);
+    expect(find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined), findsOneWidget);
+  });
+
+  testWidgets('legal documents are public; masters and the general secretary manage them', (tester) async {
+    final repo = FakeRepository();
+    repo.legalList.add(const LegalDocument(id: 'l1', title: 'Quyết định thành lập liên đoàn', filePath: 'legal/qd.pdf', fileName: 'qd.pdf'));
+    final state = await _pump(tester, repo);
+    await _openNav(tester, 'Tổng quan');
+    expect(find.text('Hồ sơ pháp lý'), findsOneWidget);
+    expect(find.text('Quyết định thành lập liên đoàn'), findsOneWidget);
+    final add = _button('Thêm hồ sơ');
+    expect(add, findsNothing);
+
+    for (final (login, manages) in [
+      (FakeRepository.coachEmail, false),
+      (FakeRepository.boardLogin, false),
+      (FakeRepository.viewerEmail, true),
+      (FakeRepository.masterEmail, true),
+    ]) {
+      await state.signOut();
+      await state.signIn(login, FakeRepository.password);
+      await tester.pumpAndSettle();
+      expect(add, manages ? findsOneWidget : findsNothing, reason: login);
+    }
+    await state.deleteLegalDocument(repo.legalList.single);
+    await tester.pumpAndSettle();
+    expect(find.text('Quyết định thành lập liên đoàn'), findsNothing);
+    expect(repo.removedDocumentFiles, ['legal/qd.pdf']);
+  });
+
+  testWidgets('board phones and qualifications show only to Trưởng CLB accounts and staff', (tester) async {
+    final repo = FakeRepository();
+    repo.boardList
+      ..clear()
+      ..addAll(const [
+        BoardMember(id: 'b1', fullName: 'Nguyễn Chủ Tịch', title: 'Chủ tịch', phone: '0900 000 001', qualification: 'Cử nhân TDTT'),
+        BoardMember(id: 'b2', fullName: 'Lý Kiểm Tra', title: 'Trưởng ban Kiểm tra'),
+        BoardMember(id: 'b3', fullName: 'Mai Kế Toán', title: 'Kế toán'),
+      ]);
+    final state = await _pump(tester, repo);
+    await _openNav(tester, 'Tổng quan');
+    expect(find.text('Mai Kế Toán'), findsOneWidget);
+    expect(find.text('Lý Kiểm Tra'), findsOneWidget);
+    expect(find.text('0900 000 001'), findsNothing);
+
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password); // HLV
+    await tester.pumpAndSettle();
+    expect(find.text('0900 000 001'), findsNothing);
+    expect(find.text('Cử nhân TDTT'), findsNothing);
+
+    repo.positions[FakeRepository.coachEmail] = MemberPosition.clubHead;
+    await state.signOut();
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(find.text('0900 000 001'), findsOneWidget);
+    expect(find.text('Cử nhân TDTT'), findsOneWidget);
+  });
+
+  testWidgets('a thư ký giải bound to one tournament manages only that tournament', (tester) async {
+    final repo = FakeRepository();
+    final login = loginToEmail('tk.giai');
+    repo.users[login] = (StaffRole.tournamentSecretary, null, null);
+    repo.staffTournaments[login] = 't1';
+    final state = await _pump(tester, repo);
+    await state.signIn('tk.giai', FakeRepository.password);
+    expect(state.canManageTournament('t1'), isTrue);
+    expect(state.canManageTournament('t0'), isFalse);
+    expect(state.canCreateTournaments, isFalse);
+    expect(state.canViewProfiles, isFalse);
+
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
+    await tester.pumpAndSettle();
+    final rows = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_TournamentRow');
+    expect(rows, findsOneWidget);
+    expect(find.descendant(of: rows, matching: find.text('Giải vô địch các CLB năm 2099')), findsOneWidget);
+    expect(find.descendant(of: rows, matching: find.text('Xóa')), findsNothing);
   });
 }

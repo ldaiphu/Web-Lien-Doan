@@ -35,6 +35,23 @@ Last updated 2026-12-08. These notes travel with the repo, so they hold what the
   - fee confirmations;
   - Chủ tịch role, username sign-up, BCH pyramid.
 - `ee1b397` (2026-12-08): the site moved to karatelamdong.com.
+- Branch `round-3` (2026-12-08): third brief ("điều chỉnh"). **Waiting for the user to run** `supabase/migrations/20261208120000_federation_brief_round_three.sql` in the SQL Editor. After that:
+  - verify with read-only queries;
+  - deploy `register-coach` and `manage-staff` (MCP `deploy_edge_function` works);
+  - merge `round-3` into `main` and push. Don't merge before the SQL runs: the new UI writes columns that don't exist yet.
+  - What it adds:
+    - field borders everywhere;
+    - a big centred title on the home page;
+    - logo, home and BCH background images, business Zalo (admin tab "Giao diện & Zalo");
+    - BCH row 2 (kế toán, tổng thư ký, phó chủ tịch, ban kiểm tra), trình độ chuyên môn and files, visible only to Trưởng CLB accounts and staff;
+    - "Hồ sơ pháp lý" (master and tổng thư ký);
+    - age-group filter on the tournament profile pickers;
+    - A6 card info area adjustable per tournament (`card_layout`);
+    - registration opening time, certificate issuer, late fee, late registrations notifying masters;
+    - no-code tournament accounts (guest units);
+    - thư ký giải bound to one tournament;
+    - Zalo numbers on staff accounts;
+    - automatic removal 7 days after a tournament ends (pg_cron job `purge-finished-tournament-accounts`).
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
@@ -52,7 +69,9 @@ Last updated 2026-12-08. These notes travel with the repo, so they hold what the
   - existing Trưởng CLB profiles need the club-founding decision photo.
 - Old Cloudflare Workers `hoso` and `web-lien-doan` (*.workers.dev) still serve an old build until the user deletes them.
 - Rotate the Cloudflare API token if it was ever shared outside GitHub secrets.
-- Zalo OA notifications are not built; there is only the in-web bell.
+- Zalo OA notifications are not built; there is only the in-web bell. The business Zalo number and staff Zalo numbers are only stored and shown as zalo.me links; sending messages needs Zalo OA credentials from the federation.
+- The purge job clears guest accounts and unconfirmed registrations, but their uploaded portraits stay in storage (SQL cannot delete storage objects). Clean them up later with an Edge Function if storage grows.
+- Tournament-code accounts created before round 3 have no `tournament_id`, so they are not removed automatically.
 
 ## Gotchas
 - Don't run `dart format` on existing files: the code keeps a hand-made ~140-character style and the formatter rewrites everything.

@@ -225,7 +225,8 @@ ExportTable tournamentFeeSummaryExport(AppState s, Tournament t) {
     title: 'Bảng tổng hợp lệ phí thi đấu',
     subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where · '
         'Cá nhân nội dung 1: ${price(t.feeIndividual1)} · nội dung 2 trở đi: ${price(t.feeIndividual2 ?? t.feeIndividual1)} · '
-        'đồng đội 4 người: ${price(t.feeTeam4)} · đồng đội 7 người: ${price(t.feeTeam7)}',
+        'đồng đội 4 người: ${price(t.feeTeam4)} · đồng đội 7 người: ${price(t.feeTeam7)}'
+        '${t.feeLate == null ? '' : ' · đăng ký muộn: ${price(t.feeLate)}/VĐV'}',
     columns: const [
       ExportColumn('STT', width: 6, center: true),
       ExportColumn('Câu lạc bộ', width: 26),
@@ -235,6 +236,7 @@ ExportTable tournamentFeeSummaryExport(AppState s, Tournament t) {
       ExportColumn('Cá nhân ND 2+', width: 10, center: true),
       ExportColumn('Đội 4 người', width: 10, center: true),
       ExportColumn('Đội 7 người', width: 10, center: true),
+      ExportColumn('VĐV đăng ký muộn', width: 10, center: true),
       ExportColumn('Tổng lệ phí (đ)', width: 15, money: true),
       ExportColumn('Xác nhận', width: 14, center: true),
     ],
@@ -249,6 +251,7 @@ ExportTable tournamentFeeSummaryExport(AppState s, Tournament t) {
           c.individualFurther,
           c.teams4,
           c.teams7,
+          c.lateAthletes,
           c.total,
           s.feeConfirmed(FeeKind.tournament, t.id, c.clubId) ? 'Đã nộp đủ' : 'Chưa xác nhận',
         ],
@@ -262,6 +265,7 @@ ExportTable tournamentFeeSummaryExport(AppState s, Tournament t) {
       sum((c) => c.individualFurther),
       sum((c) => c.teams4),
       sum((c) => c.teams7),
+      sum((c) => c.lateAthletes),
       fees.total,
       '${confirmed.length}/${clubs.length}',
     ],

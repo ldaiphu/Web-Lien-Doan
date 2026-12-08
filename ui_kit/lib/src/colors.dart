@@ -43,6 +43,10 @@ class UIColor {
   static const line = Color(0xFFE7E9E7);
   static const lineSoft = Color(0xFFEDF0EE);
   static const inputLine = Color(0xFFDFE4E3);
+
+  /// Thin but clearly visible frame of every form field (federation brief, round 3).
+  static const fieldLine = Color(0xFFAEBAB8);
+  static const fieldLineDisabled = Color(0xFFD3DAD8);
   static const dashed = Color(0xFFCBD5D1);
 
   // status
@@ -67,11 +71,15 @@ class UIColor {
   static const cardGreen = Color(0xFF2F9E4F);
   static const cardGreenDeep = Color(0xFF1E7A3B);
   static const cardQr = Color(0xFF000000);
+  static const cardPanel = Color(0xB3FFFFFF);
+  static const cardPanelLine = Color(0xFF6C7F95);
 
   // photo overlays (home hero, tournament covers)
   static const heroShade = Color(0xD90B1622);
   static const heroShadeSoft = Color(0x590B1622);
   static const heroShadeClear = Color(0x000B1622);
+  static const heroShadeTop = Color(0xA60B1622);
+  static const boardShade = Color(0x8C0B1622);
   static const coverShade = Color(0xE60B1622);
   static const coverShadeTop = Color(0x330B1622);
   static const deadlineBg = Color(0xFFFFF3E6);

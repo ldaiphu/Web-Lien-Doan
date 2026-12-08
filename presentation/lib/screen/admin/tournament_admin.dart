@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
+import 'package:presentation/screen/admin/card_layout_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/state/app_state.dart';
@@ -148,6 +149,10 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   final _feeTeam7 = TextEditingController();
   final _signerName = TextEditingController();
   final _signerTitle = TextEditingController();
+  final _opens = TextEditingController();
+  final _issuer = TextEditingController();
+  final _feeLate = TextEditingController();
+  CardLayout _layout = CardLayout.standard;
   AgeGroup? _newAge;
   CategoryKind _newKind = CategoryKind.individual;
   List<String> _categories = [];
@@ -169,7 +174,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
 
   List<TextEditingController> get _texts => [
         _name, _date, _category, _location, _decision, _deadline, _description, //
-        _fee1, _fee2, _feeTeam4, _feeTeam7, _signerName, _signerTitle,
+        _fee1, _fee2, _feeTeam4, _feeTeam7, _signerName, _signerTitle, _opens, _issuer, _feeLate,
       ];
 
   @override
@@ -201,6 +206,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       _coachCard = null;
       _clearAthleteCard = false;
       _clearCoachCard = false;
+      _layout = CardLayout.standard;
     });
   }
 
@@ -220,7 +226,11 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
     _feeTeam7.text = money(t.feeTeam7);
     _signerName.text = t.signerName ?? '';
     _signerTitle.text = t.signerTitle ?? '';
+    _opens.text = t.registrationOpensAt == null ? '' : formatDate(t.registrationOpensAt!.toLocal());
+    _issuer.text = t.certificateIssuer ?? '';
+    _feeLate.text = money(t.feeLate);
     setState(() {
+      _layout = t.cardLayout;
       _editing = t;
       _categories = [...t.categories];
       _ages = {...t.categoryAges};
@@ -309,7 +319,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       ));
       return;
     }
-    final fees = [_fee1, _fee2, _feeTeam4, _feeTeam7].map((c) => (c.text.trim(), parseVnd(c.text))).toList();
+    final opensDay = parseDate(_opens.text);
+    final fees = [_fee1, _fee2, _feeTeam4, _feeTeam7, _feeLate].map((c) => (c.text.trim(), parseVnd(c.text))).toList();
     if (fees.any((f) => f.$1.isNotEmpty && (f.$2 == null || f.$2! > 1000000000))) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Lệ phí chỉ gồm chữ số (VD: 200.000), tối đa 1 tỷ đồng.'),
@@ -320,6 +331,14 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
     if (_deadline.text.trim().isNotEmpty && deadlineDay == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Hạn đăng ký không hợp lệ (dd/mm/yyyy).'),
+        backgroundColor: UIColor.redText,
+      ));
+      return;
+    }
+    if ((_opens.text.trim().isNotEmpty && opensDay == null) ||
+        (opensDay != null && deadlineDay != null && opensDay.isAfter(deadlineDay))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Ngày bắt đầu đăng ký không hợp lệ (dd/mm/yyyy) hoặc sau hạn đăng ký.'),
         backgroundColor: UIColor.redText,
       ));
       return;
@@ -374,6 +393,10 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
             signerName: _signerName.text.trim().isEmpty ? null : _signerName.text.trim(),
             signerTitle: _signerTitle.text.trim().isEmpty ? null : _signerTitle.text.trim(),
             coverPath: cover,
+            registrationOpensAt: opensDay,
+            certificateIssuer: _issuer.text.trim().isEmpty ? null : _issuer.text.trim(),
+            feeLate: fees[4].$2,
+            cardLayout: _layout,
           ),
           renames: {
             for (final e in _renames.entries)
@@ -482,19 +505,25 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final list = state.tournaments.where((t) => searchMatches(t.name, _search.text)).toList();
-    if (!state.canManageTournaments) {
+    final scope = state.staffTournamentId;
+    final list = state.tournaments
+        .where((t) => (scope == null || t.id == scope) && searchMatches(t.name, _search.text))
+        .toList();
+    if (!state.canManageTournaments || (!state.canCreateTournaments && _editing == null)) {
+      final bound = state.canManageTournaments;
       // Chủ tịch liên đoàn: tournaments, fees and cards, read-only.
       return AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const AppSectionHeader(
+          AppSectionHeader(
             title: 'Giải đấu',
-            note: 'Chế độ chỉ xem: danh sách đăng ký, lệ phí của các đơn vị và thẻ; tải về Excel / Word / PDF.',
+            note: bound
+                ? 'Tài khoản thư ký giải được giao một giải: chỉ quản lý giải này; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
+                : 'Chế độ chỉ xem: danh sách đăng ký, lệ phí của các đơn vị và thẻ; tải về Excel / Word / PDF.',
           ),
           if (list.isEmpty)
             Padding(padding: const EdgeInsets.only(top: 12), child: Text('Chưa có giải đấu.', style: AppTextStyle.muted))
           else
-            for (final t in list) _TournamentRow(tournament: t),
+            for (final t in list) _TournamentRow(tournament: t, onEdit: bound ? () => _edit(t) : null),
         ]),
       );
     }
@@ -504,7 +533,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: old == null ? 'Tạo giải đấu' : 'Chỉnh sửa giải đấu',
-          note: 'Theo quyết định tổ chức của liên đoàn. Sau hạn đăng ký, trang đăng ký của câu lạc bộ tự khóa.',
+          note: 'Theo quyết định tổ chức của liên đoàn. Câu lạc bộ đăng ký từ ngày bắt đầu đến hết hạn đăng ký; '
+              'sau hạn chỉ quản trị viên nhập được (đăng ký muộn, cộng lệ phí muộn và báo cho Master).',
         ),
         const SizedBox(height: 18),
         FormRow(children: [
@@ -515,6 +545,10 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         FormRow(children: [
           DateField(label: 'Ngày bắt đầu thi đấu *', controller: _date),
           AppTextField(label: 'Số ngày thi đấu *', controller: _days, keyboardType: TextInputType.number, maxLength: 3),
+        ]),
+        const SizedBox(height: 16),
+        FormRow(children: [
+          DateField(label: 'Bắt đầu đăng ký (từ đầu ngày)', controller: _opens),
           DateField(label: 'Hạn đăng ký (hết ngày)', controller: _deadline),
         ]),
         const SizedBox(height: 16),
@@ -565,6 +599,17 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               AppTextField(label: 'Đồng đội tối đa 4 người (mỗi đội)', controller: _feeTeam4, keyboardType: TextInputType.number, maxLength: 15),
               AppTextField(label: 'Đồng đội tối đa 7 người (mỗi đội)', controller: _feeTeam7, keyboardType: TextInputType.number, maxLength: 15),
             ]),
+            const SizedBox(height: 12),
+            FormRow(children: [
+              AppTextField(
+                label: 'Lệ phí đăng ký muộn (mỗi VĐV đăng ký sau hạn)',
+                controller: _feeLate,
+                keyboardType: TextInputType.number,
+                maxLength: 15,
+                hint: 'Cộng vào lệ phí thi đấu của đơn vị',
+              ),
+              const SizedBox.shrink(),
+            ]),
           ]),
         ),
         const SizedBox(height: 16),
@@ -574,6 +619,13 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
             AppTextField(controller: _signerName, maxLength: 120, hint: 'Họ và tên người ký'),
             AppTextField(controller: _signerTitle, maxLength: 120, hint: 'Chức vụ, VD: Chủ tịch Liên đoàn'),
           ]),
+        ),
+        const SizedBox(height: 16),
+        AppTextField(
+          label: 'Cơ quan cấp giấy chứng nhận (phần xác nhận trên giấy chứng nhận của giải)',
+          controller: _issuer,
+          maxLength: 200,
+          hint: 'Trống = Liên đoàn Karate tỉnh Lâm Đồng',
         ),
         const SizedBox(height: 16),
         AppField(
@@ -606,6 +658,34 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
                   _coachCard = null;
                   _clearCoachCard = true;
                 }),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              AppOutlineButton(
+                label: 'Chỉnh vùng thông tin trên thẻ',
+                icon: Icons.tune_rounded,
+                compact: true,
+                onPressed: () async {
+                  final layout = await showCardLayoutDialog(
+                    context,
+                    layout: _layout,
+                    title: _name.text,
+                    categories: _categories,
+                    athleteTemplate: _athleteCard,
+                    athleteTemplatePath: _clearAthleteCard ? null : old?.athleteCardPath,
+                    coachTemplate: _coachCard,
+                    coachTemplatePath: _clearCoachCard ? null : old?.coachCardPath,
+                  );
+                  if (layout != null && mounted) setState(() => _layout = layout);
+                },
+              ),
+              Text(
+                _layout == CardLayout.standard
+                    ? 'Bố cục mặc định'
+                    : 'Vùng thông tin ${_layout.infoTop.round()}–${_layout.infoBottom.round()} mm · '
+                        'QR ${_layout.qrTopRight ? 'góc trên phải' : 'trong vùng thông tin'}',
+                style: AppTextStyle.small,
               ),
             ]),
             const SizedBox(height: 8),
@@ -728,7 +808,7 @@ class _TournamentRow extends StatelessWidget {
     final fees = TournamentFees.compute(t, state.registrations);
     final clubs = fees.byClub.keys.toList();
     final paid = clubs.where((c) => state.feeConfirmed(FeeKind.tournament, t.id, c)).length;
-    final manage = state.canManageTournaments;
+    final manage = state.canManageTournament(t.id);
     return Container(
       margin: const EdgeInsets.only(top: 9),
       padding: const EdgeInsets.all(12),
@@ -750,7 +830,9 @@ class _TournamentRow extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              if (t.notYetOpen) AppPill('Mở đăng ký ${formatDate(t.registrationOpensAt!.toLocal())}'),
               DeadlinePill(t.registrationDeadline),
+              if (regs.any((r) => r.isLate)) AppPill('${regs.where((r) => r.isLate).length} đăng ký muộn', red: true),
               if (t.regulationPath != null) const AppPill('Có điều lệ'),
               if (t.athleteCardPath != null || t.coachCardPath != null) const AppPill('Phôi thẻ riêng'),
               if (t.hasFees) AppPill('Lệ phí: $paid/${clubs.length} đơn vị đã xác nhận', red: paid < clubs.length),
@@ -788,7 +870,8 @@ class _TournamentRow extends StatelessWidget {
             if (manage) ...[
               LockButton(open: t.isOpen, onLock: (deadline) => AppScope.read(context).saveTournament(withDeadline(t, deadline))),
               if (onEdit != null) AppOutlineButton(label: 'Chỉnh sửa', compact: true, onPressed: onEdit),
-              if (onDelete != null) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: onDelete),
+              if (onDelete != null && state.canCreateTournaments)
+                AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: onDelete),
             ],
           ]),
         ],
@@ -830,12 +913,12 @@ class TournamentFeesDialog extends StatelessWidget {
     if (t == null) return AppDialog(title: 'Lệ phí', body: Text('Không tìm thấy giải đấu.', style: AppTextStyle.muted));
     final fees = TournamentFees.compute(t, state.registrations);
     final clubs = fees.byClub.values.toList()..sort((a, b) => compareVi(state.clubName(a.clubId), state.clubName(b.clubId)));
-    final canConfirm = state.canConfirmTournamentFees;
+    final canConfirm = state.canConfirmFeesOf(t.id);
     String price(int? v) => v == null ? 'chưa đặt' : formatVnd(v);
     return AppDialog(
       title: 'Lệ phí thi đấu',
       subtitle: '${t.name} · cá nhân ND 1: ${price(t.feeIndividual1)} · ND 2+: ${price(t.feeIndividual2 ?? t.feeIndividual1)} · '
-          'đội 4: ${price(t.feeTeam4)} · đội 7: ${price(t.feeTeam7)}',
+          'đội 4: ${price(t.feeTeam4)} · đội 7: ${price(t.feeTeam7)} · đăng ký muộn: ${price(t.feeLate)}/VĐV',
       maxWidth: 1000,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (!t.hasFees)
@@ -854,15 +937,16 @@ class TournamentFeesDialog extends StatelessWidget {
           Text('Chưa có đơn vị nào đăng ký.', style: AppTextStyle.muted)
         else
           AppTable(
-            columns: const ['ĐƠN VỊ', 'VĐV / CÁN BỘ', 'CÁ NHÂN ND1 / ND2+', 'ĐỘI 4 / ĐỘI 7', 'LỆ PHÍ', 'TRẠNG THÁI'],
-            minWidth: 860,
+            columns: const ['ĐƠN VỊ', 'VĐV / CÁN BỘ', 'CÁ NHÂN ND1 / ND2+', 'ĐỘI 4 / ĐỘI 7', 'MUỘN', 'LỆ PHÍ', 'TRẠNG THÁI'],
+            minWidth: 940,
             columnWidths: const {
               0: FlexColumnWidth(5),
               1: FlexColumnWidth(3),
               2: FlexColumnWidth(3),
               3: FlexColumnWidth(3),
               4: FlexColumnWidth(3),
-              5: FlexColumnWidth(4),
+              5: FlexColumnWidth(3),
+              6: FlexColumnWidth(4),
             },
             rows: [
               for (final c in clubs)
@@ -871,6 +955,10 @@ class TournamentFeesDialog extends StatelessWidget {
                   Text('${c.athletes} / ${c.officials}', style: AppTextStyle.td),
                   Text('${c.individualFirst} / ${c.individualFurther}', style: AppTextStyle.td),
                   Text('${c.teams4} / ${c.teams7}', style: AppTextStyle.td),
+                  Text(
+                    c.lateAthletes == 0 ? '—' : '${c.lateAthletes} VĐV · ${formatVnd(c.lateTotal)}',
+                    style: AppTextStyle.td.copyWith(color: c.lateAthletes == 0 ? null : UIColor.redText),
+                  ),
                   Text(formatVnd(c.total), style: AppTextStyle.bodyStrong),
                   Builder(builder: (context) {
                     final paid = state.feeConfirmed(FeeKind.tournament, t.id, c.clubId);

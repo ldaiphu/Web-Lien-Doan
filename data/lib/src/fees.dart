@@ -1,6 +1,7 @@
 /// Competition fees of a tournament: each athlete pays the first-individual fee for their
 /// first individual category and the second-individual fee for every further one; a team
-/// pays one team fee (team of 4 or of 7). Officials (trưởng đoàn, HLV, săn sóc viên) pay nothing.
+/// pays one team fee (team of 4 or of 7). An athlete entered after the deadline also pays the
+/// late fee once. Officials (trưởng đoàn, HLV, săn sóc viên) pay nothing.
 library;
 
 import 'package:data/src/export.dart' show groupThousands;
@@ -28,6 +29,10 @@ class ClubFees {
   int individualFurther = 0;
   int teams4 = 0;
   int teams7 = 0;
+
+  /// Athletes entered after the deadline and the late fees they add.
+  int lateAthletes = 0;
+  int lateTotal = 0;
   int total = 0;
 
   ClubFees(this.clubId);
@@ -71,9 +76,19 @@ class TournamentFees {
     final athletes = <String>{};
     final individualCount = <String, int>{};
     final teamsSeen = <String>{};
+    final latePeople = <String>{};
     for (final r in regs.where((r) => !r.isCoach)) {
       final c = club(r.clubId);
       if (athletes.add(r.personKey)) c.athletes++;
+      // The late fee is paid once per athlete, on their first late entry.
+      final firstLate = r.isLate && latePeople.add(r.personKey);
+      final late = firstLate ? (t.feeLate ?? 0) : 0;
+      if (firstLate) {
+        c.lateAthletes++;
+        c.lateTotal += late;
+        c.total += late;
+      }
+      String withLate(String label) => late > 0 ? '$label + đăng ký muộn' : label;
       final kind = t.kindOf(r.category);
       if (kind.isTeam) {
         final first = teamsSeen.add(r.teamKey);
@@ -82,13 +97,13 @@ class TournamentFees {
           kind == CategoryKind.team4 ? c.teams4++ : c.teams7++;
           c.total += fee;
         }
-        lines.add(FeeLine(r, fee, first ? kind.label : '${kind.label} (cùng đội)'));
+        lines.add(FeeLine(r, fee + late, withLate(first ? kind.label : '${kind.label} (cùng đội)')));
       } else {
         final n = individualCount.update(r.personKey, (v) => v + 1, ifAbsent: () => 1);
         final fee = (n == 1 ? t.feeIndividual1 : (t.feeIndividual2 ?? t.feeIndividual1)) ?? 0;
         n == 1 ? c.individualFirst++ : c.individualFurther++;
         c.total += fee;
-        lines.add(FeeLine(r, fee, n == 1 ? 'Cá nhân thứ 1' : 'Cá nhân thứ $n'));
+        lines.add(FeeLine(r, fee + late, withLate(n == 1 ? 'Cá nhân thứ 1' : 'Cá nhân thứ $n')));
       }
     }
     return TournamentFees._(t, lines, clubs);
