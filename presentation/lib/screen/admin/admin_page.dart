@@ -6,6 +6,7 @@ import 'package:presentation/screen/admin/admin_content.dart';
 import 'package:presentation/screen/admin/admin_events.dart';
 import 'package:presentation/screen/admin/appearance_admin.dart';
 import 'package:presentation/screen/admin/board_admin.dart';
+import 'package:presentation/screen/admin/head_clubs_admin.dart';
 import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/screen/contact/contact_dialogs.dart';
 import 'package:presentation/state/app_state.dart';
@@ -68,6 +69,7 @@ class _AdminPageState extends State<AdminPage> {
     final tabs = <(IconData, String, Widget)>[
       if (state.canManageClubs || president)
         (Icons.groups_outlined, 'CLB & tài khoản', const Column(children: [_ClubsSection(), SizedBox(height: 18), _CoachesSection()])),
+      if (state.canViewHeadClubs) (Icons.verified_user_outlined, 'Xác thực Trưởng CLB', const HeadClubsAdmin()),
       if (state.canManageClubs) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
       if (state.isMaster) (Icons.palette_outlined, 'Giao diện & Zalo', const AppearanceAdmin()),
       if (state.canManageTournaments || president)

@@ -10,6 +10,7 @@ import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/screen/shell/notification_bell.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/head_clubs.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Sidebar groups: public federation pages, club data, administration.
@@ -103,9 +104,14 @@ class _AppShellState extends State<AppShell> {
             PopupMenuButton<String>(
               tooltip: 'Tài khoản',
               icon: const Icon(Icons.account_circle_outlined),
-              onSelected: (v) => v == 'pw' ? showChangePasswordDialog(context) : _signOut(state),
+              onSelected: (v) => switch (v) {
+                'pw' => showChangePasswordDialog(context),
+                'clubs' => showMyClubsDialog(context),
+                _ => _signOut(state),
+              },
               itemBuilder: (_) => [
                 PopupMenuItem(enabled: false, child: Text(state.sessionLabel, style: AppTextStyle.small)),
+                if (state.isClubHead) const PopupMenuItem(value: 'clubs', child: Text('Câu lạc bộ của tôi')),
                 if (state.session.email != null) const PopupMenuItem(value: 'pw', child: Text('Đổi mật khẩu')),
                 const PopupMenuItem(value: 'out', child: Text('Đăng xuất')),
               ],
@@ -182,6 +188,14 @@ class Sidebar extends StatelessWidget {
       ],
       const Spacer(),
       const SizedBox(height: 20),
+      // A Trưởng CLB of several clubs switches club here (and from the club bar).
+      if (state.isClubHead)
+        _NavLink(
+          icon: Icons.swap_horiz_rounded,
+          label: state.approvedHeadClubs.length > 1 ? 'Đổi câu lạc bộ' : 'Câu lạc bộ của tôi',
+          active: false,
+          onTap: () => showMyClubsDialog(context),
+        ),
       if (state.hasDataAccess)
         Container(
           margin: const EdgeInsets.only(bottom: 14),

@@ -92,6 +92,22 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> saveZaloBusiness(String? number) => _fail();
   @override
+  Future<List<HeadClub>> myHeadClubs() async => const [];
+  @override
+  Future<String> uploadHeadDecision(Uint8List bytes, String mimeType) => _fail();
+  @override
+  Future<void> requestHeadClub(String name, String decisionPath) => _fail();
+  @override
+  Future<String?> setHeadClubDecision(String linkId, String decisionPath) => _fail();
+  @override
+  Future<String?> removeHeadClub(String linkId) => _fail();
+  @override
+  Future<void> switchHeadClub(String clubId) => _fail();
+  @override
+  Future<List<HeadClub>> headClubRequests() async => const [];
+  @override
+  Future<void> reviewHeadClub(String linkId, {required bool approve, String? clubId, String? name, String? note}) => _fail();
+  @override
   Future<String> uploadBoardFile(PickedFile file) => _fail();
   @override
   Future<void> removeDocumentFiles(List<String> paths) async {}

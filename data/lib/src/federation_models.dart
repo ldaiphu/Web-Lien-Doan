@@ -18,7 +18,8 @@ enum StaffRole {
   master('master', 'Master', 'Quyền quản trị tối cao: xem, chỉnh sửa, xóa mọi thứ và tạo tài khoản'),
   president('chu_tich', 'Chủ tịch liên đoàn', 'Xem và tải về mọi trang, kể cả trang quản trị viên (không chỉnh sửa)'),
   board('bch', 'Ban chấp hành', 'Xem toàn bộ hồ sơ thành viên và tổng quan; số liệu tổng hợp giải đấu, thi thăng đai'),
-  accountant('ke_toan', 'Kế toán', 'Quản lý giải đấu, thi thăng đai, xác nhận lệ phí và xuất dữ liệu'),
+  accountant('ke_toan', 'Kế toán',
+      'Quản lý giải đấu, thi thăng đai, xác nhận lệ phí, xác thực Trưởng CLB nhiều câu lạc bộ và xuất dữ liệu'),
   media('truyen_thong', 'Truyền thông', 'Quản lý tin tức'),
   tournamentSecretary('thu_ky_giai', 'Thư ký giải',
       'Quản lý giải đấu, xác nhận lệ phí thi đấu, kết quả và thành tích (có thể giới hạn trong một giải)'),
@@ -158,6 +159,90 @@ class Coach {
 
   /// Username (or the old email login).
   String get login => loginName(email);
+}
+
+/// Review state of a club a Trưởng CLB account heads.
+enum HeadClubStatus {
+  pending('pending', 'Chờ xác thực'),
+  approved('approved', 'Đã xác thực'),
+  rejected('rejected', 'Không được xác thực');
+
+  final String value;
+  final String label;
+
+  const HeadClubStatus(this.value, this.label);
+
+  static HeadClubStatus parse(Object? v) => values.firstWhere((s) => s.value == v, orElse: () => pending);
+}
+
+/// One club a Trưởng CLB account heads, with the photo of the federation's founding decision.
+/// The club of the sign-up code is approved at once; clubs typed in later by name wait for a
+/// master or the accountant, who links them to an existing club or creates the club.
+class HeadClub {
+  final String id;
+
+  /// Null while a typed-in club waits for review (or was rejected).
+  final String? clubId;
+  final String clubName;
+  final String? decisionPath;
+  final HeadClubStatus status;
+  final String? reviewNote;
+
+  /// The club the account works on now.
+  final bool isCurrent;
+  final DateTime? reviewedAt;
+  final DateTime? createdAt;
+
+  /// Account fields, filled in the reviewers' list only.
+  final String? userId;
+  final String? email;
+  final String? fullName;
+  final String? phone;
+  final String? currentClubId;
+
+  const HeadClub({
+    required this.id,
+    this.clubId,
+    required this.clubName,
+    this.decisionPath,
+    this.status = HeadClubStatus.pending,
+    this.reviewNote,
+    this.isCurrent = false,
+    this.reviewedAt,
+    this.createdAt,
+    this.userId,
+    this.email,
+    this.fullName,
+    this.phone,
+    this.currentClubId,
+  });
+
+  factory HeadClub.fromJson(Map<String, dynamic> j) {
+    final clubId = j['club_id'] as String?;
+    final current = j['current_club_id'] as String?;
+    return HeadClub(
+      id: j['id'] as String,
+      clubId: clubId,
+      clubName: j['club_name'] as String? ?? '',
+      decisionPath: _blank(j['decision_path'] as String?),
+      status: HeadClubStatus.parse(j['status']),
+      reviewNote: _blank(j['review_note'] as String?),
+      isCurrent: j['is_current'] as bool? ?? (clubId != null && clubId == current),
+      reviewedAt: _date(j['reviewed_at']),
+      createdAt: _date(j['created_at']),
+      userId: j['user_id'] as String?,
+      email: j['email'] as String?,
+      fullName: j['full_name'] as String?,
+      phone: _blank(j['phone'] as String?),
+      currentClubId: current,
+    );
+  }
+
+  bool get approved => status == HeadClubStatus.approved;
+  bool get pending => status == HeadClubStatus.pending;
+
+  /// Username of the account (reviewers' list).
+  String get login => loginName(email ?? '');
 }
 
 enum PostCategory {

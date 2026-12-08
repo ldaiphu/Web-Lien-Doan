@@ -164,7 +164,11 @@ class FakeRepository implements LienDoanRepository {
     if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
     users[login] = (null, club.id, fullName);
     registeredPositions[login] = position;
+    if (position != null) positions[login] = position;
     contactEmails[login] = email;
+    if (position == MemberPosition.clubHead) {
+      headLinks.add(HeadClub(id: _next('h'), userId: login, clubId: club.id, clubName: club.name, status: HeadClubStatus.approved));
+    }
     return club.name;
   }
 
@@ -708,5 +712,130 @@ class FakeRepository implements LienDoanRepository {
       boardBgPath: federation.boardBgPath,
       zaloBusiness: number,
     );
+  }
+
+  // ---------------------------------------------------------------- Trưởng CLB of several clubs
+
+  /// Every club of every Trưởng CLB; userId is the account's login email.
+  final headLinks = <HeadClub>[];
+  final uploadedHeadFiles = <String>[];
+
+  /// Adds a Trưởng CLB account working on [clubId] (its club approved).
+  void addClubHead(String login, String clubId, String name) {
+    final email = loginToEmail(login);
+    users[email] = (null, clubId, name);
+    positions[email] = MemberPosition.clubHead;
+    headLinks.add(HeadClub(id: _next('h'), userId: email, clubId: clubId, clubName: _clubName(clubId), status: HeadClubStatus.approved));
+  }
+
+  String _clubName(String? id) => clubList.where((c) => c.id == id).firstOrNull?.name ?? '';
+
+  HeadClub _link(HeadClub h, {String? clubId, String? clubName, HeadClubStatus? status, String? decisionPath, String? note}) {
+    final user = users[h.userId];
+    final id = clubId ?? h.clubId;
+    return HeadClub(
+      id: h.id,
+      clubId: id,
+      clubName: clubName ?? (id == null ? h.clubName : _clubName(id)),
+      decisionPath: decisionPath ?? h.decisionPath,
+      status: status ?? h.status,
+      reviewNote: note ?? h.reviewNote,
+      isCurrent: id != null && id == user?.$2,
+      userId: h.userId,
+      email: h.userId,
+      fullName: user?.$3,
+      currentClubId: user?.$2,
+    );
+  }
+
+  bool get _isHead => session.club?.position == MemberPosition.clubHead && session.email != null;
+
+  void _replace(HeadClub h) => headLinks[headLinks.indexWhere((x) => x.id == h.id)] = h;
+
+  HeadClub _own(String linkId) {
+    final h = headLinks.where((x) => x.id == linkId && x.userId == session.email).firstOrNull;
+    if (h == null) throw const AppException('Không tìm thấy câu lạc bộ này trong tài khoản (có thể đã bị gỡ).');
+    return h;
+  }
+
+  @override
+  Future<List<HeadClub>> myHeadClubs() async =>
+      [for (final h in headLinks) if (h.userId == session.email) _link(h)]..sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0));
+
+  @override
+  Future<String> uploadHeadDecision(Uint8List bytes, String mimeType) async {
+    if (!_isHead) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final path = 'heads/${session.email}/${_next('f')}.jpg';
+    uploadedHeadFiles.add(path);
+    return path;
+  }
+
+  @override
+  Future<void> requestHeadClub(String name, String decisionPath) async {
+    if (!_isHead) throw const AppException('Chỉ tài khoản Trưởng CLB mới khai báo được nhiều câu lạc bộ.');
+    final key = name.trim().toLowerCase();
+    if (headLinks.any((h) => h.userId == session.email && h.pending && h.clubName.toLowerCase() == key)) {
+      throw const AppException('Bạn đã gửi đề nghị cho câu lạc bộ này, đang chờ xác thực.');
+    }
+    headLinks.add(HeadClub(id: _next('h'), userId: session.email, clubName: name.trim(), decisionPath: decisionPath));
+  }
+
+  @override
+  Future<String?> setHeadClubDecision(String linkId, String decisionPath) async {
+    final h = _own(linkId);
+    _replace(_link(h, decisionPath: decisionPath));
+    return h.decisionPath;
+  }
+
+  @override
+  Future<String?> removeHeadClub(String linkId) async {
+    final h = _own(linkId);
+    if (h.clubId != null && h.clubId == session.club?.clubId) {
+      throw const AppException('Không bỏ được câu lạc bộ đang làm việc. Hãy chuyển sang câu lạc bộ khác trước.');
+    }
+    headLinks.remove(h);
+    return h.decisionPath;
+  }
+
+  @override
+  Future<void> switchHeadClub(String clubId) async {
+    final email = session.email!;
+    if (!headLinks.any((h) => h.userId == email && h.clubId == clubId && h.approved)) {
+      throw const AppException('Câu lạc bộ này chưa được Master hoặc Kế toán xác thực.');
+    }
+    final (role, _, coach) = users[email]!;
+    users[email] = (role, clubId, coach);
+    session = SessionInfo(
+      role: SessionRole.club,
+      email: email,
+      club: ClubAccess(clubId: clubId, clubName: _clubName(clubId), coachName: coach, position: MemberPosition.clubHead),
+    );
+  }
+
+  bool get _reviewsHeads => session.staffRole == StaffRole.master || session.staffRole == StaffRole.accountant;
+
+  @override
+  Future<List<HeadClub>> headClubRequests() async {
+    if (!_reviewsHeads && session.staffRole != StaffRole.president) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    return [for (final h in headLinks) _link(h)];
+  }
+
+  @override
+  Future<void> reviewHeadClub(String linkId, {required bool approve, String? clubId, String? name, String? note}) async {
+    if (!_reviewsHeads) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final h = headLinks.firstWhere((x) => x.id == linkId);
+    if (!h.pending) throw const AppException('Đề nghị này đã được xử lý. Hãy tải lại trang.');
+    if (!approve) {
+      _replace(_link(h, status: HeadClubStatus.rejected, note: note));
+      return;
+    }
+    var id = clubId;
+    if (id == null) {
+      final club = Club(id: _next('c'), name: (name ?? h.clubName).trim());
+      clubList.add(club);
+      id = club.id;
+    }
+    if (headLinks.any((x) => x.clubId == id && x.approved)) throw const AppException('Câu lạc bộ này đã có Trưởng CLB khác.');
+    _replace(_link(h, clubId: id, status: HeadClubStatus.approved, note: note));
   }
 }

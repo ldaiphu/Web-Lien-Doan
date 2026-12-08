@@ -58,6 +58,8 @@ class AppException implements Exception {
       if (m.contains('team_full')) {
         return const AppException('Đội đã đủ số người tối đa của nội dung đồng đội này. Hãy tạo đội mới.');
       }
+      final head = _headClubMessage(m);
+      if (head != null) return AppException(head);
       if (m.contains('not_allowed')) return const AppException('Bạn không có quyền thực hiện thao tác này.');
       switch (error.code) {
         case '23505':
@@ -79,6 +81,10 @@ class AppException implements Exception {
           }
           if (m.contains('club_members_one_per_position')) {
             return const AppException('Câu lạc bộ đã có tài khoản cho chức vụ này.');
+          }
+          if (m.contains('club_head_links_one_head')) return const AppException('Câu lạc bộ này đã có Trưởng CLB khác.');
+          if (m.contains('club_head_links_one_request')) {
+            return const AppException('Bạn đã gửi đề nghị cho câu lạc bộ này, đang chờ xác thực.');
           }
           return const AppException('Dữ liệu bị trùng.');
         case '23503':
@@ -103,6 +109,22 @@ class AppException implements Exception {
     }
     return const AppException('Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.');
   }
+}
+
+/// Errors of the functions for Trưởng CLB accounts with several clubs.
+String? _headClubMessage(String m) {
+  if (m.contains('not_club_head')) return 'Chỉ tài khoản Trưởng CLB mới khai báo được nhiều câu lạc bộ.';
+  if (m.contains('invalid_club_name')) return 'Tên câu lạc bộ cần 2–120 ký tự.';
+  if (m.contains('invalid_decision_file')) return 'Ảnh quyết định thành lập CLB không hợp lệ. Vui lòng tải lại ảnh.';
+  if (m.contains('already_linked')) return 'Câu lạc bộ này đã có trong tài khoản.';
+  if (m.contains('already_requested')) return 'Bạn đã gửi đề nghị cho câu lạc bộ này, đang chờ xác thực.';
+  if (m.contains('too_many_requests')) return 'Bạn đang có 10 câu lạc bộ chờ xác thực. Vui lòng chờ liên đoàn xử lý.';
+  if (m.contains('head_link_not_found')) return 'Không tìm thấy câu lạc bộ này trong tài khoản (có thể đã bị gỡ).';
+  if (m.contains('head_current_club')) return 'Không bỏ được câu lạc bộ đang làm việc. Hãy chuyển sang câu lạc bộ khác trước.';
+  if (m.contains('head_club_not_approved')) return 'Câu lạc bộ này chưa được Master hoặc Kế toán xác thực.';
+  if (m.contains('already_reviewed')) return 'Đề nghị này đã được xử lý. Hãy tải lại trang.';
+  if (m.contains('club_has_head')) return 'Câu lạc bộ này đã có Trưởng CLB khác.';
+  return null;
 }
 
 /// Error codes returned by the register-coach / manage-staff Edge Functions.

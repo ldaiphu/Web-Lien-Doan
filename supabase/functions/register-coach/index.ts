@@ -8,6 +8,8 @@
 // The account signs in with a username (stored as <username>@USERNAME_DOMAIN, never emailed);
 // the email, when given, is only kept for contact. No confirmation email is needed: the code
 // (or, for a guest unit, the open tournament) is the proof of membership.
+// A Trưởng CLB may head several clubs (club_head_links): the club of the code is approved at
+// once; the app then sends the other clubs, which wait for a master or the accountant.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -111,6 +113,12 @@ Deno.serve(async (req) => {
       .eq("club_id", club!.id).eq("position", position).eq("scope", "full").eq("active", true)
       .limit(1);
     if (taken?.length) return reply(409, { error: "position_taken" });
+    // A Trưởng CLB of several clubs may be working on another of them right now.
+    if (position === "truong_clb") {
+      const { data: head } = await svc
+        .from("club_head_links").select("user_id").eq("club_id", club!.id).eq("status", "approved").limit(1);
+      if (head?.length) return reply(409, { error: "position_taken" });
+    }
   }
 
   const { data: existing } = await svc.rpc("auth_user_id_by_email", { p_email: login });
@@ -156,7 +164,8 @@ Deno.serve(async (req) => {
   if (linkError) {
     await svc.auth.admin.deleteUser(created.user.id);
     if (guest) await svc.from("clubs").delete().eq("id", club!.id);
-    return reply(400, { error: linkError.message?.includes("one_per_position") ? "position_taken" : "create_failed" });
+    const taken = linkError.message?.includes("one_per_position") || linkError.message?.includes("one_head");
+    return reply(400, { error: taken ? "position_taken" : "create_failed" });
   }
   return reply(200, { club_name: club!.name, scope, login: username || email, tournament_name: tournament?.name ?? null });
 });

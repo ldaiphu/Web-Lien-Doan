@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
+import 'package:presentation/widgets/head_clubs.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// The round federation badge on a thin white ring, like the printed emblem. Masters may
@@ -163,10 +164,19 @@ class _AccessGateState extends State<AccessGate> {
   bool _busy = false;
   String? _error;
 
+  /// Trưởng CLB: founding decision of the code's club and the other clubs they head.
+  PickedImage? _decision;
+  final _otherClubs = <HeadClubDraft>[];
+
+  bool get _signsUpHead => _register && !_noCode && _position == MemberPosition.clubHead;
+
   @override
   void dispose() {
     for (final c in [_email, _username, _password, _confirm, _name, _phone, _code, _unit]) {
       c.dispose();
+    }
+    for (final d in _otherClubs) {
+      d.dispose();
     }
     super.dispose();
   }
@@ -193,6 +203,10 @@ class _AccessGateState extends State<AccessGate> {
       } else if (_code.text.trim().length < 6) {
         problem ??= 'Vui lòng nhập mã câu lạc bộ do liên đoàn cấp.';
       }
+      if (_signsUpHead) {
+        if (_decision == null) problem ??= 'Vui lòng tải ảnh quyết định thành lập của câu lạc bộ theo mã.';
+        problem ??= headClubDraftsProblem(_otherClubs);
+      }
     }
     if (problem != null) {
       setState(() => _error = problem);
@@ -204,6 +218,10 @@ class _AccessGateState extends State<AccessGate> {
     });
     final state = AppScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
+    // Read now: signing in may replace this form (and dispose its fields) before they are sent.
+    final head = _signsUpHead;
+    final headDecision = _decision;
+    final headOthers = [if (head) for (final d in _otherClubs) (d.name.text.trim(), d.decision!)];
     try {
       if (_register) {
         final club = await state.registerCoach(
@@ -219,7 +237,16 @@ class _AccessGateState extends State<AccessGate> {
         );
         final what = state.clubFullAccess ? 'tài khoản ${_position.label}' : 'tài khoản giải đấu';
         final unit = _noCode ? 'đơn vị' : 'câu lạc bộ';
-        messenger.showSnackBar(SnackBar(content: Text('Đã tạo $what cho $unit $club. Lần sau đăng nhập bằng tên tài khoản "$username".')));
+        var done = 'Đã tạo $what cho $unit $club. Lần sau đăng nhập bằng tên tài khoản "$username".';
+        if (head) {
+          final problem = await state.submitHeadClubs(decision: headDecision, others: headOthers);
+          if (problem != null) {
+            done = '$done $problem';
+          } else if (headOthers.isNotEmpty) {
+            done = '$done ${headOthers.length} câu lạc bộ khác đang chờ Master hoặc Kế toán liên đoàn xác thực.';
+          }
+        }
+        messenger.showSnackBar(SnackBar(content: Text(done), duration: const Duration(seconds: 8)));
       } else {
         await state.signIn(email, password);
       }
@@ -381,6 +408,20 @@ class _AccessGateState extends State<AccessGate> {
             if (!_noCode) ...[
               const SizedBox(height: 12),
               AppTextField(label: 'Mã câu lạc bộ / mã giải đấu *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
+            ],
+            if (_signsUpHead) ...[
+              const SizedBox(height: 16),
+              HeadClubsSignUpFields(
+                decision: _decision,
+                onDecision: (img) => setState(() => _decision = img),
+                others: _otherClubs,
+                onAdd: () => setState(() => _otherClubs.add(HeadClubDraft())),
+                onRemove: (d) => setState(() {
+                  _otherClubs.remove(d);
+                  d.dispose();
+                }),
+                onChanged: () => setState(() {}),
+              ),
             ],
           ],
           if (_error != null) ...[
@@ -772,15 +813,24 @@ class ClubBar extends StatelessWidget {
             ]),
           ),
         ]),
-        AppOutlineButton(
-          label: 'Đăng xuất',
-          icon: Icons.logout_rounded,
-          compact: true,
-          onPressed: () {
-            final s = AppScope.read(context);
-            coach != null ? s.signOut() : s.releaseClub();
-          },
-        ),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (state.isClubHead)
+            AppOutlineButton(
+              label: state.approvedHeadClubs.length > 1 ? 'Đổi câu lạc bộ' : 'Câu lạc bộ của tôi',
+              icon: Icons.swap_horiz_rounded,
+              compact: true,
+              onPressed: () => showMyClubsDialog(context),
+            ),
+          AppOutlineButton(
+            label: 'Đăng xuất',
+            icon: Icons.logout_rounded,
+            compact: true,
+            onPressed: () {
+              final s = AppScope.read(context);
+              coach != null ? s.signOut() : s.releaseClub();
+            },
+          ),
+        ]),
       ]),
     );
   }

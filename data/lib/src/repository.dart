@@ -228,6 +228,32 @@ abstract class LienDoanRepository {
 
   /// Business Zalo number for notices, null clears.
   Future<void> saveZaloBusiness(String? number);
+
+  // Trưởng CLB of several clubs (one club at a time)
+
+  /// Clubs of the signed-in Trưởng CLB, the current one first.
+  Future<List<HeadClub>> myHeadClubs();
+
+  /// Uploads a founding-decision photo into the signed-in account's own folder; returns its path.
+  Future<String> uploadHeadDecision(Uint8List bytes, String mimeType);
+
+  /// Asks the federation to add a club typed in by name (waits for a master or the accountant).
+  Future<void> requestHeadClub(String name, String decisionPath);
+
+  /// New decision photo for one of the account's clubs; returns the replaced file.
+  Future<String?> setHeadClubDecision(String linkId, String decisionPath);
+
+  /// Drops a club from the account (not the current one); returns its decision photo.
+  Future<String?> removeHeadClub(String linkId);
+
+  /// The account works on another of its approved clubs from now on.
+  Future<void> switchHeadClub(String clubId);
+
+  /// Every club of every Trưởng CLB account, for masters, the accountant and the president.
+  Future<List<HeadClub>> headClubRequests();
+
+  /// Approves a typed-in club, linked to [clubId] or created as [name], or rejects it with [note].
+  Future<void> reviewHeadClub(String linkId, {required bool approve, String? clubId, String? name, String? note});
 }
 
 /// Images of the federation chosen by masters.
@@ -1017,6 +1043,55 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         'zalo_business': (number?.trim().isEmpty ?? true) ? null : number!.trim(),
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', 1));
+
+  // ------------------------------------------------------------ Trưởng CLB of several clubs
+
+  @override
+  Future<List<HeadClub>> myHeadClubs() => _guard(() async {
+        final rows = await _db.rpc('my_head_clubs') as List;
+        return rows.cast<Map<String, dynamic>>().map(HeadClub.fromJson).toList();
+      });
+
+  @override
+  Future<String> uploadHeadDecision(Uint8List bytes, String mimeType) => _guard(() async {
+        final user = _db.auth.currentUser;
+        if (user == null) throw const AppException('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+        // Folder heads/<user id>/ (storage policy athlete_files_head_insert).
+        final path = 'heads/${user.id}/${_randomId()}.${_imageExt(mimeType)}';
+        await _db.storage.from(bucket).uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mimeType));
+        return path;
+      });
+
+  @override
+  Future<void> requestHeadClub(String name, String decisionPath) => _guard(
+      () => _db.rpc('request_head_club', params: {'p_name': name.trim(), 'p_decision_path': decisionPath}));
+
+  @override
+  Future<String?> setHeadClubDecision(String linkId, String decisionPath) => _guard(() async =>
+      await _db.rpc('set_head_club_decision', params: {'p_link': linkId, 'p_decision_path': decisionPath}) as String?);
+
+  @override
+  Future<String?> removeHeadClub(String linkId) =>
+      _guard(() async => await _db.rpc('remove_head_club', params: {'p_link': linkId}) as String?);
+
+  @override
+  Future<void> switchHeadClub(String clubId) => _guard(() => _db.rpc('switch_head_club', params: {'p_club': clubId}));
+
+  @override
+  Future<List<HeadClub>> headClubRequests() => _guard(() async {
+        final rows = await _db.rpc('list_head_clubs') as List;
+        return rows.cast<Map<String, dynamic>>().map(HeadClub.fromJson).toList();
+      });
+
+  @override
+  Future<void> reviewHeadClub(String linkId, {required bool approve, String? clubId, String? name, String? note}) =>
+      _guard(() => _db.rpc('review_head_club', params: {
+            'p_link': linkId,
+            'p_approve': approve,
+            'p_club': clubId,
+            'p_name': name?.trim(),
+            'p_note': note?.trim(),
+          }));
 
   String _randomId() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 

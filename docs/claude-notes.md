@@ -21,11 +21,17 @@ Last updated 2026-12-08. These notes travel with the repo, so they hold what the
   - Deploy only through CI; there is no local wrangler login.
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
-  - Edge Functions `register-coach` and `manage-staff` are at v4, with `verify_jwt` false.
+  - Edge Functions `register-coach` (v5) and `manage-staff` (v4), both with `verify_jwt` false.
+  - `deploy_edge_function` through the MCP works; send the whole `index.ts`.
 - **Migrations:**
-  - In this setup the Supabase MCP declines `apply_migration`, `DROP POLICY` and data `DELETE`/`UPDATE`. Don't retry them.
+  - The Supabase MCP declines `apply_migration`, `DROP POLICY` and data `DELETE`/`UPDATE`. Don't retry them. This is so on both the Mac and the Windows machine.
   - Write the migration file, ask the user to paste it into Supabase Dashboard → SQL Editor, then verify with read-only `execute_sql`.
-  - `20261208014906_federation_brief_round_two.sql` and `20261208120000_federation_brief_round_three.sql` were applied that way, so they are missing from `supabase_migrations`. Earlier files match the remote versions.
+    - A `begin; set_config('request.jwt.claims', …); set local role authenticated; … rollback;` block checks RPCs as a given user without writing anything.
+  - These files were applied that way, so they are missing from `supabase_migrations`:
+    - `20261208014906_federation_brief_round_two.sql`;
+    - `20261208120000_federation_brief_round_three.sql`;
+    - `20261208160000_club_heads_multiple_clubs.sql`.
+  - Earlier files match the remote versions.
   - Use `ALTER POLICY` instead of `DROP POLICY`.
 
 ## History
@@ -52,6 +58,19 @@ Last updated 2026-12-08. These notes travel with the repo, so they hold what the
     - thư ký giải bound to one tournament;
     - Zalo numbers on staff accounts;
     - automatic removal 7 days after a tournament ends (pg_cron job `purge-finished-tournament-accounts`).
+- 2026-12-08: a Trưởng CLB may head several clubs (migration `20261208160000_club_heads_multiple_clubs.sql`, `register-coach` v5).
+  - Decisions the user made:
+    - the first club comes from the code and works at once;
+    - further clubs are typed in by name, each with its founding-decision photo, and wait for a master or the kế toán;
+    - a Trưởng CLB who already has an account adds clubs later in "Câu lạc bộ của tôi".
+  - How it works:
+    - `club_members` keeps one row per account: its `club_id` is the club the account works on now, so `current_club_id()` and every RLS policy built on it are unchanged.
+    - `club_head_links` lists every club of a Trưởng CLB, with status `pending` / `approved` / `rejected`; the unique index `club_head_links_one_head` allows one approved head per club.
+    - The trigger `sync_club_head_links` keeps the links in step with `club_members`. A master moving the account to another club drops the old link; `switch_head_club()` sets `app.head_switch` so the old link stays.
+    - Deleting the club the head works on moves the account to another approved club (trigger `clubs_move_heads`).
+    - Decision photos live in `athlete-files/heads/<user_id>/`, with storage policies `athlete_files_head_*`.
+    - Reviewers need the SQL cap `club_heads` (master and ke_toan); the chủ tịch only views. They work in the admin tab "Xác thực Trưởng CLB". Approving either links an existing club or creates a new one (`clubs_name_ci` rejects a duplicate name).
+    - Sign-up: the app creates the account, signs in, uploads the photos, then calls `request_head_club` for each extra club. Failures are reported in the snackbar, and the account stays.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.

@@ -15,7 +15,7 @@ Workspace packages:
 
 ## Access model
 - Anonymous visitors: tournaments, results, posts, confirmed exams, `federation_info`, board, stats RPCs, `club_directory`, `verify_certificate`.
-- Club accounts: club code → up to 3 accounts (trưởng CLB / HLV / trợ giảng, scope `full`); tournament code → scope `tournament` (Giải đấu only). RLS via `current_club_id()` / `current_club_scope()`. They sign in with a username (`<username>@karatelamdong.test`, see `loginToEmail`); `club_members.contact_email` is only for contact.
+- Club accounts: club code → up to 3 accounts (trưởng CLB / HLV / trợ giảng, scope `full`); tournament code → scope `tournament` (Giải đấu only). RLS via `current_club_id()` / `current_club_scope()`. They sign in with a username (`<username>@karatelamdong.test`, see `loginToEmail`); `club_members.contact_email` is only for contact. A Trưởng CLB may head several clubs (`club_head_links`), working on one at a time: `club_members.club_id` is the current club, `switch_head_club()` changes it, and typed-in clubs wait for a master or the kế toán (cap `club_heads`).
 - Staff (`public.admins`): master (max 2, `master_slot`), chu_tich (`president` flag: views and downloads everything, changes nothing), bch, ke_toan, truyen_thong, thu_ky_giai, tong_thu_ky. Capabilities live in SQL `has_cap()`, including `tournament_fees` / `exam_fees`. Files sent by clubs are deleted only by masters (or the sender). Passwords are never stored: masters reset them.
 
 ## Working across machines

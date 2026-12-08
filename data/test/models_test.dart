@@ -575,4 +575,43 @@ void main() {
       expect(f.toJson().containsKey('logo_path'), isFalse);
     });
   });
+
+  group('Trưởng CLB of several clubs', () {
+    test('own clubs: current flag, pending typed-in name, rejection note', () {
+      final current = HeadClub.fromJson({
+        'id': 'l1',
+        'club_id': 'c1',
+        'club_name': 'Quang Trung Karate',
+        'decision_path': 'heads/u1/a.jpg',
+        'status': 'approved',
+        'is_current': true,
+      });
+      expect(current.approved, isTrue);
+      expect(current.isCurrent, isTrue);
+      final typed = HeadClub.fromJson({'id': 'l2', 'club_id': null, 'club_name': 'CLB Đà Lạt', 'status': 'pending', 'review_note': ' '});
+      expect(typed.pending, isTrue);
+      expect(typed.clubId, isNull);
+      expect(typed.reviewNote, isNull);
+      expect(HeadClub.fromJson({'id': 'l3', 'club_name': 'X', 'status': 'rejected', 'review_note': 'Ảnh mờ'}).status,
+          HeadClubStatus.rejected);
+    });
+
+    test('reviewers\' list carries the account and marks the club it works on', () {
+      final h = HeadClub.fromJson({
+        'id': 'l1',
+        'user_id': 'u1',
+        'email': 'truong.clb@$kUsernameDomain',
+        'full_name': 'Lê Văn Trưởng',
+        'phone': '',
+        'current_club_id': 'c1',
+        'club_id': 'c1',
+        'club_name': 'Quang Trung Karate',
+        'status': 'approved',
+      });
+      expect(h.isCurrent, isTrue);
+      expect(h.login, 'truong.clb');
+      expect(h.phone, isNull);
+      expect(HeadClubStatus.parse('nonsense'), HeadClubStatus.pending);
+    });
+  });
 }
