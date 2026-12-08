@@ -21,11 +21,11 @@ Last updated 2026-12-08. These notes travel with the repo, so they hold what the
   - Deploy only through CI; there is no local wrangler login.
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
-  - Edge Functions `register-coach` and `manage-staff` are at v3, with `verify_jwt` false.
+  - Edge Functions `register-coach` and `manage-staff` are at v4, with `verify_jwt` false.
 - **Migrations:**
   - In this setup the Supabase MCP declines `apply_migration`, `DROP POLICY` and data `DELETE`/`UPDATE`. Don't retry them.
   - Write the migration file, ask the user to paste it into Supabase Dashboard → SQL Editor, then verify with read-only `execute_sql`.
-  - `20261208014906_federation_brief_round_two.sql` was applied that way, so it is missing from `supabase_migrations`. Earlier files match the remote versions.
+  - `20261208014906_federation_brief_round_two.sql` and `20261208120000_federation_brief_round_three.sql` were applied that way, so they are missing from `supabase_migrations`. Earlier files match the remote versions.
   - Use `ALTER POLICY` instead of `DROP POLICY`.
 
 ## History
@@ -35,10 +35,10 @@ Last updated 2026-12-08. These notes travel with the repo, so they hold what the
   - fee confirmations;
   - Chủ tịch role, username sign-up, BCH pyramid.
 - `ee1b397` (2026-12-08): the site moved to karatelamdong.com.
-- Branch `round-3` (2026-12-08): third brief ("điều chỉnh"). **Waiting for the user to run** `supabase/migrations/20261208120000_federation_brief_round_three.sql` in the SQL Editor. After that:
-  - verify with read-only queries;
-  - deploy `register-coach` and `manage-staff` (MCP `deploy_edge_function` works);
-  - merge `round-3` into `main` and push. Don't merge before the SQL runs: the new UI writes columns that don't exist yet.
+- `1fc2afc` (2026-12-08): third brief ("điều chỉnh"), merged from branch `round-3`.
+  - The user ran `20261208120000_federation_brief_round_three.sql` in the SQL Editor, so it is missing from `supabase_migrations`.
+  - It was verified read-only, including the pg_cron job, the guest filters and the grants.
+  - Edge Functions `register-coach` and `manage-staff` are at v4.
   - What it adds:
     - field borders everywhere;
     - a big centred title on the home page;
