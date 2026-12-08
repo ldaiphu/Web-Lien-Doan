@@ -64,6 +64,12 @@ class AppState extends ChangeNotifier {
   /// the president views them.
   List<HeadClub> headClubRequests = [];
 
+  /// End of the VIP period of the club a club account works on (null: not VIP).
+  DateTime? clubVipUntil;
+
+  /// VIP periods of Trưởng CLB accounts by user id (masters).
+  Map<String, DateTime> clubVips = {};
+
   /// Public contact page: club directory (hidden clubs only for staff / the club itself)
   /// and the federation office.
   List<ClubContact> directory = [];
@@ -221,6 +227,22 @@ class AppState extends ChangeNotifier {
 
   /// Phone numbers and qualifications of the executive board: Trưởng CLB accounts and staff.
   bool get canSeeBoardDetails => isStaff || (clubFullAccess && session.club?.position == MemberPosition.clubHead);
+
+  /// The club account's club is VIP now (its Trưởng CLB's VIP, granted by a master).
+  bool get clubIsVip => clubVipUntil?.isAfter(DateTime.now()) ?? false;
+
+  /// "Quản lý" on the member page: masters, and the accounts (Trưởng CLB, HLV, trợ giảng) of a
+  /// VIP club. No other staff role (SQL can_take_attendance).
+  bool get canOpenManagement => isMaster || (isCoach && clubFullAccess && clubIsVip);
+
+  /// Tuition: masters and the VIP Trưởng CLB (SQL can_manage_tuition).
+  bool get canManageTuition => isMaster || (isClubHead && clubIsVip);
+
+  /// VIP of one Trưởng CLB account, for masters (null: none or expired).
+  DateTime? vipOf(String userId) {
+    final until = clubVips[userId];
+    return until != null && until.isAfter(DateTime.now()) ? until : null;
+  }
 
   /// Whether the session may open [p] (others are hidden from the sidebar).
   bool canOpen(AppPage p) => switch (p) {
@@ -452,6 +474,11 @@ class AppState extends ChangeNotifier {
           _loadFees(),
           isClubHead ? repo.myHeadClubs().catchError((_) => <HeadClub>[]) : Future.value(<HeadClub>[]),
           canViewHeadClubs ? repo.headClubRequests().catchError((_) => <HeadClub>[]) : Future.value(<HeadClub>[]),
+          // VIP: the own club's end date, or every head's for masters (absent before the migration)
+          isCoach && clubFullAccess && session.club != null
+              ? repo.clubVipUntil(session.club!.clubId).catchError((_) => null)
+              : Future<DateTime?>.value(),
+          isMaster ? repo.clubVips().catchError((_) => <ClubVip>[]) : Future.value(<ClubVip>[]),
         ]);
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
@@ -466,6 +493,8 @@ class AppState extends ChangeNotifier {
         feeConfirmations = data[10] as List<FeeConfirmation>;
         headClubs = data[11] as List<HeadClub>;
         headClubRequests = data[12] as List<HeadClub>;
+        clubVipUntil = data[13] as DateTime?;
+        clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v.expiresAt};
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         imageUrls.clear();
@@ -501,6 +530,8 @@ class AppState extends ChangeNotifier {
     feeConfirmations = [];
     headClubs = [];
     headClubRequests = [];
+    clubVipUntil = null;
+    clubVips = {};
     directory = [for (final c in directory) if (c.listed) c];
     // board phones, qualifications and personal details belong to the signed-out account
     board = [for (final b in board) b.publicView];
@@ -933,6 +964,50 @@ class AppState extends ChangeNotifier {
   /// or rejects it with [note].
   Future<void> reviewHeadClub(HeadClub link, {required bool approve, String? clubId, String? name, String? note}) =>
       _run(() => repo.reviewHeadClub(link.id, approve: approve, clubId: clubId, name: name, note: note));
+
+  // ------------------------------------------------------------ "Quản lý" of VIP clubs
+
+  /// Masters: adds [months] months of VIP to a Trưởng CLB account; 0 ends it.
+  Future<void> setClubVip(String userId, int months) async {
+    final until = await repo.setClubVip(userId, months);
+    clubVips = {...clubVips}..remove(userId);
+    if (until != null) clubVips[userId] = until;
+    notifyListeners();
+  }
+
+  /// Students (võ sinh) of [clubId] in list order: attendance and tuition are kept for them.
+  List<Athlete> studentsOf(String? clubId) =>
+      [for (final a in athletes) if (a.clubId == clubId && a.position == MemberPosition.student) a]..sort((a, b) => compareVi(a.fullName, b.fullName));
+
+  /// Attendance rows of [clubId], with its schedule, and the tuition rows for those who keep them.
+  Future<ClubBook> loadClubBook(String clubId) async {
+    final tuition = canManageTuition;
+    final rows = await Future.wait<Object>([
+      repo.attendance(clubId),
+      repo.offDays(clubId),
+      repo.studentTerms(clubId),
+      tuition ? repo.tuitionRates(clubId) : Future.value(<TuitionRate>[]),
+      tuition ? repo.tuitionPayments(clubId) : Future.value(<TuitionPayment>[]),
+    ]);
+    return ClubBook(
+      clubId: clubId,
+      slots: contactFor(clubId)?.scheduleSlots ?? const [],
+      marks: rows[0] as List<AttendanceEntry>,
+      offDays: rows[1] as List<DateTime>,
+      terms: rows[2] as List<StudentTerm>,
+      rates: rows[3] as List<TuitionRate>,
+      payments: rows[4] as List<TuitionPayment>,
+    );
+  }
+
+  Future<void> setAttendance(String clubId, List<String> athleteIds, DateTime day, AttendanceMark? mark) =>
+      repo.setAttendance(clubId, athleteIds, day, mark);
+  Future<void> setOffDay(String clubId, DateTime day, bool off) => repo.setOffDay(clubId, day, off);
+  Future<void> saveStudentTerm(StudentTerm term) => repo.saveStudentTerm(term);
+  Future<void> saveTuitionRate(TuitionRate rate) => repo.saveTuitionRate(rate);
+  Future<void> deleteTuitionRate(TuitionRate rate) => repo.deleteTuitionRate(rate.clubId, rate.fromMonth);
+  Future<void> saveTuitionPayment(TuitionPayment payment) => repo.saveTuitionPayment(payment);
+  Future<void> deleteTuitionPayment(TuitionPayment payment) => repo.deleteTuitionPayment(payment.id!);
 
   /// [addFiles] are new qualification files; [m]'s paths no longer listed are deleted.
   Future<void> saveBoardMember(

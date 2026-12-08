@@ -61,6 +61,13 @@ class AppException implements Exception {
       if (m.contains('team_full')) {
         return const AppException('Đội đã đủ số người tối đa của nội dung đồng đội này. Hãy tạo đội mới.');
       }
+      if (m.contains('invalid_vip_months')) return const AppException('Số tháng VIP phải từ 0 đến 12.');
+      if (m.contains('vip_not_head')) return const AppException('Chỉ tài khoản Trưởng CLB mới được kích hoạt VIP.');
+      if (error.code == '42501' && RegExp('attendance_|tuition_|student_terms').hasMatch(m)) {
+        return const AppException(
+          'Câu lạc bộ chưa được kích hoạt VIP hoặc đã hết hạn VIP, hoặc tài khoản không có quyền với mục này.',
+        );
+      }
       final head = _headClubMessage(m);
       if (head != null) return AppException(head);
       if (m.contains('not_allowed')) return const AppException('Bạn không có quyền thực hiện thao tác này.');

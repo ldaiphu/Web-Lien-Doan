@@ -490,6 +490,41 @@ class _CoachesSection extends StatelessWidget {
     await runWithFeedback(context, () => AppScope.read(context).removeCoach(c.userId), success: 'Đã gỡ tài khoản.');
   }
 
+  /// VIP of a Trưởng CLB ("Quản lý": attendance and tuition of their clubs), a month at a time.
+  List<Widget> _vipControls(BuildContext context, Coach c) {
+    final state = AppScope.read(context);
+    final until = AppScope.of(context).vipOf(c.userId);
+    return [
+      if (until != null) AppPill('VIP đến ${formatDate(until.toLocal())}'),
+      AppOutlineButton(
+        label: until == null ? 'Kích hoạt VIP 1 tháng' : 'Gia hạn VIP 1 tháng',
+        icon: Icons.workspace_premium_outlined,
+        compact: true,
+        onPressed: () => runWithFeedback(
+          context,
+          () => state.setClubVip(c.userId, 1),
+          success: until == null ? 'Đã kích hoạt VIP 1 tháng cho ${c.fullName}.' : 'Đã gia hạn VIP thêm 1 tháng cho ${c.fullName}.',
+        ),
+      ),
+      if (until != null)
+        AppOutlineButton(
+          label: 'Hủy VIP',
+          compact: true,
+          danger: true,
+          onPressed: () async {
+            final ok = await confirmDialog(
+              context,
+              title: 'Hủy VIP',
+              message: 'Hủy VIP của ${c.fullName}? Câu lạc bộ không mở được trang Quản lý nữa; dữ liệu điểm danh và học phí vẫn được giữ.',
+              confirmLabel: 'Hủy VIP',
+            );
+            if (!ok || !context.mounted) return;
+            await runWithFeedback(context, () => state.setClubVip(c.userId, 0), success: 'Đã hủy VIP.');
+          },
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -545,6 +580,7 @@ class _CoachesSection extends StatelessWidget {
                   ]),
                   Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     c.active ? const AppPill('Đang hoạt động') : const AppPill('Đã khóa', red: true),
+                    if (state.isMaster && c.fullAccess && c.position == MemberPosition.clubHead) ..._vipControls(context, c),
                     if (state.isMaster) ...[
                       AppOutlineButton(
                         label: 'Sửa',

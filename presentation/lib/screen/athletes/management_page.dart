@@ -1,0 +1,590 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:presentation/screen/athletes/management_export.dart';
+import 'package:presentation/screen/athletes/tuition_sheet.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
+import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/export_buttons.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+/// "Quản lý · VIP" for a Trưởng CLB whose club is not VIP: what the page does and how to get it.
+Future<void> showVipInfoDialog(BuildContext context) {
+  final until = AppScope.read(context).clubVipUntil;
+  return showDialog(
+    context: context,
+    builder: (ctx) => AppDialog(
+      title: 'Quản lý câu lạc bộ (VIP)',
+      maxWidth: 480,
+      body: Text(
+        'Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
+        '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ). '
+        'Trang dành cho câu lạc bộ VIP: liên hệ Master liên đoàn để được kích hoạt, mỗi lần 1 tháng.'
+        '${until == null ? '' : '\n\nVIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.'}',
+        style: AppTextStyle.body,
+      ),
+      actions: [AppButton(label: 'Đã hiểu', onPressed: () => Navigator.of(ctx).pop())],
+    ),
+  );
+}
+
+/// "Quản lý" of a VIP club, opened from the member page: attendance of the students by the
+/// training schedule ("Quản lý võ sinh") and their tuition ("Học phí", Trưởng CLB and masters).
+class ClubManagementView extends StatefulWidget {
+  final VoidCallback onBack;
+
+  const ClubManagementView({super.key, required this.onBack});
+
+  @override
+  State<ClubManagementView> createState() => _ClubManagementViewState();
+}
+
+class _ClubManagementViewState extends State<ClubManagementView> {
+  bool _tuition = false;
+  String? _loadedFor;
+  ClubBook? _book;
+  String? _error;
+
+  Future<void> _load(String clubId) async {
+    try {
+      final book = await AppScope.read(context).loadClubBook(clubId);
+      if (!mounted || _loadedFor != clubId) return;
+      setState(() {
+        _book = book;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted || _loadedFor != clubId) return;
+      setState(() => _error = AppException.from(e).message);
+    }
+  }
+
+  Future<void> _reload() async {
+    final id = _loadedFor;
+    if (id != null) await _load(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final clubId = state.activeClubId;
+    final schedule = state.contactFor(clubId)?.scheduleSlots;
+    if (clubId != _loadedFor) {
+      _loadedFor = clubId;
+      _book = null;
+      _error = null;
+      if (clubId != null) scheduleMicrotask(() => _load(clubId));
+    } else if (_book != null && schedule != null && !_sameSlots(_book!.slots, schedule)) {
+      // the schedule changed on the contact page meanwhile
+      _book = _book!.copyWith(slots: schedule);
+    }
+    final tuition = _tuition && state.canManageTuition;
+    final until = state.clubVipUntil;
+
+    return PageBody(children: [
+      AppPageHeader(
+        eyebrow: 'Hồ sơ thành viên',
+        title: 'Quản lý câu lạc bộ',
+        subtitle: state.canManageTuition
+            ? 'Điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí.'
+            : 'Điểm danh võ sinh theo lịch tập và tải bảng tổng hợp hằng tháng.',
+        trailing: AppOutlineButton(label: 'Về hồ sơ thành viên', icon: Icons.arrow_back_rounded, onPressed: widget.onBack),
+      ),
+      const SizedBox(height: 20),
+      const ClubBar(allowAllForAdmin: false),
+      if (!state.isStaff && until != null) ...[
+        const SizedBox(height: 12),
+        AppNotice('Câu lạc bộ VIP đến ${formatDateTime(until.toLocal())}. Gia hạn: liên hệ Master liên đoàn.'),
+      ],
+      const SizedBox(height: 20),
+      if (state.canManageTuition) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _TabSwitch(tuition: tuition, onChanged: (v) => setState(() => _tuition = v)),
+        ),
+        const SizedBox(height: 16),
+      ],
+      if (clubId == null)
+        const AppPanel(
+          child: AppEmptyState(
+            icon: Icons.apartment_outlined,
+            title: 'Chọn câu lạc bộ',
+            message: 'Chọn một câu lạc bộ ở ô phía trên để điểm danh và theo dõi học phí.',
+          ),
+        )
+      else if (_error != null)
+        AppPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            AppNotice(_error!, error: true),
+            const SizedBox(height: 12),
+            AppOutlineButton(
+              label: 'Thử lại',
+              icon: Icons.refresh_rounded,
+              onPressed: () {
+                setState(() => _error = null);
+                _load(clubId);
+              },
+            ),
+          ]),
+        )
+      else if (_book == null)
+        const AppPanel(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())))
+      else if (tuition)
+        TuitionSheet(book: _book!, onReload: _reload)
+      else
+        AttendanceSheet(book: _book!, onChanged: (b) => setState(() => _book = b)),
+    ]);
+  }
+}
+
+bool _sameSlots(List<TrainingSlot> a, List<TrainingSlot> b) =>
+    a.length == b.length && Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
+
+/// "Quản lý võ sinh | Học phí".
+class _TabSwitch extends StatelessWidget {
+  final bool tuition;
+  final ValueChanged<bool> onChanged;
+
+  const _TabSwitch({required this.tuition, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(bool value, IconData icon, String label) {
+      final selected = tuition == value;
+      return Material(
+        color: selected ? UIColor.white : UIColor.transparent,
+        borderRadius: BorderRadius.circular(8),
+        elevation: selected ? 1 : 0,
+        shadowColor: UIColor.shadow,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => onChanged(value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 17, color: selected ? UIColor.red : UIColor.iconMuted),
+              const SizedBox(width: 7),
+              Text(label, style: AppTextStyle.label.copyWith(color: selected ? UIColor.ink : UIColor.textMuted)),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        option(false, Icons.fact_check_outlined, 'Quản lý võ sinh'),
+        option(true, Icons.payments_outlined, 'Học phí'),
+      ]),
+    );
+  }
+}
+
+/// "Thứ 4, 09/12/2026".
+String dayTitle(DateTime d) => '${weekdayLabel(d.weekday)}, ${formatDate(d)}';
+
+/// "‹ Tháng 12/2026 ›" / "‹ Năm 2026 ›"; a null [onNext] disables the step forward.
+class MonthStepper extends StatelessWidget {
+  final String label;
+  final VoidCallback onPrevious;
+  final VoidCallback? onNext;
+
+  const MonthStepper({super.key, required this.label, required this.onPrevious, required this.onNext});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(border: Border.all(color: UIColor.fieldLine), borderRadius: BorderRadius.circular(9)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            tooltip: 'Trước',
+            onPressed: onPrevious,
+            icon: const Icon(Icons.chevron_left_rounded, size: 20),
+            color: UIColor.textBody,
+            visualDensity: VisualDensity.compact,
+          ),
+          Text(label, style: AppTextStyle.h3),
+          IconButton(
+            tooltip: 'Sau',
+            onPressed: onNext,
+            icon: const Icon(Icons.chevron_right_rounded, size: 20),
+            color: UIColor.textBody,
+            disabledColor: UIColor.fieldLineDisabled,
+            visualDensity: VisualDensity.compact,
+          ),
+        ]),
+      );
+}
+
+/// Small coloured square + text of a legend.
+class LegendItem extends StatelessWidget {
+  final String mark;
+  final Color background;
+  final Color? color;
+  final String label;
+
+  /// Shown instead of [mark].
+  final IconData? icon;
+
+  const LegendItem({super.key, this.mark = '', required this.background, this.color, required this.label, this.icon});
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: background, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(4)),
+          child: icon != null
+              ? Icon(icon, size: 15, color: color)
+              : Text(mark, style: AppTextStyle.bodyStrong.copyWith(color: color, height: 1)),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: AppTextStyle.small),
+      ]);
+}
+
+/// Width of one day of the attendance sheet.
+const double _cellW = 38;
+
+/// Monthly attendance sheet: students × training days. A tap on a cell cycles blank → v → x;
+/// a tap on a day marks the whole class present or the day as a club off day.
+class AttendanceSheet extends StatefulWidget {
+  final ClubBook book;
+  final ValueChanged<ClubBook> onChanged;
+
+  const AttendanceSheet({super.key, required this.book, required this.onChanged});
+
+  @override
+  State<AttendanceSheet> createState() => _AttendanceSheetState();
+}
+
+class _AttendanceSheetState extends State<AttendanceSheet> {
+  late DateTime _month = widget.book.currentMonth;
+  final _extra = <DateTime>{};
+  final _scroll = ScrollController();
+
+  ClubBook get _book => widget.book;
+
+  @override
+  void initState() {
+    super.initState();
+    _showDay();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// After the next frame, scrolls the sheet so that today (this month) or the first day shows.
+  void _showDay() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        final max = _scroll.position.maxScrollExtent;
+        if (_month != _book.currentMonth) {
+          _scroll.jumpTo(0);
+        } else {
+          final i = _book.sheetDays(_month, extra: _extra).indexWhere((d) => !d.isBefore(_book.today));
+          _scroll.jumpTo(i < 0 ? max : math.min(math.max(0, i - 3) * _cellW, max));
+        }
+      });
+
+  void _step(int months) {
+    setState(() => _month = addMonths(_month, months));
+    _showDay();
+  }
+
+  Future<void> _tap(Athlete a, DateTime d) async {
+    final id = a.id!;
+    final old = _book.markOf(id, d);
+    final next = AttendanceMark.next(old);
+    final state = AppScope.read(context);
+    widget.onChanged(_book.withMark(id, d, next));
+    final ok = await runWithFeedback(context, () => state.setAttendance(_book.clubId, [id], d, next));
+    if (!ok && mounted) widget.onChanged(widget.book.withMark(id, d, old));
+  }
+
+  Future<void> _allPresent(DateTime d, List<Athlete> students) async {
+    final ids = [for (final a in students) if (_book.canMarkFor(a.id!, d) && _book.markOf(a.id!, d) == null) a.id!];
+    if (ids.isEmpty) return;
+    final state = AppScope.read(context);
+    widget.onChanged(_book.withMarks(ids, d, AttendanceMark.present));
+    final ok = await runWithFeedback(
+      context,
+      () => state.setAttendance(_book.clubId, ids, d, AttendanceMark.present),
+      success: 'Đã điểm danh có mặt ${ids.length} võ sinh ngày ${formatDate(d)}.',
+    );
+    if (!ok && mounted) widget.onChanged(widget.book.withMarks(ids, d, null));
+  }
+
+  Future<void> _toggleOff(DateTime d) async {
+    final off = !_book.isOff(d);
+    final state = AppScope.read(context);
+    widget.onChanged(_book.withOffDay(d, off));
+    final ok = await runWithFeedback(
+      context,
+      () => state.setOffDay(_book.clubId, d, off),
+      success: off ? 'Ngày ${formatDate(d)}: câu lạc bộ nghỉ, không tính buổi tập.' : 'Ngày ${formatDate(d)} được tính lại là buổi tập.',
+    );
+    if (!ok && mounted) widget.onChanged(widget.book.withOffDay(d, !off));
+  }
+
+  Future<void> _addDay() async {
+    final first = _month;
+    final monthEnd = DateTime(_month.year, _month.month + 1, 0);
+    final last = monthEnd.isAfter(_book.today) ? _book.today : monthEnd;
+    if (last.isBefore(first)) return;
+    final d = await showDatePicker(
+      context: context,
+      firstDate: first,
+      lastDate: last,
+      initialDate: last,
+      helpText: 'Thêm buổi tập ngoài lịch',
+      cancelText: 'Hủy',
+      confirmText: 'Thêm',
+    );
+    if (d != null) setState(() => _extra.add(dayOf(d)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final students = state.studentsOf(_book.clubId);
+    final days = _book.sheetDays(_month, extra: _extra);
+    final counted = [for (final d in days) if (!d.isAfter(_book.today) && !_book.isOff(d)) d];
+    final offCount = days.where(_book.isOff).length;
+    final canNext = _month.isBefore(_book.currentMonth);
+
+    return AppPanel(
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                MonthStepper(
+                  label: 'Tháng ${monthLabel(_month)}',
+                  onPrevious: () => _step(-1),
+                  onNext: canNext ? () => _step(1) : null,
+                ),
+                Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  AppOutlineButton(label: 'Thêm buổi tập', icon: Icons.add_rounded, compact: true, onPressed: _addDay),
+                  ExportButtons(
+                    table: () => attendanceExport(state, _book, _month),
+                    fileName: exportFileName(['diem danh', state.clubName(_book.clubId), 'thang ${_month.month} ${_month.year}']),
+                  ),
+                ]),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(spacing: 16, runSpacing: 8, children: const [
+              LegendItem(mark: 'v', background: UIColor.successSoft, color: UIColor.success, label: 'Có mặt'),
+              LegendItem(mark: 'x', background: UIColor.deadlineBg, color: UIColor.warning, label: 'Vắng có phép'),
+              LegendItem(mark: '', background: UIColor.redSoft, label: 'Để trống: vắng không phép'),
+              LegendItem(mark: '', background: UIColor.iconBg, label: 'Câu lạc bộ nghỉ'),
+            ]),
+            const SizedBox(height: 8),
+            Text(
+              'Chạm vào ô để đổi lần lượt: có mặt (v), vắng có phép (x), để trống. '
+              'Chạm vào ngày để điểm danh cả lớp có mặt hoặc đánh dấu câu lạc bộ nghỉ. '
+              'Các buổi trước lần điểm danh đầu tiên của võ sinh không được tính.',
+              style: AppTextStyle.small,
+            ),
+            if (_book.slots.isEmpty) ...[
+              const SizedBox(height: 12),
+              const AppNotice(
+                'Câu lạc bộ chưa có lịch tập: đặt lịch ở trang Liên hệ (Sửa thông tin câu lạc bộ) để các buổi tập hiện sẵn. '
+                'Trong lúc chờ, dùng “Thêm buổi tập”.',
+                error: true,
+              ),
+            ],
+          ]),
+        ),
+        const Divider(height: 1, color: UIColor.line),
+        if (students.isEmpty)
+          const AppEmptyState(
+            icon: Icons.groups_outlined,
+            title: 'Chưa có võ sinh',
+            message: 'Thêm hồ sơ với chức vụ “Võ sinh” ở trang Hồ sơ thành viên để điểm danh.',
+          )
+        else if (days.isEmpty)
+          AppEmptyState(
+            icon: Icons.event_busy_outlined,
+            title: 'Chưa có buổi tập trong tháng ${monthLabel(_month)}',
+            message: 'Đặt lịch tập ở trang Liên hệ hoặc dùng “Thêm buổi tập”.',
+          )
+        else
+          _grid(context, students, days),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+          child: Text(
+            [
+              '${students.length} võ sinh',
+              '${counted.length} buổi tập tính đến hôm nay',
+              if (offCount > 0) '$offCount ngày câu lạc bộ nghỉ',
+            ].join(' · '),
+            style: AppTextStyle.small,
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _grid(BuildContext context, List<Athlete> students, List<DateTime> days) {
+    final phone = isPhone(context);
+    final nameW = phone ? 128.0 : 210.0;
+    const rowH = 42.0, headH = 50.0, cellW = _cellW, sumW = 64.0;
+    const line = BorderSide(color: UIColor.lineSoft);
+    final today = _book.today;
+
+    Widget dayHead(DateTime d) {
+      final off = _book.isOff(d);
+      final head = Container(
+        width: cellW,
+        height: headH,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: off ? UIColor.iconBg : (d == today ? UIColor.redSoft : UIColor.surfaceSoft),
+          border: const Border(left: line, bottom: BorderSide(color: UIColor.line)),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(weekdayShort(d.weekday), style: AppTextStyle.small.copyWith(height: 1.2)),
+          Text(d.day.toString().padLeft(2, '0'), style: AppTextStyle.bodyStrong.copyWith(color: off ? UIColor.textFaint : null, height: 1.3)),
+        ]),
+      );
+      if (d.isAfter(today)) return Tooltip(message: dayTitle(d), child: head);
+      return PopupMenuButton<String>(
+        key: ValueKey('attendance-day:${toSqlDate(d)}'),
+        tooltip: '${dayTitle(d)}${off ? ' · câu lạc bộ nghỉ' : ''}',
+        color: UIColor.white,
+        surfaceTintColor: UIColor.transparent,
+        position: PopupMenuPosition.under,
+        onSelected: (v) => v == 'all' ? _allPresent(d, students) : _toggleOff(d),
+        itemBuilder: (_) => [
+          if (!off) const PopupMenuItem(value: 'all', child: Text('Cả lớp có mặt')),
+          PopupMenuItem(value: 'off', child: Text(off ? 'Bỏ đánh dấu nghỉ' : 'Câu lạc bộ nghỉ ngày này')),
+        ],
+        child: head,
+      );
+    }
+
+    Widget cell(Athlete a, DateTime d) {
+      final id = a.id!;
+      final mark = _book.markOf(id, d);
+      final open = _book.canMarkFor(id, d);
+      var background = UIColor.white;
+      Color? color;
+      if (_book.isOff(d)) {
+        background = UIColor.iconBg;
+      } else if (mark == AttendanceMark.present) {
+        background = UIColor.successSoft;
+        color = UIColor.success;
+      } else if (mark == AttendanceMark.excused) {
+        background = UIColor.deadlineBg;
+        color = UIColor.warning;
+      } else if (_book.counts(id, d)) {
+        background = UIColor.redSoft;
+      } else if (!open) {
+        background = UIColor.surfaceSoft;
+      }
+      final box = Container(
+        width: cellW,
+        height: rowH,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: background, border: const Border(left: line, bottom: line)),
+        child: Text(mark?.code ?? '', style: AppTextStyle.bodyStrong.copyWith(color: color, fontSize: 15, height: 1)),
+      );
+      if (!open) return box;
+      return Tooltip(
+        message: '${a.fullName} · ${dayTitle(d)}',
+        waitDuration: const Duration(milliseconds: 600),
+        child: InkWell(key: ValueKey('attendance:$id:${toSqlDate(d)}'), onTap: () => _tap(a, d), child: box),
+      );
+    }
+
+    Widget sumHead(String text) => Container(
+          width: sumW,
+          height: headH,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: const BoxDecoration(color: UIColor.surfaceSoft, border: Border(left: line, bottom: BorderSide(color: UIColor.line))),
+          child: Text(text, style: AppTextStyle.small.copyWith(fontWeight: FontWeight.w700, height: 1.2), textAlign: TextAlign.center),
+        );
+
+    Widget sumCell(int n, {Color? color}) => Container(
+          width: sumW,
+          height: rowH,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(border: Border(left: line, bottom: line)),
+          child: Text('$n', style: AppTextStyle.bodyStrong.copyWith(color: n == 0 ? UIColor.textFaint : color)),
+        );
+
+    final names = Column(children: [
+      Container(
+        height: headH,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.centerLeft,
+        decoration: const BoxDecoration(color: UIColor.surfaceSoft, border: Border(bottom: BorderSide(color: UIColor.line))),
+        child: Text('VÕ SINH (${students.length})', style: AppTextStyle.th),
+      ),
+      for (final a in students)
+        Container(
+          height: rowH,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.centerLeft,
+          decoration: const BoxDecoration(border: Border(bottom: line)),
+          child: Text(a.fullName, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyle.bodyStrong),
+        ),
+    ]);
+
+    final sheet = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        for (final d in days) dayHead(d),
+        sumHead('Có mặt'),
+        sumHead('Có phép'),
+        sumHead('Không phép'),
+      ]),
+      for (final a in students)
+        Builder(builder: (context) {
+          final sum = _book.summary(a.id!, _month);
+          return Row(children: [
+            for (final d in days) cell(a, d),
+            sumCell(sum.present, color: UIColor.success),
+            sumCell(sum.excused, color: UIColor.warning),
+            sumCell(sum.unexcused, color: UIColor.red),
+          ]);
+        }),
+    ]);
+
+    return LayoutBuilder(builder: (context, c) {
+      final width = days.length * cellW + 3 * sumW;
+      final nameWidth = math.max(nameW, c.maxWidth - width);
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: math.min(nameWidth, phone ? nameW : 320), child: names),
+        Expanded(
+          child: Scrollbar(
+            controller: _scroll,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(bottom: 10),
+              child: sheet,
+            ),
+          ),
+        ),
+      ]);
+    });
+  }
+}

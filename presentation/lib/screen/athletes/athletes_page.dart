@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
+import 'package:presentation/screen/athletes/management_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
@@ -23,6 +24,10 @@ class _AthletesPageState extends State<AthletesPage> {
 
   /// Profile cards with portraits (default) or the Canva-style table / phone list.
   bool _cards = true;
+
+  /// Account that opened "Quản lý" (attendance and tuition) instead of the profiles; another
+  /// sign-in comes back to the profiles.
+  String? _manageFor;
 
   @override
   void dispose() {
@@ -54,6 +59,10 @@ class _AthletesPageState extends State<AthletesPage> {
       ]);
     }
 
+    if (_manageFor != null && _manageFor == (state.session.email ?? '') && state.canOpenManagement) {
+      return ClubManagementView(onBack: () => setState(() => _manageFor = null));
+    }
+
     final all = state.visibleAthletes;
     final belts = [for (final b in kBeltRanks) if (all.any((a) => a.beltRank == b)) b];
     final query = _search.text;
@@ -83,7 +92,16 @@ class _AthletesPageState extends State<AthletesPage> {
         eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
         title: 'Hồ sơ thành viên',
         subtitle: 'Trưởng CLB, HLV, trợ giảng và võ sinh: ảnh, chức vụ, cấp đai, giấy chứng nhận và thành tích.',
-        trailing: canEdit ? AppButton(label: 'Thêm hồ sơ', icon: Icons.add_rounded, onPressed: () => showAthleteForm(context)) : null,
+        trailing: canEdit
+            ? Wrap(spacing: 10, runSpacing: 10, children: [
+                // masters and VIP clubs; a Trưởng CLB without VIP learns how to get it
+                if (state.canOpenManagement)
+                  AppOutlineButton(label: 'Quản lý', icon: Icons.fact_check_outlined, onPressed: () => setState(() => _manageFor = state.session.email ?? ''))
+                else if (state.isClubHead)
+                  AppOutlineButton(label: 'Quản lý · VIP', icon: Icons.lock_outline_rounded, onPressed: () => showVipInfoDialog(context)),
+                if (canEdit) AppButton(label: 'Thêm hồ sơ', icon: Icons.add_rounded, onPressed: () => showAthleteForm(context)),
+              ])
+            : null,
       ),
       const SizedBox(height: 20),
       const ClubBar(),

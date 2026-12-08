@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:data/src/belts.dart';
+import 'package:data/src/club_management.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
@@ -232,4 +233,34 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<FederationInfo> federationInfo() async => FederationInfo.empty;
   @override
   Future<void> saveFederationInfo(FederationInfo info) => _fail();
+  @override
+  Future<DateTime?> clubVipUntil(String clubId) async => null;
+  @override
+  Future<List<ClubVip>> clubVips() async => const [];
+  @override
+  Future<DateTime?> setClubVip(String userId, int months) => _fail();
+  @override
+  Future<List<AttendanceEntry>> attendance(String clubId) => _fail();
+  @override
+  Future<void> setAttendance(String clubId, List<String> athleteIds, DateTime day, AttendanceMark? mark) => _fail();
+  @override
+  Future<List<DateTime>> offDays(String clubId) => _fail();
+  @override
+  Future<void> setOffDay(String clubId, DateTime day, bool off) => _fail();
+  @override
+  Future<List<StudentTerm>> studentTerms(String clubId) => _fail();
+  @override
+  Future<void> saveStudentTerm(StudentTerm term) => _fail();
+  @override
+  Future<List<TuitionRate>> tuitionRates(String clubId) => _fail();
+  @override
+  Future<void> saveTuitionRate(TuitionRate rate) => _fail();
+  @override
+  Future<void> deleteTuitionRate(String clubId, DateTime fromMonth) => _fail();
+  @override
+  Future<List<TuitionPayment>> tuitionPayments(String clubId) => _fail();
+  @override
+  Future<void> saveTuitionPayment(TuitionPayment payment) => _fail();
+  @override
+  Future<void> deleteTuitionPayment(String id) => _fail();
 }

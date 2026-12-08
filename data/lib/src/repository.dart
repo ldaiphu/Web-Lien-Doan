@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:data/src/belts.dart';
+import 'package:data/src/club_management.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
@@ -254,6 +255,42 @@ abstract class LienDoanRepository {
 
   /// Approves a typed-in club, linked to [clubId] or created as [name], or rejects it with [note].
   Future<void> reviewHeadClub(String linkId, {required bool approve, String? clubId, String? name, String? note});
+
+  // "Quản lý" of VIP clubs: attendance (masters, every full account of the club) and tuition
+  // (masters, the Trưởng CLB)
+
+  /// End of [clubId]'s VIP period (its Trưởng CLB's), null when not VIP.
+  Future<DateTime?> clubVipUntil(String clubId);
+
+  /// VIP periods of every Trưởng CLB account (masters).
+  Future<List<ClubVip>> clubVips();
+
+  /// Masters: adds [months] months to a Trưởng CLB's VIP (from now or from its end); 0 ends it.
+  Future<DateTime?> setClubVip(String userId, int months);
+
+  /// Attendance rows of a club, oldest first.
+  Future<List<AttendanceEntry>> attendance(String clubId);
+
+  /// Writes the mark of [athleteIds] on [day]; null removes it (absent without leave).
+  Future<void> setAttendance(String clubId, List<String> athleteIds, DateTime day, AttendanceMark? mark);
+
+  /// Days the club did not train (holidays, storms…).
+  Future<List<DateTime>> offDays(String clubId);
+  Future<void> setOffDay(String clubId, DateTime day, bool off);
+
+  /// Training months of the club's students.
+  Future<List<StudentTerm>> studentTerms(String clubId);
+
+  /// Saves a student's months; an empty term removes the row.
+  Future<void> saveStudentTerm(StudentTerm term);
+
+  Future<List<TuitionRate>> tuitionRates(String clubId);
+  Future<void> saveTuitionRate(TuitionRate rate);
+  Future<void> deleteTuitionRate(String clubId, DateTime fromMonth);
+
+  Future<List<TuitionPayment>> tuitionPayments(String clubId);
+  Future<void> saveTuitionPayment(TuitionPayment payment);
+  Future<void> deleteTuitionPayment(String id);
 }
 
 /// Images of the federation chosen by masters.
@@ -1095,6 +1132,114 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             'p_name': name?.trim(),
             'p_note': note?.trim(),
           }));
+
+  // ------------------------------------------------------------ club management (VIP)
+
+  @override
+  Future<DateTime?> clubVipUntil(String clubId) => _guard(() async {
+        final v = await _db.rpc('club_vip_until', params: {'p_club': clubId});
+        return v == null ? null : DateTime.parse(v as String);
+      });
+
+  @override
+  Future<List<ClubVip>> clubVips() => _guard(() async {
+        final rows = await _db.from('club_vip').select('user_id, expires_at');
+        return rows.map(ClubVip.fromJson).toList();
+      });
+
+  @override
+  Future<DateTime?> setClubVip(String userId, int months) => _guard(() async {
+        final v = await _db.rpc('set_club_vip', params: {'p_user': userId, 'p_months': months});
+        return v == null ? null : DateTime.parse(v as String);
+      });
+
+  /// Every row of [table] for [clubId], 1000 at a time (the API's row limit).
+  Future<List<Map<String, dynamic>>> _allRows(String table, String clubId, String columns, String order) async {
+    const page = 1000;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final part = await _db.from(table).select(columns).eq('club_id', clubId).order(order).range(rows.length, rows.length + page - 1);
+      rows.addAll(part);
+      if (part.length < page) return rows;
+    }
+  }
+
+  @override
+  Future<List<AttendanceEntry>> attendance(String clubId) => _guard(() async =>
+      (await _allRows('attendance_marks', clubId, 'club_id, athlete_id, day, mark', 'day')).map(AttendanceEntry.fromJson).toList());
+
+  @override
+  Future<void> setAttendance(String clubId, List<String> athleteIds, DateTime day, AttendanceMark? mark) => _guard(() async {
+        if (athleteIds.isEmpty) return;
+        if (mark == null) {
+          await _db.from('attendance_marks').delete().inFilter('athlete_id', athleteIds).eq('day', toSqlDate(day));
+        } else {
+          final now = DateTime.now().toUtc().toIso8601String();
+          await _db.from('attendance_marks').upsert([
+            for (final id in athleteIds)
+              {...AttendanceEntry(clubId: clubId, athleteId: id, day: day, mark: mark).toJson(), 'updated_at': now},
+          ], onConflict: 'athlete_id,day');
+        }
+      });
+
+  @override
+  Future<List<DateTime>> offDays(String clubId) => _guard(() async => [
+        for (final r in await _allRows('attendance_off_days', clubId, 'day', 'day')) DateTime.parse(r['day'] as String),
+      ]);
+
+  @override
+  Future<void> setOffDay(String clubId, DateTime day, bool off) => _guard(() async {
+        final d = toSqlDate(day);
+        if (off) {
+          await _db.from('attendance_off_days').upsert({'club_id': clubId, 'day': d}, onConflict: 'club_id,day');
+        } else {
+          await _db.from('attendance_off_days').delete().eq('club_id', clubId).eq('day', d);
+        }
+      });
+
+  @override
+  Future<List<StudentTerm>> studentTerms(String clubId) => _guard(() async =>
+      (await _db.from('student_terms').select().eq('club_id', clubId)).map(StudentTerm.fromJson).toList());
+
+  @override
+  Future<void> saveStudentTerm(StudentTerm term) => _guard(() async {
+        if (term.isEmpty) {
+          await _db.from('student_terms').delete().eq('athlete_id', term.athleteId);
+        } else {
+          await _db.from('student_terms').upsert(term.toJson(), onConflict: 'athlete_id');
+        }
+      });
+
+  @override
+  Future<List<TuitionRate>> tuitionRates(String clubId) => _guard(() async =>
+      (await _db.from('tuition_rates').select().eq('club_id', clubId).order('from_month')).map(TuitionRate.fromJson).toList());
+
+  @override
+  Future<void> saveTuitionRate(TuitionRate rate) => _guard(() => _db.from('tuition_rates').upsert({
+        ...rate.toJson(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'club_id,from_month'));
+
+  @override
+  Future<void> deleteTuitionRate(String clubId, DateTime fromMonth) =>
+      _guard(() => _db.from('tuition_rates').delete().eq('club_id', clubId).eq('from_month', toSqlDate(monthOf(fromMonth))));
+
+  @override
+  Future<List<TuitionPayment>> tuitionPayments(String clubId) => _guard(() async =>
+      (await _allRows('tuition_payments', clubId, '*', 'from_month')).map(TuitionPayment.fromJson).toList());
+
+  @override
+  Future<void> saveTuitionPayment(TuitionPayment payment) => _guard(() async {
+        final row = payment.toJson();
+        if (payment.id == null) {
+          await _db.from('tuition_payments').insert(row);
+        } else {
+          await _db.from('tuition_payments').update(row).eq('id', payment.id!);
+        }
+      });
+
+  @override
+  Future<void> deleteTuitionPayment(String id) => _guard(() => _db.from('tuition_payments').delete().eq('id', id));
 
   String _randomId() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 

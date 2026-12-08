@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/admin_page.dart';
+import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/overview/board_export.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
@@ -1023,5 +1024,124 @@ void main() {
     expect(find.byTooltip('Chọn câu lạc bộ'), findsNothing);
     expect(find.text('Thêm CLB mới'), findsNothing);
     expect(find.text('Quang Trung Karate'), findsWidgets);
+  });
+
+  testWidgets('a master makes a Trưởng CLB VIP: the club takes attendance, the head keeps tuition', (tester) async {
+    final repo = FakeRepository();
+    repo.addClubHead('truong.clb', 'c1', 'Lê Văn Trưởng');
+    // training every day, so today is a session
+    repo.contactList[0] = repo.contactList[0].copyWith(scheduleSlots: [TrainingSlot(days: const [1, 2, 3, 4, 5, 6, 7], start: 1050, end: 1140)]);
+    final state = await _pump(tester, repo);
+    final today = toSqlDate(DateTime.now());
+    Future<void> tapKey(String key) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+
+    // Without VIP the Trưởng CLB only learns how to get it; the HLV sees nothing.
+    await state.signIn('truong.clb', FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Hồ sơ thành viên');
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý · VIP'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('liên hệ Master liên đoàn'), findsOneWidget);
+    await tester.tap(_button('Đã hiểu'));
+    await tester.pumpAndSettle();
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Quản lý'), findsNothing);
+
+    // Other staff roles have no "Quản lý" either.
+    await state.signIn(FakeRepository.viewerEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(state.canOpenManagement, isFalse);
+
+    // A master grants one month on the Trưởng CLB account.
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Quản trị viên');
+    await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Kích hoạt VIP 1 tháng'));
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Kích hoạt VIP 1 tháng'));
+    await tester.pumpAndSettle();
+    expect(repo.vips.keys, ['u-${loginToEmail('truong.clb')}']);
+    expect(find.textContaining('VIP đến'), findsOneWidget);
+    expect(find.text('Gia hạn VIP 1 tháng'), findsOneWidget);
+
+    // The Trưởng CLB: attendance, tap by tap, then the whole class present.
+    await state.signIn('truong.clb', FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Hồ sơ thành viên');
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quản lý câu lạc bộ'), findsOneWidget);
+    expect(find.textContaining('Câu lạc bộ VIP đến'), findsOneWidget);
+    expect(find.text('VÕ SINH (2)'), findsOneWidget);
+    await tapKey('attendance:a1:$today');
+    expect(repo.attendanceRows.single.mark, AttendanceMark.present);
+    await tapKey('attendance:a1:$today');
+    expect(repo.attendanceRows.single.mark, AttendanceMark.excused);
+    await tapKey('attendance-day:$today');
+    await tester.tap(find.text('Cả lớp có mặt'));
+    await tester.pumpAndSettle();
+    expect({for (final r in repo.attendanceRows) r.athleteId: r.mark}, {'a1': AttendanceMark.excused, 'a2': AttendanceMark.present});
+    final book = await state.loadClubBook('c1');
+    final sheet = attendanceExport(state, book, book.currentMonth);
+    expect(sheet.rows.map((r) => [r[1], r[4], r[5], r[6], r[7]]), [
+      ['Nguyễn Văn An', 1, 0, 1, 0],
+      ['Trần Thị Bình', 1, 1, 0, 0],
+    ]);
+
+    // Tuition: a monthly rate, then a 3-month payment at a discount.
+    await tester.tap(find.text('Học phí'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa đặt học phí'), findsOneWidget);
+    await tester.tap(_button('Đặt học phí'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'VD: 300.000'), '300000');
+    await tester.tap(_button('Lưu học phí'));
+    await tester.pumpAndSettle();
+    expect(find.text('Học phí: 300.000 đ/tháng'), findsOneWidget);
+    expect(find.text('600.000 đ'), findsNWidgets(2)); // due and unpaid: two students, this month
+    await tester.ensureVisible(find.byTooltip('Ghi nhận đóng học phí').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ghi nhận đóng học phí').first);
+    await tester.pumpAndSettle();
+    expect(find.text('300.000'), findsWidgets); // suggested by the rate
+    await tester.tap(find.text('3 tháng'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Theo đơn giá: 900.000 đ'), findsOneWidget);
+    await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextFormField)).first, '800000');
+    await tester.tap(_button('Lưu khoản đóng'));
+    await tester.pumpAndSettle();
+    expect([repo.paymentRows.single.athleteId, repo.paymentRows.single.months, repo.paymentRows.single.amount], ['a1', 3, 800000]);
+    expect(find.text('300.000 đ'), findsOneWidget); // only a2 still owes
+    expect(find.text('1 võ sinh còn nợ'), findsOneWidget);
+
+    // The HLV of the VIP club takes attendance but has no tuition tab.
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Hồ sơ thành viên');
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý'));
+    await tester.pumpAndSettle();
+    expect(find.text('VÕ SINH (2)'), findsOneWidget);
+    expect(find.text('Học phí'), findsNothing);
+    expect(state.canManageTuition, isFalse);
+
+    // The master ends the VIP: the page closes for the club.
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Quản trị viên');
+    await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Hủy VIP'));
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy VIP'));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Hủy VIP'));
+    await tester.pumpAndSettle();
+    expect(repo.vips, isEmpty);
+    await state.signIn('truong.clb', FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(state.canOpenManagement, isFalse);
+    expect(repo.paymentRows, hasLength(1)); // the data stays
   });
 }

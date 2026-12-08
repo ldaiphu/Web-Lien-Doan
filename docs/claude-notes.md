@@ -31,7 +31,9 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261208014906_federation_brief_round_two.sql`;
     - `20261208120000_federation_brief_round_three.sql`;
     - `20261208160000_club_heads_multiple_clubs.sql`;
-    - `20261209090000_board_profiles_and_schedules.sql`.
+    - `20261209090000_board_profiles_and_schedules.sql`;
+    - `20261209120000_club_management_vip.sql`.
+  - `execute_sql` does run DDL inside `begin; … rollback;`: a whole migration plus role checks can be dry-run that way before the user applies it.
   - Earlier files match the remote versions.
   - Use `ALTER POLICY` instead of `DROP POLICY`.
 
@@ -79,7 +81,12 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - SQL cap `board` (master, tong_thu_ky): the general secretary manages the board, its photos and files, and the background (`set_board_background`, uploads under `public-media/board/`).
   - Export of the board with chosen columns (`showBoardExportDialog`): masters, kế toán, tổng thư ký, chủ tịch.
   - Club schedule: `clubs.schedule_slots` jsonb `[{days:[1..7], start, end}]` checked by `valid_schedule_slots`; the dialog picks weekdays and 24-hour times (≤ 5 slots); `clubs.schedule` keeps the readable text for the directory and exports. Older free text stays until replaced.
-  - Not done yet: "Quản lý" (attendance and tuition) with the master-granted one-month VIP; waiting for the user's answers.
+- 2026-12-09: same brief, second part: "Quản lý" on "Hồ sơ thành viên" (migration `20261209120000_club_management_vip.sql`).
+  - VIP belongs to a Trưởng CLB account (`club_vip`); `club_vip_until(club)` takes it from the club's approved `club_head_links`, so it covers every club that head runs. Masters grant or extend it a month at a time, or end it (`set_club_vip(user, months)`, 0 ends), from "CLB & tài khoản"; the club gets a bell notice.
+  - Who sees what (user's answers): attendance for masters and every full account (Trưởng CLB, HLV, trợ giảng) of a VIP club (SQL `can_take_attendance`); tuition only for masters and the VIP Trưởng CLB (`can_manage_tuition`). No other staff role, not even the chủ tịch. A Trưởng CLB without VIP sees "Quản lý · VIP", which explains how to get it.
+  - Attendance (`attendance_marks`, one row per student and day, 'v' present / 'x' excused; no row = absent without leave; `attendance_off_days` for days the club did not train). Columns are the club's `schedule_slots` weekdays plus days with marks or added by hand. Days count from the student's first mark (or the start month in `student_terms`), up to today. Monthly summary export (Excel / Word / PDF).
+  - Tuition (`tuition_rates` per month or per training day with a "from month" history; `tuition_payments` of 1, 3 or 6 months with the amount actually received; `student_terms` start / stop months). Per-day charge = rate × (present + absent without leave). A month covered by a payment is settled; debt = unpaid months up to now ("phải đóng − đã đóng"). All computed client-side in `ClubBook` (data/lib/src/club_management.dart).
+  - Rows are read 1000 at a time (`_allRows`): PostgREST caps a response at 1000 rows.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.

@@ -368,7 +368,7 @@ class FakeRepository implements LienDoanRepository {
   Future<List<Coach>> coaches() async => [
         for (final MapEntry(key: email, value: (role, club, name)) in users.entries)
           if (role == null)
-            Coach(userId: 'u-$email', email: email, fullName: name!, clubId: club!, active: true, position: MemberPosition.coach),
+            Coach(userId: 'u-$email', email: email, fullName: name!, clubId: club!, active: true, position: positions[email] ?? MemberPosition.coach),
       ];
   @override
   Future<void> updateCoach(
@@ -843,5 +843,143 @@ class FakeRepository implements LienDoanRepository {
     }
     if (headLinks.any((x) => x.clubId == id && x.approved)) throw const AppException('Câu lạc bộ này đã có Trưởng CLB khác.');
     _replace(_link(h, clubId: id, status: HeadClubStatus.approved, note: note));
+  }
+
+  // ------------------------------------------------------------ "Quản lý" of VIP clubs
+
+  /// Coach user id (`u-` + email) of a Trưởng CLB → end of VIP.
+  final vips = <String, DateTime>{};
+  final attendanceRows = <AttendanceEntry>[];
+  final offDayRows = <(String, DateTime)>[];
+  final termRows = <StudentTerm>[];
+  final rateRows = <TuitionRate>[];
+  final paymentRows = <TuitionPayment>[];
+
+  static const _noVip = AppException('Câu lạc bộ chưa được kích hoạt VIP hoặc đã hết hạn VIP, hoặc tài khoản không có quyền với mục này.');
+
+  /// Like SQL club_vip_until: the VIP of the club's approved Trưởng CLB.
+  DateTime? _vipOf(String clubId) {
+    DateTime? best;
+    for (final h in headLinks) {
+      if (h.clubId != clubId || !h.approved) continue;
+      final v = vips['u-${h.userId}'];
+      if (v != null && v.isAfter(DateTime.now()) && (best == null || v.isAfter(best))) best = v;
+    }
+    return best;
+  }
+
+  bool _attends(String clubId) {
+    final c = session.club;
+    return _admin || (c != null && c.coachName != null && c.fullAccess && c.clubId == clubId && _vipOf(clubId) != null);
+  }
+
+  bool _keepsTuition(String clubId) => _admin || (_isHead && session.club!.clubId == clubId && _vipOf(clubId) != null);
+
+  void _need(bool ok) {
+    if (!ok) throw _noVip;
+  }
+
+  @override
+  Future<DateTime?> clubVipUntil(String clubId) async => _vipOf(clubId);
+
+  @override
+  Future<List<ClubVip>> clubVips() async =>
+      _admin ? [for (final MapEntry(:key, :value) in vips.entries) ClubVip(userId: key, expiresAt: value)] : [];
+
+  @override
+  Future<DateTime?> setClubVip(String userId, int months) async {
+    if (!_admin) throw const AppException('Chỉ tài khoản Master mới thực hiện được thao tác này.');
+    if (months == 0) {
+      vips.remove(userId);
+      return null;
+    }
+    final now = DateTime.now();
+    final old = vips[userId];
+    final base = old != null && old.isAfter(now) ? old : now;
+    return vips[userId] = DateTime(base.year, base.month + months, base.day, base.hour, base.minute);
+  }
+
+  @override
+  Future<List<AttendanceEntry>> attendance(String clubId) async {
+    _need(_attends(clubId));
+    return [for (final r in attendanceRows) if (r.clubId == clubId) r];
+  }
+
+  @override
+  Future<void> setAttendance(String clubId, List<String> athleteIds, DateTime day, AttendanceMark? mark) async {
+    _need(_attends(clubId));
+    final d = dayOf(day);
+    if (d.isAfter(DateTime.now())) throw const AppException('Dữ liệu không hợp lệ. Vui lòng kiểm tra lại các trường.');
+    for (final id in athleteIds) {
+      if (!athleteList.any((a) => a.id == id && a.clubId == clubId)) throw const AppException('Hồ sơ không thuộc câu lạc bộ này.');
+      attendanceRows.removeWhere((r) => r.athleteId == id && r.day == d);
+      if (mark != null) attendanceRows.add(AttendanceEntry(clubId: clubId, athleteId: id, day: d, mark: mark));
+    }
+  }
+
+  @override
+  Future<List<DateTime>> offDays(String clubId) async {
+    _need(_attends(clubId));
+    return [for (final (c, d) in offDayRows) if (c == clubId) d];
+  }
+
+  @override
+  Future<void> setOffDay(String clubId, DateTime day, bool off) async {
+    _need(_attends(clubId));
+    offDayRows.removeWhere((r) => r.$1 == clubId && r.$2 == dayOf(day));
+    if (off) offDayRows.add((clubId, dayOf(day)));
+  }
+
+  @override
+  Future<List<StudentTerm>> studentTerms(String clubId) async {
+    _need(_attends(clubId));
+    return [for (final t in termRows) if (t.clubId == clubId) t];
+  }
+
+  @override
+  Future<void> saveStudentTerm(StudentTerm term) async {
+    _need(_keepsTuition(term.clubId));
+    termRows.removeWhere((t) => t.athleteId == term.athleteId);
+    if (!term.isEmpty) termRows.add(term);
+  }
+
+  @override
+  Future<List<TuitionRate>> tuitionRates(String clubId) async {
+    _need(_keepsTuition(clubId));
+    return [for (final r in rateRows) if (r.clubId == clubId) r];
+  }
+
+  @override
+  Future<void> saveTuitionRate(TuitionRate rate) async {
+    _need(_keepsTuition(rate.clubId));
+    rateRows.removeWhere((r) => r.clubId == rate.clubId && r.fromMonth == rate.fromMonth);
+    rateRows.add(rate);
+  }
+
+  @override
+  Future<void> deleteTuitionRate(String clubId, DateTime fromMonth) async {
+    _need(_keepsTuition(clubId));
+    rateRows.removeWhere((r) => r.clubId == clubId && r.fromMonth == monthOf(fromMonth));
+  }
+
+  @override
+  Future<List<TuitionPayment>> tuitionPayments(String clubId) async {
+    _need(_keepsTuition(clubId));
+    return [for (final p in paymentRows) if (p.clubId == clubId) p];
+  }
+
+  @override
+  Future<void> saveTuitionPayment(TuitionPayment payment) async {
+    _need(_keepsTuition(payment.clubId));
+    final saved = TuitionPayment.fromJson({...payment.toJson(), 'id': payment.id ?? _next('pay')});
+    paymentRows.removeWhere((p) => p.id == saved.id);
+    paymentRows.add(saved);
+  }
+
+  @override
+  Future<void> deleteTuitionPayment(String id) async {
+    final p = paymentRows.firstWhere((p) => p.id == id);
+    _need(_keepsTuition(p.clubId));
+    paymentRows.remove(p);
   }
 }
