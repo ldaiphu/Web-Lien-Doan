@@ -20,8 +20,10 @@ coverage/
 *.jks
 *.keystore
 key.properties
-.mcp.json
 .wrangler/
 
 # Local Supabase config for --dart-define-from-file
 env.json
+
+# .mcp.json is committed so every machine gets the Supabase MCP. It must never hold tokens:
+# the hosted server signs in with OAuth.

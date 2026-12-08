@@ -50,9 +50,7 @@ Khách vào thẳng **Trang chủ**; chỉ những chỗ xem hồ sơ hoặc d�
 
 ## Chạy local
 ```bash
-cat > env.json <<'JSON'
-{ "SUPABASE_URL": "https://<project>.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_..." }
-JSON
+cp env.example.json env.json   # rồi điền SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (GitHub → Settings → Secrets and variables → Actions → Variables)
 flutter pub get
 cd presentation && flutter run -d chrome --dart-define-from-file=../env.json
 ```

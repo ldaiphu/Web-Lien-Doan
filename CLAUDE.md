@@ -18,6 +18,15 @@ Workspace packages:
 - Club accounts: club code → up to 3 accounts (trưởng CLB / HLV / trợ giảng, scope `full`); tournament code → scope `tournament` (Giải đấu only). RLS via `current_club_id()` / `current_club_scope()`. They sign in with a username (`<username>@karatelamdong.test`, see `loginToEmail`); `club_members.contact_email` is only for contact.
 - Staff (`public.admins`): master (max 2, `master_slot`), chu_tich (`president` flag: views and downloads everything, changes nothing), bch, ke_toan, truyen_thong, thu_ky_giai, tong_thu_ky. Capabilities live in SQL `has_cap()`, including `tournament_fees` / `exam_fees`. Files sent by clubs are deleted only by masters (or the sender). Passwords are never stored: masters reset them.
 
+## Working across machines
+The user works from several machines, so nothing may live only on one of them:
+- **Commit and push every verified change to `main` right away.**
+- Project status, open items and gotchas live in @docs/claude-notes.md. Keep it current and commit it with the change; per-machine memory is not shared.
+- **New machine setup:**
+  - copy `env.example.json` to `env.json` and fill it from GitHub → Settings → Secrets and variables → Actions → Variables;
+  - the Supabase MCP comes from `.mcp.json` and `.claude/settings.json`; sign in when Claude Code asks;
+  - pushing needs that machine's own GitHub access to `ldaiphu/Web-Lien-Doan`.
+
 ## Rules
 - Reply to the user in Vietnamese. **Code comments in English.**
 - Colors only from `UIColor`, text only from `AppTextStyle`; no hex in `presentation`.
@@ -25,4 +34,4 @@ Workspace packages:
 - Every schema change goes into a new file in `supabase/migrations/`; keep RLS on for every table.
 - Before reporting done: `flutter analyze` (root) + `flutter test` in `data/` and `presentation/`; for UI changes also `flutter build web --release` and check phone + desktop widths.
 - Run locally: `cd presentation && flutter run -d chrome --dart-define-from-file=../env.json`.
-- Push: `GIT_SSH_COMMAND="ssh -i ~/.ssh/id_rsa4 -o IdentitiesOnly=yes" git push origin main` (repo `ldaiphu/Web-Lien-Doan`; push as GitHub account binhhoit, a collaborator; author `binhhoit@gmail.com`). GitHub Actions builds and deploys to the Cloudflare Pages project `karatelamdong`. The site is https://karatelamdong.com (bought through Cloudflare Registrar). `index.html` redirects karatelamdong.pages.dev and www to it, and `siteOrigin()` always prints the .com address in QR codes. The token needs Account → Cloudflare Pages → Edit; it has no DNS edit permission, so DNS changes are made in the dashboard.
+- Push: on the original Mac, `GIT_SSH_COMMAND="ssh -i ~/.ssh/id_rsa4 -o IdentitiesOnly=yes" git push origin main` (repo `ldaiphu/Web-Lien-Doan`; push as GitHub account binhhoit, a collaborator; author `binhhoit@gmail.com`). On other machines, a plain `git push origin main` with that machine's credentials. GitHub Actions builds and deploys to the Cloudflare Pages project `karatelamdong`. The site is https://karatelamdong.com (bought through Cloudflare Registrar). `index.html` redirects karatelamdong.pages.dev and www to it, and `siteOrigin()` always prints the .com address in QR codes. The token needs Account → Cloudflare Pages → Edit; it has no DNS edit permission, so DNS changes are made in the dashboard.
