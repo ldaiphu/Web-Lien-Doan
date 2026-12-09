@@ -406,6 +406,65 @@ void main() {
     expect(logoAt(null), findsWidgets); // initials again
   });
 
+  testWidgets('a club puts a photo behind its contact card; a master colours the contact page', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Liên hệ');
+    final own = repo.contactList.first;
+    final path = 'club-backgrounds/${own.id}/x.jpg'; // the fake upload's name
+    final photo = find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage && (w.image as NetworkImage).url.endsWith(path));
+
+    await tester.tap(find.byTooltip('Cập nhật thông tin liên hệ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ảnh nền thẻ liên hệ'), findsOneWidget);
+    expect(find.text('Tải ảnh nền lên'), findsOneWidget);
+    expect(find.text('Xóa ảnh nền'), findsNothing);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+
+    // the dialog hands the picked photo to AppState (the picker itself needs a browser)
+    await state.saveClubContact(own, background: PickedImage(Uint8List(8), 'image/jpeg'));
+    await tester.pumpAndSettle();
+    expect(repo.contactList.first.backgroundPath, path);
+    expect(photo, findsOneWidget); // behind the directory card
+    expect(repo.contactList.first.logoPath, own.logoPath); // the logo is untouched
+
+    // another club's card is refused and the uploaded file is cleaned up
+    final other = repo.contactList.firstWhere((c) => c.id != own.id);
+    await expectLater(state.saveClubContact(other, background: PickedImage(Uint8List(8), 'image/jpeg')), throwsA(isA<AppException>()));
+    expect(repo.removedPublicImages, ['club-backgrounds/${other.id}/x.jpg']);
+
+    // "Xóa ảnh nền" + save clears it and deletes the file
+    await tester.tap(find.byTooltip('Cập nhật thông tin liên hệ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xóa ảnh nền'));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Lưu thông tin'));
+    await tester.pumpAndSettle();
+    expect(repo.contactList.first.backgroundPath, isNull);
+    expect(repo.removedPublicImages, contains(path));
+    expect(photo, findsNothing);
+
+    // only masters change the page colour
+    await expectLater(state.saveContactPageColor(UIColor.boardBlack), throwsA(isA<AppException>()));
+    await state.signOut();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    final darkRed = UIColor.contactPresets[8];
+    await state.saveContactPageColor(darkRed);
+    await tester.pumpAndSettle();
+    expect(repo.federation.contactBgColor, '#7A1712');
+    await _openNav(tester, 'Liên hệ');
+    final box = find.byWidgetPredicate((w) => w is ColoredBox && w.color == darkRed);
+    expect(box, findsOneWidget);
+    // dark background: the page title turns white
+    expect(tester.widget<Text>(find.descendant(of: box, matching: find.text('Liên hệ')).first).style?.color, UIColor.onDark);
+    await state.saveContactPageColor(null);
+    await tester.pumpAndSettle();
+    expect(repo.federation.contactBgColor, isNull);
+    expect(state.contactPageColor, UIColor.page);
+  });
+
   testWidgets('a club picks its training weekdays and 24-hour times', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);

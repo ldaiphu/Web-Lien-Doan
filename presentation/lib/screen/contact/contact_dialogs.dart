@@ -83,6 +83,10 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
   bool _removeLogo = false;
   bool _readingLogo = false;
 
+  // photo behind the club's card: a new one not saved yet, or the saved one to be removed on save
+  PickedImage? _background;
+  bool _removeBackground = false;
+
   @override
   void dispose() {
     for (final c in [_area, _address, _phone, _email, _person, _map, _facebook]) {
@@ -113,6 +117,15 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
     }
   }
 
+  Future<void> _pickBackground() async {
+    final picked = await pickImageFile(context, maxWidth: 1600, maxHeight: 1200);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _background = picked;
+      _removeBackground = false;
+    });
+  }
+
   Future<void> _save() async {
     if (_readingLogo) return;
     final slotProblem = trainingSlotsProblem(_slots);
@@ -135,7 +148,13 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
     setState(() => _saving = true);
     final ok = await runWithFeedback(
       context,
-      () => state.saveClubContact(updated, logo: _logo, removeLogo: _removeLogo),
+      () => state.saveClubContact(
+        updated,
+        logo: _logo,
+        removeLogo: _removeLogo,
+        background: _background,
+        removeBackground: _removeBackground,
+      ),
       success: 'Đã cập nhật thông tin ${widget.contact.name}.',
     );
     if (!mounted) return;
@@ -160,6 +179,15 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
           onRemove: () => setState(() {
             _logo = null;
             _removeLogo = widget.contact.logoPath != null;
+          }),
+        ),
+        _BackgroundField(
+          path: _removeBackground ? null : widget.contact.backgroundPath,
+          picked: _background,
+          onPick: _pickBackground,
+          onRemove: () => setState(() {
+            _background = null;
+            _removeBackground = widget.contact.backgroundPath != null;
           }),
         ),
         FormRow(children: [
@@ -301,6 +329,80 @@ class _LogoField extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'Ảnh được tự cắt thành hình tròn quanh logo. Logo trên nền trắng hoặc nền trong suốt cho kết quả đẹp nhất.',
+          style: AppTextStyle.small,
+        ),
+      ]),
+    );
+  }
+}
+
+/// Photo behind the club's card on "Liên hệ": a darkened preview as the card will show it,
+/// upload / remove buttons.
+class _BackgroundField extends StatelessWidget {
+  final String? path;
+  final PickedImage? picked;
+  final VoidCallback onPick;
+  final VoidCallback onRemove;
+
+  const _BackgroundField({required this.path, required this.picked, required this.onPick, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final has = picked != null || path != null;
+    final Widget? image = picked != null
+        ? Image.memory(picked!.bytes, fit: BoxFit.cover)
+        : path != null
+            ? Image.network(state.publicImageUrl(path!), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())
+            : null;
+    final preview = Container(
+      width: 200,
+      height: 112,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: image == null ? UIColor.white : UIColor.boardBlack,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: UIColor.line),
+      ),
+      child: image == null
+          ? Center(child: Text('Nền trắng (mặc định)', style: AppTextStyle.small))
+          : Stack(fit: StackFit.expand, children: [
+              image,
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [UIColor.homeShadeSoft, UIColor.homeShade],
+                  ),
+                ),
+              ),
+            ]),
+    );
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: UIColor.surfaceSoft,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: UIColor.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Ảnh nền thẻ liên hệ', style: AppTextStyle.label),
+        const SizedBox(height: 10),
+        Wrap(spacing: 16, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          preview,
+          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            AppOutlineButton(label: has ? 'Đổi ảnh nền' : 'Tải ảnh nền lên', icon: Icons.wallpaper_rounded, compact: true, onPressed: onPick),
+            if (has) ...[
+              const SizedBox(height: 8),
+              AppOutlineButton(label: 'Xóa ảnh nền', icon: Icons.close_rounded, danger: true, compact: true, onPressed: onRemove),
+            ],
+          ]),
+        ]),
+        const SizedBox(height: 8),
+        Text(
+          'Ảnh ngang (sân tập, lớp học, đội tuyển…) làm nền cho thẻ câu lạc bộ ở trang Liên hệ. '
+          'Ảnh được phủ màu tối để chữ trắng dễ đọc.',
           style: AppTextStyle.small,
         ),
       ]),

@@ -730,8 +730,11 @@ class FakeRepository implements LienDoanRepository {
   Future<void> updateClubContact(ClubContact contact) async {
     if (!_admin && contact.id != _club) throw const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
     final i = contactList.indexWhere((c) => c.id == contact.id);
-    // like update_club_contact, the logo is left as stored
-    contactList[i] = contact.copyWith(listed: _admin ? contact.listed : contactList[i].listed).withLogo(contactList[i].logoPath);
+    // like update_club_contact, the logo and the background photo are left as stored
+    contactList[i] = contact
+        .copyWith(listed: _admin ? contact.listed : contactList[i].listed)
+        .withLogo(contactList[i].logoPath)
+        .withBackground(contactList[i].backgroundPath);
   }
 
   /// Public images deleted through [removePublicImages].
@@ -747,6 +750,19 @@ class FakeRepository implements LienDoanRepository {
     final i = contactList.indexWhere((c) => c.id == clubId);
     final old = contactList[i].logoPath;
     contactList[i] = contactList[i].withLogo(path);
+    return old == path ? null : old;
+  }
+
+  @override
+  Future<String?> setClubBackground(String clubId, String? path) async {
+    // set_club_background: same rights as the logo
+    if (!_admin && !(session.club?.fullAccess == true && clubId == _club)) {
+      throw const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
+    }
+    if (path != null && !path.startsWith('club-backgrounds/$clubId/')) throw const AppException('invalid_background_path');
+    final i = contactList.indexWhere((c) => c.id == clubId);
+    final old = contactList[i].backgroundPath;
+    contactList[i] = contactList[i].withBackground(path);
     return old == path ? null : old;
   }
 
@@ -781,6 +797,7 @@ class FakeRepository implements LienDoanRepository {
       logoPath: federationImages[FederationImage.logo],
       boardBgPath: federationImages[FederationImage.boardBackground],
       zaloBusiness: federation.zaloBusiness,
+      contactBgColor: federation.contactBgColor,
     );
   }
 
@@ -797,6 +814,28 @@ class FakeRepository implements LienDoanRepository {
       logoPath: federation.logoPath,
       boardBgPath: federation.boardBgPath,
       zaloBusiness: number,
+      contactBgColor: federation.contactBgColor,
+    );
+  }
+
+  @override
+  Future<void> saveContactPageColor(String? hex) async {
+    // federation_info_admin_update (is_admin) and federation_info_contact_bg_color_valid
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (hex != null && !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(hex)) {
+      throw const AppException('Mã màu chưa đúng: dùng dạng #RRGGBB, ví dụ #1D3A40.');
+    }
+    federation = FederationInfo(
+      officeName: federation.officeName,
+      address: federation.address,
+      phone: federation.phone,
+      email: federation.email,
+      zalo: federation.zalo,
+      heroPath: federation.heroPath,
+      logoPath: federation.logoPath,
+      boardBgPath: federation.boardBgPath,
+      zaloBusiness: federation.zaloBusiness,
+      contactBgColor: hex,
     );
   }
 

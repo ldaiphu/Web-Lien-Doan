@@ -65,6 +65,7 @@ void main() {
       'signer_name': null,
       'signer_title': null,
       'cover_path': null,
+      'logo_path': null,
       'registration_opens_at': null,
       'certificate_issuer': null,
       'fee_late': null,
@@ -292,6 +293,9 @@ void main() {
         'Kata nam': {'name': 'Thiếu niên', 'min': 12, 'max': 14},
       });
       expect(const AgeGroup('', minAge: 18).label, 'từ 18 tuổi');
+      // a name that only repeats the range is not printed twice ("Đến 10 tuổi (đến 10 tuổi)")
+      expect(const AgeGroup('Đến 10 tuổi', maxAge: 10).label, 'đến 10 tuổi');
+      expect(const AgeGroup('Nhi đồng', maxAge: 10).label, 'Nhi đồng (đến 10 tuổi)');
     });
 
     test('club exams: proposal, confirmation and results window', () {
@@ -605,6 +609,25 @@ void main() {
       final f = FederationInfo.fromJson({'logo_path': 'brand/logo.png', 'board_bg_path': 'brand/bg.jpg', 'zalo_business': '0900'});
       expect(f.logoPath, 'brand/logo.png');
       expect(f.toJson().containsKey('logo_path'), isFalse);
+      expect(FederationInfo.fromJson({'contact_bg_color': '#1D3A40'}).contactBgColor, '#1D3A40');
+      expect(f.contactBgColor, isNull);
+      final t = Tournament.fromJson({
+        'id': 't',
+        'name': 'Giải',
+        'start_date': '2027-03-12',
+        'days': 1,
+        'categories': <String>[],
+        'logo_path': 'tournament-logos/a.png',
+      });
+      expect(t.logoPath, 'tournament-logos/a.png');
+      expect(t.copyWith(cardLayout: CardLayout.standard).logoPath, 'tournament-logos/a.png');
+      expect(t.toJson()['logo_path'], 'tournament-logos/a.png');
+      final club = ClubContact.fromJson({'id': 'c', 'name': 'CLB', 'contact_bg_path': 'club-backgrounds/c/b.jpg', 'logo_path': 'club-logos/c/l.png'});
+      expect(club.backgroundPath, 'club-backgrounds/c/b.jpg');
+      expect(club.withLogo(null).backgroundPath, 'club-backgrounds/c/b.jpg'); // a new logo keeps the photo
+      expect(club.copyWith(phone: '0900').backgroundPath, 'club-backgrounds/c/b.jpg');
+      expect(club.withBackground(null).backgroundPath, isNull);
+      expect(club.withBackground(null).logoPath, 'club-logos/c/l.png');
     });
   });
 

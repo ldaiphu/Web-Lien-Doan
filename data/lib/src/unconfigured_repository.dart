@@ -92,6 +92,9 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveFederationImage(FederationImage which, String? path) => _fail();
   @override
   Future<void> saveZaloBusiness(String? number) => _fail();
+
+  @override
+  Future<void> saveContactPageColor(String? hex) => _fail();
   @override
   Future<List<HeadClub>> myHeadClubs() async => const [];
   @override
@@ -245,6 +248,9 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> updateClubContact(ClubContact contact) => _fail();
   @override
   Future<String?> setClubLogo(String clubId, String? path) => _fail();
+
+  @override
+  Future<String?> setClubBackground(String clubId, String? path) => _fail();
   @override
   Future<void> removePublicImages(List<String> paths) async {}
   @override

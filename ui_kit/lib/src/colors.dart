@@ -93,6 +93,16 @@ class UIColor {
   static const boardGold = Color(0xFFD9A93A);
   static const boardGoldSoft = Color(0xFFFFF6E0);
 
+  // home page in the Karate style: black-belt shades over the photo, red and gold
+  static const homeShade = Color(0xE615181A);
+  static const homeShadeSoft = Color(0x7315181A);
+  static const homeShadeClear = Color(0x0015181A);
+  static const homeShadeTop = Color(0xB315181A);
+  static const homeRed = Color(0xFFD52B1E);
+  static const homeSun = Color(0xCCB0241C);
+  static const homeBlackSoft = Color(0xFF23282B);
+  static const homeLine = Color(0x33FFFFFF);
+
   // karate belts (kyu / dan)
   static const beltWhite = Color(0xFFF3F1EA);
   static const beltYellow = Color(0xFFE9C243);
@@ -123,4 +133,35 @@ class UIColor {
   static const verifyGreenSoft = Color(0xFFE6F6E9);
   static const verifySlateSoft = Color(0xFFE9EDF6);
   static const verifyCheck = Color(0x4D2E9E57);
+
+  // "Liên hệ" page: background presets a master picks from (any #RRGGBB can be typed too)
+  static const contactPresets = <Color>[
+    page,
+    Color(0xFFFBF3E4), // rice paper
+    Color(0xFFFCE9E6), // red tint
+    Color(0xFFF6EED6), // gold tint
+    Color(0xFFE7F1EE), // green tint
+    Color(0xFFE9EDF3), // slate tint
+    Color(0xFF1D3A40), // sidebar teal
+    Color(0xFF15181A), // black belt
+    Color(0xFF7A1712), // dark red
+    Color(0xFF14284B), // navy
+  ];
+
+  // text and lines on a dark page background
+  static const onDark = Color(0xFFFFFFFF);
+  static const onDarkMuted = Color(0xCCFFFFFF);
+  static const onDarkLine = Color(0x33FFFFFF);
+
+  /// `#RRGGBB` (as stored by the app) to an opaque colour; null for anything else.
+  static Color? fromHex(String? hex) {
+    final m = RegExp(r'^#?([0-9A-Fa-f]{6})$').firstMatch(hex?.trim() ?? '');
+    return m == null ? null : Color(0xFF000000 | int.parse(m.group(1)!, radix: 16));
+  }
+
+  /// `#RRGGBB` of [c] (alpha dropped).
+  static String toHex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+  /// Whether text on [c] should be light.
+  static bool isDark(Color c) => c.computeLuminance() < 0.3;
 }

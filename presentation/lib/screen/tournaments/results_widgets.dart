@@ -284,6 +284,18 @@ class _PodiumScreenState extends State<PodiumScreen> {
                     Text(t?.name ?? 'Đang tải…', style: AppTextStyle.h1.copyWith(color: UIColor.white, fontSize: 30 * unit)),
                   ]),
                 ),
+                // the tournament's own logo, top right
+                if (t?.logoPath != null) ...[
+                  SizedBox(width: 16 * unit),
+                  Image.network(
+                    state.publicImageUrl(t!.logoPath!),
+                    height: 110 * unit,
+                    width: 220 * unit,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.topRight,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ],
               ]),
               SizedBox(height: 18 * unit),
               Text(

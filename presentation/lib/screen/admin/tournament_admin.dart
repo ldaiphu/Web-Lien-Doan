@@ -172,6 +172,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   bool _clearCoachCard = false;
   PickedImage? _cover;
   bool _clearCover = false;
+  PickedImage? _logo;
+  bool _clearLogo = false;
   bool _saving = false;
 
   List<TextEditingController> get _texts => [
@@ -203,6 +205,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       _newGender = null;
       _cover = null;
       _clearCover = false;
+      _logo = null;
+      _clearLogo = false;
       _editing = null;
       _regulation = null;
       _clearRegulation = false;
@@ -372,6 +376,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
             ? await state.uploadCardTemplate(_coachCard!)
             : (_clearCoachCard ? null : old?.coachCardPath);
         final cover = _cover != null ? await state.uploadTournamentCover(_cover!) : (_clearCover ? null : old?.coverPath);
+        final logo = _logo != null ? await state.uploadTournamentLogo(_logo!) : (_clearLogo ? null : old?.logoPath);
         await state.saveTournament(
           Tournament(
             id: old?.id,
@@ -407,6 +412,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
             signerName: _signerName.text.trim().isEmpty ? null : _signerName.text.trim(),
             signerTitle: _signerTitle.text.trim().isEmpty ? null : _signerTitle.text.trim(),
             coverPath: cover,
+            logoPath: logo,
             registrationOpensAt: opensDay,
             certificateIssuer: _issuer.text.trim().isEmpty ? null : _issuer.text.trim(),
             feeLate: fees[4].$2,
@@ -509,6 +515,63 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
             onPressed: () => setState(() {
               _cover = null;
               _clearCover = true;
+            }),
+          ),
+        ],
+      ]),
+    ]);
+  }
+
+  /// Logo of the tournament, shown at the top right of the podium screen (PNG keeps transparency).
+  Widget _logoSlot(Tournament? old) {
+    final state = AppScope.of(context);
+    final saved = _clearLogo ? null : old?.logoPath;
+    final has = _logo != null || saved != null;
+    final Widget preview = _logo != null
+        ? Image.memory(_logo!.bytes, width: 120, height: 120, fit: BoxFit.contain)
+        : saved != null
+            ? Image.network(state.publicImageUrl(saved), width: 120, height: 120, fit: BoxFit.contain)
+            : SizedBox(
+                width: 120,
+                height: 120,
+                child: Center(child: Text('Chưa có logo', textAlign: TextAlign.center, style: AppTextStyle.small)),
+              );
+    return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.end, children: [
+      Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: UIColor.surfaceSoft,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: UIColor.line),
+        ),
+        child: preview,
+      ),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text('Logo giải (màn hình trao huy chương)', style: AppTextStyle.label),
+        const SizedBox(height: 8),
+        AppOutlineButton(
+          label: has ? 'Đổi logo' : 'Tải logo lên',
+          icon: Icons.upload_rounded,
+          compact: true,
+          onPressed: () async {
+            final img = await _pickImage();
+            if (img != null) {
+              setState(() {
+                _logo = img;
+                _clearLogo = false;
+              });
+            }
+          },
+        ),
+        if (has) ...[
+          const SizedBox(height: 6),
+          AppOutlineButton(
+            label: 'Xóa logo',
+            compact: true,
+            danger: true,
+            onPressed: () => setState(() {
+              _logo = null;
+              _clearLogo = true;
             }),
           ),
         ],
@@ -646,10 +709,11 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         ),
         const SizedBox(height: 16),
         AppField(
-          label: 'Ảnh của giải và phôi thẻ khổ A6 (10,5 × 14,8 cm, ảnh dọc)',
+          label: 'Ảnh, logo của giải và phôi thẻ khổ A6 (10,5 × 14,8 cm, ảnh dọc)',
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Wrap(spacing: 24, runSpacing: 14, children: [
               _coverSlot(old),
+              _logoSlot(old),
               _cardSlot(
                 label: 'Phôi thẻ vận động viên',
                 picked: _athleteCard,

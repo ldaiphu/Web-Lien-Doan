@@ -43,6 +43,8 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
       - Its `has_cap` first overwrote the `view_board` line that `20261211120000_president_sees_board.sql` (the other session) had added minutes before. The line was put back on live at once, and the file now includes it.
       - The first live version of `can_manage_tournament` returned NULL for staff without a grant, so `if not can_manage_tournament(…)` in the RPCs let them through. It was fixed with `coalesce` within minutes; no results were published or changed in that window. The file has the fixed body. Helpers used as `if not f(…)` must never return NULL.
     - `20261211150000_category_genders.sql`: applied by Claude with `execute_sql` at the user's go-ahead (one `add column`), then verified read-only.
+    - `20261211160000_logos_and_backgrounds.sql`: `execute_sql` was declined (it has `drop function club_directory`), so the user ran it in the SQL Editor. The first run did not reach the project (nothing changed, no error in the logs); the second did. Verified read-only, plus a self-rolling-back `do` block per account.
+    - `20261211170000_can_access_club_never_null.sql`: applied by Claude with `execute_sql` at the user's go-ahead. `can_access_club` returned NULL for signed-in accounts without a club (non-master staff), so `if … or not can_access_club(…)` in `set_club_logo` let them clear or repoint any club's logo path (uploads stayed blocked by storage policies). Now wrapped in `coalesce(…, false)`.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
   - `execute_sql` does run DDL. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
@@ -155,6 +157,11 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - Set in the "Nội dung thi đấu" row of the tournament form and in the category edit dialog (`CategoryGenderDropdown`, "Nam và nữ" by default). The chip shows it.
   - `Tournament.categoryLabel` adds the gender only when the name doesn't already say it (`namesGender`); `fitsGender` checks a profile.
   - Registration (client side, like the age groups): the profile picker lists only matching profiles ("Hồ sơ nữ, lứa tuổi … (n)"), the gender is filled in from the category, a mismatch is refused, and team members are checked too. Profiles without a gender stay listed.
+- 2026-12-09: tournament logo, club card photos, contact page colour (migration `20261211160000_logos_and_backgrounds.sql`).
+  - Tournament logo (`tournaments.logo_path`, public-media `tournament-logos/`): uploaded in the tournament form next to the cover ("Logo giải"), shown at the top right of the podium screen `/trao-huy`. Edit grantees may upload there too (`public_media_tournament_grant_insert`).
+  - Club card photo (`clubs.contact_bg_path`, public-media `club-backgrounds/<club_id>/`): set in the club's "Thông tin liên hệ" dialog by whoever edits the contact (`can_access_club`), through RPC `set_club_background`, which returns the old path for deletion, like the logo. The card turns dark with a shade and white text. `club_directory` returns it as its last column.
+  - Contact page colour (`federation_info.contact_bg_color`, `#RRGGBB`, check constraint): masters pick a preset or type any code in "Giao diện & Zalo"; `AppState.contactPageColor`, `UIColor.fromHex` / `toHex` / `isDark`. On a dark colour the page header, section header and notes turn light (`onDark` on `AppPageHeader` / `AppSectionHeader`).
+  - `AgeGroup.label` no longer repeats a name that only says the range ("Đến 10 tuổi (đến 10 tuổi)" → "đến 10 tuổi"); it showed on the podium screen.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
@@ -182,8 +189,10 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
 - Visual checks without a browser work too: a throwaway widget test can render cards or screens to PNG after loading the bundled fonts with `FontLoader`. Delete the test afterwards.
   - The regular tests render text in the Ahem test font, so they miss overflows that the real font causes on phones. A throwaway test with the fonts loaded, which opens every page and admin tab at 390 and 800 and collects "overflowed by" errors through `FlutterError.onError`, finds them. Restore `onError` before any `expect`.
   - A `Row(mainAxisSize: MainAxisSize.min)` inside a `Wrap` overflows on phones when its text column is not `Flexible`.
+  - Give `pumpAndSettle` a timeout there (`pumpAndSettle(100 ms, EnginePhase.sendSemanticsUpdate, 5 s)`): a plain one hung for minutes on the admin page. `Image.network` never loads in widget tests, so photos show as their fallback.
 - `package:image` 4.x: `Image.convert(alpha: …)` overwrites an existing alpha channel too; leave `alpha` out to keep transparency.
 - On the Windows machine files are checked out with CRLF: multi-line `sed`/`perl` replacements silently match nothing there. Use the Edit tool, or check the result with `grep`.
+  - Git Bash `sed -i` rewrites the whole file with LF endings. Normalize afterwards with `perl -pi -e 's/\r?\n/\r\n/'`.
 - To check that a deploy is live, `curl` https://karatelamdong.com/main.dart.js and grep for a new string.
   - Vietnamese text is escaped in the bundle, e.g. `Tin tức`.
   - Git Bash `grep` on Windows does not match the backslash, either with `-F` or as `\\`. Put `.` or `[\]` in its place, e.g. `grep 'Tin t.u1ee9c'`.

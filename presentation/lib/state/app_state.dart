@@ -5,6 +5,7 @@ import 'package:data/data.dart';
 import 'package:flutter/widgets.dart';
 import 'package:presentation/utils/exports.dart' show siteOrigin;
 import 'package:presentation/utils/format.dart';
+import 'package:ui_kit/ui_kit.dart' show UIColor;
 
 /// Pages reachable from the sidebar.
 enum AppPage { home, overview, athletes, tournaments, exams, documents, contact, admin }
@@ -909,6 +910,9 @@ class AppState extends ChangeNotifier {
   /// Photo on a tournament's card on the "Giải đấu" page (public image).
   Future<String> uploadTournamentCover(PickedImage img) => repo.uploadPublicImage(img.bytes, img.mimeType, folder: 'covers');
 
+  /// Tournament logo for the podium screen (public-media `tournament-logos/`).
+  Future<String> uploadTournamentLogo(PickedImage img) => repo.uploadPublicImage(img.bytes, img.mimeType, folder: 'tournament-logos');
+
   Future<void> saveResult(TournamentResult r, {String? id}) => _run(() => repo.saveTournamentResult(r, id: id));
   Future<void> deleteResult(String id) => _run(() => repo.deleteTournamentResult(id));
 
@@ -1213,18 +1217,31 @@ class AppState extends ChangeNotifier {
   }
 
   /// Saves a club's contact details; with [logo] (a round PNG from `circularLogo`) or
-  /// [removeLogo] it also replaces or clears the club logo, deleting the file no longer used.
-  Future<void> saveClubContact(ClubContact c, {PickedImage? logo, bool removeLogo = false}) => _run(() async {
-        if (logo != null || removeLogo) {
-          final path = logo == null ? null : await repo.uploadPublicImage(logo.bytes, logo.mimeType, folder: 'club-logos/${c.id}');
+  /// [removeLogo] it also replaces or clears the club logo, and with [background] or
+  /// [removeBackground] the photo behind the club's card, deleting the files no longer used.
+  Future<void> saveClubContact(
+    ClubContact c, {
+    PickedImage? logo,
+    bool removeLogo = false,
+    PickedImage? background,
+    bool removeBackground = false,
+  }) =>
+      _run(() async {
+        Future<void> replace(PickedImage? img, String folder, Future<String?> Function(String? path) set) async {
+          final path = img == null ? null : await repo.uploadPublicImage(img.bytes, img.mimeType, folder: '$folder/${c.id}');
           final String? old;
           try {
-            old = await repo.setClubLogo(c.id, path);
+            old = await set(path);
           } catch (_) {
             if (path != null) await repo.removePublicImages([path]);
             rethrow;
           }
           if (old != null) await repo.removePublicImages([old]);
+        }
+
+        if (logo != null || removeLogo) await replace(logo, 'club-logos', (p) => repo.setClubLogo(c.id, p));
+        if (background != null || removeBackground) {
+          await replace(background, 'club-backgrounds', (p) => repo.setClubBackground(c.id, p));
         }
         await repo.updateClubContact(c);
       });
@@ -1249,6 +1266,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> saveZaloBusiness(String? number) => _run(() => repo.saveZaloBusiness(number));
+
+  /// Background of the "Liên hệ" page chosen by a master; null restores the default.
+  Future<void> saveContactPageColor(Color? color) => _run(() => repo.saveContactPageColor(color == null ? null : UIColor.toHex(color)));
+
+  /// Background of the "Liên hệ" page: the master's colour, else the site's page colour.
+  Color get contactPageColor => UIColor.fromHex(federation.contactBgColor) ?? UIColor.page;
 
   /// Federation logo: the master's upload, else null (the bundled asset).
   String? get logoUrl => federation.logoPath == null ? null : repo.publicImageUrl(federation.logoPath!);

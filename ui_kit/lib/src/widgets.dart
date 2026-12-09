@@ -34,14 +34,23 @@ class AppPageHeader extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
 
-  const AppPageHeader({super.key, this.eyebrow, required this.title, this.subtitle, this.trailing});
+  /// Light text, for a dark page background.
+  final bool onDark;
+
+  const AppPageHeader({super.key, this.eyebrow, required this.title, this.subtitle, this.trailing, this.onDark = false});
 
   @override
   Widget build(BuildContext context) {
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (eyebrow != null) ...[Text(eyebrow!.toUpperCase(), style: AppTextStyle.eyebrow), const SizedBox(height: 8)],
-      Text(title, style: AppTextStyle.h1.copyWith(fontSize: isPhone(context) ? 24 : 30)),
-      if (subtitle != null) ...[const SizedBox(height: 10), Text(subtitle!, style: AppTextStyle.muted)],
+      if (eyebrow != null) ...[
+        Text(eyebrow!.toUpperCase(), style: onDark ? AppTextStyle.eyebrow.copyWith(color: UIColor.onDarkMuted) : AppTextStyle.eyebrow),
+        const SizedBox(height: 8),
+      ],
+      Text(title, style: AppTextStyle.h1.copyWith(fontSize: isPhone(context) ? 24 : 30, color: onDark ? UIColor.onDark : null)),
+      if (subtitle != null) ...[
+        const SizedBox(height: 10),
+        Text(subtitle!, style: onDark ? AppTextStyle.muted.copyWith(color: UIColor.onDarkMuted) : AppTextStyle.muted),
+      ],
     ]);
     if (trailing == null) return text;
     return Wrap(
@@ -63,13 +72,19 @@ class AppSectionHeader extends StatelessWidget {
   /// Defaults to [AppTextStyle.h2].
   final TextStyle? titleStyle;
 
-  const AppSectionHeader({super.key, required this.title, this.note, this.trailing, this.titleStyle});
+  /// Light text, for a dark page background.
+  final bool onDark;
+
+  const AppSectionHeader({super.key, required this.title, this.note, this.trailing, this.titleStyle, this.onDark = false});
 
   @override
   Widget build(BuildContext context) {
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text(title, style: titleStyle ?? AppTextStyle.h2),
-      if (note != null) ...[const SizedBox(height: 5), Text(note!, style: AppTextStyle.small)],
+      Text(title, style: onDark ? (titleStyle ?? AppTextStyle.h2).copyWith(color: UIColor.onDark) : (titleStyle ?? AppTextStyle.h2)),
+      if (note != null) ...[
+        const SizedBox(height: 5),
+        Text(note!, style: onDark ? AppTextStyle.small.copyWith(color: UIColor.onDarkMuted) : AppTextStyle.small),
+      ],
     ]);
     if (trailing == null) return text;
     return LayoutBuilder(builder: (context, c) {

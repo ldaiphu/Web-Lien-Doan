@@ -16,18 +16,30 @@ class ContactPage extends StatelessWidget {
   const ContactPage({super.key});
 
   @override
-  Widget build(BuildContext context) => const PageBody(children: [
-        AppPageHeader(
-          eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
-          title: 'Liên hệ',
-          subtitle: 'Văn phòng liên đoàn và danh bạ các câu lạc bộ trực thuộc: nơi tập luyện, số điện thoại, '
-              'người phụ trách và lịch tập. Phụ huynh, võ sinh có thể gọi hoặc nhắn Zalo trực tiếp cho câu lạc bộ gần nhà.',
-        ),
-        SizedBox(height: 24),
-        _FederationPanel(),
-        SizedBox(height: 34),
-        _Directory(),
-      ]);
+  Widget build(BuildContext context) {
+    // background chosen by masters ("Giao diện & Zalo"); text outside the cards turns light on a dark one
+    final background = AppScope.of(context).contactPageColor;
+    final dark = UIColor.isDark(background);
+    // SizedBox.expand: the shell gives loose constraints, and a short page must still be coloured to the bottom
+    return SizedBox.expand(
+      child: ColoredBox(
+        color: background,
+        child: PageBody(children: [
+          AppPageHeader(
+            eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
+            title: 'Liên hệ',
+            subtitle: 'Văn phòng liên đoàn và danh bạ các câu lạc bộ trực thuộc: nơi tập luyện, số điện thoại, '
+                'người phụ trách và lịch tập. Phụ huynh, võ sinh có thể gọi hoặc nhắn Zalo trực tiếp cho câu lạc bộ gần nhà.',
+            onDark: dark,
+          ),
+          const SizedBox(height: 24),
+          const _FederationPanel(),
+          const SizedBox(height: 34),
+          _Directory(onDark: dark),
+        ]),
+      ),
+    );
+  }
 }
 
 // ------------------------------------------------------------------ federation office
@@ -140,7 +152,10 @@ class _OfficeItem extends StatelessWidget {
 // ------------------------------------------------------------------ club directory
 
 class _Directory extends StatefulWidget {
-  const _Directory();
+  /// The page background is dark: light text outside the cards.
+  final bool onDark;
+
+  const _Directory({this.onDark = false});
 
   @override
   State<_Directory> createState() => _DirectoryState();
@@ -178,6 +193,7 @@ class _DirectoryState extends State<_Directory> {
     if (_area != null && !areas.containsKey(_area)) _area = null;
     final shown = all.where(_matches).toList();
     final own = state.isClub ? state.contactFor(state.session.club?.clubId) : null;
+    final muted = widget.onDark ? AppTextStyle.small.copyWith(color: UIColor.onDarkMuted) : AppTextStyle.small;
 
     Widget chip(String? area, String label) => ChoiceChip(
           label: Text(label, style: AppTextStyle.label.copyWith(color: _area == area ? UIColor.white : UIColor.textLabel)),
@@ -201,6 +217,7 @@ class _DirectoryState extends State<_Directory> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
+        onDark: widget.onDark,
         title: 'Câu lạc bộ trực thuộc',
         note: '${all.length} câu lạc bộ${named.isEmpty ? '' : ' · ${named.length} khu vực'}. '
             'Bấm số điện thoại để gọi, bấm địa chỉ để mở bản đồ.',
@@ -209,7 +226,7 @@ class _DirectoryState extends State<_Directory> {
       if (state.isStaff && all.isNotEmpty) ...[
         const SizedBox(height: 12),
         Row(children: [
-          Text('Xuất danh bạ:', style: AppTextStyle.small),
+          Text('Xuất danh bạ:', style: muted),
           const SizedBox(width: 10),
           ExportButtons(table: () => contactsExport(state), fileName: exportFileName(['Danh ba cau lac bo'])),
         ]),
@@ -258,7 +275,7 @@ class _DirectoryState extends State<_Directory> {
             ? 'Thông tin do liên đoàn và huấn luyện viên các câu lạc bộ cập nhật.'
             : 'Câu lạc bộ của bạn chưa có trong danh bạ hoặc thông tin chưa đúng? HLV đăng nhập để tự cập nhật, '
                 'hoặc liên hệ văn phòng liên đoàn.',
-        style: AppTextStyle.small,
+        style: muted,
       ),
     ]);
   }
@@ -278,16 +295,17 @@ class ClubContactCard extends StatelessWidget {
     final map = mapsUrl(mapUrl: c.mapUrl, address: c.address);
     final zalo = numbers.map(zaloUrl).whereType<String>().firstOrNull;
     final canEdit = state.canEditContact(c.id);
+    // with the club's photo behind it, the card turns dark and its text light
+    final photo = c.backgroundPath;
+    final onPhoto = photo != null;
 
-    return AppPanel(
-      padding: const EdgeInsets.all(18),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final content = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           ClubLogo(name: c.name, path: c.logoPath),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(c.name, style: AppTextStyle.h3),
+              Text(c.name, style: onPhoto ? AppTextStyle.h3.copyWith(color: UIColor.onDark) : AppTextStyle.h3),
               // No member count on the card: the federation does not want it shown.
               if (c.area != null || !c.listed) ...[
                 const SizedBox(height: 6),
@@ -299,20 +317,24 @@ class ClubContactCard extends StatelessWidget {
             ]),
           ),
           if (canEdit)
-            AppIconButton(
-              icon: Icons.edit_outlined,
-              tooltip: 'Cập nhật thông tin liên hệ',
-              onPressed: () => showClubContactDialog(context, c),
+            DecoratedBox(
+              decoration: BoxDecoration(color: onPhoto ? UIColor.white : null, shape: BoxShape.circle),
+              child: AppIconButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Cập nhật thông tin liên hệ',
+                onPressed: () => showClubContactDialog(context, c),
+              ),
             ),
         ]),
         const SizedBox(height: 14),
-        const Divider(height: 1, color: UIColor.lineSoft),
+        Divider(height: 1, color: onPhoto ? UIColor.onDarkLine : UIColor.lineSoft),
         const SizedBox(height: 12),
         _InfoLine(
           icon: Icons.place_outlined,
           text: c.address ?? 'Chưa cập nhật địa chỉ tập luyện',
           muted: c.address == null,
           url: c.address == null ? null : map,
+          onPhoto: onPhoto,
         ),
         _InfoLine(
           icon: Icons.call_outlined,
@@ -320,14 +342,18 @@ class ClubContactCard extends StatelessWidget {
           muted: c.phone == null,
           strong: numbers.isNotEmpty,
           url: numbers.isEmpty ? null : telUrl(numbers.first),
+          onPhoto: onPhoto,
         ),
-        if (c.contactPerson != null) _InfoLine(icon: Icons.person_outline_rounded, text: 'Phụ trách: ${c.contactPerson}'),
+        if (c.contactPerson != null)
+          _InfoLine(icon: Icons.person_outline_rounded, text: 'Phụ trách: ${c.contactPerson}', onPhoto: onPhoto),
         if (c.schedule != null)
           _InfoLine(
             icon: Icons.schedule_rounded,
             text: c.scheduleSlots.isEmpty ? c.schedule! : [for (final s in c.scheduleSlots) s.label].join('\n'),
+            onPhoto: onPhoto,
           ),
-        if (c.email != null) _InfoLine(icon: Icons.mail_outline_rounded, text: c.email!, url: 'mailto:${c.email}'),
+        if (c.email != null)
+          _InfoLine(icon: Icons.mail_outline_rounded, text: c.email!, url: 'mailto:${c.email}', onPhoto: onPhoto),
         const Spacer(),
         if (numbers.isNotEmpty || map != null || c.facebookUrl != null) ...[
           const SizedBox(height: 10),
@@ -341,6 +367,37 @@ class ClubContactCard extends StatelessWidget {
               AppOutlineButton(label: 'Facebook', icon: Icons.thumb_up_alt_outlined, compact: true, onPressed: () => openUrl(c.facebookUrl!)),
           ]),
         ],
+      ]);
+
+    if (!onPhoto) return AppPanel(padding: const EdgeInsets.all(18), child: content);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: UIColor.boardBlack,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const [BoxShadow(color: UIColor.shadow, blurRadius: 18, offset: Offset(0, 5))],
+      ),
+      child: Stack(children: [
+        Positioned.fill(
+          child: Image.network(
+            state.publicImageUrl(photo),
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+        // darker at the bottom, where the details and buttons sit
+        const Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [UIColor.homeShadeSoft, UIColor.homeShade],
+              ),
+            ),
+          ),
+        ),
+        Padding(padding: const EdgeInsets.all(18), child: SizedBox(width: double.infinity, child: content)),
       ]),
     );
   }
@@ -353,19 +410,23 @@ class _InfoLine extends StatelessWidget {
   final bool strong;
   final String? url;
 
-  const _InfoLine({required this.icon, required this.text, this.muted = false, this.strong = false, this.url});
+  /// Over the club's background photo: light text.
+  final bool onPhoto;
+
+  const _InfoLine({required this.icon, required this.text, this.muted = false, this.strong = false, this.url, this.onPhoto = false});
 
   @override
   Widget build(BuildContext context) {
-    final style = muted
+    var style = muted
         ? AppTextStyle.muted.copyWith(fontStyle: FontStyle.italic)
         : (strong || url != null ? AppTextStyle.bodyStrong : AppTextStyle.body);
+    if (onPhoto) style = style.copyWith(color: muted ? UIColor.onDarkMuted : UIColor.onDark);
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 16, color: muted ? UIColor.iconMuted : UIColor.iconFg),
+          child: Icon(icon, size: 16, color: onPhoto ? UIColor.onDarkMuted : (muted ? UIColor.iconMuted : UIColor.iconFg)),
         ),
         const SizedBox(width: 10),
         Expanded(child: Text(text, style: style)),

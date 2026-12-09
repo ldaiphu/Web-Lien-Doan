@@ -49,6 +49,15 @@ class AppException implements Exception {
       if (m.contains('invalid_logo_path') || m.contains('clubs_logo_path_valid')) {
         return const AppException('Không lưu được logo. Hãy tải lại trang rồi chọn ảnh lần nữa.');
       }
+      if (m.contains('invalid_background_path') || m.contains('clubs_contact_bg_path_valid')) {
+        return const AppException('Không lưu được ảnh nền. Hãy tải lại trang rồi chọn ảnh lần nữa.');
+      }
+      if (m.contains('federation_info_contact_bg_color_valid')) {
+        return const AppException('Mã màu chưa đúng: dùng dạng #RRGGBB, ví dụ #1D3A40.');
+      }
+      if (m.contains('tournaments_logo_path_valid')) {
+        return const AppException('Không lưu được logo giải. Hãy tải lại trang rồi chọn ảnh lần nữa.');
+      }
       if (m.contains('invalid_schedule') || m.contains('clubs_schedule_slots_valid')) {
         return const AppException('Lịch tập chưa đúng: mỗi khung giờ cần ít nhất một thứ và giờ kết thúc sau giờ bắt đầu.');
       }

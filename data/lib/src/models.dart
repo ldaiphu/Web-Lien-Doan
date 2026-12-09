@@ -276,6 +276,9 @@ class Tournament {
   /// Background of the tournament card (public-media), null = default karate image.
   final String? coverPath;
 
+  /// Tournament logo (public-media `tournament-logos/`), shown at the top right of the podium screen.
+  final String? logoPath;
+
   /// Clubs may register from this moment (null = as soon as the tournament is published).
   final DateTime? registrationOpensAt;
 
@@ -313,6 +316,7 @@ class Tournament {
     this.signerName,
     this.signerTitle,
     this.coverPath,
+    this.logoPath,
     this.registrationOpensAt,
     this.certificateIssuer,
     this.feeLate,
@@ -352,6 +356,7 @@ class Tournament {
         signerName: j['signer_name'] as String?,
         signerTitle: j['signer_title'] as String?,
         coverPath: j['cover_path'] as String?,
+        logoPath: j['logo_path'] as String?,
         registrationOpensAt: _date(j['registration_opens_at']),
         certificateIssuer: j['certificate_issuer'] as String?,
         feeLate: (j['fee_late'] as num?)?.toInt(),
@@ -390,6 +395,7 @@ class Tournament {
         'signer_name': _blankToNull(signerName),
         'signer_title': _blankToNull(signerTitle),
         'cover_path': coverPath,
+        'logo_path': logoPath,
         'registration_opens_at': registrationOpensAt?.toUtc().toIso8601String(),
         'certificate_issuer': _blankToNull(certificateIssuer),
         'fee_late': feeLate,
@@ -433,6 +439,7 @@ class Tournament {
         signerName: signerName,
         signerTitle: signerTitle,
         coverPath: coverPath,
+        logoPath: logoPath,
         registrationOpensAt: registrationOpensAt,
         certificateIssuer: certificateIssuer,
         feeLate: feeLate,
@@ -596,7 +603,8 @@ class AgeGroup {
     return 'mọi lứa tuổi';
   }
 
-  String get label => name.trim().isEmpty ? range : '${name.trim()} ($range)';
+  /// "Thiếu niên (12–14 tuổi)"; just the range when the name says the same ("Đến 10 tuổi").
+  String get label => name.trim().isEmpty || name.trim().toLowerCase() == range.toLowerCase() ? range : '${name.trim()} ($range)';
 
   @override
   bool operator ==(Object other) =>

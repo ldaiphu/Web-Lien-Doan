@@ -235,6 +235,10 @@ abstract class LienDoanRepository {
   /// club, a full club account for its own. Returns the previous path, whose file is no longer used.
   Future<String?> setClubLogo(String clubId, String? path);
 
+  /// Photo behind a club's card on "Liên hệ" (public-media `club-backgrounds/<club>/`, null
+  /// removes it); same rights as [setClubLogo]. Returns the previous path.
+  Future<String?> setClubBackground(String clubId, String? path);
+
   /// Deletes public images no longer used; failures are ignored (a leftover file is harmless).
   Future<void> removePublicImages(List<String> paths);
   Future<FederationInfo> federationInfo();
@@ -245,6 +249,9 @@ abstract class LienDoanRepository {
 
   /// Business Zalo number for notices, null clears.
   Future<void> saveZaloBusiness(String? number);
+
+  /// Background colour of the "Liên hệ" page (`#RRGGBB`, null = default); masters only.
+  Future<void> saveContactPageColor(String? hex);
 
   // Trưởng CLB of several clubs (one club at a time)
 
@@ -1110,6 +1117,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       _guard(() async => await _db.rpc('set_club_logo', params: {'p_club': clubId, 'p_path': path}) as String?);
 
   @override
+  Future<String?> setClubBackground(String clubId, String? path) =>
+      _guard(() async => await _db.rpc('set_club_background', params: {'p_club': clubId, 'p_path': path}) as String?);
+
+  @override
   Future<void> removePublicImages(List<String> paths) async {
     if (paths.isEmpty) return;
     try {
@@ -1141,6 +1152,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> saveZaloBusiness(String? number) => _guard(() => _db.from('federation_info').update({
         'zalo_business': (number?.trim().isEmpty ?? true) ? null : number!.trim(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', 1));
+
+  @override
+  Future<void> saveContactPageColor(String? hex) => _guard(() => _db.from('federation_info').update({
+        'contact_bg_color': hex,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', 1));
 

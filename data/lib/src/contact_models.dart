@@ -114,6 +114,9 @@ class ClubContact {
   /// Round club logo (PNG made by `circularLogo`, public-media `club-logos/<club>/`), null = initials.
   final String? logoPath;
 
+  /// Photo behind the club's card on "Liên hệ" (public-media `club-backgrounds/<club>/`), null = plain card.
+  final String? backgroundPath;
+
   const ClubContact({
     required this.id,
     required this.name,
@@ -130,6 +133,7 @@ class ClubContact {
     this.athletes = 0,
     this.updatedAt,
     this.logoPath,
+    this.backgroundPath,
   });
 
   /// ISO weekdays the club trains on (from [scheduleSlots]).
@@ -151,6 +155,7 @@ class ClubContact {
         athletes: (j['athletes'] as num?)?.toInt() ?? 0,
         updatedAt: _date(j['updated_at']),
         logoPath: _blank(j['logo_path']),
+        backgroundPath: _blank(j['contact_bg_path']),
       );
 
   /// Parameters of the `update_club_contact` RPC. [listed] is only applied for master/admin.
@@ -199,6 +204,7 @@ class ClubContact {
         athletes: athletes,
         updatedAt: updatedAt,
         logoPath: logoPath,
+        backgroundPath: backgroundPath,
       );
 
   /// Same contact with another logo ([path] null: none).
@@ -218,6 +224,27 @@ class ClubContact {
         athletes: athletes,
         updatedAt: updatedAt,
         logoPath: path,
+        backgroundPath: backgroundPath,
+      );
+
+  /// Same contact with another background photo ([path] null: none).
+  ClubContact withBackground(String? path) => ClubContact(
+        id: id,
+        name: name,
+        area: area,
+        address: address,
+        phone: phone,
+        email: email,
+        contactPerson: contactPerson,
+        schedule: schedule,
+        scheduleSlots: scheduleSlots,
+        mapUrl: mapUrl,
+        facebookUrl: facebookUrl,
+        listed: listed,
+        athletes: athletes,
+        updatedAt: updatedAt,
+        logoPath: logoPath,
+        backgroundPath: path,
       );
 }
 
@@ -250,6 +277,9 @@ class FederationInfo {
 
   /// Business Zalo (Zalo OA) number the federation sends its notices from.
   final String? zaloBusiness;
+
+  /// Background colour of the "Liên hệ" page as `#RRGGBB`, chosen by masters; null = the default.
+  final String? contactBgColor;
   final DateTime? updatedAt;
 
   const FederationInfo({
@@ -268,6 +298,7 @@ class FederationInfo {
     this.logoPath,
     this.boardBgPath,
     this.zaloBusiness,
+    this.contactBgColor,
     this.updatedAt,
   });
 
@@ -289,6 +320,7 @@ class FederationInfo {
         logoPath: _blank(j['logo_path']),
         boardBgPath: _blank(j['board_bg_path']),
         zaloBusiness: _blank(j['zalo_business']),
+        contactBgColor: _blank(j['contact_bg_color']),
         updatedAt: _date(j['updated_at']),
       );
 
