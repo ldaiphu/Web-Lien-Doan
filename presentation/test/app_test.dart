@@ -64,6 +64,20 @@ Future<void> _closeDialog(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// On "CLB & tài khoản" (admin page open): switches to the club accounts and picks [action] from
+/// the "⋯" menu of the account [userId].
+Future<void> _accountAction(WidgetTester tester, String userId, String action) async {
+  await tester.tap(find.byKey(const ValueKey('clubs-view:accounts')));
+  await tester.pumpAndSettle();
+  final menu = find.byKey(ValueKey('account-menu:$userId'));
+  await tester.ensureVisible(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(action).last);
+  await tester.pumpAndSettle();
+}
+
 /// The registration form's category picker, its last field.
 Finder get _categoryField =>
     find.ancestor(of: find.text('Nội dung đăng ký thi đấu *'), matching: find.byType(AppDropdown<String>));
@@ -273,6 +287,8 @@ void main() {
     ]) {
       expect(find.text(tab), findsWidgets);
     }
+    await tester.tap(find.byKey(const ValueKey('clubs-view:accounts')));
+    await tester.pumpAndSettle();
     expect(find.text('Phạm Huấn Luyện'), findsOneWidget); // coach account list
     // News form: "Thông báo" is no longer offered; new posts start as "Sự kiện".
     final newsTab = find.descendant(of: find.byType(AdminPage), matching: find.text('Tin tức'));
@@ -882,6 +898,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Thẻ vận động viên hợp lệ'), findsOneWidget);
     expect(find.text('NGUYỄN VĂN AN'), findsOneWidget);
+  });
+
+  testWidgets('"CLB & tài khoản": one list at a time, search and filters, codes in a dialog, the rest under ⋯', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Quản trị viên');
+    Finder row(String id) => find.byKey(ValueKey('club-row:$id'));
+    Finder search(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
+
+    // the clubs first; the accounts wait behind the switch
+    expect(find.text('Câu lạc bộ & mã đăng ký'), findsOneWidget);
+    expect(find.text('Tài khoản câu lạc bộ'), findsNothing);
+    expect(row('c1'), findsOneWidget);
+    expect(row('c2'), findsOneWidget);
+    expect(find.text('Mã sắp hết hạn (0)'), findsNothing); // a filter with nothing to show is left out
+
+    // Karate Center has no club code and no address or phone yet
+    await tester.tap(find.text('Chưa có mã CLB (1)'));
+    await tester.pumpAndSettle();
+    expect(row('c1'), findsNothing);
+    expect(row('c2'), findsOneWidget);
+    await tester.tap(find.text('Chưa có liên hệ (1)'));
+    await tester.pumpAndSettle();
+    expect(row('c2'), findsOneWidget);
+    await tester.tap(find.text('Tất cả (2)'));
+    await tester.pumpAndSettle();
+
+    // search by name (accents ignored) or by code
+    await tester.enterText(search('Tìm tên câu lạc bộ hoặc mã'), 'quang trung');
+    await tester.pumpAndSettle();
+    expect(row('c1'), findsOneWidget);
+    expect(row('c2'), findsNothing);
+    await tester.enterText(search('Tìm tên câu lạc bộ hoặc mã'), FakeRepository.validCode.toLowerCase());
+    await tester.pumpAndSettle();
+    expect(row('c1'), findsOneWidget);
+    await tester.enterText(search('Tìm tên câu lạc bộ hoặc mã'), '');
+    await tester.pumpAndSettle();
+
+    // the club code is set in a dialog for that club
+    await tester.tap(find.descendant(of: row('c2'), matching: find.widgetWithText(AppOutlineButton, 'Mã CLB')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(AppDialog), matching: find.text('Karate Center')), findsOneWidget);
+    final code = find.descendant(of: find.byType(AppDialog), matching: find.byType(TextField)).first;
+    expect(tester.widget<TextField>(code).controller!.text, hasLength(10)); // a random code to start from
+    await tester.enterText(code, 'abc');
+    await tester.tap(_button('Lưu mã'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mã xác nhận cần ít nhất 6 ký tự.'), findsOneWidget);
+    await tester.enterText(code, 'KARATE2099');
+    await tester.tap(_button('Lưu mã'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.text('Đã cập nhật mã câu lạc bộ cho Karate Center.'), findsOneWidget);
+
+    // rarer actions sit under ⋯
+    await tester.tap(find.byKey(const ValueKey('club-menu:c1')));
+    await tester.pumpAndSettle();
+    for (final item in ['Liên hệ', 'Đổi tên', 'Thu hồi mã CLB', 'Xóa câu lạc bộ']) {
+      expect(find.text(item), findsWidgets);
+    }
+    expect(find.text('Thu hồi mã giải'), findsNothing); // no tournament code to revoke
+    await tester.tap(find.text('Đổi tên').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Sửa tên câu lạc bộ'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy'));
+    await tester.pumpAndSettle();
+
+    // a new club from a dialog
+    await tester.tap(_button('Thêm câu lạc bộ'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(AppDialog), matching: find.byType(TextField)), 'Karate Lâm Hà');
+    await tester.tap(_button('Thêm'));
+    await tester.pumpAndSettle();
+    expect(repo.clubList.last.name, 'Karate Lâm Hà');
+
+    // the accounts on their own
+    await tester.tap(find.byKey(const ValueKey('clubs-view:accounts')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tài khoản câu lạc bộ'), findsOneWidget);
+    expect(find.text('Câu lạc bộ & mã đăng ký'), findsNothing);
   });
 
   testWidgets('the president views every admin tab but changes nothing', (tester) async {
@@ -1684,6 +1781,10 @@ void main() {
     await _openNav(tester, 'Quản trị viên');
     await tester.tap(find.text('CLB & tài khoản'));
     await tester.pumpAndSettle();
+    // the president sees clubs and accounts too, so the roster sits behind its own switch
+    expect(find.text('Danh sách Trưởng CLB (3)'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('clubs-view:heads')));
+    await tester.pumpAndSettle();
     expect(find.text('Danh sách Trưởng CLB (3)'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('head-record:c1')));
     await tester.tap(find.byKey(const ValueKey('head-record:c1')));
@@ -1737,12 +1838,15 @@ void main() {
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Quản trị viên');
-    await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Kích hoạt VIP 1 tháng'));
-    await tester.tap(find.widgetWithText(AppOutlineButton, 'Kích hoạt VIP 1 tháng'));
-    await tester.pumpAndSettle();
+    await _accountAction(tester, 'u-${loginToEmail('truong.clb')}', 'Kích hoạt VIP 1 tháng');
     expect(repo.vips.keys, ['u-${loginToEmail('truong.clb')}']);
     expect(find.textContaining('VIP đến'), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('account-menu:u-${loginToEmail('truong.clb')}')));
+    await tester.pumpAndSettle();
     expect(find.text('Gia hạn VIP 1 tháng'), findsOneWidget);
+    await tester.tap(find.text('Gia hạn VIP 1 tháng'));
+    await tester.pumpAndSettle();
+    expect(repo.vips, hasLength(1));
 
     // The Trưởng CLB: attendance, tap by tap, then the whole class present.
     await state.signIn('truong.clb', FakeRepository.password);
@@ -1808,9 +1912,7 @@ void main() {
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Quản trị viên');
-    await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Hủy VIP'));
-    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy VIP'));
-    await tester.pumpAndSettle();
+    await _accountAction(tester, 'u-${loginToEmail('truong.clb')}', 'Hủy VIP');
     await tester.tap(_button('Hủy VIP'));
     await tester.pumpAndSettle();
     expect(repo.vips, isEmpty);
