@@ -35,7 +35,8 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261209120000_club_management_vip.sql`;
     - `20261210090000_club_head_records.sql`;
     - `20261210120000_shared_head_id_cards.sql`;
-    - `20261210150000_board_visibility_tiers.sql`.
+    - `20261210150000_board_visibility_tiers.sql`;
+    - `20261210170000_belt_exam_honors.sql`: applied by Claude with `execute_sql` at the user's go-ahead, after checking that only `exam_stats` and `publish_exam_results` filter on `'passed'`.
   - `execute_sql` does run DDL. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
   - **A `begin; … rollback;` dry run through `execute_sql` is not safe for DDL.** For `20261210090000` and `20261210120000` the "dry run" left every table, function and policy in place, while the test rows were rolled back. The user had agreed to apply both, so the end state was wanted. Treat a dry run with DDL as applying the migration: get the user's go-ahead first. Only read-only role checks (no DDL) are safe inside `begin; … rollback;`.
   - Earlier files match the remote versions.
@@ -112,7 +113,6 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - Shown as a gold / silver pill in "Danh sách dự thi", names on the admin exam row, a "Danh hiệu" column in the certificate list.
 
 ## Open items (user side)
-- Apply `20261210170000_belt_exam_honors.sql` (SQL Editor, or `execute_sql` with the user's go-ahead). Until then choosing "Thủ khoa" / "Á khoa" fails on the `belt_exam_entries_result_check` constraint.
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
 - **Masters:** at most 2 are allowed. As of 2026-12-09 there are 2: the user's real master and a QA test master (domain `lien-doan.test`). Replace the QA one when the second real master is created. Both are legacy masters with no `master_slot`.
 - **Supabase Auth:**
