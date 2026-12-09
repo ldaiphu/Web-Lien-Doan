@@ -48,6 +48,12 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261211180000_home_colors.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's go-ahead (two `add column` + checks), then verified read-only (columns, checks, anon select and authenticated update privileges).
     - `20261211200000_page_colors.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's go-ahead (six `add column` + checks), then verified read-only (columns, checks, anon select and authenticated update privileges).
     - `20261211190000_tournament_age_up.sql`: applied by Claude with `execute_sql` after the user's "làm đi" (one `add column`), then verified read-only. `tournaments` has a table-level update grant, and `guard_tournament_fees` checks only the fee columns, so the new column needs neither.
+    - `20261211210000_athlete_loans.sql`: `execute_sql` was declined, so the user ran it in the SQL Editor. The first run did not reach the project (no trace in the Postgres logs); the second did. `validate_registration` was compared with the live body right before.
+    - `20261211220000_athlete_loans_never_null.sql`: a fix found while verifying the previous file, before any loan existed and before the client shipped.
+      - `decide_athlete_loan` / `cancel_athlete_loan` checked `if not (l.from_club_id = current_club_id() … or …)`. That is NULL for an account without a club, so visitors and most staff passed. Every comparison is now in `coalesce(…, false)`.
+      - The file also adds the explicit grants. `execute_sql` was declined again, and the user ran it in the SQL Editor.
+      - Verified with a `do` block that ends in `raise exception 'RESULT …'`, so everything rolls back and the result comes back as the error text. It ran as the borrowing club, the home club, another club, staff without a club and no user.
+    - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
   - `execute_sql` does run DDL. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
@@ -181,6 +187,23 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - Accounts: search by name, login, club or phone; chips Trưởng CLB, Tài khoản giải đấu, Đã khóa, VIP. Each row keeps "Sửa" and the VIP pill; the "⋯" menu (`account-menu:<userId>`) holds Đặt lại mật khẩu, Kích hoạt / Gia hạn VIP 1 tháng and Hủy VIP (Trưởng CLB only), Khóa / Mở khóa and Gỡ.
   - Dialogs that own a `TextEditingController` must dispose it in their own `State`. Disposing it right after `showDialog` returns crashes while the dialog is still closing; the old rename dialog did that.
   - Be Vietnam Pro has no "⋯" glyph: write "nút ba chấm" in texts.
+- 2026-12-09: athlete loans between clubs (the user asked "đăng ký thi đấu giải, võ sinh clb đánh được cho CLB khác không?", then "cho mượn có kiểm soát"; migrations `20261211210000_athlete_loans.sql` and `20261211220000_athlete_loans_never_null.sql`). The user's three choices:
+  - the home club decides, with its full accounts; the tournament's owners (masters, its thư ký giải) may decide too;
+  - a loan covers one tournament; there the athlete competes only for the borrower, and the home club can no longer enter them;
+  - a person typed in by hand whose name and birth year match another club's profile is refused without an approved loan.
+    - The match ignores accents, case and spaces (`name_key()` = NFC + `fold_vi` + letters and digits only).
+    - Staff who manage the tournament can still enter such a person (namesakes).
+    - So can a club that has its own profile with that name and year.
+  - SQL:
+    - Table `athlete_loans` (pending / approved / rejected; one active loan per athlete and tournament: `athlete_loans_one_active`). It is read under RLS by both clubs, the tournament's viewers and `view_profiles`, and written only by RPCs.
+    - `request_athlete_loan` (the borrower; staff may name the club), `decide_athlete_loan`, `cancel_athlete_loan` (refused with `loan_in_use` once the borrower has entered the athlete) and `athlete_loans_list`.
+    - `athlete_loans_list` returns the athlete's name, year, gender, portrait and belt, because the borrower cannot read the home club's profiles.
+    - Each step sends a bell notice to the other club.
+    - `validate_registration` raises `athlete_not_in_club`, `athlete_on_loan` and `athlete_of_other_club` (the club's name in `detail`, shown by `errors.dart`).
+  - App:
+    - Panel "Mượn VĐV" (`screen/tournaments/athlete_loans.dart`) under the registration form, with the incoming and the outgoing loans. Its "Xin mượn VĐV" dialog searches `search_members` and leaves out the club's own members.
+    - Approved loans are added to the profile picker as "… · mượn từ <CLB>" (`AppState.borrowedAthletes`), and the team section lists them too.
+    - `canDecideLoan` and `canCancelLoan` mirror the SQL.
 - 2026-12-09: Karate-style home page, tournament logo, club card photos, contact page colour (migration `20261211160000_logos_and_backgrounds.sql`).
   - Home page: the red bar above the slogan is gone. The slogan, the hero title and the section titles use Anton (`ui_kit/assets/fonts/anton_regular.ttf`, OFL, Vietnamese included; `AppTextStyle.display`, `heroSlogan`, `heroTitle`, `homeSection`, `newsTitle`). The second slogan line sits on a slanted red band, and the coach guide is black / red / gold (`UIColor.home*`). The user previews on a local `flutter run -d chrome --web-port 5600`.
   - The hero photo is never drawn under text or shades. The user's verdict on a first version with the slogan over the photo, dark shades and a red circle was that the photo was covered, darkened, cropped and blurred. Now the hero is a black band: on content ≥ 980 px wide the text sits on the left (4/11) and the photo on the right (7/11), otherwise the photo comes first. The frame keeps the photo's own proportions, capped at 600 px high (460 tablet, 380 phone).

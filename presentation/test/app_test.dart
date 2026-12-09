@@ -1185,6 +1185,88 @@ void main() {
     expect(_itemsOf<String>(tester, _categoryField), ['Kumite cá nhân nam']);
   });
 
+  testWidgets('a club borrows another club\'s athlete for one tournament once the home club agrees', (tester) async {
+    final repo = FakeRepository();
+    const homeEmail = 'center@example.com';
+    repo.users[homeEmail] = (null, 'c2', 'Lê Huấn Luyện');
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+
+    Finder field(String label) => find.descendant(of: find.widgetWithText(AppTextField, label), matching: find.byType(TextFormField));
+    final genderField = find.ancestor(of: find.text('Giới tính *'), matching: find.byType(AppDropdown<String>));
+    final submit = find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined);
+    Future<void> register() async {
+      await _pick(tester, _categoryField, 'Kata cá nhân nam');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+    }
+
+    // typed in by hand (case and accents aside), a member of Karate Center is refused without a loan
+    expect(find.text('Chưa có phiếu mượn nào.'), findsOneWidget);
+    await tester.enterText(field('Họ và tên *'), 'le van CUONG');
+    await tester.enterText(field('Năm sinh *'), '2009');
+    await _pick(tester, genderField, 'Nam');
+    await register();
+    expect(find.textContaining('có hồ sơ ở CLB Karate Center'), findsOneWidget);
+    expect(repo.registrationList, isEmpty);
+
+    // the club asks Karate Center to lend him for this tournament
+    await tester.ensureVisible(find.text('Xin mượn VĐV'));
+    await tester.tap(find.text('Xin mượn VĐV'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byKey(const ValueKey('loan-search')), matching: find.byType(TextFormField)), 'Cường');
+    await tester.tap(_button('Tìm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lê Văn Cường · 2009 · Nam'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Ghi chú cho CLB gốc (không bắt buộc)'), 'Thiếu người đội Kata');
+    await tester.tap(_button('Gửi phiếu mượn'));
+    await tester.pumpAndSettle();
+    expect(repo.loanList.single.toClubId, 'c1');
+    expect(find.text('CLB mình mượn VĐV (1)'), findsOneWidget);
+    expect(find.text('Chờ CLB gốc đồng ý'), findsOneWidget);
+    // not offered before the home club agrees
+    expect(_itemsOf<String?>(tester, _profileField).where((s) => s.contains('Cường')), isEmpty);
+
+    // Karate Center agrees; in this tournament he then competes only for Quang Trung
+    await state.signOut();
+    await state.signIn(homeEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    expect(find.text('CLB khác xin mượn VĐV của CLB mình (1)'), findsOneWidget);
+    expect(find.text('Ghi chú: Thiếu người đội Kata'), findsOneWidget);
+    await tester.ensureVisible(_button('Đồng ý'));
+    await tester.tap(_button('Đồng ý'));
+    await tester.pumpAndSettle();
+    expect(repo.loanList.single.status, LoanStatus.approved);
+    expect(find.text('Đã đồng ý'), findsOneWidget);
+    await _pick(tester, _profileField, 'Lê Văn Cường · 2009');
+    await register();
+    expect(find.text('Võ sinh này đã được cho CLB khác mượn trong giải này.'), findsOneWidget);
+    expect(repo.registrationList, isEmpty);
+
+    // the borrower picks him from its profile list
+    await state.signOut();
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    await _pick(tester, _profileField, 'Lê Văn Cường · 2009 · mượn từ Karate Center');
+    expect(tester.widget<TextFormField>(field('Họ và tên *')).controller!.text, 'Lê Văn Cường');
+    await register();
+    expect(find.text('Đã lưu đăng ký vận động viên.'), findsOneWidget);
+    final entry = repo.registrationList.single;
+    expect((entry.clubId, entry.athleteId), ('c1', 'a3'));
+
+    // a loan in use cannot be withdrawn
+    await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Hủy phiếu'));
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy phiếu'));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Hủy phiếu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CLB mượn đã đăng ký võ sinh này'), findsOneWidget);
+    expect(repo.loanList, hasLength(1));
+  });
+
   testWidgets('registration opens at its start time; staff entries after the deadline are late', (tester) async {
     final repo = FakeRepository();
     repo.tournamentList.add(Tournament(

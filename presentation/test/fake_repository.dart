@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:data/data.dart';
+import 'package:presentation/utils/format.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 /// In-memory repository for widget tests. Accounts (password [password]):
 /// master / general secretary (viewer) / board staff, and a coach of club c1.
@@ -355,6 +357,29 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<void> saveRegistration(Registration r) async {
+    // mirrors the loan rules of SQL validate_registration()
+    bool lentTo(String athleteId, String clubId) => loanList.any(
+        (l) => l.tournamentId == r.tournamentId && l.athleteId == athleteId && l.toClubId == clubId && l.isApproved);
+    final profile = athleteList.where((a) => a.id != null && a.id == r.athleteId).firstOrNull;
+    if (profile != null && profile.clubId != r.clubId && !lentTo(profile.id!, r.clubId)) {
+      throw AppException.from(const PostgrestException(message: 'athlete_not_in_club'));
+    }
+    if (!r.isCoach && profile != null && loanList.any((l) =>
+        l.tournamentId == r.tournamentId && l.athleteId == profile.id && l.toClubId != r.clubId && l.isApproved)) {
+      throw AppException.from(const PostgrestException(message: 'athlete_on_loan'));
+    }
+    if (!r.isCoach && r.athleteId == null && !_ownsTournament(r.tournamentId)) {
+      String key(String s) => foldVietnamese(s).replaceAll(RegExp('[^a-z0-9]'), '');
+      bool same(Athlete a) => a.birthYear == r.birthYear && key(a.fullName) == key(r.fullName);
+      final other = athleteList
+          .where((a) => a.clubId != r.clubId && same(a) && !lentTo(a.id!, r.clubId))
+          .where((_) => !athleteList.any((o) => o.clubId == r.clubId && same(o)))
+          .firstOrNull;
+      if (other != null) {
+        final club = clubList.firstWhere((c) => c.id == other.clubId).name;
+        throw AppException.from(PostgrestException(message: 'athlete_of_other_club', details: club));
+      }
+    }
     registrationList.add(Registration(
       id: _next('r'),
       tournamentId: r.tournamentId,
@@ -538,6 +563,70 @@ class FakeRepository implements LienDoanRepository {
             achievements: achievementList.where((x) => x.athleteId == a.id).toList(),
           ),
     ];
+  }
+
+  // ---------------------------------------------------------------- athlete loans
+
+  final loanList = <AthleteLoan>[];
+
+  @override
+  Future<List<AthleteLoan>> athleteLoans({String? tournamentId}) async => [
+        for (final l in loanList.reversed)
+          if ((tournamentId == null || l.tournamentId == tournamentId) &&
+              (l.fromClubId == _club || l.toClubId == _club || (_staff && _viewsTournament(l.tournamentId))))
+            l,
+      ];
+
+  @override
+  Future<void> requestAthleteLoan({required String tournamentId, required String athleteId, String? toClubId, String? note}) async {
+    final staff = _ownsTournament(tournamentId) || _grant(tournamentId) == TournamentAccessLevel.edit;
+    final to = staff ? (toClubId ?? _club) : _club;
+    if (to == null) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final a = athleteList.where((x) => x.id == athleteId).firstOrNull;
+    if (a == null) throw AppException.from(const PostgrestException(message: 'athlete_not_found'));
+    if (a.clubId == to) throw AppException.from(const PostgrestException(message: 'athlete_in_own_club'));
+    if (registrationList.any((r) => r.tournamentId == tournamentId && r.athleteId == athleteId && r.clubId != to)) {
+      throw AppException.from(const PostgrestException(message: 'athlete_already_registered'));
+    }
+    if (loanList.any((l) => l.tournamentId == tournamentId && l.athleteId == athleteId && l.status != LoanStatus.rejected)) {
+      throw AppException.from(const PostgrestException(message: 'duplicate key value violates "athlete_loans_one_active"'));
+    }
+    loanList.add(AthleteLoan(
+      id: _next('l'),
+      tournamentId: tournamentId,
+      athleteId: athleteId,
+      fromClubId: a.clubId,
+      toClubId: to,
+      fromClubName: _clubName(a.clubId),
+      toClubName: _clubName(to),
+      note: note == null || note.isEmpty ? null : note,
+      fullName: a.fullName,
+      birthYear: a.birthYear,
+      gender: a.gender,
+      portraitPath: a.portraitPath,
+      beltRank: a.beltRank,
+    ));
+  }
+
+  @override
+  Future<void> decideAthleteLoan(String loanId, {required bool approve}) async {
+    final i = loanList.indexWhere((l) => l.id == loanId);
+    if (i < 0) throw AppException.from(const PostgrestException(message: 'loan_not_found'));
+    final l = loanList[i];
+    final homeClub = l.fromClubId == _club && (session.club?.fullAccess ?? false);
+    if (!homeClub && !_ownsTournament(l.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (!l.isPending) throw AppException.from(const PostgrestException(message: 'loan_decided'));
+    loanList[i] = l.withStatus(approve ? LoanStatus.approved : LoanStatus.rejected);
+  }
+
+  @override
+  Future<void> cancelAthleteLoan(String loanId) async {
+    final l = loanList.where((x) => x.id == loanId).firstOrNull;
+    if (l == null) throw AppException.from(const PostgrestException(message: 'loan_not_found'));
+    if (registrationList.any((r) => r.tournamentId == l.tournamentId && r.athleteId == l.athleteId && r.clubId == l.toClubId)) {
+      throw AppException.from(const PostgrestException(message: 'loan_in_use'));
+    }
+    loanList.remove(l);
   }
 
   // ---------------------------------------------------------------- news, exams, achievements, documents

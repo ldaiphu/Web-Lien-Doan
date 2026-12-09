@@ -159,6 +159,47 @@ void main() {
       final e = AppException.from(const PostgrestException(message: 'not_allowed_contact', code: '42501'));
       expect(e.message, contains('câu lạc bộ mình'));
     });
+
+    test('maps athlete loan errors; the home club comes in the details', () {
+      final other = AppException.from(const PostgrestException(message: 'athlete_of_other_club', code: 'P0001', details: 'Karate Center'));
+      expect(other.message, contains('có hồ sơ ở CLB Karate Center'));
+      expect(AppException.from(const PostgrestException(message: 'athlete_of_other_club', code: 'P0001')).message,
+          contains('có hồ sơ ở CLB khác'));
+      final active = AppException.from(const PostgrestException(
+        message: 'duplicate key value violates unique constraint "athlete_loans_one_active"',
+        code: '23505',
+      ));
+      expect(active.message, contains('Đã có phiếu mượn'));
+      expect(AppException.from(const PostgrestException(message: 'loan_in_use', code: 'P0001')).message, contains('xóa các đăng ký'));
+    });
+  });
+
+  group('athlete loans', () {
+    test('AthleteLoan parses the list row and gives the borrower a profile of the home club', () {
+      final l = AthleteLoan.fromJson({
+        'id': 'l1',
+        'tournament_id': 't1',
+        'athlete_id': 'a3',
+        'from_club_id': 'c2',
+        'to_club_id': 'c1',
+        'from_club_name': 'Karate Center',
+        'to_club_name': 'Quang Trung Karate',
+        'status': 'approved',
+        'note': null,
+        'created_at': '2026-12-09T08:00:00+00:00',
+        'decided_at': '2026-12-09T09:00:00+00:00',
+        'full_name': 'Lê Văn Cường',
+        'birth_year': 2009,
+        'gender': 'Nam',
+        'portrait_path': 'c2/p.jpg',
+        'belt_rank': null,
+      });
+      expect(l.isApproved, isTrue);
+      expect((l.athlete.id, l.athlete.clubId, l.athlete.birthYear, l.athlete.portraitPath), ('a3', 'c2', 2009, 'c2/p.jpg'));
+      expect(LoanStatus.parse('unknown'), LoanStatus.pending);
+      final refused = l.withStatus(LoanStatus.rejected);
+      expect((refused.status, refused.fullName, refused.toClubName), (LoanStatus.rejected, 'Lê Văn Cường', 'Quang Trung Karate'));
+    });
   });
 
   group('contact page', () {

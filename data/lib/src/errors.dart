@@ -38,7 +38,29 @@ class AppException implements Exception {
       if (m.contains('category_not_in_tournament')) {
         return const AppException('Nội dung thi đấu không thuộc giải đấu đã chọn.');
       }
-      if (m.contains('athlete_not_in_club')) return const AppException('Hồ sơ không thuộc câu lạc bộ này.');
+      if (m.contains('athlete_not_in_club')) {
+        return const AppException('Hồ sơ không thuộc câu lạc bộ này. Võ sinh của CLB khác cần phiếu mượn VĐV đã được đồng ý.');
+      }
+      // athlete loans
+      if (m.contains('athlete_of_other_club')) {
+        final club = error.details is String && (error.details as String).isNotEmpty ? ' ${error.details}' : ' khác';
+        return AppException('Võ sinh này có hồ sơ ở CLB$club. Hãy bấm "Xin mượn VĐV" ở mục Mượn VĐV và chờ CLB đó đồng ý.');
+      }
+      if (m.contains('athlete_on_loan')) return const AppException('Võ sinh này đã được cho CLB khác mượn trong giải này.');
+      if (m.contains('athlete_already_registered')) {
+        return const AppException('Võ sinh này đã được đăng ký trong giải; hãy xóa đăng ký đó trước khi cho mượn.');
+      }
+      if (m.contains('athlete_in_own_club')) return const AppException('Võ sinh này thuộc chính câu lạc bộ của bạn.');
+      if (m.contains('athlete_loans_one_active')) {
+        return const AppException('Đã có phiếu mượn võ sinh này trong giải (đang chờ hoặc đã đồng ý).');
+      }
+      if (m.contains('loan_not_found')) return const AppException('Phiếu mượn không còn tồn tại.');
+      if (m.contains('loan_decided')) return const AppException('Phiếu mượn này đã được xử lý.');
+      if (m.contains('loan_in_use')) {
+        return const AppException('CLB mượn đã đăng ký võ sinh này; hãy xóa các đăng ký đó trước khi hủy phiếu mượn.');
+      }
+      if (m.contains('athlete_not_found')) return const AppException('Không tìm thấy hồ sơ võ sinh.');
+      if (m.contains('tournament_closed')) return const AppException('Giải đấu này chưa mở hoặc đã hết hạn đăng ký.');
       if (m.contains('result_admin_only')) return const AppException('Chỉ liên đoàn mới được nhập kết quả thi.');
       if (m.contains('last_master')) return const AppException('Phải còn ít nhất một tài khoản Master.');
       if (m.contains('not_master')) return const AppException('Chỉ tài khoản Master mới thực hiện được thao tác này.');

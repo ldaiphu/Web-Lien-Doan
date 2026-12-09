@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/contact_models.dart';
@@ -175,6 +176,15 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveRegistration(Registration registration) => _fail();
   @override
   Future<void> deleteRegistration(Registration registration) => _fail();
+  @override
+  Future<List<AthleteLoan>> athleteLoans({String? tournamentId}) => _fail();
+  @override
+  Future<void> requestAthleteLoan({required String tournamentId, required String athleteId, String? toClubId, String? note}) =>
+      _fail();
+  @override
+  Future<void> decideAthleteLoan(String loanId, {required bool approve}) => _fail();
+  @override
+  Future<void> cancelAthleteLoan(String loanId) => _fail();
   @override
   Future<String> uploadImage({required String clubId, required Uint8List bytes, required String mimeType}) => _fail();
   @override

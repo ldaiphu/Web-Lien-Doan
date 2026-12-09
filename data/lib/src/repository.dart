@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/contact_models.dart';
@@ -121,6 +122,19 @@ abstract class LienDoanRepository {
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
   Future<void> deleteRegistration(Registration registration);
+
+  /// Athlete loans the user may see (both clubs, the tournament's staff), newest first.
+  Future<List<AthleteLoan>> athleteLoans({String? tournamentId});
+
+  /// The borrowing club asks the home club to lend [athleteId] for one tournament; staff who
+  /// manage the tournament may ask for any club ([toClubId]).
+  Future<void> requestAthleteLoan({required String tournamentId, required String athleteId, String? toClubId, String? note});
+
+  /// The home club (or the tournament's owners) agrees or refuses.
+  Future<void> decideAthleteLoan(String loanId, {required bool approve});
+
+  /// Either club or the tournament's owners withdraw a loan the borrower has not used yet.
+  Future<void> cancelAthleteLoan(String loanId);
 
   /// Uploads an image under the club's folder and returns its storage path.
   Future<String> uploadImage({required String clubId, required Uint8List bytes, required String mimeType});
@@ -671,6 +685,28 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteRegistration(Registration r) => _guard(() => _db.from('registrations').delete().eq('id', r.id!));
+
+  @override
+  Future<List<AthleteLoan>> athleteLoans({String? tournamentId}) => _guard(() async {
+        final rows = await _db.rpc('athlete_loans_list', params: {'p_tournament': tournamentId}) as List;
+        return rows.cast<Map<String, dynamic>>().map(AthleteLoan.fromJson).toList();
+      });
+
+  @override
+  Future<void> requestAthleteLoan({required String tournamentId, required String athleteId, String? toClubId, String? note}) =>
+      _guard(() => _db.rpc('request_athlete_loan', params: {
+            'p_tournament': tournamentId,
+            'p_athlete': athleteId,
+            'p_to_club': toClubId,
+            'p_note': note,
+          }));
+
+  @override
+  Future<void> decideAthleteLoan(String loanId, {required bool approve}) =>
+      _guard(() => _db.rpc('decide_athlete_loan', params: {'p_loan': loanId, 'p_approve': approve}));
+
+  @override
+  Future<void> cancelAthleteLoan(String loanId) => _guard(() => _db.rpc('cancel_athlete_loan', params: {'p_loan': loanId}));
 
   // ------------------------------------------------------------ images
 

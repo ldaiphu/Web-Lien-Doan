@@ -47,6 +47,9 @@ class AppState extends ChangeNotifier {
   List<Club> clubs = [];
   List<Athlete> athletes = [];
   List<Registration> registrations = [];
+
+  /// Athlete loans the user may see (both clubs, the tournament's staff).
+  List<AthleteLoan> athleteLoans = [];
   List<BeltExamEntry> examEntries = [];
   List<Achievement> achievements = [];
   List<ClubDocument> documents = [];
@@ -527,6 +530,7 @@ class AppState extends ChangeNotifier {
           canViewHeadRecords
               ? repo.headRoster().catchError((_) => <HeadRosterEntry>[])
               : Future.value(<HeadRosterEntry>[]),
+          repo.athleteLoans().catchError((_) => <AthleteLoan>[]),
         ]);
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
@@ -544,6 +548,7 @@ class AppState extends ChangeNotifier {
         clubVipUntil = data[13] as DateTime?;
         clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v.expiresAt};
         headRoster = (data[15] as List<HeadRosterEntry>)..sort((a, b) => compareVi(a.clubName, b.clubName));
+        athleteLoans = data[16] as List<AthleteLoan>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         imageUrls.clear();
@@ -552,6 +557,7 @@ class AppState extends ChangeNotifier {
           for (final a in athletes) ...a.imagePaths,
           for (final r in registrations) ?r.portraitPath,
           for (final r in results) ?r.portraitPath,
+          for (final l in athleteLoans) ?l.portraitPath,
         ]);
       } else {
         _clearPrivate();
@@ -569,6 +575,7 @@ class AppState extends ChangeNotifier {
     clubs = [];
     athletes = [];
     registrations = [];
+    athleteLoans = [];
     examEntries = [];
     achievements = [];
     documents = [];
@@ -871,6 +878,27 @@ class AppState extends ChangeNotifier {
     await repo.deleteRegistration(r);
     await refresh();
   }
+
+  // ------------------------------------------------------------ athlete loans
+
+  /// Approved loans that let [clubId] enter another club's athletes in [tournamentId].
+  List<AthleteLoan> borrowedAthletes(String? tournamentId, String? clubId) => [
+        for (final l in athleteLoans)
+          if (l.isApproved && l.tournamentId == tournamentId && l.toClubId == clubId) l,
+      ];
+
+  /// The home club's full accounts decide a loan; so do the tournament's owners.
+  bool canDecideLoan(AthleteLoan l) => (clubFullAccess && session.club?.clubId == l.fromClubId) || ownsTournament(l.tournamentId);
+
+  /// The borrowing club may withdraw its request too.
+  bool canCancelLoan(AthleteLoan l) => (isClub && session.club?.clubId == l.toClubId) || canDecideLoan(l);
+
+  /// Asks to borrow [athleteId] for [tournamentId]: for the user's club, or for [toClubId] when
+  /// staff enter it for a club.
+  Future<void> requestAthleteLoan(String tournamentId, String athleteId, {String? toClubId, String? note}) => _run(
+      () => repo.requestAthleteLoan(tournamentId: tournamentId, athleteId: athleteId, toClubId: isStaff ? toClubId : null, note: note));
+  Future<void> decideAthleteLoan(String loanId, {required bool approve}) => _run(() => repo.decideAthleteLoan(loanId, approve: approve));
+  Future<void> cancelAthleteLoan(String loanId) => _run(() => repo.cancelAthleteLoan(loanId));
 
   // ------------------------------------------------------------ admin: clubs
 

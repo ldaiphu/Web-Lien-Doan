@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
+import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/state/app_state.dart';
@@ -113,9 +114,15 @@ class _TournamentsPageState extends State<TournamentsPage> {
   /// New registrations in a team category pick several people at once.
   bool _teamMode(Tournament? t) => !_coach && _editingId == null && t != null && _category != null && t.isTeam(_category!);
 
+  /// A profile the club may enter: one of its own, or one lent by another club for the chosen
+  /// tournament (an approved loan).
+  Athlete? _profile(AppState state, String? id) =>
+      state.athleteById(id) ??
+      state.borrowedAthletes(_selected(state)?.id, state.activeClubId).where((l) => l.athleteId == id).firstOrNull?.athlete;
+
   void _useAthlete(String? id) {
     final state = AppScope.read(context);
-    final a = state.athleteById(id);
+    final a = _profile(state, id);
     setState(() {
       _athleteId = id;
       if (a != null) {
@@ -271,7 +278,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
     final kind = t.kindOf(category);
     final team = _team(state, t, clubId);
     final current = _teamOf(state, t, clubId, team).length;
-    final picked = [for (final id in _teamPicked) ?state.athleteById(id)];
+    final picked = [for (final id in _teamPicked) ?_profile(state, id)];
     final typed = _newMembers.where((m) => !m.isBlank).toList();
     final count = picked.length + typed.length;
     if (count == 0) {
@@ -529,6 +536,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
             ),
           ]),
         ),
+        if (selected != null) AthleteLoansPanel(tournament: selected),
         if (selected != null) ...[
           const SizedBox(height: 18),
           _SignedListPanel(tournament: selected),
@@ -619,8 +627,12 @@ class _TournamentsPageState extends State<TournamentsPage> {
     final clubId = state.activeClubId;
     final members = clubId == null ? <Athlete>[] : state.visibleAthletes;
     final staffOfClub = members.where((a) => a.position.isStaffOfClub).toList();
+    // athletes other clubs agreed to lend for this tournament
+    final loans = tournament == null ? const <AthleteLoan>[] : state.borrowedAthletes(tournament.id, clubId);
+    final lentBy = {for (final l in loans) l.athleteId: l.fromClubName};
+    final competitors = [...members, for (final l in loans) l.athlete];
     // Every profile is offered: the category, chosen last, is the one that adapts to the person.
-    final clubAthletes = _coach ? (staffOfClub.isEmpty ? members : staffOfClub) : members;
+    final clubAthletes = _coach ? (staffOfClub.isEmpty ? members : staffOfClub) : competitors;
     final team = _teamMode(tournament);
     final editingTeam = !_coach && !team && tournament != null && _category != null && tournament.isTeam(_category!) && clubId != null;
     return Form(
@@ -640,7 +652,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
         ]),
         const SizedBox(height: 16),
         if (team)
-          clubId == null ? const SizedBox() : _teamSection(state, tournament!, clubId, members)
+          clubId == null ? const SizedBox() : _teamSection(state, tournament!, clubId, competitors)
         else ...[
           FormRow(children: [
             if (editingTeam) _teamField(state, tournament, clubId),
@@ -650,7 +662,12 @@ class _TournamentsPageState extends State<TournamentsPage> {
               hint: 'Chọn hồ sơ',
               items: [
                 (null, 'Không chọn'),
-                for (final a in clubAthletes) (a.id, '${a.fullName} · ${_coach ? a.positionLabel : _yearLabel(tournament, a)}'),
+                for (final a in clubAthletes)
+                  (
+                    a.id,
+                    '${a.fullName} · ${_coach ? a.positionLabel : _yearLabel(tournament, a)}'
+                        '${lentBy[a.id] == null ? '' : ' · mượn từ ${lentBy[a.id]}'}',
+                  ),
               ],
               onChanged: _useAthlete,
             ),

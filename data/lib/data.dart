@@ -1,5 +1,6 @@
 library;
 
+export 'src/athlete_loans.dart';
 export 'src/belts.dart';
 export 'src/card_export.dart';
 export 'src/club_logo.dart';
