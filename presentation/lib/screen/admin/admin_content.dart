@@ -320,6 +320,8 @@ class ExportAdmin extends StatefulWidget {
 
 class _ExportAdminState extends State<ExportAdmin> {
   String? _athleteClub;
+  String? _officialClub;
+  final _officialPositions = {MemberPosition.clubHead, MemberPosition.coach, MemberPosition.assistant};
   String? _examId;
   String? _examClub;
   String? _tournamentId;
@@ -367,6 +369,44 @@ class _ExportAdminState extends State<ExportAdmin> {
           table: () => athletesExport(state, clubId: _athleteClub),
           fileName: exportFileName(['danh sach thanh vien', _athleteClub == null ? 'tat ca clb' : state.clubName(_athleteClub)]),
         ),
+      ),
+      card(
+        Icons.badge_outlined,
+        'Danh sách cán bộ CLB',
+        'Trưởng CLB, huấn luyện viên, trợ giảng: chọn chức vụ cần xuất.',
+        [
+          AppDropdown<String?>(
+            label: 'Câu lạc bộ',
+            value: _officialClub,
+            items: clubItems,
+            onChanged: (v) => setState(() => _officialClub = v),
+          ),
+          AppField(
+            label: 'Chức vụ',
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final p in kClubOfficialPositions)
+                FilterChip(
+                  key: ValueKey('official-position:${p.value}'),
+                  label: Text(p.label),
+                  labelStyle: _officialPositions.contains(p) ? AppTextStyle.label.copyWith(color: UIColor.white) : AppTextStyle.label,
+                  selected: _officialPositions.contains(p),
+                  showCheckmark: false,
+                  selectedColor: UIColor.red,
+                  backgroundColor: UIColor.white,
+                  side: BorderSide(color: _officialPositions.contains(p) ? UIColor.red : UIColor.fieldLine),
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (on) => setState(() => on ? _officialPositions.add(p) : _officialPositions.remove(p)),
+                ),
+            ]),
+          ),
+        ],
+        clubOfficials(state, clubId: _officialClub, positions: _officialPositions).length,
+        _officialPositions.isEmpty
+            ? Text('Chọn ít nhất một chức vụ.', style: AppTextStyle.small)
+            : ExportButtons(
+                table: () => clubOfficialsExport(state, clubId: _officialClub, positions: _officialPositions),
+                fileName: exportFileName(['danh sach can bo clb', _officialClub == null ? 'tat ca clb' : state.clubName(_officialClub)]),
+              ),
       ),
       card(
         Icons.workspace_premium_outlined,

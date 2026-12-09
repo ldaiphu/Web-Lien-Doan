@@ -112,6 +112,7 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - No limit on how many per exam: the federation may name them per exam or per belt.
   - Shown as a gold / silver pill in "Danh sách dự thi", names on the admin exam row, a "Danh hiệu" column in the certificate list.
 - 2026-12-09: the home news section is titled "Tin tức", 15% larger than other section titles (`AppTextStyle.newsTitle`, `AppSectionHeader.titleStyle`). The user dropped the "Thông báo" category: the home filter chips and the news form offer only `PostCategory.choices` (Sự kiện, Thi thăng đai, Giải đấu), and new posts start as Sự kiện. The enum value and the SQL check still allow `thong_bao` so older rows read; none existed on 2026-12-09. An older post being edited keeps it listed in the form.
+- 2026-12-09: "Danh sách cán bộ CLB" on the admin tab "Xuất dữ liệu" (`clubOfficialsExport` in `utils/exports.dart`). It lists member profiles by position: Trưởng CLB, HLV and trợ giảng are picked by default, and "Khác" can be added. The export can cover one club or all clubs.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.

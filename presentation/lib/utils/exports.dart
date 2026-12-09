@@ -80,6 +80,55 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
   );
 }
 
+/// Positions counted as club officials (cán bộ CLB): everyone but the students.
+const kClubOfficialPositions = [MemberPosition.clubHead, MemberPosition.coach, MemberPosition.assistant, MemberPosition.other];
+
+/// Member profiles holding one of [positions], by club, then position, then name.
+List<Athlete> clubOfficials(AppState s, {String? clubId, required Set<MemberPosition> positions}) =>
+    s.athletes.where((a) => (clubId == null || a.clubId == clubId) && positions.contains(a.position)).toList()
+      ..sort((a, b) {
+        final c = compareVi(s.clubName(a.clubId), s.clubName(b.clubId));
+        return c != 0 ? c : compareMembers(a, b, compareVi);
+      });
+
+ExportTable clubOfficialsExport(AppState s, {String? clubId, required Set<MemberPosition> positions}) {
+  final list = clubOfficials(s, clubId: clubId, positions: positions);
+  final chosen = [for (final p in kClubOfficialPositions) if (positions.contains(p)) p.label].join(', ');
+  return ExportTable(
+    issuer: _issuer(s, clubId),
+    title: 'Danh sách cán bộ câu lạc bộ',
+    subtitle: '${_scope(s, clubId)} · $chosen · Cập nhật ngày ${formatDate(DateTime.now())}',
+    columns: [
+      const ExportColumn('STT', width: 6, center: true),
+      const ExportColumn('Họ và tên', width: 26),
+      const ExportColumn('Chức vụ', width: 16),
+      const ExportColumn('Năm sinh', width: 10, center: true),
+      const ExportColumn('Giới tính', width: 10, center: true),
+      const ExportColumn('Cấp đai', width: 20),
+      const ExportColumn('Số chứng nhận', width: 16),
+      const ExportColumn('Ngày cấp', width: 12, center: true),
+      const ExportColumn('Điện thoại', width: 14),
+      if (clubId == null) const ExportColumn('Câu lạc bộ', width: 22),
+    ],
+    rows: [
+      for (final (i, a) in list.indexed)
+        [
+          i + 1,
+          a.fullName,
+          a.positionLabel,
+          a.birthYear,
+          a.gender ?? '',
+          a.beltRank ?? '',
+          a.beltCertificateNo ?? '',
+          a.beltCertificateDate == null ? '' : formatDate(a.beltCertificateDate),
+          a.phone ?? '',
+          if (clubId == null) s.clubName(a.clubId),
+        ],
+    ],
+    signers: _signers(clubId),
+  );
+}
+
 ExportTable examExport(AppState s, BeltExam exam, {String? clubId}) {
   final list = s.examEntries.where((e) => e.examId == exam.id && (clubId == null || e.clubId == clubId)).toList()
     ..sort((a, b) {

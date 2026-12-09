@@ -408,6 +408,51 @@ void main() {
     expect(all.toXlsx().length, greaterThan(1000));
   });
 
+  testWidgets('club officials export: chosen positions only, by club then position', (tester) async {
+    final repo = FakeRepository()
+      ..athleteList.addAll(const [
+        Athlete(id: 'o1', clubId: 'c1', fullName: 'Phạm Trưởng', birthYear: 1980, position: MemberPosition.clubHead),
+        Athlete(id: 'o2', clubId: 'c1', fullName: 'Đỗ Huấn Luyện', birthYear: 1990, position: MemberPosition.coach),
+        Athlete(id: 'o3', clubId: 'c2', fullName: 'Võ Trợ Giảng', birthYear: 2000, position: MemberPosition.assistant),
+        Athlete(id: 'o4', clubId: 'c2', fullName: 'Hồ Thư Ký', birthYear: 1995, position: MemberPosition.other, positionOther: 'Thư ký CLB'),
+      ]);
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    const core = {MemberPosition.clubHead, MemberPosition.coach, MemberPosition.assistant};
+    final all = clubOfficialsExport(state, positions: core);
+    expect(all.rows.map((r) => r[1]), ['Võ Trợ Giảng', 'Phạm Trưởng', 'Đỗ Huấn Luyện']); // Karate Center first; no students
+    expect(all.columns.last.title, 'Câu lạc bộ');
+    expect(all.subtitle, contains('Trưởng CLB, Huấn luyện viên, Trợ giảng'));
+    final coaches = clubOfficialsExport(state, clubId: 'c1', positions: {MemberPosition.coach});
+    expect(coaches.rows.map((r) => r[1]), ['Đỗ Huấn Luyện']);
+    expect(coaches.columns.map((c) => c.title), isNot(contains('Câu lạc bộ')));
+    final others = clubOfficialsExport(state, positions: {MemberPosition.other});
+    expect(others.rows.single[2], 'Thư ký CLB');
+
+    // The card on "Xuất dữ liệu": three core positions picked, "Khác" adds the fourth.
+    await _openNav(tester, 'Quản trị viên');
+    final tab = find.descendant(of: find.byType(AdminPage), matching: find.text('Xuất dữ liệu'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(find.text('Danh sách cán bộ CLB'), findsOneWidget);
+    expect(find.text('3 dòng'), findsOneWidget);
+    final other = find.byKey(const ValueKey('official-position:khac'));
+    await tester.ensureVisible(other);
+    await tester.pumpAndSettle();
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    expect(find.text('4 dòng'), findsOneWidget);
+    for (final p in core) {
+      await tester.tap(find.byKey(ValueKey('official-position:${p.value}')));
+    }
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn ít nhất một chức vụ.'), findsOneWidget);
+  });
+
   testWidgets('the QR link opens the certificate verification page', (tester) async {
     tester.view.physicalSize = const Size(430, 1400);
     tester.view.devicePixelRatio = 1;
