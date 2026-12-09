@@ -155,9 +155,11 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   CardLayout _layout = CardLayout.standard;
   AgeGroup? _newAge;
   CategoryKind _newKind = CategoryKind.individual;
+  String? _newGender;
   List<String> _categories = [];
   Map<String, AgeGroup> _ages = {};
   Map<String, CategoryKind> _kinds = {};
+  Map<String, String> _genders = {};
 
   /// Saved category name → its current name, for renames of existing categories.
   Map<String, String> _renames = {};
@@ -194,9 +196,11 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       _categories = [];
       _ages = {};
       _kinds = {};
+      _genders = {};
       _renames = {};
       _newAge = null;
       _newKind = CategoryKind.individual;
+      _newGender = null;
       _cover = null;
       _clearCover = false;
       _editing = null;
@@ -235,6 +239,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       _categories = [...t.categories];
       _ages = {...t.categoryAges};
       _kinds = {...t.categoryKinds};
+      _genders = {...t.categoryGenders};
       _renames = {for (final c in t.categories) c: c};
     });
   }
@@ -250,28 +255,32 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       _categories = [..._categories, c];
       if (_newAge != null) _ages[c] = _newAge!;
       if (_newKind.isTeam) _kinds[c] = _newKind;
+      if (_newGender != null) _genders[c] = _newGender!;
     });
     _category.clear();
   }
 
   Future<void> _editCategory(String c) async {
-    final result = await showDialog<(String, AgeGroup?, CategoryKind)>(
+    final result = await showDialog<(String, AgeGroup?, CategoryKind, String?)>(
       context: context,
       builder: (_) => _CategoryDialog(
         name: c,
         age: _ages[c],
         kind: _kinds[c] ?? CategoryKind.individual,
+        gender: _genders[c],
         taken: _categories.where((x) => x != c).toSet(),
       ),
     );
     if (result == null || !mounted) return;
-    final (name, age, kind) = result;
+    final (name, age, kind, gender) = result;
     setState(() {
       _categories = [for (final x in _categories) x == c ? name : x];
       _ages.remove(c);
       if (age != null) _ages[name] = age;
       _kinds.remove(c);
       if (kind.isTeam) _kinds[name] = kind;
+      _genders.remove(c);
+      if (gender != null) _genders[name] = gender;
       for (final e in _renames.entries.toList()) {
         if (e.value == c) _renames[e.key] = name;
       }
@@ -282,6 +291,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         _categories = _categories.where((x) => x != c).toList();
         _ages.remove(c);
         _kinds.remove(c);
+        _genders.remove(c);
         _renames.removeWhere((_, v) => v == c);
       });
 
@@ -385,6 +395,10 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
             categoryKinds: {
               for (final c in _categories)
                 if (_kinds[c]?.isTeam ?? false) c: _kinds[c]!,
+            },
+            categoryGenders: {
+              for (final c in _categories)
+                if (_genders[c] != null) c: _genders[c]!,
             },
             feeIndividual1: fees[0].$2,
             feeIndividual2: fees[1].$2,
@@ -703,7 +717,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         ),
         const SizedBox(height: 16),
         AppField(
-          label: 'Nội dung thi đấu: tên, cá nhân / đồng đội, lứa tuổi',
+          label: 'Nội dung thi đấu: tên, cá nhân / đồng đội, giới tính, lứa tuổi',
           child: LayoutBuilder(builder: (context, c) {
             final name = AppTextField(
               controller: _category,
@@ -717,12 +731,19 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               items: [for (final k in CategoryKind.values) (k, k.label)],
               onChanged: (k) => setState(() => _newKind = k ?? CategoryKind.individual),
             );
+            final gender = CategoryGenderDropdown(
+              key: const ValueKey('new-category-gender'),
+              value: _newGender,
+              onChanged: (g) => setState(() => _newGender = g),
+            );
             final add = AppOutlineButton(label: 'Thêm', icon: Icons.add_rounded, onPressed: _addCategory);
             if (c.maxWidth < 760) {
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 name,
                 const SizedBox(height: 8),
                 kind,
+                const SizedBox(height: 8),
+                gender,
                 const SizedBox(height: 8),
                 age,
                 const SizedBox(height: 8),
@@ -734,6 +755,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               const SizedBox(width: 8),
               Expanded(flex: 2, child: kind),
               const SizedBox(width: 8),
+              Expanded(flex: 2, child: gender),
+              const SizedBox(width: 8),
               Expanded(flex: 2, child: age),
               const SizedBox(width: 8),
               add,
@@ -744,7 +767,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         if (_categories.isEmpty)
           Text('Chưa có nội dung nào.', style: AppTextStyle.small)
         else ...[
-          Text('Bấm vào nội dung để đổi tên, loại (cá nhân / đồng đội) hoặc lứa tuổi.', style: AppTextStyle.small),
+          Text('Bấm vào nội dung để đổi tên, loại (cá nhân / đồng đội), giới tính hoặc lứa tuổi.', style: AppTextStyle.small),
           const SizedBox(height: 8),
           for (final (title, team) in const [('Cá nhân', false), ('Đồng đội', true)])
             if (_categories.any((c) => (_kinds[c]?.isTeam ?? false) == team)) ...[
@@ -756,7 +779,13 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
                 for (final c in _categories.where((c) => (_kinds[c]?.isTeam ?? false) == team))
                   InputChip(
                 label: Text(
-                  [c, if (_kinds[c]?.isTeam ?? false) 'tối đa ${_kinds[c]!.maxPeople} người', if (_ages[c] != null) _ages[c]!.label].join(' · '),
+                  [
+                    c,
+                    if (_kinds[c]?.isTeam ?? false) 'tối đa ${_kinds[c]!.maxPeople} người',
+                    // always shown here, so the setting is visible even when the name says it
+                    if (_genders[c] != null) _genders[c]!,
+                    if (_ages[c] != null) _ages[c]!.label,
+                  ].join(' · '),
                   style: AppTextStyle.small.copyWith(color: UIColor.ink),
                 ),
                 avatar: const Icon(Icons.edit_outlined, size: 15, color: UIColor.iconMuted),
@@ -1140,14 +1169,32 @@ class _TournamentAccessDialogState extends State<TournamentAccessDialog> {
   }
 }
 
-/// Renames a category and changes its age group.
+/// "Giới tính" of a category: both (null), Nam or Nữ.
+class CategoryGenderDropdown extends StatelessWidget {
+  final String? label;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  const CategoryGenderDropdown({super.key, this.label, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => AppDropdown<String?>(
+        label: label,
+        value: value,
+        items: [(null, 'Nam và nữ'), for (final g in kGenders) (g, g)],
+        onChanged: onChanged,
+      );
+}
+
+/// Renames a category and changes its kind, gender and age group.
 class _CategoryDialog extends StatefulWidget {
   final String name;
   final AgeGroup? age;
   final CategoryKind kind;
+  final String? gender;
   final Set<String> taken;
 
-  const _CategoryDialog({required this.name, required this.age, required this.kind, required this.taken});
+  const _CategoryDialog({required this.name, required this.age, required this.kind, required this.gender, required this.taken});
 
   @override
   State<_CategoryDialog> createState() => _CategoryDialogState();
@@ -1158,6 +1205,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
   late final _name = TextEditingController(text: widget.name);
   late AgeGroup? _age = widget.age;
   late CategoryKind _kind = widget.kind;
+  late String? _gender = widget.gender;
 
   @override
   void dispose() {
@@ -1192,6 +1240,13 @@ class _CategoryDialogState extends State<_CategoryDialog> {
               onChanged: (k) => setState(() => _kind = k ?? CategoryKind.individual),
             ),
             const SizedBox(height: 16),
+            CategoryGenderDropdown(
+              key: const ValueKey('edit-category-gender'),
+              label: 'Giới tính',
+              value: _gender,
+              onChanged: (g) => setState(() => _gender = g),
+            ),
+            const SizedBox(height: 16),
             AgeGroupDropdown(value: _age, onChanged: (a) => setState(() => _age = a)),
           ]),
         ),
@@ -1200,7 +1255,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
           AppButton(
             label: 'Xong',
             onPressed: () {
-              if (_form.currentState!.validate()) Navigator.of(context).pop((_name.text.trim(), _age, _kind));
+              if (_form.currentState!.validate()) Navigator.of(context).pop((_name.text.trim(), _age, _kind, _gender));
             },
           ),
         ],

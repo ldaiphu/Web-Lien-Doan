@@ -633,9 +633,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thiếu niên (12–14 tuổi)').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('edit-category-gender')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nam').last);
+    await tester.pumpAndSettle();
     await tester.tap(_button('Xong'));
     await tester.pumpAndSettle();
-    expect(find.text('Kata cá nhân nam U14 · Thiếu niên (12–14 tuổi)'), findsOneWidget);
+    expect(find.text('Kata cá nhân nam U14 · Nam · Thiếu niên (12–14 tuổi)'), findsOneWidget);
 
     await tester.ensureVisible(_button('Lưu thay đổi'));
     await tester.tap(_button('Lưu thay đổi'));
@@ -644,6 +648,7 @@ void main() {
     final saved = repo.tournamentList.singleWhere((t) => t.id == 't1');
     expect(saved.categories, ['Kata cá nhân nam U14', 'Kumite cá nhân nữ']);
     expect(saved.categoryAges['Kata cá nhân nam U14']?.minAge, 12);
+    expect(saved.categoryGenders, {'Kata cá nhân nam U14': 'Nam'});
     expect(saved.decisionNo, '25/QĐ-LĐ');
   });
 
@@ -839,6 +844,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chọn hồ sơ có sẵn (không bắt buộc)'), findsOneWidget);
     expect(profiles(), hasLength(5));
+  });
+
+  testWidgets('a men\'s or women\'s category lists only matching profiles and fills in the gender', (tester) async {
+    final repo = FakeRepository();
+    repo.tournamentList[0] = Tournament(
+      id: 't1',
+      name: 'Giải vô địch các CLB năm 2099',
+      startDate: DateTime(2099, 3, 12),
+      days: 2,
+      categories: const ['Kata cá nhân', 'Kumite cá nhân nam'],
+      categoryGenders: const {'Kata cá nhân': 'Nữ', 'Kumite cá nhân nam': 'Nam'},
+    );
+    repo.athleteList.add(const Athlete(id: 'a6', clubId: 'c1', fullName: 'Mai Chưa Rõ', birthYear: 2011)); // no gender yet
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+
+    List<String> profiles() => [
+          for (final e in tester.widget<AppDropdown<String?>>(find.byType(AppDropdown<String?>).last).items) e.$2,
+        ];
+    final genderField = find.ancestor(of: find.text('Giới tính *'), matching: find.byType(AppDropdown<String>));
+
+    await tester.tap(find.text('Chọn nội dung thi đấu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kata cá nhân · Nữ').last); // the label adds the gender the name does not say
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ nữ (2)'), findsOneWidget);
+    expect(profiles(), unorderedEquals(['Không chọn', 'Trần Thị Bình · 2012', 'Mai Chưa Rõ · 2011']));
+    expect(tester.widget<AppDropdown<String>>(genderField).value, 'Nữ');
+
+    // a man typed in by hand is refused
+    await tester.enterText(find.descendant(of: find.widgetWithText(AppTextField, 'Họ và tên *'), matching: find.byType(TextFormField)), 'Phạm Văn Nam');
+    await tester.enterText(find.descendant(of: find.widgetWithText(AppTextField, 'Năm sinh *'), matching: find.byType(TextFormField)), '2010');
+    await tester.tap(genderField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nam').last);
+    await tester.pumpAndSettle();
+    final submit = find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined);
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Nội dung này chỉ dành cho Nữ.'), findsOneWidget);
+    expect(repo.registrationList, isEmpty);
+
+    await tester.ensureVisible(find.text('Kata cá nhân · Nữ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kata cá nhân · Nữ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kumite cá nhân nam').last); // the name already says "nam"
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ nam (2)'), findsOneWidget);
+    expect(profiles(), unorderedEquals(['Không chọn', 'Nguyễn Văn An · 2010', 'Mai Chưa Rõ · 2011']));
   });
 
   testWidgets('registration opens at its start time; staff entries after the deadline are late', (tester) async {

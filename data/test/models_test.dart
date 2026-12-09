@@ -57,6 +57,7 @@ void main() {
       'athlete_card_path': null,
       'coach_card_path': null,
       'category_kinds': <String, dynamic>{},
+      'category_genders': <String, dynamic>{},
       'fee_individual_1': null,
       'fee_individual_2': null,
       'fee_team_4': null,
@@ -371,6 +372,28 @@ void main() {
       expect(back.feeTeam7, 500000);
       expect(back.signerName, 'Nguyễn Văn Ký');
       expect(t.copyWith(clearDeadline: true).feeIndividual2, 100000);
+    });
+
+    test('category genders: stored per category, label and fit', () {
+      final g = Tournament(
+        id: 't2',
+        name: 'Giải B',
+        startDate: DateTime(2099, 3, 1),
+        days: 1,
+        categories: const ['Kata cá nhân', 'Kumite cá nhân nam', 'Kata đồng đội'],
+        categoryGenders: const {'Kata cá nhân': 'Nữ', 'Kumite cá nhân nam': 'Nam', 'Đã xóa': 'Nam'},
+      );
+      final json = g.toJson();
+      expect(json['category_genders'], {'Kata cá nhân': 'Nữ', 'Kumite cá nhân nam': 'Nam'}); // removed categories dropped
+      final back = Tournament.fromJson({...json, 'id': 't2', 'category_genders': {...json['category_genders'] as Map, 'Kata đồng đội': 'x'}});
+      expect(back.categoryGenders, {'Kata cá nhân': 'Nữ', 'Kumite cá nhân nam': 'Nam'}); // unknown values ignored
+      expect(back.copyWith(clearDeadline: true).categoryGenders, back.categoryGenders);
+      expect(back.categoryLabel('Kata cá nhân'), 'Kata cá nhân · Nữ');
+      expect(back.categoryLabel('Kumite cá nhân nam'), 'Kumite cá nhân nam'); // the name says it already
+      expect(back.fitsGender('Kata cá nhân', 'Nữ'), isTrue);
+      expect(back.fitsGender('Kata cá nhân', 'Nam'), isFalse);
+      expect(back.fitsGender('Kata cá nhân', null), isTrue); // asked in the form
+      expect(back.fitsGender('Kata đồng đội', 'Nam'), isTrue); // open to both
     });
 
     test('fees: first individual category, further ones, one fee per team, officials free', () {

@@ -260,6 +260,9 @@ class Tournament {
   /// Individual or team, keyed by category name (missing = individual).
   final Map<String, CategoryKind> categoryKinds;
 
+  /// [kGenderMale] or [kGenderFemale], keyed by category name (missing = open to both).
+  final Map<String, String> categoryGenders;
+
   /// Fees in VND: an athlete's first and further individual categories, one team of 4 / of 7.
   final int? feeIndividual1;
   final int? feeIndividual2;
@@ -302,6 +305,7 @@ class Tournament {
     this.coachCardPath,
     this.resultsPublishedAt,
     this.categoryKinds = const {},
+    this.categoryGenders = const {},
     this.feeIndividual1,
     this.feeIndividual2,
     this.feeTeam4,
@@ -337,6 +341,10 @@ class Tournament {
         categoryKinds: {
           for (final e in ((j['category_kinds'] as Map?) ?? const {}).entries) e.key as String: CategoryKind.parse(e.value),
         },
+        categoryGenders: {
+          for (final e in ((j['category_genders'] as Map?) ?? const {}).entries)
+            if (kGenders.contains(e.value)) e.key as String: e.value as String,
+        },
         feeIndividual1: (j['fee_individual_1'] as num?)?.toInt(),
         feeIndividual2: (j['fee_individual_2'] as num?)?.toInt(),
         feeTeam4: (j['fee_team_4'] as num?)?.toInt(),
@@ -370,6 +378,10 @@ class Tournament {
         'category_kinds': {
           for (final e in categoryKinds.entries)
             if (categories.contains(e.key) && e.value.isTeam) e.key: e.value.value,
+        },
+        'category_genders': {
+          for (final e in categoryGenders.entries)
+            if (categories.contains(e.key) && kGenders.contains(e.value)) e.key: e.value,
         },
         'fee_individual_1': feeIndividual1,
         'fee_individual_2': feeIndividual2,
@@ -413,6 +425,7 @@ class Tournament {
         coachCardPath: clearCoachCard ? null : (coachCardPath ?? this.coachCardPath),
         resultsPublishedAt: resultsPublishedAt,
         categoryKinds: categoryKinds,
+        categoryGenders: categoryGenders,
         feeIndividual1: feeIndividual1,
         feeIndividual2: feeIndividual2,
         feeTeam4: feeTeam4,
@@ -442,19 +455,32 @@ class Tournament {
   bool get hasFees =>
       feeIndividual1 != null || feeIndividual2 != null || feeTeam4 != null || feeTeam7 != null || feeLate != null;
 
-  /// "Kata cá nhân nam · Thiếu niên (12–14 tuổi)"; team categories add "(đồng đội tối đa 4)".
+  /// "Kata cá nhân · Nam · Thiếu niên (12–14 tuổi)"; team categories add "(đồng đội tối đa 4)".
+  /// The gender is left out when the name already says it ("Kata cá nhân nam").
   String categoryLabel(String category) {
     final age = categoryAges[category];
     final kind = kindOf(category);
-    final base = age == null ? category : '$category · ${age.label}';
+    final gender = categoryGenders[category];
+    final base = [category, if (gender != null && !namesGender(category, gender)) gender, if (age != null) age.label].join(' · ');
     return kind.isTeam ? '$base · đồng đội tối đa ${kind.maxPeople}' : base;
   }
+
+  /// The category's name already says [gender] ("Kata cá nhân nam").
+  static bool namesGender(String category, String gender) =>
+      category.toLowerCase().split(RegExp(r'\s+')).contains(gender.toLowerCase());
 
   /// Age in the tournament year (Vietnamese competitions count by birth year).
   int ageOf(int birthYear) => startDate.year - birthYear;
 
   /// Whether [birthYear] fits the category's age group (true when the category has none).
   bool fitsAge(String category, int birthYear) => categoryAges[category]?.contains(ageOf(birthYear)) ?? true;
+
+  /// Whether [gender] may enter the category (true when the category is open to both, or the
+  /// gender is not known yet).
+  bool fitsGender(String category, String? gender) {
+    final g = categoryGenders[category];
+    return g == null || gender == null || gender == g;
+  }
 
   bool isOpenAt(DateTime now) =>
       !notYetOpenAt(now) && (registrationDeadline == null || !now.isAfter(registrationDeadline!));

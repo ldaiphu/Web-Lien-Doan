@@ -42,6 +42,7 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261211130000_tournament_access_grants.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's go-ahead, then verified read-only per staff account.
       - Its `has_cap` first overwrote the `view_board` line that `20261211120000_president_sees_board.sql` (the other session) had added minutes before. The line was put back on live at once, and the file now includes it.
       - The first live version of `can_manage_tournament` returned NULL for staff without a grant, so `if not can_manage_tournament(…)` in the RPCs let them through. It was fixed with `coalesce` within minutes; no results were published or changed in that window. The file has the fixed body. Helpers used as `if not f(…)` must never return NULL.
+    - `20261211150000_category_genders.sql`: applied by Claude with `execute_sql` at the user's go-ahead (one `add column`), then verified read-only.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
   - `execute_sql` does run DDL. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
@@ -150,6 +151,10 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - In the app:
     - `AppState.tournamentGrants` loads before the admin-page check. Use `ownsTournament`, `canManageTournament`, `canViewTournament`, `canGrantTournament`, `canConfirmFeesOf` / `canSeeTournamentFees` and `canEditRegistrationsOf(id)`.
     - The admin tab "Giải đấu" shows for `hasTournamentAccess`. A grantee who edits doesn't see the fee fields, and the form saves the stored values unchanged.
+- 2026-12-09: tournament categories can be marked Nam or Nữ (migration `20261211150000_category_genders.sql`, `tournaments.category_genders` jsonb keyed by category name; missing = open to both).
+  - Set in the "Nội dung thi đấu" row of the tournament form and in the category edit dialog (`CategoryGenderDropdown`, "Nam và nữ" by default). The chip shows it.
+  - `Tournament.categoryLabel` adds the gender only when the name doesn't already say it (`namesGender`); `fitsGender` checks a profile.
+  - Registration (client side, like the age groups): the profile picker lists only matching profiles ("Hồ sơ nữ, lứa tuổi … (n)"), the gender is filled in from the category, a mismatch is refused, and team members are checked too. Profiles without a gender stay listed.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
