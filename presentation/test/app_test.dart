@@ -13,6 +13,8 @@ import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
+import 'package:presentation/widgets/club_logo.dart';
+import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 import 'fake_repository.dart';
@@ -355,6 +357,52 @@ void main() {
     expect(find.byTooltip('Cập nhật thông tin liên hệ'), findsNWidgets(3));
     expect(find.text('Sửa thông tin'), findsOneWidget);
     expect(find.text('Xuất danh bạ:'), findsOneWidget);
+  });
+
+  testWidgets('a club sets its round logo: the card and the club bar show it, removing deletes the file', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Liên hệ');
+    final own = repo.contactList.first;
+    final path = 'club-logos/${own.id}/x.jpg'; // the fake upload's name
+    Finder logoAt(String? p) => find.byWidgetPredicate((w) => w is ClubLogo && w.path == p);
+
+    await tester.tap(find.byTooltip('Cập nhật thông tin liên hệ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Logo câu lạc bộ'), findsOneWidget);
+    expect(find.text('Tải logo lên'), findsOneWidget);
+    expect(find.text('Xóa logo'), findsNothing);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+
+    // the dialog hands the round PNG to AppState (the picker itself needs a browser)
+    await state.saveClubContact(own, logo: PickedImage(Uint8List(8), 'image/png'));
+    await tester.pumpAndSettle();
+    expect(repo.contactList.first.logoPath, path);
+    expect(logoAt(path), findsOneWidget); // directory card
+    await _openNav(tester, 'Hồ sơ thành viên');
+    expect(find.descendant(of: find.byType(ClubBar), matching: logoAt(path)), findsOneWidget);
+
+    // another club's logo is refused and the uploaded file is cleaned up
+    final other = repo.contactList.firstWhere((c) => c.id != own.id);
+    await expectLater(state.saveClubContact(other, logo: PickedImage(Uint8List(8), 'image/png')), throwsA(isA<AppException>()));
+    expect(repo.contactList.firstWhere((c) => c.id == other.id).logoPath, isNull);
+    expect(repo.removedPublicImages, ['club-logos/${other.id}/x.jpg']);
+
+    // "Xóa logo" + save clears it and deletes the old file
+    await _openNav(tester, 'Liên hệ');
+    await tester.tap(find.byTooltip('Cập nhật thông tin liên hệ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đổi logo'), findsOneWidget);
+    await tester.tap(find.text('Xóa logo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tải logo lên'), findsOneWidget);
+    await tester.tap(_button('Lưu thông tin'));
+    await tester.pumpAndSettle();
+    expect(repo.contactList.first.logoPath, isNull);
+    expect(repo.removedPublicImages, contains(path));
+    expect(logoAt(null), findsWidgets); // initials again
   });
 
   testWidgets('a club picks its training weekdays and 24-hour times', (tester) async {

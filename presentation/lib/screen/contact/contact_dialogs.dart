@@ -4,6 +4,7 @@ import 'package:presentation/screen/contact/schedule_editor.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/club_logo.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -77,6 +78,11 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
   late bool _listed = widget.contact.listed;
   bool _saving = false;
 
+  // logo: a new round PNG not saved yet, or the saved one to be removed on save
+  PickedImage? _logo;
+  bool _removeLogo = false;
+  bool _readingLogo = false;
+
   @override
   void dispose() {
     for (final c in [_area, _address, _phone, _email, _person, _map, _facebook]) {
@@ -85,7 +91,30 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
     super.dispose();
   }
 
+  Future<void> _pickLogo() async {
+    final picked = await pickImageFile(context, maxWidth: 1000, maxHeight: 1000);
+    if (picked == null || !mounted) return;
+    setState(() => _readingLogo = true);
+    // let the spinner paint before the image work, which runs on the UI thread on the web
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final round = circularLogo(picked.bytes);
+    if (!mounted) return;
+    setState(() {
+      _readingLogo = false;
+      if (round != null) {
+        _logo = PickedImage(round, 'image/png');
+        _removeLogo = false;
+      }
+    });
+    if (round == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG khác.')),
+      );
+    }
+  }
+
   Future<void> _save() async {
+    if (_readingLogo) return;
     final slotProblem = trainingSlotsProblem(_slots);
     setState(() => _scheduleError = slotProblem);
     if (!_form.currentState!.validate() || slotProblem != null) return;
@@ -104,7 +133,11 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
       listed: _listed,
     );
     setState(() => _saving = true);
-    final ok = await runWithFeedback(context, () => state.saveClubContact(updated), success: 'Đã cập nhật thông tin ${widget.contact.name}.');
+    final ok = await runWithFeedback(
+      context,
+      () => state.saveClubContact(updated, logo: _logo, removeLogo: _removeLogo),
+      success: 'Đã cập nhật thông tin ${widget.contact.name}.',
+    );
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) Navigator.of(context).pop();
@@ -118,6 +151,17 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
       title: 'Thông tin liên hệ',
       subtitle: widget.contact.name,
       body: _ContactForm(formKey: _form, children: [
+        _LogoField(
+          name: widget.contact.name,
+          path: _removeLogo ? null : widget.contact.logoPath,
+          picked: _logo,
+          busy: _readingLogo,
+          onPick: _pickLogo,
+          onRemove: () => setState(() {
+            _logo = null;
+            _removeLogo = widget.contact.logoPath != null;
+          }),
+        ),
         FormRow(children: [
           AppTextField(label: 'Khu vực', controller: _area, hint: 'VD: Đà Lạt, Bảo Lộc, Đức Trọng', maxLength: 80),
           AppTextField(label: 'Người phụ trách', controller: _person, hint: 'VD: HLV Nguyễn Văn A', maxLength: 120),
@@ -197,6 +241,69 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
         AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
         AppButton(label: 'Lưu thông tin', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
       ],
+    );
+  }
+}
+
+/// Club logo in the contact form: the round result as it will look, upload / remove buttons.
+class _LogoField extends StatelessWidget {
+  final String name;
+  final String? path;
+  final PickedImage? picked;
+  final bool busy;
+  final VoidCallback onPick;
+  final VoidCallback onRemove;
+
+  const _LogoField({
+    required this.name,
+    required this.path,
+    required this.picked,
+    required this.busy,
+    required this.onPick,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final has = picked != null || path != null;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: UIColor.surfaceSoft,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: UIColor.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Logo câu lạc bộ', style: AppTextStyle.label),
+        const SizedBox(height: 10),
+        Wrap(spacing: 16, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          ClubLogo(name: name, path: path, bytes: picked?.bytes, size: 84),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            AppOutlineButton(
+              label: has ? 'Đổi logo' : 'Tải logo lên',
+              icon: Icons.upload_outlined,
+              compact: true,
+              loading: busy,
+              onPressed: busy ? null : onPick,
+            ),
+            if (has) ...[
+              const SizedBox(height: 8),
+              AppOutlineButton(
+                label: 'Xóa logo',
+                icon: Icons.close_rounded,
+                danger: true,
+                compact: true,
+                onPressed: busy ? null : onRemove,
+              ),
+            ],
+          ]),
+        ]),
+        const SizedBox(height: 8),
+        Text(
+          'Ảnh được tự cắt thành hình tròn quanh logo. Logo trên nền trắng hoặc nền trong suốt cho kết quả đẹp nhất.',
+          style: AppTextStyle.small,
+        ),
+      ]),
     );
   }
 }

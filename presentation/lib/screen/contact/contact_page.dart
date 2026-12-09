@@ -6,6 +6,7 @@ import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/club_logo.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -282,13 +283,7 @@ class ClubContactCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: UIColor.redSoft, borderRadius: BorderRadius.circular(13)),
-            child: Text(clubInitials(c.name), style: AppTextStyle.h3.copyWith(color: UIColor.red)),
-          ),
+          ClubLogo(name: c.name, path: c.logoPath),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

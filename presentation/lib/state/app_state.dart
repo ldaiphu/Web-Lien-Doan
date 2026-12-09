@@ -1177,7 +1177,25 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  Future<void> saveClubContact(ClubContact c) => _run(() => repo.updateClubContact(c));
+  /// Saves a club's contact details; with [logo] (a round PNG from `circularLogo`) or
+  /// [removeLogo] it also replaces or clears the club logo, deleting the file no longer used.
+  Future<void> saveClubContact(ClubContact c, {PickedImage? logo, bool removeLogo = false}) => _run(() async {
+        if (logo != null || removeLogo) {
+          final path = logo == null ? null : await repo.uploadPublicImage(logo.bytes, logo.mimeType, folder: 'club-logos/${c.id}');
+          final String? old;
+          try {
+            old = await repo.setClubLogo(c.id, path);
+          } catch (_) {
+            if (path != null) await repo.removePublicImages([path]);
+            rethrow;
+          }
+          if (old != null) await repo.removePublicImages([old]);
+        }
+        await repo.updateClubContact(c);
+      });
+
+  /// Public address of a club's logo, null when it has none.
+  String? clubLogoUrl(ClubContact? c) => c?.logoPath == null ? null : repo.publicImageUrl(c!.logoPath!);
   Future<void> saveFederationInfo(FederationInfo f) => _run(() => repo.saveFederationInfo(f));
 
   /// Photo behind the home page slogan; null restores the built-in one.

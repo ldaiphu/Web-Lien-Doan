@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
+import 'package:presentation/widgets/club_logo.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -799,7 +800,13 @@ class ClubBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
         Row(mainAxisSize: MainAxisSize.min, children: [
-          AppIconBadge(coach != null ? Icons.sports_martial_arts_rounded : Icons.verified_user_outlined, size: 38),
+          // the club's own logo when it has one
+          ClubLogo(
+            name: club.clubName,
+            path: state.contactFor(club.clubId)?.logoPath,
+            size: 38,
+            fallback: AppIconBadge(coach != null ? Icons.sports_martial_arts_rounded : Icons.verified_user_outlined, size: 38),
+          ),
           const SizedBox(width: 12),
           Flexible(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

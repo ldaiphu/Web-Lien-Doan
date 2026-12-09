@@ -672,8 +672,28 @@ class FakeRepository implements LienDoanRepository {
   Future<void> updateClubContact(ClubContact contact) async {
     if (!_admin && contact.id != _club) throw const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
     final i = contactList.indexWhere((c) => c.id == contact.id);
-    contactList[i] = contact.copyWith(listed: _admin ? contact.listed : contactList[i].listed);
+    // like update_club_contact, the logo is left as stored
+    contactList[i] = contact.copyWith(listed: _admin ? contact.listed : contactList[i].listed).withLogo(contactList[i].logoPath);
   }
+
+  /// Public images deleted through [removePublicImages].
+  final removedPublicImages = <String>[];
+
+  @override
+  Future<String?> setClubLogo(String clubId, String? path) async {
+    // like can_access_club: masters, or a full club account of that club
+    if (!_admin && !(session.club?.fullAccess == true && clubId == _club)) {
+      throw const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
+    }
+    if (path != null && !path.startsWith('club-logos/$clubId/')) throw const AppException('invalid_logo_path');
+    final i = contactList.indexWhere((c) => c.id == clubId);
+    final old = contactList[i].logoPath;
+    contactList[i] = contactList[i].withLogo(path);
+    return old == path ? null : old;
+  }
+
+  @override
+  Future<void> removePublicImages(List<String> paths) async => removedPublicImages.addAll(paths);
 
   @override
   Future<FederationInfo> federationInfo() async => federation;

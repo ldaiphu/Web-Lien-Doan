@@ -37,6 +37,7 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261210120000_shared_head_id_cards.sql`;
     - `20261210150000_board_visibility_tiers.sql`;
     - `20261210170000_belt_exam_honors.sql`: applied by Claude with `execute_sql` at the user's go-ahead, after checking that only `exam_stats` and `publish_exam_results` filter on `'passed'`.
+    - `20261211090000_club_logos.sql`: the user ran it in the SQL Editor after `execute_sql` (with `drop function` inside) was declined. Verified read-only, including a check of the storage policies as club accounts.
   - `execute_sql` does run DDL. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
   - **A `begin; … rollback;` dry run through `execute_sql` is not safe for DDL.** For `20261210090000` and `20261210120000` the "dry run" left every table, function and policy in place, while the test rows were rolled back. The user had agreed to apply both, so the end state was wanted. Treat a dry run with DDL as applying the migration: get the user's go-ahead first. Only read-only role checks (no DDL) are safe inside `begin; … rollback;`.
   - Earlier files match the remote versions.
@@ -114,6 +115,16 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
 - 2026-12-09: the home news section is titled "Tin tức", 15% larger than other section titles (`AppTextStyle.newsTitle`, `AppSectionHeader.titleStyle`). The user dropped the "Thông báo" category: the home filter chips and the news form offer only `PostCategory.choices` (Sự kiện, Thi thăng đai, Giải đấu), and new posts start as Sự kiện. The enum value and the SQL check still allow `thong_bao` so older rows read; none existed on 2026-12-09. An older post being edited keeps it listed in the form.
 - 2026-12-09: "Danh sách cán bộ CLB" on the admin tab "Xuất dữ liệu" (`clubOfficialsExport` in `utils/exports.dart`). It lists member profiles by position: Trưởng CLB, HLV and trợ giảng are picked by default, and "Khác" can be added. The export can cover one club or all clubs.
   - The columns can be picked too (`OfficialExportField`); STT and name are always printed. The club column is offered only for the all-clubs list.
+- 2026-12-09: club cards on "Liên hệ" no longer show the member count ("N võ sinh có hồ sơ"); `club_directory` still returns `athletes`.
+- 2026-12-09: round club logos (migration `20261211090000_club_logos.sql`).
+  - Set in "Thông tin liên hệ" by whoever edits the club's contact: masters, and full club accounts for their own club (SQL `can_access_club`; tournament-code accounts cannot).
+  - The app cuts the picture to a circle itself (`circularLogo`, `data/lib/src/club_logo.dart`):
+    - a plain background (same-colour or transparent corners) → the logo is found on it; a round emblem is cut along its own edge (its box corners are empty), any other shape gets a circle around all of it;
+    - no plain background (a photo) → the centred square;
+    - PNG of at most 400 px, transparent outside the circle; rows or columns with only a speck of content are ignored (JPEG noise).
+  - Stored in `public-media/club-logos/<club_id>/` and `clubs.logo_path` (check `clubs_logo_path_valid`). RPC `set_club_logo` returns the previous path and the app deletes that file; `club_directory` returns `logo_path`.
+  - Storage policies `public_media_club_logo_*` include a SELECT policy, because the storage API deletes with `DELETE … RETURNING`.
+  - Shown by `ClubLogo` on the "Liên hệ" card and the club bar (falls back to the initials / the old icon).
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
@@ -141,6 +152,7 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
 - Visual checks without a browser work too: a throwaway widget test can render cards or screens to PNG after loading the bundled fonts with `FontLoader`. Delete the test afterwards.
   - The regular tests render text in the Ahem test font, so they miss overflows that the real font causes on phones. A throwaway test with the fonts loaded, which opens every page and admin tab at 390 and 800 and collects "overflowed by" errors through `FlutterError.onError`, finds them. Restore `onError` before any `expect`.
   - A `Row(mainAxisSize: MainAxisSize.min)` inside a `Wrap` overflows on phones when its text column is not `Flexible`.
+- `package:image` 4.x: `Image.convert(alpha: …)` overwrites an existing alpha channel too; leave `alpha` out to keep transparency.
 - On the Windows machine files are checked out with CRLF: multi-line `sed`/`perl` replacements silently match nothing there. Use the Edit tool, or check the result with `grep`.
 - To check that a deploy is live, `curl` https://karatelamdong.com/main.dart.js and grep for a new string.
   - Vietnamese text is escaped in the bundle, e.g. `Tin tức`.

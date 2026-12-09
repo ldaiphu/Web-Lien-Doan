@@ -111,6 +111,9 @@ class ClubContact {
   final int athletes;
   final DateTime? updatedAt;
 
+  /// Round club logo (PNG made by `circularLogo`, public-media `club-logos/<club>/`), null = initials.
+  final String? logoPath;
+
   const ClubContact({
     required this.id,
     required this.name,
@@ -126,6 +129,7 @@ class ClubContact {
     this.listed = true,
     this.athletes = 0,
     this.updatedAt,
+    this.logoPath,
   });
 
   /// ISO weekdays the club trains on (from [scheduleSlots]).
@@ -146,6 +150,7 @@ class ClubContact {
         listed: j['listed'] as bool? ?? true,
         athletes: (j['athletes'] as num?)?.toInt() ?? 0,
         updatedAt: _date(j['updated_at']),
+        logoPath: _blank(j['logo_path']),
       );
 
   /// Parameters of the `update_club_contact` RPC. [listed] is only applied for master/admin.
@@ -193,6 +198,26 @@ class ClubContact {
         listed: listed ?? this.listed,
         athletes: athletes,
         updatedAt: updatedAt,
+        logoPath: logoPath,
+      );
+
+  /// Same contact with another logo ([path] null: none).
+  ClubContact withLogo(String? path) => ClubContact(
+        id: id,
+        name: name,
+        area: area,
+        address: address,
+        phone: phone,
+        email: email,
+        contactPerson: contactPerson,
+        schedule: schedule,
+        scheduleSlots: scheduleSlots,
+        mapUrl: mapUrl,
+        facebookUrl: facebookUrl,
+        listed: listed,
+        athletes: athletes,
+        updatedAt: updatedAt,
+        logoPath: path,
       );
 }
 

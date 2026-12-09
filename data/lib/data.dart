@@ -2,6 +2,7 @@ library;
 
 export 'src/belts.dart';
 export 'src/card_export.dart';
+export 'src/club_logo.dart';
 export 'src/club_management.dart';
 export 'src/config.dart';
 export 'src/contact_models.dart';

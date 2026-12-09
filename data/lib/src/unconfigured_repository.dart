@@ -238,6 +238,10 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> updateClubContact(ClubContact contact) => _fail();
   @override
+  Future<String?> setClubLogo(String clubId, String? path) => _fail();
+  @override
+  Future<void> removePublicImages(List<String> paths) async {}
+  @override
   Future<FederationInfo> federationInfo() async => FederationInfo.empty;
   @override
   Future<void> saveFederationInfo(FederationInfo info) => _fail();

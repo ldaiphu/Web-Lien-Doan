@@ -221,6 +221,13 @@ abstract class LienDoanRepository {
 
   /// Contact fields of one club: master/admin for any club, a coach for their own.
   Future<void> updateClubContact(ClubContact contact);
+
+  /// Round logo of a club (public-media `club-logos/<club>/`, null removes it): masters for any
+  /// club, a full club account for its own. Returns the previous path, whose file is no longer used.
+  Future<String?> setClubLogo(String clubId, String? path);
+
+  /// Deletes public images no longer used; failures are ignored (a leftover file is harmless).
+  Future<void> removePublicImages(List<String> paths);
   Future<FederationInfo> federationInfo();
   Future<void> saveFederationInfo(FederationInfo info);
 
@@ -1070,6 +1077,20 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> updateClubContact(ClubContact c) => _guard(() => _db.rpc('update_club_contact', params: c.toParams()));
+
+  @override
+  Future<String?> setClubLogo(String clubId, String? path) =>
+      _guard(() async => await _db.rpc('set_club_logo', params: {'p_club': clubId, 'p_path': path}) as String?);
+
+  @override
+  Future<void> removePublicImages(List<String> paths) async {
+    if (paths.isEmpty) return;
+    try {
+      await _db.storage.from(publicBucket).remove(paths);
+    } catch (_) {
+      // A leftover image is harmless; never block the main action on cleanup.
+    }
+  }
 
   @override
   Future<FederationInfo> federationInfo() => _guard(() async {
