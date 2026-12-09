@@ -648,8 +648,27 @@ class AgeGroup {
     return 'mọi lứa tuổi';
   }
 
-  /// "Thiếu niên (12–14 tuổi)"; just the range when the name says the same ("Đến 10 tuổi").
-  String get label => name.trim().isEmpty || name.trim().toLowerCase() == range.toLowerCase() ? range : '${name.trim()} ($range)';
+  /// "Thiếu niên (12–14 tuổi)"; just the range when the name says the same ("Đến 10 tuổi", "11-15").
+  String get label => name.trim().isEmpty || _sameWords(name, range) ? range : '${name.trim()} ($range)';
+
+  /// Compares letters and digits only, without diacritics (precomposed or typed as combining marks,
+  /// as some keyboards do) and without the word "tuổi".
+  static bool _sameWords(String a, String b) {
+    String key(String s) {
+      final buf = StringBuffer();
+      for (final ch in s.toLowerCase().split('')) {
+        final i = _viAccented.indexOf(ch);
+        final c = i >= 0 ? _viPlain[i] : ch;
+        if (RegExp(r'[a-z0-9]').hasMatch(c)) buf.write(c);
+      }
+      return buf.toString().replaceAll('tuoi', '');
+    }
+
+    return key(a) == key(b);
+  }
+
+  static const _viAccented = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
+  static const _viPlain = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
 
   @override
   bool operator ==(Object other) =>

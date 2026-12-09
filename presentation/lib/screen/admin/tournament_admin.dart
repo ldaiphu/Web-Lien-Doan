@@ -176,6 +176,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   PickedImage? _logo;
   bool _clearLogo = false;
   bool _saving = false;
+  final _categoryScroll = ScrollController();
 
   List<TextEditingController> get _texts => [
         _name, _date, _category, _location, _decision, _deadline, _description, //
@@ -187,6 +188,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
     for (final c in [..._texts, _days, _search]) {
       c.dispose();
     }
+    _categoryScroll.dispose();
     super.dispose();
   }
 
@@ -837,11 +839,26 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         else ...[
           Text('Bấm vào nội dung để đổi tên, loại (cá nhân / đồng đội), giới tính hoặc lứa tuổi.', style: AppTextStyle.small),
           const SizedBox(height: 8),
+          // a long list scrolls inside its own box, so the form stays short
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: UIColor.fieldLine),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 300),
+              child: Scrollbar(
+                controller: _categoryScroll,
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  controller: _categoryScroll,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 16, 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           for (final (title, team) in const [('Cá nhân', false), ('Đồng đội', true)])
             if (_categories.any((c) => (_kinds[c]?.isTeam ?? false) == team)) ...[
               Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 6),
-                child: Text(title, style: AppTextStyle.label),
+                padding: const EdgeInsets.only(top: 8, bottom: 6),
+                child: Text('$title (${_categories.where((c) => (_kinds[c]?.isTeam ?? false) == team).length})', style: AppTextStyle.label),
               ),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final c in _categories.where((c) => (_kinds[c]?.isTeam ?? false) == team))
@@ -865,6 +882,11 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               ),
               ]),
             ],
+                  ]),
+                ),
+              ),
+            ),
+          ),
         ],
         const SizedBox(height: 6),
         // a plain row: a SwitchListTile would paint under the card's background

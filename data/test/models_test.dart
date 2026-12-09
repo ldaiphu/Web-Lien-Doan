@@ -298,6 +298,10 @@ void main() {
       // a name that only repeats the range is not printed twice ("Đến 10 tuổi (đến 10 tuổi)")
       expect(const AgeGroup('Đến 10 tuổi', maxAge: 10).label, 'đến 10 tuổi');
       expect(const AgeGroup('Nhi đồng', maxAge: 10).label, 'Nhi đồng (đến 10 tuổi)');
+      // the same name typed with combining marks, or with a hyphen and without "tuổi"
+      expect(const AgeGroup('Đến 10 tưỏi', maxAge: 10).label, 'đến 10 tuổi');
+      expect(const AgeGroup('11-15', minAge: 11, maxAge: 15).label, '11–15 tuổi');
+      expect(const AgeGroup('từ 11 đến 15 tuổi', minAge: 11, maxAge: 15).label, 'từ 11 đến 15 tuổi (11–15 tuổi)');
     });
 
     test('an athlete may register one age group up, never down', () {
