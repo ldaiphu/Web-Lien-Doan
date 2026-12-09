@@ -393,16 +393,6 @@ class _MemberProfile extends StatelessWidget {
               ),
             ),
         ]),
-      if (!state.canManageBoard)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            state.canSeeBoardPhone
-                ? 'Lý lịch đầy đủ chỉ hiển thị với Master, Tổng thư ký và Kế toán.'
-                : 'Số điện thoại hiển thị với tài khoản Trưởng CLB trở lên; lý lịch đầy đủ chỉ với Master, Tổng thư ký và Kế toán.',
-            style: AppTextStyle.small,
-          ),
-        ),
     ]);
     return KeyedSubtree(
       key: ValueKey('board-profile:${m.fullName}'),

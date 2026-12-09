@@ -831,7 +831,7 @@ void main() {
     expect(find.textContaining('1970', findRichText: true), findsWidgets);
     expect(find.text('0900 000 001', findRichText: true), findsNothing);
     expect(find.textContaining('Lâm Viên', findRichText: true), findsNothing);
-    expect(find.textContaining('Số điện thoại hiển thị với tài khoản Trưởng CLB trở lên'), findsOneWidget);
+    expect(find.textContaining('chỉ với Master'), findsNothing); // no line about who may see what
     await _closeDialog(tester);
     expect(find.byKey(const ValueKey('board-profile:Nguyễn Chủ Tịch')), findsNothing);
 
