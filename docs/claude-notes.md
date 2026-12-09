@@ -125,6 +125,11 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - Stored in `public-media/club-logos/<club_id>/` and `clubs.logo_path` (check `clubs_logo_path_valid`). RPC `set_club_logo` returns the previous path and the app deletes that file; `club_directory` returns `logo_path`.
   - Storage policies `public_media_club_logo_*` include a SELECT policy, because the storage API deletes with `DELETE … RETURNING`.
   - Shown by `ClubLogo` on the "Liên hệ" card and the club bar (falls back to the initials / the old icon).
+- 2026-12-09: A6 cards (`card_painter.dart`), layout approved by the user from rendered samples.
+  - Name, unit and each category stay on one line: long text gets smaller instead of wrapping.
+  - The tournament title takes at most 3 lines; its first line starts at the middle of the logo and the QR code, never higher.
+  - The athlete's "NỘI DUNG THI ĐẤU" panel sits right below the photo, across the card, instead of resting on the role band. Without the top-right QR, the code goes below the panel, centred.
+  - The user chose to keep the photo on the left with the details beside it.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.

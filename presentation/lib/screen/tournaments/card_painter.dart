@@ -13,8 +13,9 @@ import 'package:ui_kit/ui_kit.dart';
 ///
 /// Layout follows the federation's sample: logo top left, tournament title centred,
 /// QR code top right; the photo (red frame) with name, birth year and unit beside it;
-/// the categories in a framed panel; the role (VẬN ĐỘNG VIÊN…) in the bottom band.
-/// Masters move the details area per tournament ([CardLayout]) so it fits their template.
+/// the categories in a framed panel right below; the role (VẬN ĐỘNG VIÊN…) in the bottom band.
+/// Details are laid out from the top down, each on one line: long text gets smaller instead
+/// of wrapping. Masters move the details area per tournament ([CardLayout]) so it fits their template.
 
 /// Top and bottom edges (mm) of the details area in the default layout.
 const double kCardInfoTop = 35;
@@ -116,12 +117,14 @@ void paintCard(Canvas canvas, Size size, CardData d) {
       );
       canvas.restore();
     }
-    // title between the logo and the QR code (centred on the card when there is no code)
+    // title between the logo and the QR code (centred on the card when there is no code), at most
+    // 3 lines; its first line starts at the middle of the logo and of the code, never higher
     final left = logoRect.right + 2;
     final right = qrTop ? qrRect.left - 2 : kCardWidthMm - left;
-    final height = (l.infoTop - 7).clamp(12.0, 40.0);
-    _fit(d.title.toUpperCase(), UIColor.cardRed, width: right - left, height: height, maxSize: 7.4, maxLines: 4, outline: 0.2)
-        .paint(canvas, Offset(left, 5), boxHeight: height);
+    final top = qrTop && qrRect.center.dy > logoRect.center.dy ? qrRect.center.dy : logoRect.center.dy;
+    final height = (l.infoTop - 2 - top).clamp(8.0, 40.0);
+    _fit(d.title.toUpperCase(), UIColor.cardRed, width: right - left, height: height, maxSize: 7.4, maxLines: 3, outline: 0.2)
+        .paint(canvas, Offset(left, top));
   }
   if (qrTop) _qr(canvas, qrRect, d.qrData!);
 
@@ -147,11 +150,12 @@ void _paintAthlete(Canvas canvas, CardData d, {required bool qrTop}) {
   final photo = Rect.fromLTWH(m, l.infoTop + 2.5, 28, 37.5);
   _portrait(canvas, photo, d.portrait);
 
+  // name, birth year and unit beside the photo, one line each
   final x = photo.right + 4;
   final w = kCardWidthMm - m - x;
   var y = l.infoTop + 2.5;
   y = _label(canvas, 'HỌ VÀ TÊN', x, y, w, TextAlign.left);
-  final name = _fit(d.fullName.trim(), UIColor.cardBlue, width: w, height: 12, maxSize: 5.8, maxLines: 2, align: TextAlign.left);
+  final name = _fit(d.fullName.trim(), UIColor.cardBlue, width: w, height: 7, maxSize: 5.8, align: TextAlign.left);
   name.paint(canvas, Offset(x, y));
   y += name.height + 1.8;
   y = _label(canvas, 'NĂM SINH', x, y, w, TextAlign.left);
@@ -159,27 +163,30 @@ void _paintAthlete(Canvas canvas, CardData d, {required bool qrTop}) {
   year.paint(canvas, Offset(x, y));
   y += year.height + 1.8;
   y = _label(canvas, 'ĐƠN VỊ', x, y, w, TextAlign.left);
-  final club = _fit(d.club.toUpperCase(), UIColor.cardRed, width: w, height: 12, maxSize: 6.4, maxLines: 2, align: TextAlign.left);
+  final club = _fit(d.club.toUpperCase(), UIColor.cardRed, width: w, height: 8, maxSize: 6.4, align: TextAlign.left);
   club.paint(canvas, Offset(x, y));
   y += club.height;
 
-  // categories panel, sized to its content and resting on the role band; without the
-  // top-right QR the code sits at its right
+  // categories panel right below the photo, across the card, one line per category; without
+  // the top-right QR the code comes below the panel
   const pad = 1.6;
+  const qrMin = 12.0;
   final qrBelow = d.qrData != null && !qrTop;
   final top = (y > photo.bottom ? y : photo.bottom) + 3;
   final bottom = l.infoBottom - 1;
-  final right = qrBelow ? kCardWidthMm - m - l.qrSize - 2 : kCardWidthMm - m;
+  final right = kCardWidthMm - m;
   final innerWidth = right - m - 2 * pad;
   final heading = _fit('NỘI DUNG THI ĐẤU', UIColor.cardNavy, width: innerWidth, height: 7, maxSize: 5.4);
-  final lines = d.categories.map((c) => c.trim()).where((c) => c.isNotEmpty).join('\n');
-  final room = bottom - top - 2 * pad - heading.height - 0.8;
-  final list = lines.isEmpty || room < 2
+  final categories = d.categories.map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
+  final room = bottom - top - 2 * pad - heading.height - 0.8 - (qrBelow ? qrMin + 2 : 0);
+  final list = categories.isEmpty || room < 2
       ? null
-      : _fit(lines, UIColor.cardRed, width: innerWidth, height: room, maxSize: 4.2, minSize: 1.8, maxLines: 12);
+      : _fit(categories.join('\n'), UIColor.cardRed,
+          width: innerWidth, height: room, maxSize: 4.2, minSize: 1.8, maxLines: categories.length);
   final content = 2 * pad + heading.height + (list == null ? 0 : 0.8 + list.height);
-  final panelTop = bottom - content > top ? bottom - content : top;
-  final panel = RRect.fromRectAndRadius(Rect.fromLTRB(m, panelTop, right, bottom), const Radius.circular(2.2));
+  final panelTop = top;
+  final panelBottom = top + content < bottom ? top + content : bottom;
+  final panel = RRect.fromRectAndRadius(Rect.fromLTRB(m, panelTop, right, panelBottom), const Radius.circular(2.2));
   canvas.drawRRect(panel, Paint()..color = UIColor.cardPanel);
   canvas.drawRRect(
     panel,
@@ -190,7 +197,10 @@ void _paintAthlete(Canvas canvas, CardData d, {required bool qrTop}) {
   );
   heading.paint(canvas, Offset(m + pad, panelTop + pad));
   list?.paint(canvas, Offset(m + pad, panelTop + pad + heading.height + 0.8));
-  if (qrBelow) _qr(canvas, Rect.fromLTWH(kCardWidthMm - m - l.qrSize, bottom - l.qrSize, l.qrSize, l.qrSize), d.qrData!);
+  if (qrBelow) {
+    final side = (bottom - panelBottom - 2).clamp(qrMin, l.qrSize);
+    _qr(canvas, Rect.fromLTWH((kCardWidthMm - side) / 2, panelBottom + 2, side, side), d.qrData!);
+  }
 }
 
 void _paintOfficial(Canvas canvas, CardData d, {required bool qrTop}) {
@@ -200,11 +210,12 @@ void _paintOfficial(Canvas canvas, CardData d, {required bool qrTop}) {
   _portrait(canvas, photo, d.portrait);
   final w = kCardWidthMm - 2 * m;
   var y = photo.bottom + 2.5;
-  final name = _fit(d.fullName.trim(), UIColor.cardBlue, width: w, height: 13, maxSize: 6.4, maxLines: 2);
+  // name and unit centred below the photo, one line each
+  final name = _fit(d.fullName.trim(), UIColor.cardBlue, width: w, height: 8, maxSize: 6.4);
   name.paint(canvas, Offset(m, y));
   y += name.height + 1.2;
   y = _label(canvas, 'ĐƠN VỊ', m, y, w, TextAlign.center);
-  final club = _fit(d.club.toUpperCase(), UIColor.cardRed, width: w, height: 11, maxSize: 6, maxLines: 2);
+  final club = _fit(d.club.toUpperCase(), UIColor.cardRed, width: w, height: 8, maxSize: 6);
   club.paint(canvas, Offset(m, y));
   y += club.height + 1.5;
   if (d.qrData != null && !qrTop) {
