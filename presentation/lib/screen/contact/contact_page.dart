@@ -293,12 +293,14 @@ class ClubContactCard extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(c.name, style: AppTextStyle.h3),
-              const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                if (c.area != null) AppPill(c.area!),
-                if (!c.listed) const AppPill('Đang ẩn khỏi danh bạ', red: true),
-                if (c.athletes > 0) Text('${c.athletes} võ sinh có hồ sơ', style: AppTextStyle.small),
-              ]),
+              // No member count on the card: the federation does not want it shown.
+              if (c.area != null || !c.listed) ...[
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (c.area != null) AppPill(c.area!),
+                  if (!c.listed) const AppPill('Đang ẩn khỏi danh bạ', red: true),
+                ]),
+              ],
             ]),
           ),
           if (canEdit)
