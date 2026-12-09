@@ -1187,7 +1187,8 @@ class _BackgroundImageButtonState extends State<BackgroundImageButton> {
     PickedImage? img;
     if (!reset) {
       final logo = widget.which == FederationImage.logo;
-      img = await pickImageFile(context, maxWidth: logo ? 800 : 2600, maxHeight: logo ? 800 : 1600);
+      // backgrounds keep up to 3600 px, sharp on large high-density screens (bucket limit 5 MB)
+      img = await pickImageFile(context, maxWidth: logo ? 800 : 3600, maxHeight: logo ? 800 : 2400);
       if (img == null || !mounted) return;
     }
     setState(() => _busy = true);

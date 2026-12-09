@@ -6,10 +6,11 @@ import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/files.dart';
+import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Federation slogan (large, on the right of the home page photo).
+/// Federation slogan (large, next to the home page photo).
 const String kSlogan = 'Tinh thần võ đạo – kết nối câu lạc bộ';
 
 /// Landing page: hero, rotating quick news, news feed, upcoming events and a coach guide,
@@ -34,43 +35,58 @@ class HomePage extends StatelessWidget {
   Widget _content(BuildContext context, AppState state) {
     final pad = contentPadding(context);
     final wide = MediaQuery.sizeOf(context).width >= 1100;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 56),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const _Hero(),
-        Padding(
-          padding: EdgeInsets.fromLTRB(pad, 28, pad, 40),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (state.notice != null) ...[
-                  AppNotice(state.notice!, error: state.noticeIsError, onClose: state.clearNotice),
-                  const SizedBox(height: 18),
-                ],
-                if (wide)
-                  const NewsSection(aside: _Upcoming())
-                else ...const [NewsSection(), SizedBox(height: 24), _Upcoming()],
-                const SizedBox(height: 28),
-                const _CoachGuide(),
-                const SizedBox(height: 28),
-                Text(
-                  '© ${DateTime.now().year} Liên đoàn Karate tỉnh Lâm Đồng · $kSlogan',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyle.small,
-                ),
-              ]),
+    // background below the band, chosen by masters; text outside the cards turns light on a dark one
+    final background = state.federationColor(FederationColor.homeBackground);
+    final dark = UIColor.isDark(background);
+    return ColoredBox(
+      color: background,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 56),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const _Hero(),
+          Padding(
+            padding: EdgeInsets.fromLTRB(pad, state.isMaster ? 14 : 28, pad, 40),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (state.isMaster) ...[
+                    const Align(
+                      alignment: Alignment.centerRight,
+                      child: FederationColorButton(which: FederationColor.homeBackground, label: 'Đổi màu nền'),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  if (state.notice != null) ...[
+                    AppNotice(state.notice!, error: state.noticeIsError, onClose: state.clearNotice),
+                    const SizedBox(height: 18),
+                  ],
+                  if (wide)
+                    NewsSection(aside: const _Upcoming(), onDark: dark)
+                  else ...[NewsSection(onDark: dark), const SizedBox(height: 24), const _Upcoming()],
+                  const SizedBox(height: 28),
+                  const _CoachGuide(),
+                  const SizedBox(height: 28),
+                  Text(
+                    '© ${DateTime.now().year} Liên đoàn Karate tỉnh Lâm Đồng · $kSlogan',
+                    textAlign: TextAlign.center,
+                    style: dark ? AppTextStyle.small.copyWith(color: UIColor.onDarkMuted) : AppTextStyle.small,
+                  ),
+                ]),
+              ),
             ),
           ),
-        ),
-      ]),
+        ]),
+      ),
     );
   }
 }
 
-/// Karate photo (the federation's own upload, else the built-in artwork) with the
-/// federation name, a large slogan filling the right side, quick links and the news ticker.
+/// Black-belt band with the federation name, the slogan, quick links and the news ticker, and the
+/// Karate photo (the federation's own upload, else the built-in artwork) in its own frame: next to
+/// the text on wide screens, above it on narrow ones. Nothing is drawn over the photo, which keeps
+/// its proportions (cropped only when it is very tall).
 class _Hero extends StatelessWidget {
   const _Hero();
 
@@ -80,108 +96,104 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final phone = isPhone(context);
-    final wide = MediaQuery.sizeOf(context).width >= 900;
     final pad = contentPadding(context);
     final hero = state.federation.heroPath;
-    final fallback = Image.asset(asset, fit: BoxFit.cover, alignment: const Alignment(-0.55, 0));
+    // Until the photo arrives, a dark frame of the usual shape keeps the layout from jumping.
+    Widget loading(BuildContext context, Widget child, int? frame, bool sync) =>
+        sync || frame != null ? child : const AspectRatio(aspectRatio: 1.6, child: ColoredBox(color: UIColor.homeBlackSoft));
+    final fallback = Image.asset(asset, width: double.infinity, fit: BoxFit.cover, alignment: const Alignment(-0.55, 0), frameBuilder: loading);
     final image = hero == null
         ? fallback
         : Image.network(
             state.publicImageUrl(hero),
+            width: double.infinity,
             fit: BoxFit.cover,
-            alignment: const Alignment(-0.4, 0),
+            // group photos: keep the heads and the banner when the frame cuts the height
+            alignment: const Alignment(0, -0.3),
+            frameBuilder: loading,
             errorBuilder: (_, _, _) => fallback,
           );
-    final buttons = Wrap(spacing: 10, runSpacing: 10, alignment: wide ? WrapAlignment.end : WrapAlignment.start, children: [
-      AppButton(label: 'Lịch giải đấu', icon: Icons.emoji_events_outlined, onPressed: () => state.go(AppPage.tournaments)),
-      AppOutlineButton(label: 'Thi thăng đai', icon: Icons.workspace_premium_outlined, onPressed: () => state.go(AppPage.exams)),
-      AppOutlineButton(label: 'Tìm câu lạc bộ', icon: Icons.contact_phone_outlined, onPressed: () => state.go(AppPage.contact)),
-      if (!state.hasDataAccess)
-        AppOutlineButton(
-          label: 'Đăng ký tài khoản',
-          icon: Icons.person_add_alt_1_outlined,
-          onPressed: () => showAccessDialog(context, register: true),
-        ),
-    ]);
-    final text = Column(
-      crossAxisAlignment: wide ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(width: 64, height: 4, decoration: BoxDecoration(color: UIColor.red, borderRadius: BorderRadius.circular(2))),
-        const SizedBox(height: 14),
-        _Slogan(phone: phone, wide: wide),
-        SizedBox(height: phone ? 20 : 28),
-        buttons,
-      ],
-    );
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: phone ? 420 : 470),
-      child: Stack(children: [
-        Positioned.fill(child: image),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: wide
-                  ? const LinearGradient(
-                      colors: [UIColor.heroShadeClear, UIColor.heroShadeSoft, UIColor.heroShade],
-                      stops: [0.05, 0.42, 0.75],
-                    )
-                  : const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [UIColor.heroShadeClear, UIColor.heroShadeSoft, UIColor.heroShade],
-                      stops: [0, 0.3, 0.62],
+
+    // black belt unless a master chose another colour; on a light one the name and slogan turn dark
+    final band = state.federationColor(FederationColor.homeBand);
+    final dark = UIColor.isDark(band);
+    return ColoredBox(
+      color: band,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(pad, phone ? 14 : 22, pad, phone ? 18 : 24),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+            child: LayoutBuilder(builder: (context, c) {
+              final split = c.maxWidth >= 980;
+              final textWidth = split ? (c.maxWidth - 40) * 4 / 11 : c.maxWidth;
+              final photo = ClipRRect(
+                borderRadius: BorderRadius.circular(phone ? 12 : 16),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: split ? 600 : (phone ? 380 : 460)),
+                  child: image,
+                ),
+              );
+              final buttons = Wrap(spacing: 10, runSpacing: 10, children: [
+                AppButton(label: 'Lịch giải đấu', icon: Icons.emoji_events_outlined, onPressed: () => state.go(AppPage.tournaments)),
+                AppOutlineButton(label: 'Thi thăng đai', icon: Icons.workspace_premium_outlined, onPressed: () => state.go(AppPage.exams)),
+                AppOutlineButton(label: 'Tìm câu lạc bộ', icon: Icons.contact_phone_outlined, onPressed: () => state.go(AppPage.contact)),
+                if (!state.hasDataAccess)
+                  AppOutlineButton(
+                    label: 'Đăng ký tài khoản',
+                    icon: Icons.person_add_alt_1_outlined,
+                    onPressed: () => showAccessDialog(context, register: true),
+                  ),
+              ]);
+              final text = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                _Slogan(size: (textWidth / 8.8).clamp(phone ? 30.0 : 34.0, 64.0), onDark: dark),
+                SizedBox(height: phone ? 20 : 28),
+                buttons,
+              ]);
+              // masters change the photo and the band colour from just below the photo
+              final masterTools = Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: const [
+                BackgroundImageButton(which: FederationImage.hero, label: 'Đổi ảnh nền'),
+                FederationColorButton(which: FederationColor.homeBand),
+              ]);
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _FederationTitle(onDark: dark),
+                SizedBox(height: phone ? 18 : 28),
+                if (split)
+                  Row(children: [
+                    Expanded(flex: 4, child: text),
+                    const SizedBox(width: 40),
+                    Expanded(
+                      flex: 7,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        photo,
+                        if (state.isMaster) ...[const SizedBox(height: 10), masterTools],
+                      ]),
                     ),
-            ),
+                  ])
+                else ...[
+                  photo,
+                  if (state.isMaster) ...[const SizedBox(height: 10), Align(alignment: Alignment.centerRight, child: masterTools)],
+                  SizedBox(height: phone ? 20 : 26),
+                  text,
+                ],
+                SizedBox(height: phone ? 22 : 30),
+                const _NewsTicker(),
+              ]);
+            }),
           ),
         ),
-        // keeps the federation name readable on any photo
-        const Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 190,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [UIColor.heroShadeTop, UIColor.heroShadeClear],
-              ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(pad, phone ? 14 : 22, pad, 18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (state.isMaster) ...[
-              const Align(
-                alignment: Alignment.centerRight,
-                child: BackgroundImageButton(which: FederationImage.hero, label: 'Đổi ảnh nền'),
-              ),
-              const SizedBox(height: 10),
-            ],
-            const _FederationTitle(),
-            SizedBox(height: phone ? 96 : 34),
-            if (wide)
-              Row(children: [
-                const Spacer(flex: 4),
-                Expanded(flex: 6, child: text),
-              ])
-            else
-              text,
-            SizedBox(height: phone ? 24 : 40),
-            const _NewsTicker(),
-          ]),
-        ),
-      ]),
+      ),
     );
   }
 }
 
 /// "LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG", large and centred at the top of the home page, with the logo.
 class _FederationTitle extends StatelessWidget {
-  const _FederationTitle();
+  /// White on a dark band, black on a light one.
+  final bool onDark;
+
+  const _FederationTitle({required this.onDark});
 
   @override
   Widget build(BuildContext context) {
@@ -195,34 +207,52 @@ class _FederationTitle extends StatelessWidget {
         child: Text(
           phone ? 'LIÊN ĐOÀN KARATE\nTỈNH LÂM ĐỒNG' : 'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG',
           textAlign: TextAlign.center,
-          style: AppTextStyle.heroTitle.copyWith(fontSize: size),
+          style: onDark
+              ? AppTextStyle.heroTitle.copyWith(fontSize: size)
+              : AppTextStyle.heroTitle.copyWith(fontSize: size, color: UIColor.boardBlack, shadows: const []),
         ),
       ),
     ]);
   }
 }
 
-/// The slogan in large type, on two lines ("TINH THẦN VÕ ĐẠO" / "KẾT NỐI CÂU LẠC BỘ").
+/// The slogan in large display type: "TINH THẦN VÕ ĐẠO" in white, then "KẾT NỐI CÂU LẠC BỘ"
+/// in white on a slanted red band, like a belt. Left-aligned, [size] fitted to its column.
 class _Slogan extends StatelessWidget {
-  final bool phone;
-  final bool wide;
+  final double size;
 
-  const _Slogan({required this.phone, required this.wide});
+  /// The first line is white on a dark band, black on a light one (the red band keeps white).
+  final bool onDark;
+
+  const _Slogan({required this.size, required this.onDark});
 
   @override
   Widget build(BuildContext context) {
     final lines = kSlogan.toUpperCase().split(' – ');
-    final width = MediaQuery.sizeOf(context).width;
-    final size = phone ? 30.0 : (width >= 1300 ? 56.0 : (width >= 1000 ? 48.0 : 40.0));
-    return Text.rich(
-      TextSpan(children: [
-        for (final (i, l) in lines.indexed)
-          TextSpan(
-            text: i == 0 ? l : '\n$l',
-            style: AppTextStyle.heroSlogan.copyWith(fontSize: size, color: i == 0 ? UIColor.white : UIColor.focus),
-          ),
-      ]),
-      textAlign: wide ? TextAlign.right : TextAlign.left,
+    final style = AppTextStyle.heroSlogan.copyWith(fontSize: size);
+    final first = onDark ? style : style.copyWith(color: UIColor.boardBlack, shadows: const []);
+    // The band leans like a brush stroke; the text inside stays upright.
+    final band = Transform(
+      transform: Matrix4.skewX(-0.2),
+      alignment: Alignment.center,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: size * 0.3, vertical: size * 0.04),
+        color: UIColor.homeRed,
+        child: Transform(
+          transform: Matrix4.skewX(0.2),
+          alignment: Alignment.center,
+          child: Text(lines.last, style: style.copyWith(shadows: const [])),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(lines.first, style: first),
+        // the slant pushes the band's lower left corner out: keep it inside the column
+        if (lines.length > 1) ...[SizedBox(height: size * 0.12), Padding(padding: EdgeInsets.only(left: size * 0.14), child: band)],
+      ],
     );
   }
 }
@@ -368,7 +398,7 @@ class _NewsTickerState extends State<_NewsTicker> {
               child: Row(children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(color: UIColor.red, borderRadius: BorderRadius.circular(8)),
+                  decoration: BoxDecoration(color: UIColor.homeRed, borderRadius: BorderRadius.circular(8)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     const Icon(Icons.campaign_rounded, size: 15, color: UIColor.white),
                     const SizedBox(width: 5),
@@ -423,7 +453,11 @@ class _Upcoming extends StatelessWidget {
     return AppPanel(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const AppSectionHeader(title: 'Lịch sắp tới', note: 'Giải đấu và kỳ thi theo quyết định của liên đoàn.'),
+        AppSectionHeader(
+          title: 'Lịch sắp tới',
+          titleStyle: AppTextStyle.homeSection,
+          note: 'Giải đấu và kỳ thi theo quyết định của liên đoàn.',
+        ),
         const SizedBox(height: 8),
         if (items.isEmpty)
           const AppEmptyState(icon: Icons.event_available_outlined, title: 'Chưa có lịch mới', message: 'Lịch giải đấu và thi đai sẽ hiển thị tại đây.')
@@ -494,11 +528,11 @@ class _CoachGuide extends StatelessWidget {
     final phone = isPhone(context);
     return Container(
       padding: EdgeInsets.all(phone ? 20 : 28),
-      decoration: BoxDecoration(color: UIColor.sidebar, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: UIColor.boardBlack, borderRadius: BorderRadius.circular(16)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('DÀNH CHO HUẤN LUYỆN VIÊN', style: AppTextStyle.eyebrow.copyWith(color: UIColor.brandRing)),
+        Text('DÀNH CHO HUẤN LUYỆN VIÊN', style: AppTextStyle.eyebrow.copyWith(color: UIColor.boardGold)),
         const SizedBox(height: 8),
-        Text('Quản lý câu lạc bộ trực tuyến', style: AppTextStyle.h2.copyWith(color: UIColor.white, fontSize: 22)),
+        Text('QUẢN LÝ CÂU LẠC BỘ TRỰC TUYẾN', style: AppTextStyle.display(phone ? 24 : 30, UIColor.white)),
         const SizedBox(height: 20),
         LayoutBuilder(builder: (context, c) {
           final columns = c.maxWidth >= 1000 ? 4 : (c.maxWidth >= 560 ? 2 : 1);
@@ -511,8 +545,8 @@ class _CoachGuide extends StatelessWidget {
                   Container(
                     width: 40,
                     height: 40,
-                    decoration: BoxDecoration(color: UIColor.sidebarActive, borderRadius: BorderRadius.circular(11)),
-                    child: Icon(icon, size: 20, color: UIColor.brandRing),
+                    decoration: BoxDecoration(color: UIColor.homeRed, borderRadius: BorderRadius.circular(11)),
+                    child: Icon(icon, size: 20, color: UIColor.white),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

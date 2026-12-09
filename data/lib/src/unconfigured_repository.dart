@@ -94,7 +94,7 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveZaloBusiness(String? number) => _fail();
 
   @override
-  Future<void> saveContactPageColor(String? hex) => _fail();
+  Future<void> saveFederationColor(FederationColor which, String? hex) => _fail();
   @override
   Future<List<HeadClub>> myHeadClubs() async => const [];
   @override

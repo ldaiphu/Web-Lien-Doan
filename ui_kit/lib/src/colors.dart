@@ -93,13 +93,10 @@ class UIColor {
   static const boardGold = Color(0xFFD9A93A);
   static const boardGoldSoft = Color(0xFFFFF6E0);
 
-  // home page in the Karate style: black-belt shades over the photo, red and gold
+  // Karate style: black-belt shades (over club card photos), red and gold
   static const homeShade = Color(0xE615181A);
   static const homeShadeSoft = Color(0x7315181A);
-  static const homeShadeClear = Color(0x0015181A);
-  static const homeShadeTop = Color(0xB315181A);
   static const homeRed = Color(0xFFD52B1E);
-  static const homeSun = Color(0xCCB0241C);
   static const homeBlackSoft = Color(0xFF23282B);
   static const homeLine = Color(0x33FFFFFF);
 
@@ -134,8 +131,9 @@ class UIColor {
   static const verifySlateSoft = Color(0xFFE9EDF6);
   static const verifyCheck = Color(0x4D2E9E57);
 
-  // "Liên hệ" page: background presets a master picks from (any #RRGGBB can be typed too)
-  static const contactPresets = <Color>[
+  // background presets a master picks from for the "Liên hệ" page and the home page
+  // (any #RRGGBB can be typed too)
+  static const backgroundPresets = <Color>[
     page,
     Color(0xFFFBF3E4), // rice paper
     Color(0xFFFCE9E6), // red tint

@@ -610,6 +610,15 @@ void main() {
       expect(f.logoPath, 'brand/logo.png');
       expect(f.toJson().containsKey('logo_path'), isFalse);
       expect(FederationInfo.fromJson({'contact_bg_color': '#1D3A40'}).contactBgColor, '#1D3A40');
+      final colors = FederationInfo.fromJson({'zalo_business': '0900', 'home_band_color': '#15181A', 'home_bg_color': '#FBF3E4'});
+      expect(colors.colorOf(FederationColor.homeBand), '#15181A');
+      expect(colors.colorOf(FederationColor.homeBackground), '#FBF3E4');
+      expect(colors.colorOf(FederationColor.contactPage), isNull);
+      final changed = colors.withColor(FederationColor.homeBand, null);
+      expect(changed.homeBandColor, isNull);
+      expect(changed.homeBgColor, '#FBF3E4'); // the others are kept
+      expect(changed.zaloBusiness, '0900');
+      expect(FederationColor.homeBackground.column, 'home_bg_color');
       expect(f.contactBgColor, isNull);
       final t = Tournament.fromJson({
         'id': 't',

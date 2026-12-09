@@ -34,3 +34,7 @@ flutter:
     - family: paytone_one
       fonts:
         - asset: assets/fonts/paytone_one_regular.ttf
+    # Strong condensed display face of the home page (Anton, Vietnamese included).
+    - family: anton
+      fonts:
+        - asset: assets/fonts/anton_regular.ttf

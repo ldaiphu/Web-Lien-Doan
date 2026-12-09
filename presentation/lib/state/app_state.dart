@@ -1267,11 +1267,20 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveZaloBusiness(String? number) => _run(() => repo.saveZaloBusiness(number));
 
-  /// Background of the "Liên hệ" page chosen by a master; null restores the default.
-  Future<void> saveContactPageColor(Color? color) => _run(() => repo.saveContactPageColor(color == null ? null : UIColor.toHex(color)));
+  /// A background colour chosen by a master; null restores the default.
+  Future<void> saveFederationColor(FederationColor which, Color? color) =>
+      _run(() => repo.saveFederationColor(which, color == null ? null : UIColor.toHex(color)));
 
-  /// Background of the "Liên hệ" page: the master's colour, else the site's page colour.
-  Color get contactPageColor => UIColor.fromHex(federation.contactBgColor) ?? UIColor.page;
+  /// The colour shown for [which]: the master's choice, else the default.
+  Color federationColor(FederationColor which) => UIColor.fromHex(federation.colorOf(which)) ?? defaultFederationColor(which);
+
+  static Color defaultFederationColor(FederationColor which) => switch (which) {
+        FederationColor.homeBand => UIColor.boardBlack,
+        FederationColor.contactPage || FederationColor.homeBackground => UIColor.page,
+      };
+
+  /// Background of the "Liên hệ" page.
+  Color get contactPageColor => federationColor(FederationColor.contactPage);
 
   /// Federation logo: the master's upload, else null (the bundled asset).
   String? get logoUrl => federation.logoPath == null ? null : repo.publicImageUrl(federation.logoPath!);

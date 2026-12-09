@@ -15,6 +15,7 @@ import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/widgets/club_logo.dart';
+import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -67,7 +68,8 @@ void main() {
   testWidgets('home page: federation name, news, upcoming events and every sidebar link', (tester) async {
     await _pump(tester, FakeRepository());
     expect(find.text('LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG'), findsWidgets);
-    expect(find.text('TINH THẦN VÕ ĐẠO\nKẾT NỐI CÂU LẠC BỘ'), findsOneWidget);
+    expect(find.text('TINH THẦN VÕ ĐẠO'), findsOneWidget);
+    expect(find.text('KẾT NỐI CÂU LẠC BỘ'), findsOneWidget);
     expect(find.text('Thông báo kỳ thi thăng đai quý I'), findsOneWidget);
     expect(find.text('Tập huấn trọng tài tháng 12'), findsOneWidget);
     // News filter: "Tin tức" heading, no "Thông báo" chip.
@@ -447,11 +449,11 @@ void main() {
     expect(photo, findsNothing);
 
     // only masters change the page colour
-    await expectLater(state.saveContactPageColor(UIColor.boardBlack), throwsA(isA<AppException>()));
+    await expectLater(state.saveFederationColor(FederationColor.contactPage, UIColor.boardBlack), throwsA(isA<AppException>()));
     await state.signOut();
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
-    final darkRed = UIColor.contactPresets[8];
-    await state.saveContactPageColor(darkRed);
+    final darkRed = UIColor.backgroundPresets[8];
+    await state.saveFederationColor(FederationColor.contactPage, darkRed);
     await tester.pumpAndSettle();
     expect(repo.federation.contactBgColor, '#7A1712');
     await _openNav(tester, 'Liên hệ');
@@ -459,10 +461,51 @@ void main() {
     expect(box, findsOneWidget);
     // dark background: the page title turns white
     expect(tester.widget<Text>(find.descendant(of: box, matching: find.text('Liên hệ')).first).style?.color, UIColor.onDark);
-    await state.saveContactPageColor(null);
+    await state.saveFederationColor(FederationColor.contactPage, null);
     await tester.pumpAndSettle();
     expect(repo.federation.contactBgColor, isNull);
     expect(state.contactPageColor, UIColor.page);
+  });
+
+  testWidgets('a master recolours the home band and the part below it with the "Đổi màu" buttons', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    expect(find.byType(FederationColorButton), findsNothing); // visitors see no buttons
+    expect(find.byWidgetPredicate((w) => w is ColoredBox && w.color == UIColor.boardBlack), findsWidgets); // default band
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Trang chủ');
+    expect(find.byType(FederationColorButton), findsNWidgets(2));
+    expect(find.text('Đổi màu nền'), findsOneWidget);
+
+    // the band: pick the light "rice paper" preset in the dialog and save
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đổi màu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Màu dải đầu trang chủ'), findsOneWidget);
+    final light = UIColor.backgroundPresets[1];
+    await tester.tap(find.byTooltip(UIColor.toHex(light)));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Lưu màu'));
+    await tester.pumpAndSettle();
+    expect(repo.federation.homeBandColor, UIColor.toHex(light));
+    expect(find.text('Màu dải đầu trang chủ'), findsNothing); // dialog closed
+    final band = find.byWidgetPredicate((w) => w is ColoredBox && w.color == light);
+    expect(band, findsOneWidget);
+    // light band: the federation name turns dark
+    expect(tester.widget<Text>(find.descendant(of: band, matching: find.text('LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG'))).style?.color, UIColor.boardBlack);
+
+    // below the band: a dark colour turns the news title light
+    final navy = UIColor.backgroundPresets[9];
+    await state.saveFederationColor(FederationColor.homeBackground, navy);
+    await tester.pumpAndSettle();
+    expect(repo.federation.homeBgColor, '#14284B');
+    expect(tester.widget<Text>(find.text('Tin tức')).style?.color, UIColor.onDark);
+    expect(repo.federation.homeBandColor, UIColor.toHex(light)); // the other colour is kept
+
+    // a bad code is refused
+    await expectLater(repo.saveFederationColor(FederationColor.homeBand, 'red'), throwsA(isA<AppException>()));
+    await state.saveFederationColor(FederationColor.homeBand, null);
+    await tester.pumpAndSettle();
+    expect(state.federationColor(FederationColor.homeBand), UIColor.boardBlack);
   });
 
   testWidgets('a club picks its training weekdays and 24-hour times', (tester) async {

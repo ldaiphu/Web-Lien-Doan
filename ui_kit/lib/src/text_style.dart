@@ -7,6 +7,9 @@ const String kFontFamily = 'be_vietnam_pro';
 /// Display face of the athlete / official cards (Paytone One, Vietnamese included).
 const String kCardFontFamily = 'paytone_one';
 
+/// Strong condensed display face of the home page (Anton, Vietnamese included).
+const String kDisplayFontFamily = 'anton';
+
 /// Path to use in `ThemeData(fontFamily: ...)`.
 const String kThemeFontFamily = 'packages/ui_kit/$kFontFamily';
 
@@ -31,8 +34,22 @@ class AppTextStyle {
   /// Section title.
   static TextStyle get h2 => _base(18, FontWeight.w700, UIColor.ink, height: 1.3, spacing: -0.4);
 
-  /// "Tin tức" heading on the home page: [h2] 15% larger.
-  static TextStyle get newsTitle => _base(20.7, FontWeight.w700, UIColor.ink, height: 1.3, spacing: -0.4);
+  /// Home page display type (Anton, one weight): titles in the Karate style.
+  static TextStyle display(double size, Color color, {double height = 1.2, double spacing = 0.8}) => TextStyle(
+        fontFamily: kDisplayFontFamily,
+        package: 'ui_kit',
+        fontSize: size,
+        fontWeight: FontWeight.w400,
+        color: color,
+        height: height,
+        letterSpacing: spacing,
+      );
+
+  /// Section titles on the home page ("LỊCH SẮP TỚI", "DÀNH CHO HUẤN LUYỆN VIÊN").
+  static TextStyle get homeSection => display(24, UIColor.boardBlack);
+
+  /// "Tin tức" heading on the home page: [homeSection] 15% larger.
+  static TextStyle get newsTitle => display(27.6, UIColor.boardBlack);
 
   /// Card / dialog title.
   static TextStyle get h3 => _base(15, FontWeight.w700, UIColor.ink, height: 1.35);
@@ -96,7 +113,9 @@ class AppTextStyle {
       );
 
   /// Big slogan over the home page photo.
-  static TextStyle get heroSlogan => _base(44, FontWeight.w800, UIColor.white, height: 1.18, spacing: 1);
+  static TextStyle get heroSlogan => display(56, UIColor.white, height: 1.25, spacing: 1.5).copyWith(
+        shadows: const [Shadow(color: UIColor.homeShade, blurRadius: 18, offset: Offset(0, 3))],
+      );
 
   /// Group buttons of the executive board ("CHỦ TỊCH LIÊN ĐOÀN" …).
   static TextStyle get boardButton => _base(14, FontWeight.w800, UIColor.white, height: 1.25, spacing: 1.1);
@@ -106,7 +125,7 @@ class AppTextStyle {
   static TextStyle get clubBarSub => _base(13.75, FontWeight.w400, UIColor.textMuted, height: 1.45);
 
   /// Federation name centred at the top of the home page.
-  static TextStyle get heroTitle => _base(40, FontWeight.w900, UIColor.white, height: 1.15, spacing: 1.2).copyWith(
-        shadows: const [Shadow(color: UIColor.heroShade, blurRadius: 14, offset: Offset(0, 2))],
+  static TextStyle get heroTitle => display(40, UIColor.white, height: 1.25, spacing: 2.4).copyWith(
+        shadows: const [Shadow(color: UIColor.homeShade, blurRadius: 14, offset: Offset(0, 2))],
       );
 }

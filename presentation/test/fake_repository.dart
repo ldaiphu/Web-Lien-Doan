@@ -798,6 +798,8 @@ class FakeRepository implements LienDoanRepository {
       boardBgPath: federationImages[FederationImage.boardBackground],
       zaloBusiness: federation.zaloBusiness,
       contactBgColor: federation.contactBgColor,
+      homeBandColor: federation.homeBandColor,
+      homeBgColor: federation.homeBgColor,
     );
   }
 
@@ -815,28 +817,19 @@ class FakeRepository implements LienDoanRepository {
       boardBgPath: federation.boardBgPath,
       zaloBusiness: number,
       contactBgColor: federation.contactBgColor,
+      homeBandColor: federation.homeBandColor,
+      homeBgColor: federation.homeBgColor,
     );
   }
 
   @override
-  Future<void> saveContactPageColor(String? hex) async {
-    // federation_info_admin_update (is_admin) and federation_info_contact_bg_color_valid
+  Future<void> saveFederationColor(FederationColor which, String? hex) async {
+    // federation_info_admin_update (is_admin) and the federation_info_*_color_valid checks
     if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     if (hex != null && !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(hex)) {
       throw const AppException('Mã màu chưa đúng: dùng dạng #RRGGBB, ví dụ #1D3A40.');
     }
-    federation = FederationInfo(
-      officeName: federation.officeName,
-      address: federation.address,
-      phone: federation.phone,
-      email: federation.email,
-      zalo: federation.zalo,
-      heroPath: federation.heroPath,
-      logoPath: federation.logoPath,
-      boardBgPath: federation.boardBgPath,
-      zaloBusiness: federation.zaloBusiness,
-      contactBgColor: hex,
-    );
+    federation = federation.withColor(which, hex);
   }
 
   // ---------------------------------------------------------------- Trưởng CLB of several clubs

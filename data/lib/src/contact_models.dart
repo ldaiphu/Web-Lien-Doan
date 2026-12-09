@@ -248,6 +248,22 @@ class ClubContact {
       );
 }
 
+/// Background colours masters choose, each a `#RRGGBB` column of `federation_info`.
+enum FederationColor {
+  /// The "Liên hệ" page.
+  contactPage('contact_bg_color'),
+
+  /// The home page band with the federation name, the slogan and the photo.
+  homeBand('home_band_color'),
+
+  /// The home page below that band (news, schedule, coach guide).
+  homeBackground('home_bg_color');
+
+  final String column;
+
+  const FederationColor(this.column);
+}
+
 /// The federation office (a single row).
 class FederationInfo {
   final String? officeName;
@@ -280,6 +296,10 @@ class FederationInfo {
 
   /// Background colour of the "Liên hệ" page as `#RRGGBB`, chosen by masters; null = the default.
   final String? contactBgColor;
+
+  /// Home page band at the top (name, slogan, photo) and the part below it; `#RRGGBB`, null = default.
+  final String? homeBandColor;
+  final String? homeBgColor;
   final DateTime? updatedAt;
 
   const FederationInfo({
@@ -299,6 +319,8 @@ class FederationInfo {
     this.boardBgPath,
     this.zaloBusiness,
     this.contactBgColor,
+    this.homeBandColor,
+    this.homeBgColor,
     this.updatedAt,
   });
 
@@ -321,6 +343,8 @@ class FederationInfo {
         boardBgPath: _blank(j['board_bg_path']),
         zaloBusiness: _blank(j['zalo_business']),
         contactBgColor: _blank(j['contact_bg_color']),
+        homeBandColor: _blank(j['home_band_color']),
+        homeBgColor: _blank(j['home_bg_color']),
         updatedAt: _date(j['updated_at']),
       );
 
@@ -348,6 +372,36 @@ class FederationInfo {
       facebookUrl == null &&
       websiteUrl == null &&
       zalo == null;
+
+  /// The `#RRGGBB` a master chose for [which], null = the default.
+  String? colorOf(FederationColor which) => switch (which) {
+        FederationColor.contactPage => contactBgColor,
+        FederationColor.homeBand => homeBandColor,
+        FederationColor.homeBackground => homeBgColor,
+      };
+
+  /// Same info with [which] set to [hex] (null: back to the default).
+  FederationInfo withColor(FederationColor which, String? hex) => FederationInfo(
+        officeName: officeName,
+        address: address,
+        phone: phone,
+        email: email,
+        workingHours: workingHours,
+        mapUrl: mapUrl,
+        facebookUrl: facebookUrl,
+        websiteUrl: websiteUrl,
+        zalo: zalo,
+        signerName: signerName,
+        signerTitle: signerTitle,
+        heroPath: heroPath,
+        logoPath: logoPath,
+        boardBgPath: boardBgPath,
+        zaloBusiness: zaloBusiness,
+        contactBgColor: which == FederationColor.contactPage ? hex : contactBgColor,
+        homeBandColor: which == FederationColor.homeBand ? hex : homeBandColor,
+        homeBgColor: which == FederationColor.homeBackground ? hex : homeBgColor,
+        updatedAt: updatedAt,
+      );
 
   /// Fanpage, Zalo or phone: something a visitor can use to ask for a coach code.
   bool get hasContactChannel => facebookUrl != null || zalo != null || phone != null || email != null;

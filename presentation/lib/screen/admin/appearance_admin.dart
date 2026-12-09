@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/files.dart';
+import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -64,7 +65,7 @@ class AppearanceAdmin extends StatelessWidget {
         ),
         item(
           'Ảnh nền trang chủ',
-          'Ảnh ngang, tối thiểu 1600 px chiều rộng.',
+          'Ảnh ngang, nên rộng từ 2400 px: dùng ảnh gốc, ảnh gửi qua Zalo bị nén nên hiện mờ.',
           preview(f.heroPath, fallbackAsset: 'assets/images/home_hero.jpg'),
           const BackgroundImageButton(which: FederationImage.hero, label: 'Đổi ảnh nền'),
         ),
@@ -87,133 +88,37 @@ class AppearanceAdmin extends StatelessWidget {
         ),
       ]),
       const SizedBox(height: 24),
-      const _ContactPageColor(),
+      const _SiteColors(),
       const SizedBox(height: 24),
       const _ZaloBusiness(),
     ]);
   }
 }
 
-/// Background colour of the "Liên hệ" page: a preset or any #RRGGBB the master types.
-class _ContactPageColor extends StatefulWidget {
-  const _ContactPageColor();
+/// Background colours of the site: the "Liên hệ" page and the two parts of the home page.
+class _SiteColors extends StatelessWidget {
+  const _SiteColors();
 
   @override
-  State<_ContactPageColor> createState() => _ContactPageColorState();
-}
-
-class _ContactPageColorState extends State<_ContactPageColor> {
-  late final _hex = TextEditingController(text: UIColor.toHex(AppScope.read(context).contactPageColor));
-
-  /// Colour being tried, not saved yet (null: the saved one).
-  Color? _draft;
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _hex.dispose();
-    super.dispose();
-  }
-
-  void _try(Color c) => setState(() {
-        _draft = c;
-        _hex.text = UIColor.toHex(c);
-      });
-
-  Future<void> _save(Color? c) async {
-    setState(() => _saving = true);
-    final ok = await runWithFeedback(
-      context,
-      () => AppScope.read(context).saveContactPageColor(c),
-      success: c == null ? 'Trang Liên hệ đã về màu nền mặc định.' : 'Đã đổi màu nền trang Liên hệ.',
-    );
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      if (ok) {
-        _draft = null;
-        _hex.text = UIColor.toHex(AppScope.read(context).contactPageColor);
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final saved = state.contactPageColor;
-    final shown = _draft ?? saved;
-    final dark = UIColor.isDark(shown);
-    final typed = UIColor.fromHex(_hex.text);
-
-    Widget swatch(Color c) {
-      final selected = c.toARGB32() == shown.toARGB32();
-      return Tooltip(
-        message: UIColor.toHex(c),
-        child: InkWell(
-          onTap: () => _try(c),
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: c,
-              shape: BoxShape.circle,
-              border: Border.all(color: selected ? UIColor.red : UIColor.fieldLine, width: selected ? 3 : 1),
-            ),
+  Widget build(BuildContext context) => AppPanel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Màu nền', style: AppTextStyle.h3),
+          const SizedBox(height: 4),
+          Text(
+            'Chọn màu có sẵn hoặc nhập mã màu bất kỳ (#RRGGBB). Trên nền tối, tiêu đề và ghi chú tự chuyển sang chữ trắng. '
+            'Hai màu của trang chủ cũng đổi được bằng nút "Đổi màu" ngay trên trang chủ.',
+            style: AppTextStyle.small,
           ),
-        ),
+          for (final which in FederationColor.values) ...[
+            const SizedBox(height: 18),
+            const Divider(height: 1, color: UIColor.lineSoft),
+            const SizedBox(height: 14),
+            Text(which.label, style: AppTextStyle.label),
+            const SizedBox(height: 10),
+            FederationColorEditor(which: which),
+          ],
+        ]),
       );
-    }
-
-    return AppPanel(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Màu nền trang Liên hệ', style: AppTextStyle.h3),
-        const SizedBox(height: 4),
-        Text(
-          'Chọn một màu có sẵn hoặc nhập mã màu bất kỳ (#RRGGBB). Trên nền tối, tiêu đề và ghi chú của trang tự chuyển sang chữ trắng.',
-          style: AppTextStyle.small,
-        ),
-        const SizedBox(height: 14),
-        Wrap(spacing: 10, runSpacing: 10, children: [for (final c in UIColor.contactPresets) swatch(c)]),
-        const SizedBox(height: 14),
-        Wrap(spacing: 14, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          // what the page title will look like
-          Container(
-            width: 220,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(color: shown, borderRadius: BorderRadius.circular(10), border: Border.all(color: UIColor.fieldLine)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text('Liên hệ', style: AppTextStyle.h2.copyWith(color: dark ? UIColor.onDark : null)),
-              Text('Danh bạ câu lạc bộ', style: AppTextStyle.small.copyWith(color: dark ? UIColor.onDarkMuted : null)),
-            ]),
-          ),
-          SizedBox(
-            width: 160,
-            child: AppTextField(
-              controller: _hex,
-              maxLength: 7,
-              hint: '#1D3A40',
-              onChanged: (v) {
-                final c = UIColor.fromHex(v);
-                setState(() => _draft = c ?? _draft);
-              },
-            ),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          AppButton(
-            label: 'Lưu màu nền',
-            icon: Icons.check_rounded,
-            loading: _saving,
-            onPressed: _saving || typed == null || typed.toARGB32() == saved.toARGB32() ? null : () => _save(typed),
-          ),
-          if (state.federation.contactBgColor != null)
-            AppOutlineButton(label: 'Về mặc định', danger: true, onPressed: _saving ? null : () => _save(null)),
-        ]),
-      ]),
-    );
-  }
 }
 
 /// The federation's business Zalo (Zalo OA) and the staff Zalo numbers it reaches.

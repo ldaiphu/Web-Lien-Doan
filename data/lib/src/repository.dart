@@ -250,8 +250,8 @@ abstract class LienDoanRepository {
   /// Business Zalo number for notices, null clears.
   Future<void> saveZaloBusiness(String? number);
 
-  /// Background colour of the "Liên hệ" page (`#RRGGBB`, null = default); masters only.
-  Future<void> saveContactPageColor(String? hex);
+  /// A background colour of the site (`#RRGGBB`, null = default); masters only.
+  Future<void> saveFederationColor(FederationColor which, String? hex);
 
   // Trưởng CLB of several clubs (one club at a time)
 
@@ -1156,8 +1156,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       }).eq('id', 1));
 
   @override
-  Future<void> saveContactPageColor(String? hex) => _guard(() => _db.from('federation_info').update({
-        'contact_bg_color': hex,
+  Future<void> saveFederationColor(FederationColor which, String? hex) => _guard(() => _db.from('federation_info').update({
+        which.column: hex,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', 1));
 

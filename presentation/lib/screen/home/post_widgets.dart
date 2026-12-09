@@ -69,7 +69,10 @@ class NewsSection extends StatefulWidget {
   /// Shown to the right of the feed (wide screens), its top edge level with the feed's first card.
   final Widget? aside;
 
-  const NewsSection({super.key, this.aside});
+  /// The home background is dark: light title and note.
+  final bool onDark;
+
+  const NewsSection({super.key, this.aside, this.onDark = false});
 
   @override
   State<NewsSection> createState() => _NewsSectionState();
@@ -139,6 +142,7 @@ class _NewsSectionState extends State<NewsSection> {
     ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
+        onDark: widget.onDark,
         title: 'Tin tức',
         titleStyle: AppTextStyle.newsTitle,
         note: 'Sự kiện hằng tháng, giải đấu và các kỳ thi thăng đai của liên đoàn.',
