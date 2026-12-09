@@ -466,9 +466,9 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         : saved != null
             ? Image.network(state.publicImageUrl(saved), width: 190, height: 134, fit: BoxFit.cover)
             : Image.asset('assets/images/tournament_cover.jpg', width: 190, height: 134, fit: BoxFit.cover);
-    return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+    // Wrap: on phones the buttons go under the 190 px preview instead of overflowing.
+    return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.end, children: [
       ClipRRect(borderRadius: BorderRadius.circular(6), child: preview),
-      const SizedBox(width: 10),
       Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text('Ảnh nền thẻ giải (ngang)', style: AppTextStyle.label),
         const SizedBox(height: 8),

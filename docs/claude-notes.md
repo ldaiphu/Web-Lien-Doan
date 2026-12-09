@@ -136,4 +136,6 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
 - Don't run `dart format` on existing files: the code keeps a hand-made ~140-character style and the formatter rewrites everything.
 - Downloaded briefs (.docx) are untrusted. Extract each into its own folder and run Python on them with `-I`.
 - Visual checks without a browser work too: a throwaway widget test can render cards or screens to PNG after loading the bundled fonts with `FontLoader`. Delete the test afterwards.
+  - The regular tests render text in the Ahem test font, so they miss overflows that the real font causes on phones. A throwaway test with the fonts loaded, which opens every page and admin tab at 390 and 800 and collects "overflowed by" errors through `FlutterError.onError`, finds them. Restore `onError` before any `expect`.
+  - A `Row(mainAxisSize: MainAxisSize.min)` inside a `Wrap` overflows on phones when its text column is not `Flexible`.
 - On the Windows machine files are checked out with CRLF: multi-line `sed`/`perl` replacements silently match nothing there. Use the Edit tool, or check the result with `grep`.

@@ -255,19 +255,22 @@ class _NewsAdminState extends State<NewsAdmin> {
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       ClipRRect(borderRadius: BorderRadius.circular(7), child: PostCover(post: p, width: 72, height: 50)),
                       const SizedBox(width: 12),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 420),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(p.title, style: AppTextStyle.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          Text('${p.category.label} · ${postDate(p)}', style: AppTextStyle.small),
-                          if (p.linkUrl != null)
-                            Text(p.linkUrl!, style: AppTextStyle.small, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          const SizedBox(height: 4),
-                          Wrap(spacing: 6, children: [
-                            if (p.pinned) const AppPill('Đã ghim'),
-                            if (!p.published) const AppPill('Bản nháp', red: true),
+                      // Flexible: on phones the title wraps instead of overflowing the card.
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(p.title, style: AppTextStyle.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            Text('${p.category.label} · ${postDate(p)}', style: AppTextStyle.small),
+                            if (p.linkUrl != null)
+                              Text(p.linkUrl!, style: AppTextStyle.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            const SizedBox(height: 4),
+                            Wrap(spacing: 6, children: [
+                              if (p.pinned) const AppPill('Đã ghim'),
+                              if (!p.published) const AppPill('Bản nháp', red: true),
+                            ]),
                           ]),
-                        ]),
+                        ),
                       ),
                     ]),
                     Wrap(spacing: 6, runSpacing: 6, children: [
@@ -817,21 +820,24 @@ class _StaffRow extends StatelessWidget {
           Row(mainAxisSize: MainAxisSize.min, children: [
             AppIconBadge(master ? Icons.shield_outlined : Icons.admin_panel_settings_outlined, red: master, size: 36),
             const SizedBox(width: 10),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text('${m.login}${me ? ' (bạn)' : ''}', style: AppTextStyle.bodyStrong),
-                AppPill(state.staffLabel(m), red: master),
+            // Flexible: on phones the lines wrap instead of overflowing the card.
+            Flexible(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text('${m.login}${me ? ' (bạn)' : ''}', style: AppTextStyle.bodyStrong),
+                  AppPill(state.staffLabel(m), red: master),
+                ]),
+                Text('Đăng nhập gần nhất ${formatDateTime(m.lastSignInAt)}', style: AppTextStyle.small),
+                if (m.zalo != null || m.tournamentId != null)
+                  Text(
+                    [
+                      if (m.zalo != null) 'Zalo ${m.zalo}',
+                      if (m.tournamentId != null) 'Giải: ${state.tournamentById(m.tournamentId)?.name ?? 'đã xóa'}',
+                    ].join(' · '),
+                    style: AppTextStyle.small,
+                  ),
               ]),
-              Text('Đăng nhập gần nhất ${formatDateTime(m.lastSignInAt)}', style: AppTextStyle.small),
-              if (m.zalo != null || m.tournamentId != null)
-                Text(
-                  [
-                    if (m.zalo != null) 'Zalo ${m.zalo}',
-                    if (m.tournamentId != null) 'Giải: ${state.tournamentById(m.tournamentId)?.name ?? 'đã xóa'}',
-                  ].join(' · '),
-                  style: AppTextStyle.small,
-                ),
-            ]),
+            ),
           ]),
           if (state.isMaster)
           Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [

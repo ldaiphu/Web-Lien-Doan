@@ -576,17 +576,20 @@ class _CoachesSection extends StatelessWidget {
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     AppIconBadge(Icons.sports_martial_arts_rounded, red: !c.active, size: 36),
                     const SizedBox(width: 10),
-                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        Text(c.fullName, style: AppTextStyle.bodyStrong),
-                        AppPill(c.accountLabel, red: !c.fullAccess),
+                    // Flexible: on phones the lines wrap instead of overflowing the card.
+                    Flexible(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          Text(c.fullName, style: AppTextStyle.bodyStrong),
+                          AppPill(c.accountLabel, red: !c.fullAccess),
+                        ]),
+                        Text(['Đăng nhập: ${loginName(c.email)}', ?c.phone, ?c.contactEmail].join(' · '), style: AppTextStyle.small),
+                        Text(
+                          '${state.clubName(c.clubId)} · đăng nhập gần nhất ${formatDateTime(c.lastSignInAt)}',
+                          style: AppTextStyle.small,
+                        ),
                       ]),
-                      Text(['Đăng nhập: ${loginName(c.email)}', ?c.phone, ?c.contactEmail].join(' · '), style: AppTextStyle.small),
-                      Text(
-                        '${state.clubName(c.clubId)} · đăng nhập gần nhất ${formatDateTime(c.lastSignInAt)}',
-                        style: AppTextStyle.small,
-                      ),
-                    ]),
+                    ),
                   ]),
                   Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     c.active ? const AppPill('Đang hoạt động') : const AppPill('Đã khóa', red: true),
