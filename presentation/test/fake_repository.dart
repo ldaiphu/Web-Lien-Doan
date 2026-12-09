@@ -537,14 +537,16 @@ class FakeRepository implements LienDoanRepository {
       entries: list.length,
       male: list.where((e) => e.gender == 'Nam').length,
       female: list.where((e) => e.gender == 'Nữ').length,
-      passed: list.where((e) => e.result == ExamResult.passed).length,
+      passed: list.where((e) => e.result.passes).length,
       failed: list.where((e) => e.result == ExamResult.failed).length,
+      top: list.where((e) => e.result == ExamResult.top).length,
+      runnerUp: list.where((e) => e.result == ExamResult.runnerUp).length,
     );
   }
 
   @override
   Future<int> publishExamResults(String examId) async =>
-      entryList.where((e) => e.examId == examId && e.result == ExamResult.passed).length;
+      entryList.where((e) => e.examId == examId && e.result.passes).length;
 
   final certificateList = <Certificate>[
     Certificate(

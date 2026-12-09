@@ -538,8 +538,11 @@ class ExamStats {
   final int entries;
   final int male;
   final int female;
+  /// Every pass, "Thủ khoa" and "Á khoa" included.
   final int passed;
   final int failed;
+  final int top;
+  final int runnerUp;
   final Map<String, int> byBelt;
 
   const ExamStats({
@@ -549,6 +552,8 @@ class ExamStats {
     this.female = 0,
     this.passed = 0,
     this.failed = 0,
+    this.top = 0,
+    this.runnerUp = 0,
     this.byBelt = const {},
   });
 
@@ -559,19 +564,28 @@ class ExamStats {
         female: (j['female'] as num?)?.toInt() ?? 0,
         passed: (j['passed'] as num?)?.toInt() ?? 0,
         failed: (j['failed'] as num?)?.toInt() ?? 0,
+        top: (j['top'] as num?)?.toInt() ?? 0,
+        runnerUp: (j['runner_up'] as num?)?.toInt() ?? 0,
         byBelt: {for (final e in ((j['by_belt'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt()},
       );
 }
 
+/// Result of one candidate; "Thủ khoa" and "Á khoa" are passes with an honor.
 enum ExamResult {
   pending('pending', 'Chờ kết quả'),
   passed('passed', 'Đạt'),
-  failed('failed', 'Không đạt');
+  failed('failed', 'Không đạt'),
+  top('top', 'Thủ khoa'),
+  runnerUp('runner_up', 'Á khoa');
 
   final String value;
   final String label;
 
   const ExamResult(this.value, this.label);
+
+  /// Gets the new belt and a certificate.
+  bool get passes => this == passed || isHonor;
+  bool get isHonor => this == top || this == runnerUp;
 
   static ExamResult parse(Object? v) => values.firstWhere((r) => r.value == v, orElse: () => pending);
 }

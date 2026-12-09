@@ -441,6 +441,36 @@ void main() {
     expect(find.textContaining('Danh sách dự thi đã chốt'), findsOneWidget);
   });
 
+  testWidgets('the federation names a Thủ khoa and an Á khoa; both count as passes', (tester) async {
+    final repo = FakeRepository()
+      ..entryList.addAll(const [
+        BeltExamEntry(id: 'n1', examId: 'e1', clubId: 'c1', fullName: 'Nguyễn Văn An', birthYear: 2010, targetBelt: 'Đai đỏ'),
+        BeltExamEntry(
+            id: 'n2', examId: 'e1', clubId: 'c1', fullName: 'Trần Thị Bình', birthYear: 2011, targetBelt: 'Đai đỏ', result: ExamResult.runnerUp),
+      ]);
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Thi thăng đai');
+    expect(find.textContaining('2 thí sinh · 1 đạt (1 á khoa)'), findsOneWidget);
+    expect(find.text('Á khoa: 1'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Chờ kết quả'));
+    await tester.tap(find.text('Chờ kết quả'));
+    await tester.pumpAndSettle();
+    for (final r in ExamResult.values) {
+      expect(find.widgetWithText(PopupMenuItem<ExamResult>, r.label), findsOneWidget);
+    }
+    await tester.tap(find.widgetWithText(PopupMenuItem<ExamResult>, 'Thủ khoa'));
+    await tester.pumpAndSettle();
+
+    expect(repo.entryList.singleWhere((e) => e.id == 'n1').result, ExamResult.top);
+    expect(find.textContaining('2 thí sinh · 2 đạt (1 thủ khoa, 1 á khoa)'), findsOneWidget);
+    expect(find.text('Thủ khoa'), findsOneWidget);
+    expect(_button('Cập nhật thành tích vào hồ sơ'), findsWidgets);
+    final certificates = examCertificatesExport(state, state.examById('e1')!);
+    expect(certificates.rows.map((r) => r[5]), unorderedEquals(['Thủ khoa', 'Á khoa']));
+  });
+
   testWidgets('the board (BCH) sees profiles and overview but no admin or documents page', (tester) async {
     final state = await _pump(tester, FakeRepository());
     await state.signIn(FakeRepository.boardLogin, FakeRepository.password);

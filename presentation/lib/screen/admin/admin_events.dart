@@ -224,8 +224,10 @@ class _ExamsAdminState extends State<ExamsAdmin> {
 
   Widget _examRow(AppState state, BeltExam e) {
     final entries = state.examEntries.where((x) => x.examId == e.id).toList();
-    final passed = entries.where((x) => x.result == ExamResult.passed).length;
+    final passed = entries.where((x) => x.result.passes).length;
     final pending = entries.where((x) => x.result == ExamResult.pending).length;
+    // Thủ khoa first, then Á khoa.
+    final honors = entries.where((x) => x.result.isHonor).toList()..sort((a, b) => a.result.index.compareTo(b.result.index));
     final clubs = entries.map((x) => x.clubId).toSet().length;
     final applications = state.documents.where((d) => d.examId == e.id && d.kind == DocumentKind.examApplication).length;
     final resultFiles = state.documents.where((d) => d.examId == e.id && d.kind == DocumentKind.examResult).length;
@@ -260,6 +262,11 @@ class _ExamsAdminState extends State<ExamsAdmin> {
                 '$applications đơn · $resultFiles file kết quả',
                 style: AppTextStyle.small,
               ),
+              if (honors.isNotEmpty)
+                Text(
+                  honors.map((x) => '${x.result.label}: ${x.fullName} (${state.clubName(x.clubId)})').join(' · '),
+                  style: AppTextStyle.small.copyWith(color: UIColor.warning),
+                ),
               if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed)
                 Builder(builder: (context) {
                   final ids = {for (final x in entries) x.clubId};
@@ -384,7 +391,7 @@ class ExamFeesDialog extends StatelessWidget {
                 [
                   Text(state.clubName(c), style: AppTextStyle.bodyStrong),
                   Text('${entries.where((x) => x.clubId == c).length}'),
-                  Text('${entries.where((x) => x.clubId == c && x.result == ExamResult.passed).length}'),
+                  Text('${entries.where((x) => x.clubId == c && x.result.passes).length}'),
                   Builder(builder: (context) {
                     final paid = state.feeConfirmed(FeeKind.exam, e.id, c);
                     if (!canConfirm) return AppPill(paid ? 'Đã nộp đủ' : 'Chưa xác nhận', red: !paid);

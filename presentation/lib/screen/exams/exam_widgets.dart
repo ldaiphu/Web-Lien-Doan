@@ -318,7 +318,7 @@ Future<void> publishExamAndExport(BuildContext context, BeltExam exam) async {
   final ok = await confirmDialog(
     context,
     title: 'Cập nhật thành tích vào hồ sơ',
-    message: 'Ghi cấp đai mới vào hồ sơ của mọi thành viên "Đạt" trong ${exam.name}, '
+    message: 'Ghi cấp đai mới vào hồ sơ của mọi thành viên "Đạt", "Thủ khoa", "Á khoa" trong ${exam.name}, '
         'cấp giấy chứng nhận có mã QR và kết thúc kỳ thi?',
     confirmLabel: 'Cập nhật',
   );
@@ -388,6 +388,10 @@ class _ExamLiveStatsState extends State<ExamLiveStats> {
     final belts = s == null
         ? const <MapEntry<String, int>>[]
         : (s.byBelt.entries.toList()..sort((a, b) => beltIndex(a.key).compareTo(beltIndex(b.key))));
+    final honors = [
+      if (s != null && s.top > 0) 'Thủ khoa: ${s.top}',
+      if (s != null && s.runnerUp > 0) 'Á khoa: ${s.runnerUp}',
+    ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
         title: 'Số liệu trực tiếp · ${widget.exam.name}',
@@ -406,11 +410,12 @@ class _ExamLiveStatsState extends State<ExamLiveStats> {
           red: true,
         ),
       ]),
-      if (belts.isNotEmpty) ...[
+      if (belts.isNotEmpty || honors.isNotEmpty) ...[
         const SizedBox(height: 14),
         AppPanel(
           padding: const EdgeInsets.all(16),
           child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final h in honors) AppPill(h),
             for (final e in belts) AppPill('Thi lên ${e.key}: ${e.value}'),
           ]),
         ),

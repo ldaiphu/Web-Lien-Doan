@@ -111,6 +111,15 @@ void main() {
     expect(entry.toJson()['full_name'], 'An');
     expect(entry.toJson()['current_belt'], isNull);
     expect(entry.copyWith(result: ExamResult.passed).toJson()['result'], 'passed');
+    expect(entry.copyWith(result: ExamResult.top).toJson()['result'], 'top');
+    expect(entry.copyWith(result: ExamResult.runnerUp).toJson()['result'], 'runner_up');
+    expect(ExamResult.parse('top'), ExamResult.top);
+    expect(ExamResult.parse('runner_up'), ExamResult.runnerUp);
+    expect([for (final r in ExamResult.values) if (r.passes) r], [ExamResult.passed, ExamResult.top, ExamResult.runnerUp]);
+    expect([for (final r in ExamResult.values) if (r.isHonor) r.label], ['Thủ khoa', 'Á khoa']);
+    final stats = ExamStats.fromJson({'entries': 5, 'passed': 3, 'failed': 1, 'top': 1, 'runner_up': 1});
+    expect((stats.passed, stats.top, stats.runnerUp), (3, 1, 1));
+    expect(ExamStats.fromJson(const {}).top, 0);
   });
 
   group('AppException.from', () {

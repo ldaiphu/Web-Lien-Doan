@@ -106,8 +106,13 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - Trưởng CLB accounts and the other staff (chủ tịch included) also see the phone (`phoneView`, `canSeeBoardPhone`).
     - Only master, tổng thư ký and kế toán see everything: residence, background, qualification and its files.
     - SQL cap `board` now includes kế toán, so these three also edit the board and change its background. Exporting the board is limited to them as well: the chủ tịch no longer exports it.
+- 2026-12-09: belt exam results "Thủ khoa" and "Á khoa" (migration `20261210170000_belt_exam_honors.sql`).
+  - `belt_exam_entries.result` also takes `top` / `runner_up` (`ExamResult.top` / `runnerUp`). Both are passes (`ExamResult.passes`): new belt, certificate "Đạt <đai> – Thủ khoa" / "– Á khoa", counted in "đạt". `exam_stats` adds `top` and `runner_up`.
+  - No limit on how many per exam: the federation may name them per exam or per belt.
+  - Shown as a gold / silver pill in "Danh sách dự thi", names on the admin exam row, a "Danh hiệu" column in the certificate list.
 
 ## Open items (user side)
+- Apply `20261210170000_belt_exam_honors.sql` (SQL Editor, or `execute_sql` with the user's go-ahead). Until then choosing "Thủ khoa" / "Á khoa" fails on the `belt_exam_entries_result_check` constraint.
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
 - **Masters:** at most 2 are allowed. As of 2026-12-09 there are 2: the user's real master and a QA test master (domain `lien-doan.test`). Replace the QA one when the second real master is created. Both are legacy masters with no `master_slot`.
 - **Supabase Auth:**

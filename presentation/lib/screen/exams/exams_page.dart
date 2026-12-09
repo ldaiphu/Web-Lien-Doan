@@ -215,12 +215,19 @@ class ResultPill extends StatelessWidget {
   Widget build(BuildContext context) => switch (result) {
         ExamResult.passed => const AppPill('Đạt'),
         ExamResult.failed => const AppPill('Không đạt', red: true),
-        ExamResult.pending => Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(20)),
-            child: Text('Chờ kết quả', style: AppTextStyle.pill.copyWith(color: UIColor.textMuted)),
-          ),
+        ExamResult.top => _pill(result.label, background: UIColor.boardGoldSoft, color: UIColor.warning, cup: UIColor.medalGold),
+        ExamResult.runnerUp => _pill(result.label, background: UIColor.iconBg, color: UIColor.textLabel, cup: UIColor.medalSilver),
+        ExamResult.pending => _pill(result.label, background: UIColor.iconBg, color: UIColor.textMuted),
       };
+
+  static Widget _pill(String text, {required Color background, required Color color, Color? cup}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (cup != null) ...[Icon(Icons.emoji_events_rounded, size: 14, color: cup), const SizedBox(width: 4)],
+          Text(text, style: AppTextStyle.pill.copyWith(color: color)),
+        ]),
+      );
 }
 
 /// The club's candidates for one exam: add (one or many from profiles), remove, results.
@@ -255,14 +262,17 @@ class _EntriesPanel extends StatelessWidget {
         final c = compareVi(state.clubName(a.clubId), state.clubName(b.clubId));
         return c != 0 ? c : compareVi(a.fullName, b.fullName);
       });
-    final passed = entries.where((e) => e.result == ExamResult.passed).length;
+    final passed = entries.where((e) => e.result.passes).length;
+    final top = entries.where((e) => e.result == ExamResult.top).length;
+    final runnerUp = entries.where((e) => e.result == ExamResult.runnerUp).length;
+    final honors = [if (top > 0) '$top thủ khoa', if (runnerUp > 0) '$runnerUp á khoa'].join(', ');
     final phone = isPhone(context);
     return AppPanel(
       padding: EdgeInsets.all(phone ? 16 : 22),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Danh sách dự thi',
-          note: '${entries.length} thí sinh${passed > 0 ? ' · $passed đạt' : ''}'
+          note: '${entries.length} thí sinh${passed > 0 ? ' · $passed đạt${honors.isEmpty ? '' : ' ($honors)'}' : ''}'
               '${state.activeClubId == null && state.isStaff ? ' · tất cả câu lạc bộ' : ''}',
           trailing: SizedBox(
             width: phone ? double.infinity : 340,
@@ -760,7 +770,7 @@ class _ResultFilePanel extends StatelessWidget {
     final docs = state.documents
         .where((d) => d.kind == DocumentKind.examResult && d.examId == exam.id && (clubId == null || d.clubId == clubId))
         .toList();
-    final passed = state.examEntries.where((e) => e.examId == exam.id && e.result == ExamResult.passed).length;
+    final passed = state.examEntries.where((e) => e.examId == exam.id && e.result.passes).length;
     final note = switch (exam.status) {
       ExamStatus.proposed => 'Nút "Gửi file kết quả" mở sau khi liên đoàn xác nhận kỳ thi.',
       ExamStatus.rejected => 'Kỳ thi chưa được duyệt.',

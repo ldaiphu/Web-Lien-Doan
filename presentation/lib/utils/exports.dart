@@ -366,7 +366,7 @@ ExportTable tournamentCertificatesExport(AppState s, Tournament t) {
 
 /// Passed members of a belt exam with their certificate QR codes.
 ExportTable examCertificatesExport(AppState s, BeltExam exam) {
-  final list = s.examEntries.where((e) => e.examId == exam.id && e.result == ExamResult.passed).toList()
+  final list = s.examEntries.where((e) => e.examId == exam.id && e.result.passes).toList()
     ..sort((a, b) {
       final c = compareVi(s.clubName(a.clubId), s.clubName(b.clubId));
       return c != 0 ? c : compareVi(a.fullName, b.fullName);
@@ -376,10 +376,11 @@ ExportTable examCertificatesExport(AppState s, BeltExam exam) {
     subtitle: '${exam.name} · Ngày thi ${formatDate(exam.examDate)}${exam.location == null ? '' : ' · ${exam.location}'}',
     columns: const [
       ExportColumn('STT', width: 6, center: true),
-      ExportColumn('Họ và tên', width: 24),
+      ExportColumn('Họ và tên', width: 22),
       ExportColumn('Năm sinh', width: 10, center: true),
-      ExportColumn('Câu lạc bộ', width: 20),
+      ExportColumn('Câu lạc bộ', width: 18),
       ExportColumn('Đai được cấp', width: 18),
+      ExportColumn('Danh hiệu', width: 12, center: true),
       ExportColumn('Mã chứng nhận', width: 16, center: true),
     ],
     rows: [
@@ -390,6 +391,7 @@ ExportTable examCertificatesExport(AppState s, BeltExam exam) {
           e.birthYear,
           s.clubName(e.clubId),
           e.targetBelt,
+          e.result.isHonor ? e.result.label : '',
           s.certificateFor(forBelt: true, sourceId: e.id)?.code ?? 'Chưa cấp',
         ],
     ],
