@@ -5,6 +5,19 @@ import 'package:ui_kit/src/text_style.dart';
 
 // ------------------------------------------------------------------ surfaces
 
+/// Tells the widgets below whether they sit straight on a dark page background, so headers and
+/// empty states turn light by themselves. [AppPanel] resets it: its content is on white.
+class AppBackdrop extends InheritedWidget {
+  final bool dark;
+
+  const AppBackdrop({super.key, required this.dark, required super.child});
+
+  static bool isDark(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppBackdrop>()?.dark ?? false;
+
+  @override
+  bool updateShouldNotify(AppBackdrop oldWidget) => oldWidget.dark != dark;
+}
+
 /// White rounded panel with a thin border and soft shadow.
 class AppPanel extends StatelessWidget {
   final Widget child;
@@ -23,7 +36,7 @@ class AppPanel extends StatelessWidget {
           border: Border.all(color: UIColor.line),
           boxShadow: const [BoxShadow(color: UIColor.shadow, blurRadius: 18, offset: Offset(0, 5))],
         ),
-        child: child,
+        child: AppBackdrop(dark: false, child: child),
       );
 }
 
@@ -34,13 +47,14 @@ class AppPageHeader extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
 
-  /// Light text, for a dark page background.
+  /// Light text, for a dark page background (also when an [AppBackdrop] above says it is dark).
   final bool onDark;
 
   const AppPageHeader({super.key, this.eyebrow, required this.title, this.subtitle, this.trailing, this.onDark = false});
 
   @override
   Widget build(BuildContext context) {
+    final onDark = this.onDark || AppBackdrop.isDark(context);
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (eyebrow != null) ...[
         Text(eyebrow!.toUpperCase(), style: onDark ? AppTextStyle.eyebrow.copyWith(color: UIColor.onDarkMuted) : AppTextStyle.eyebrow),
@@ -72,13 +86,14 @@ class AppSectionHeader extends StatelessWidget {
   /// Defaults to [AppTextStyle.h2].
   final TextStyle? titleStyle;
 
-  /// Light text, for a dark page background.
+  /// Light text, for a dark page background (also when an [AppBackdrop] above says it is dark).
   final bool onDark;
 
   const AppSectionHeader({super.key, required this.title, this.note, this.trailing, this.titleStyle, this.onDark = false});
 
   @override
   Widget build(BuildContext context) {
+    final onDark = this.onDark || AppBackdrop.isDark(context);
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(title, style: onDark ? (titleStyle ?? AppTextStyle.h2).copyWith(color: UIColor.onDark) : (titleStyle ?? AppTextStyle.h2)),
       if (note != null) ...[
@@ -334,7 +349,8 @@ class AppField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text(label, style: AppTextStyle.label),
+        // a field straight on a dark page background gets a light label
+        Text(label, style: AppBackdrop.isDark(context) ? AppTextStyle.label.copyWith(color: UIColor.onDark) : AppTextStyle.label),
         const SizedBox(height: 7),
         child,
       ]);
@@ -505,7 +521,9 @@ class AppEmptyState extends StatelessWidget {
   const AppEmptyState({super.key, required this.icon, required this.title, required this.message, this.light = false});
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final light = this.light || AppBackdrop.isDark(context);
+    return Padding(
         padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
         child: Column(children: [
           AppIconBadge(icon, size: 52),
@@ -523,6 +541,7 @@ class AppEmptyState extends StatelessWidget {
           ),
         ]),
       );
+  }
 }
 
 /// Grey box with dashed-looking border, used where an image is missing.

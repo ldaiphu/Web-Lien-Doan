@@ -508,6 +508,38 @@ void main() {
     expect(state.federationColor(FederationColor.homeBand), UIColor.boardBlack);
   });
 
+  testWidgets('every page has its own background colour with a "Đổi màu nền" button for masters', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    expect(find.text('Đổi màu nền'), findsNothing); // clubs see no button
+    await state.signOut();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đổi màu nền'));
+    await tester.pumpAndSettle();
+    expect(find.text('Màu nền trang Giải đấu'), findsOneWidget);
+    final navy = UIColor.backgroundPresets[9];
+    await tester.tap(find.byTooltip(UIColor.toHex(navy)));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Lưu màu'));
+    await tester.pumpAndSettle();
+    expect(repo.federation.colorOf(FederationColor.tournamentsPage), '#14284B');
+    final page = find.byWidgetPredicate((w) => w is ColoredBox && w.color == navy);
+    expect(page, findsOneWidget);
+    // dark background: the page title turns white
+    expect(tester.widget<Text>(find.descendant(of: page, matching: find.text('Giải đấu & đăng ký tham gia'))).style?.color, UIColor.onDark);
+
+    // the other pages keep their own colour
+    await _openNav(tester, 'Thi thăng đai');
+    expect(find.byWidgetPredicate((w) => w is ColoredBox && w.color == navy), findsNothing);
+    expect(find.text('Đổi màu nền'), findsOneWidget);
+    await state.saveFederationColor(FederationColor.tournamentsPage, null);
+    expect(repo.federation.colorOf(FederationColor.tournamentsPage), isNull);
+  });
+
   testWidgets('a club picks its training weekdays and 24-hour times', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);
@@ -725,6 +757,8 @@ void main() {
       of: find.text('Giải vô địch các CLB năm 2099'),
       matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_TournamentRow'),
     );
+    await tester.ensureVisible(find.descendant(of: row, matching: find.text('Chỉnh sửa')));
+    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: row, matching: find.text('Chỉnh sửa')));
     await tester.pumpAndSettle();
 

@@ -52,8 +52,8 @@ class AppException implements Exception {
       if (m.contains('invalid_background_path') || m.contains('clubs_contact_bg_path_valid')) {
         return const AppException('Không lưu được ảnh nền. Hãy tải lại trang rồi chọn ảnh lần nữa.');
       }
-      if (m.contains('federation_info_contact_bg_color_valid') || m.contains('federation_info_home_band_color_valid') ||
-          m.contains('federation_info_home_bg_color_valid')) {
+      // federation_info_<colour column>_valid, one check per colour
+      if (m.contains('federation_info_') && m.contains('_color_valid')) {
         return const AppException('Mã màu chưa đúng: dùng dạng #RRGGBB, ví dụ #1D3A40.');
       }
       if (m.contains('tournaments_logo_path_valid')) {

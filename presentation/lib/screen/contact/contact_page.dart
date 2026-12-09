@@ -17,28 +17,21 @@ class ContactPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // background chosen by masters ("Giao diện & Zalo"); text outside the cards turns light on a dark one
-    final background = AppScope.of(context).contactPageColor;
-    final dark = UIColor.isDark(background);
-    // SizedBox.expand: the shell gives loose constraints, and a short page must still be coloured to the bottom
-    return SizedBox.expand(
-      child: ColoredBox(
-        color: background,
-        child: PageBody(children: [
-          AppPageHeader(
-            eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
-            title: 'Liên hệ',
-            subtitle: 'Văn phòng liên đoàn và danh bạ các câu lạc bộ trực thuộc: nơi tập luyện, số điện thoại, '
-                'người phụ trách và lịch tập. Phụ huynh, võ sinh có thể gọi hoặc nhắn Zalo trực tiếp cho câu lạc bộ gần nhà.',
-            onDark: dark,
-          ),
-          const SizedBox(height: 24),
-          const _FederationPanel(),
-          const SizedBox(height: 34),
-          _Directory(onDark: dark),
-        ]),
+    // PageBody paints the colour masters chose; text outside the cards turns light on a dark one
+    final dark = UIColor.isDark(AppScope.of(context).contactPageColor);
+    return PageBody(children: [
+      AppPageHeader(
+        eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
+        title: 'Liên hệ',
+        subtitle: 'Văn phòng liên đoàn và danh bạ các câu lạc bộ trực thuộc: nơi tập luyện, số điện thoại, '
+            'người phụ trách và lịch tập. Phụ huynh, võ sinh có thể gọi hoặc nhắn Zalo trực tiếp cho câu lạc bộ gần nhà.',
+        onDark: dark,
       ),
-    );
+      const SizedBox(height: 24),
+      const _FederationPanel(),
+      const SizedBox(height: 34),
+      _Directory(onDark: dark),
+    ]);
   }
 }
 

@@ -7,15 +7,21 @@ import 'package:ui_kit/ui_kit.dart';
 /// What each colour is called, and the sample text its preview shows.
 extension FederationColorLabel on FederationColor {
   String get label => switch (this) {
-        FederationColor.contactPage => 'Màu nền trang Liên hệ',
         FederationColor.homeBand => 'Màu dải đầu trang chủ',
         FederationColor.homeBackground => 'Màu nền phần dưới trang chủ',
+        _ => 'Màu nền trang $sample',
       };
 
   String get sample => switch (this) {
         FederationColor.contactPage => 'Liên hệ',
         FederationColor.homeBand => 'LIÊN ĐOÀN KARATE',
         FederationColor.homeBackground => 'Tin tức',
+        FederationColor.overviewPage => 'Tổng quan',
+        FederationColor.tournamentsPage => 'Giải đấu',
+        FederationColor.examsPage => 'Thi thăng đai',
+        FederationColor.athletesPage => 'Hồ sơ thành viên',
+        FederationColor.documentsPage => 'Văn bản',
+        FederationColor.adminPage => 'Quản trị viên',
       };
 }
 

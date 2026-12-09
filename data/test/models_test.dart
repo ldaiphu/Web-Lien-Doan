@@ -671,6 +671,20 @@ void main() {
       expect(changed.zaloBusiness, '0900');
       expect(FederationColor.homeBackground.column, 'home_bg_color');
       expect(f.contactBgColor, isNull);
+      // every other page has its own colour
+      final pages = FederationInfo.fromJson({'tournaments_bg_color': '#15181A', 'admin_bg_color': ''});
+      expect(pages.colorOf(FederationColor.tournamentsPage), '#15181A');
+      expect(pages.colorOf(FederationColor.adminPage), isNull); // blank = the default
+      final recoloured = pages.withColor(FederationColor.examsPage, '#FBF3E4');
+      expect(recoloured.colors, {FederationColor.tournamentsPage: '#15181A', FederationColor.examsPage: '#FBF3E4'});
+      expect(FederationColor.athletesPage.column, 'athletes_bg_color');
+      expect(
+        AppException.from(const PostgrestException(
+          message: 'new row for relation "federation_info" violates check constraint "federation_info_exams_bg_color_valid"',
+          code: '23514',
+        )).message,
+        'Mã màu chưa đúng: dùng dạng #RRGGBB, ví dụ #1D3A40.',
+      );
       final t = Tournament.fromJson({
         'id': 't',
         'name': 'Giải',

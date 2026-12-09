@@ -797,9 +797,7 @@ class FakeRepository implements LienDoanRepository {
       logoPath: federationImages[FederationImage.logo],
       boardBgPath: federationImages[FederationImage.boardBackground],
       zaloBusiness: federation.zaloBusiness,
-      contactBgColor: federation.contactBgColor,
-      homeBandColor: federation.homeBandColor,
-      homeBgColor: federation.homeBgColor,
+      colors: federation.colors,
     );
   }
 
@@ -816,9 +814,7 @@ class FakeRepository implements LienDoanRepository {
       logoPath: federation.logoPath,
       boardBgPath: federation.boardBgPath,
       zaloBusiness: number,
-      contactBgColor: federation.contactBgColor,
-      homeBandColor: federation.homeBandColor,
-      homeBgColor: federation.homeBgColor,
+      colors: federation.colors,
     );
   }
 

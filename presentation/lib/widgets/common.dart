@@ -7,6 +7,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/club_logo.dart';
+import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -58,13 +59,26 @@ class PageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final pad = contentPadding(context);
-    return SingleChildScrollView(
+    // each page has its own background colour, chosen by masters with the button at the top
+    final which = AppState.pageColorOf(state.page);
+    final background = which == null ? UIColor.page : state.federationColor(which);
+    // SizedBox.expand: the shell gives loose constraints, and a short page must still be coloured to the bottom
+    return SizedBox.expand(
+      child: ColoredBox(
+        color: background,
+        child: AppBackdrop(
+          dark: UIColor.isDark(background),
+          child: SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(pad, isWide(context) ? 34 : 20, pad, 60),
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (state.isMaster && which != null) ...[
+              Align(alignment: Alignment.centerRight, child: FederationColorButton(which: which, label: 'Đổi màu nền')),
+              const SizedBox(height: 12),
+            ],
             if (state.notice != null) ...[
               AppNotice(state.notice!, error: state.noticeIsError, onClose: state.clearNotice),
               const SizedBox(height: 18),
@@ -75,6 +89,9 @@ class PageBody extends StatelessWidget {
             ],
             ...children,
           ]),
+        ),
+      ),
+          ),
         ),
       ),
     );

@@ -1276,7 +1276,19 @@ class AppState extends ChangeNotifier {
 
   static Color defaultFederationColor(FederationColor which) => switch (which) {
         FederationColor.homeBand => UIColor.boardBlack,
-        FederationColor.contactPage || FederationColor.homeBackground => UIColor.page,
+        _ => UIColor.page,
+      };
+
+  /// The background colour of [page] (null for the home page, which has two of its own).
+  static FederationColor? pageColorOf(AppPage page) => switch (page) {
+        AppPage.home => null,
+        AppPage.overview => FederationColor.overviewPage,
+        AppPage.athletes => FederationColor.athletesPage,
+        AppPage.tournaments => FederationColor.tournamentsPage,
+        AppPage.exams => FederationColor.examsPage,
+        AppPage.documents => FederationColor.documentsPage,
+        AppPage.contact => FederationColor.contactPage,
+        AppPage.admin => FederationColor.adminPage,
       };
 
   /// Background of the "Liên hệ" page.

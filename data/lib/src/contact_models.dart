@@ -257,7 +257,15 @@ enum FederationColor {
   homeBand('home_band_color'),
 
   /// The home page below that band (news, schedule, coach guide).
-  homeBackground('home_bg_color');
+  homeBackground('home_bg_color'),
+
+  /// The other pages, each with its own colour.
+  overviewPage('overview_bg_color'),
+  tournamentsPage('tournaments_bg_color'),
+  examsPage('exams_bg_color'),
+  athletesPage('athletes_bg_color'),
+  documentsPage('documents_bg_color'),
+  adminPage('admin_bg_color');
 
   final String column;
 
@@ -294,13 +302,16 @@ class FederationInfo {
   /// Business Zalo (Zalo OA) number the federation sends its notices from.
   final String? zaloBusiness;
 
-  /// Background colour of the "Liên hệ" page as `#RRGGBB`, chosen by masters; null = the default.
-  final String? contactBgColor;
-
-  /// Home page band at the top (name, slogan, photo) and the part below it; `#RRGGBB`, null = default.
-  final String? homeBandColor;
-  final String? homeBgColor;
+  /// Background colours masters chose, as `#RRGGBB` (a missing one = the default).
+  final Map<FederationColor, String> colors;
   final DateTime? updatedAt;
+
+  /// The "Liên hệ" page.
+  String? get contactBgColor => colors[FederationColor.contactPage];
+
+  /// Home page band at the top (name, slogan, photo) and the part below it.
+  String? get homeBandColor => colors[FederationColor.homeBand];
+  String? get homeBgColor => colors[FederationColor.homeBackground];
 
   const FederationInfo({
     this.officeName,
@@ -318,9 +329,7 @@ class FederationInfo {
     this.logoPath,
     this.boardBgPath,
     this.zaloBusiness,
-    this.contactBgColor,
-    this.homeBandColor,
-    this.homeBgColor,
+    this.colors = const {},
     this.updatedAt,
   });
 
@@ -342,9 +351,9 @@ class FederationInfo {
         logoPath: _blank(j['logo_path']),
         boardBgPath: _blank(j['board_bg_path']),
         zaloBusiness: _blank(j['zalo_business']),
-        contactBgColor: _blank(j['contact_bg_color']),
-        homeBandColor: _blank(j['home_band_color']),
-        homeBgColor: _blank(j['home_bg_color']),
+        colors: {
+          for (final c in FederationColor.values) c: ?_blank(j[c.column]),
+        },
         updatedAt: _date(j['updated_at']),
       );
 
@@ -374,11 +383,7 @@ class FederationInfo {
       zalo == null;
 
   /// The `#RRGGBB` a master chose for [which], null = the default.
-  String? colorOf(FederationColor which) => switch (which) {
-        FederationColor.contactPage => contactBgColor,
-        FederationColor.homeBand => homeBandColor,
-        FederationColor.homeBackground => homeBgColor,
-      };
+  String? colorOf(FederationColor which) => colors[which];
 
   /// Same info with [which] set to [hex] (null: back to the default).
   FederationInfo withColor(FederationColor which, String? hex) => FederationInfo(
@@ -397,9 +402,11 @@ class FederationInfo {
         logoPath: logoPath,
         boardBgPath: boardBgPath,
         zaloBusiness: zaloBusiness,
-        contactBgColor: which == FederationColor.contactPage ? hex : contactBgColor,
-        homeBandColor: which == FederationColor.homeBand ? hex : homeBandColor,
-        homeBgColor: which == FederationColor.homeBackground ? hex : homeBgColor,
+        colors: {
+          for (final e in colors.entries)
+            if (e.key != which) e.key: e.value,
+          which: ?hex,
+        },
         updatedAt: updatedAt,
       );
 

@@ -105,20 +105,48 @@ class _SiteColors extends StatelessWidget {
           Text('Màu nền', style: AppTextStyle.h3),
           const SizedBox(height: 4),
           Text(
-            'Chọn màu có sẵn hoặc nhập mã màu bất kỳ (#RRGGBB). Trên nền tối, tiêu đề và ghi chú tự chuyển sang chữ trắng. '
-            'Hai màu của trang chủ cũng đổi được bằng nút "Đổi màu" ngay trên trang chủ.',
+            'Mỗi trang có màu nền riêng: chọn màu có sẵn hoặc nhập mã màu bất kỳ (#RRGGBB). Trên nền tối, tiêu đề và ghi chú '
+            'tự chuyển sang chữ trắng. Các màu này cũng đổi được bằng nút "Đổi màu nền" ở đầu mỗi trang.',
             style: AppTextStyle.small,
           ),
-          for (final which in FederationColor.values) ...[
-            const SizedBox(height: 18),
-            const Divider(height: 1, color: UIColor.lineSoft),
-            const SizedBox(height: 14),
-            Text(which.label, style: AppTextStyle.label),
-            const SizedBox(height: 10),
-            FederationColorEditor(which: which),
-          ],
+          const SizedBox(height: 8),
+          for (final which in FederationColor.values) _SiteColorRow(which: which),
         ]),
       );
+}
+
+/// One colour of the site: a swatch of the colour now in use, its name and its "Đổi màu" button.
+class _SiteColorRow extends StatelessWidget {
+  final FederationColor which;
+
+  const _SiteColorRow({required this.which});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final color = state.federationColor(which);
+    final custom = state.federation.colorOf(which) != null;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: UIColor.lineSoft))),
+      child: Row(children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: UIColor.fieldLine)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(which.label, style: AppTextStyle.label),
+            Text(custom ? UIColor.toHex(color) : 'Màu mặc định', style: AppTextStyle.small),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        FederationColorButton(which: which),
+      ]),
+    );
+  }
 }
 
 /// The federation's business Zalo (Zalo OA) and the staff Zalo numbers it reaches.
