@@ -27,7 +27,7 @@ class BoardSection extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
         title: 'Ban chấp hành liên đoàn',
-        note: state.canManageBoard
+        note: state.canSeeBoardDetails
             ? 'Bấm vào chức vụ để xem danh sách, bấm vào tên để xem hồ sơ đầy đủ.'
             : 'Bấm vào chức vụ để xem danh sách, bấm vào tên để xem ảnh, năm sinh, nơi công tác'
                 '${state.canSeeBoardPhone ? ' và số điện thoại' : ''}.',
@@ -329,7 +329,7 @@ class _MemberProfile extends StatelessWidget {
     final state = AppScope.of(context);
     // the server already leaves out what this account may not see; the check also covers a
     // session that just ended
-    final m = state.canManageBoard ? member : (state.canSeeBoardPhone ? member.phoneView : member.publicView);
+    final m = state.canSeeBoardDetails ? member : (state.canSeeBoardPhone ? member.phoneView : member.publicView);
     final phones = phoneNumbers(m.phone);
     final rows = <(String, String)>[
       if (m.title != null) ('Chức vụ', m.title!),

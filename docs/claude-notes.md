@@ -38,10 +38,11 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261210150000_board_visibility_tiers.sql`;
     - `20261210170000_belt_exam_honors.sql`: applied by Claude with `execute_sql` at the user's go-ahead, after checking that only `exam_stats` and `publish_exam_results` filter on `'passed'`.
     - `20261211090000_club_logos.sql`: the user ran it in the SQL Editor after `execute_sql` (with `drop function` inside) was declined. Verified read-only, including a check of the storage policies as club accounts.
+    - `20261211120000_president_sees_board.sql`: applied by Claude with `execute_sql` at the user's go-ahead, then verified read-only per staff account.
     - `20261211130000_tournament_access_grants.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's go-ahead, then verified read-only per staff account.
       - Its `has_cap` first overwrote the `view_board` line that `20261211120000_president_sees_board.sql` (the other session) had added minutes before. The line was put back on live at once, and the file now includes it.
       - The first live version of `can_manage_tournament` returned NULL for staff without a grant, so `if not can_manage_tournament(…)` in the RPCs let them through. It was fixed with `coalesce` within minutes; no results were published or changed in that window. The file has the fixed body. Helpers used as `if not f(…)` must never return NULL.
-  - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying.** Two sessions work on this project at once.
+  - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
   - `execute_sql` does run DDL. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
   - **A `begin; … rollback;` dry run through `execute_sql` is not safe for DDL.** For `20261210090000` and `20261210120000` the "dry run" left every table, function and policy in place, while the test rows were rolled back. The user had agreed to apply both, so the end state was wanted. Treat a dry run with DDL as applying the migration: get the user's go-ahead first. Only read-only role checks (no DDL) are safe inside `begin; … rollback;`.
@@ -111,8 +112,8 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - Board visibility in three tiers (migration `20261210150000_board_visibility_tiers.sql`). This replaces the round-4 rule "birth year and residence public, the rest for Trưởng CLB and staff".
     - Everyone, including HLV, trợ giảng and visitors, sees name, position, photo, birth year and workplace (`BoardMember.publicView`).
     - Trưởng CLB accounts and the other staff (chủ tịch included) also see the phone (`phoneView`, `canSeeBoardPhone`).
-    - Only master, tổng thư ký and kế toán see everything: residence, background, qualification and its files.
-    - SQL cap `board` now includes kế toán, so these three also edit the board and change its background. Exporting the board is limited to them as well: the chủ tịch no longer exports it.
+    - Master, tổng thư ký and kế toán see everything: residence, background, qualification and its files. Since `20261211120000_president_sees_board.sql` the chủ tịch does too (SQL cap `view_board`, `AppState.canSeeBoardDetails`), but only views.
+    - SQL cap `board` now includes kế toán, so these three also edit the board and change its background. Exporting the board is limited to them as well: the chủ tịch does not export it (the user's choice, kept when the chủ tịch got the full view).
 - 2026-12-09: belt exam results "Thủ khoa" and "Á khoa" (migration `20261210170000_belt_exam_honors.sql`).
   - `belt_exam_entries.result` also takes `top` / `runner_up` (`ExamResult.top` / `runnerUp`). Both are passes (`ExamResult.passes`): new belt, certificate "Đạt <đai> – Thủ khoa" / "– Á khoa", counted in "đạt". `exam_stats` adds `top` and `runner_up`.
   - No limit on how many per exam: the federation may name them per exam or per belt.

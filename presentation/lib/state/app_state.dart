@@ -150,11 +150,14 @@ class AppState extends ChangeNotifier {
   /// Tổng thư ký and masters keep the legal documents.
   bool get canManageLegalDocuments => _role({StaffRole.generalSecretary});
 
-  /// Masters, tổng thư ký and kế toán keep the executive board on "Tổng quan" and see all of
-  /// it (SQL cap board).
+  /// Masters, tổng thư ký and kế toán keep the executive board on "Tổng quan" (SQL cap board).
   bool get canManageBoard => _role({StaffRole.generalSecretary, StaffRole.accountant});
 
-  /// Download the board list with chosen fields: those who see all of it.
+  /// The whole board profile (residence, background, qualification and its files): the
+  /// keepers, and the chủ tịch who only views (SQL cap view_board).
+  bool get canSeeBoardDetails => _view({StaffRole.generalSecretary, StaffRole.accountant});
+
+  /// Download the board list with chosen fields: the keepers only (the user's choice).
   bool get canExportBoard => canManageBoard;
   bool get canManageExams => _role({StaffRole.accountant});
   bool get canManageNews => _role({StaffRole.media});
@@ -261,7 +264,7 @@ class AppState extends ChangeNotifier {
   bool get canSeePhones => isStaff || clubFullAccess;
 
   /// Phone numbers of the executive board: Trưởng CLB accounts and staff. The rest of the
-  /// profile (residence, background, qualification) only for [canManageBoard].
+  /// profile (residence, background, qualification) only for [canSeeBoardDetails].
   bool get canSeeBoardPhone => isStaff || (clubFullAccess && session.club?.position == MemberPosition.clubHead);
 
   /// The club account's club is VIP now (its Trưởng CLB's VIP, granted by a master).

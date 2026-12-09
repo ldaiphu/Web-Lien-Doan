@@ -444,20 +444,23 @@ class FakeRepository implements LienDoanRepository {
             phone: _boardPhone ? b.phone : null,
             photoPath: b.photoPath,
             sortOrder: b.sortOrder,
-            qualification: _keepsBoard ? b.qualification : null,
-            qualificationPaths: _keepsBoard ? b.qualificationPaths : const [],
+            qualification: _seesBoard ? b.qualification : null,
+            qualificationPaths: _seesBoard ? b.qualificationPaths : const [],
             birthYear: b.birthYear,
-            residence: _keepsBoard ? b.residence : null,
-            ethnicity: _keepsBoard ? b.ethnicity : null,
-            religion: _keepsBoard ? b.religion : null,
-            hometown: _keepsBoard ? b.hometown : null,
-            education: _keepsBoard ? b.education : null,
-            occupation: _keepsBoard ? b.occupation : null,
+            residence: _seesBoard ? b.residence : null,
+            ethnicity: _seesBoard ? b.ethnicity : null,
+            religion: _seesBoard ? b.religion : null,
+            hometown: _seesBoard ? b.hometown : null,
+            education: _seesBoard ? b.education : null,
+            occupation: _seesBoard ? b.occupation : null,
           ),
       ];
 
-  /// Masters, the general secretary and the accountant keep the board and see all of it (SQL cap board).
+  /// Masters, the general secretary and the accountant keep the board (SQL cap board).
   bool get _keepsBoard => const {StaffRole.master, StaffRole.generalSecretary, StaffRole.accountant}.contains(session.staffRole);
+
+  /// The keepers and the president see all of it (SQL cap view_board).
+  bool get _seesBoard => _keepsBoard || session.staffRole == StaffRole.president;
 
   /// Staff and Trưởng CLB accounts see board phones.
   bool get _boardPhone =>

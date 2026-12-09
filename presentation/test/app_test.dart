@@ -974,9 +974,23 @@ void main() {
     expect(find.textContaining('Lâm Viên', findRichText: true), findsOneWidget);
     await _closeDialog(tester);
 
-    // Other staff (chủ tịch) see the phone only.
+    // The chủ tịch sees everything too, but neither edits nor exports the board.
     await state.signOut();
     await state.signIn(FakeRepository.presidentLogin, FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Tổng quan');
+    expect(find.text('Bấm vào chức vụ để xem danh sách, bấm vào tên để xem hồ sơ đầy đủ.'), findsOneWidget);
+    expect(find.widgetWithText(AppOutlineButton, 'Quản lý BCH'), findsNothing);
+    expect(find.text('Xuất danh sách'), findsNothing);
+    await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
+    expect(find.textContaining('0900 000 001', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Lâm Viên', findRichText: true), findsOneWidget);
+    await _closeDialog(tester);
+
+    // Other staff (BCH) see the phone only.
+    await state.signOut();
+    await state.signIn(FakeRepository.boardLogin, FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Tổng quan');
     await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
