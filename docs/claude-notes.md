@@ -111,6 +111,7 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - `belt_exam_entries.result` also takes `top` / `runner_up` (`ExamResult.top` / `runnerUp`). Both are passes (`ExamResult.passes`): new belt, certificate "Đạt <đai> – Thủ khoa" / "– Á khoa", counted in "đạt". `exam_stats` adds `top` and `runner_up`.
   - No limit on how many per exam: the federation may name them per exam or per belt.
   - Shown as a gold / silver pill in "Danh sách dự thi", names on the admin exam row, a "Danh hiệu" column in the certificate list.
+- 2026-12-09: the home news section is titled "Tin tức", 15% larger than other section titles (`AppTextStyle.newsTitle`, `AppSectionHeader.titleStyle`). The user removed the "Thông báo" filter chip. The category itself stays: older posts keep it, the news form still offers it, and those posts show under "Tất cả".
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
@@ -139,3 +140,6 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - The regular tests render text in the Ahem test font, so they miss overflows that the real font causes on phones. A throwaway test with the fonts loaded, which opens every page and admin tab at 390 and 800 and collects "overflowed by" errors through `FlutterError.onError`, finds them. Restore `onError` before any `expect`.
   - A `Row(mainAxisSize: MainAxisSize.min)` inside a `Wrap` overflows on phones when its text column is not `Flexible`.
 - On the Windows machine files are checked out with CRLF: multi-line `sed`/`perl` replacements silently match nothing there. Use the Edit tool, or check the result with `grep`.
+- To check that a deploy is live, `curl` https://karatelamdong.com/main.dart.js and grep for a new string.
+  - Vietnamese text is escaped in the bundle, e.g. `Tin tức`.
+  - Git Bash `grep` on Windows does not match the backslash, either with `-F` or as `\\`. Put `.` or `[\]` in its place, e.g. `grep 'Tin t.u1ee9c'`.
