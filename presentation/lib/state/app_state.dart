@@ -114,14 +114,35 @@ class AppState extends ChangeNotifier {
 
   /// Clubs, codes, club accounts and staff accounts.
   bool get canManageClubs => isMaster;
-  bool get canManageTournaments => _role({StaffRole.accountant, StaffRole.tournamentSecretary});
+
+  /// Masters and the thư ký giải: every right on "Giải đấu", fees and grants included (SQL cap
+  /// tournaments). Other staff reach a tournament only through [tournamentGrants].
+  bool get canManageTournaments => _role({StaffRole.tournamentSecretary});
 
   /// The one tournament a thư ký giải works on (null: every tournament).
   String? get staffTournamentId => isMaster ? null : session.staffTournamentId;
 
-  /// May change [tournamentId] (its settings, entries, results and fees).
-  bool canManageTournament(String? tournamentId) =>
+  /// Tournaments a master or the thư ký giải granted this staff account (SQL
+  /// tournament_staff_access).
+  Map<String, TournamentAccessLevel> tournamentGrants = {};
+
+  /// Masters and the thư ký giải of [tournamentId] (a bound one: only theirs): settings, entries,
+  /// results, fees and grants (SQL tournament_owner).
+  bool ownsTournament(String? tournamentId) =>
       canManageTournaments && (staffTournamentId == null || staffTournamentId == tournamentId);
+
+  /// May change [tournamentId]: its settings (not the fees), entries and results.
+  bool canManageTournament(String? tournamentId) =>
+      ownsTournament(tournamentId) || tournamentGrants[tournamentId] == TournamentAccessLevel.edit;
+
+  /// Staff who see [tournamentId]'s registrations, cards and signed lists.
+  bool canViewTournament(String? tournamentId) => ownsTournament(tournamentId) || tournamentGrants.containsKey(tournamentId);
+
+  /// Any tournament on the admin "Giải đấu" tab.
+  bool get hasTournamentAccess => canManageTournaments || tournamentGrants.isNotEmpty;
+
+  /// Gives other staff accounts access to [tournamentId].
+  bool canGrantTournament(String? tournamentId) => ownsTournament(tournamentId);
 
   /// May create or delete tournaments (not a secretary bound to one tournament).
   bool get canCreateTournaments => canManageTournaments && staffTournamentId == null;
@@ -140,12 +161,12 @@ class AppState extends ChangeNotifier {
   bool get canEditAchievements => _role({StaffRole.tournamentSecretary});
   bool get canExport => _view({StaffRole.accountant, StaffRole.generalSecretary});
 
-  /// Kế toán / thư ký giải confirm a club's tournament fees (card QR codes become valid).
-  bool get canConfirmTournamentFees => _role({StaffRole.accountant, StaffRole.tournamentSecretary});
+  /// Tournament fees (the fee settings, each club's fees and their confirmation, which makes the
+  /// card QR codes valid): masters and the tournament's thư ký giải only.
+  bool canConfirmFeesOf(String? tournamentId) => ownsTournament(tournamentId);
 
-  /// Fee confirmation of one tournament (a bound secretary: only theirs).
-  bool canConfirmFeesOf(String? tournamentId) =>
-      canConfirmTournamentFees && (staffTournamentId == null || staffTournamentId == tournamentId);
+  /// Fees on the "Giải đấu" page: a club sees its own, staff only as [canConfirmFeesOf].
+  bool canSeeTournamentFees(String? tournamentId) => isClub || canConfirmFeesOf(tournamentId);
 
   /// Kế toán confirms a club's belt-exam fees (belt certificate QR codes become valid).
   bool get canConfirmExamFees => _role({StaffRole.accountant});
@@ -165,14 +186,12 @@ class AppState extends ChangeNotifier {
   bool get canEditHeadRecords => _role({StaffRole.accountant, StaffRole.generalSecretary});
 
   /// Bulk card export of a tournament.
-  bool get canExportCards => canManageTournaments || isPresident;
+  bool canExportCards(String? tournamentId) => canViewTournament(tournamentId);
 
   /// Read-only access to every club's member profiles (not a secretary bound to one tournament).
   bool get canViewProfiles =>
       _view({StaffRole.board, StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary}) &&
       staffTournamentId == null;
-  bool get canViewTournaments =>
-      _view({StaffRole.accountant, StaffRole.tournamentSecretary, StaffRole.generalSecretary});
   bool get canViewExams => _view({StaffRole.accountant, StaffRole.generalSecretary});
   bool get canViewDocuments =>
       _view({StaffRole.generalSecretary, StaffRole.accountant, StaffRole.tournamentSecretary}) && staffTournamentId == null;
@@ -183,7 +202,7 @@ class AppState extends ChangeNotifier {
   /// Any management tab in "Quản trị viên".
   bool get hasAdminPage =>
       canManageClubs ||
-      canManageTournaments ||
+      hasTournamentAccess ||
       canManageExams ||
       canManageNews ||
       canExport ||
@@ -232,8 +251,8 @@ class AppState extends ChangeNotifier {
   /// May add / edit / delete club member data.
   bool get canEdit => clubFullAccess || isMaster;
 
-  /// May add / edit registrations for a tournament.
-  bool get canEditRegistrations => isClub || canManageTournaments;
+  /// May add / edit registrations for [tournamentId].
+  bool canEditRegistrationsOf(String? tournamentId) => isClub || canManageTournament(tournamentId);
 
   /// May add / edit exam entries.
   bool get canEditExamEntries => clubFullAccess || canManageExams;
@@ -455,6 +474,11 @@ class AppState extends ChangeNotifier {
           session = latest;
         }
       }
+      // Grants decide whether the admin page opens, so they come before that check (absent
+      // before the migration).
+      tournamentGrants = isStaff && !canManageTournaments
+          ? await repo.myTournamentGrants().catchError((_) => <String, TournamentAccessLevel>{})
+          : {};
       if (!canOpen(page)) page = AppPage.tournaments;
       final public = await Future.wait([
         repo.tournaments(),
@@ -476,7 +500,7 @@ class AppState extends ChangeNotifier {
         ..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.fullName, b.fullName));
       legalDocuments = public[7] as List<LegalDocument>;
       if (hasDataAccess) {
-        final seesCertificates = canViewProfiles || canViewTournaments || canViewExams || clubFullAccess;
+        final seesCertificates = canViewProfiles || hasTournamentAccess || canViewExams || clubFullAccess;
         final data = await Future.wait([
           repo.clubs(),
           repo.athletes(),
@@ -554,6 +578,7 @@ class AppState extends ChangeNotifier {
     headRoster = [];
     clubVipUntil = null;
     clubVips = {};
+    tournamentGrants = {};
     directory = [for (final c in directory) if (c.listed) c];
     // board phones, qualifications and personal details belong to the signed-out account
     board = [for (final b in board) b.publicView];
@@ -864,6 +889,13 @@ class AppState extends ChangeNotifier {
   Future<void> saveTournament(Tournament t, {Map<String, String> renames = const {}}) =>
       _run(() => repo.saveTournament(t, renames: renames));
   Future<void> deleteTournament(String id) => _run(() => repo.deleteTournament(id));
+
+  /// Staff accounts a tournament's owner may grant, with their current level.
+  Future<List<TournamentAccess>> tournamentAccessList(String tournamentId) => repo.tournamentAccessList(tournamentId);
+
+  /// Grants (null: removes) another staff account's access to a tournament.
+  Future<void> setTournamentAccess(String tournamentId, String userId, TournamentAccessLevel? level) =>
+      repo.setTournamentAccess(tournamentId, userId, level);
   Future<String> uploadRegulation(PickedFile file) => repo.uploadRegulation(file);
   Future<String?> regulationUrl(Tournament t) async =>
       t.regulationPath == null ? null : repo.regulationUrl(t.regulationPath!);

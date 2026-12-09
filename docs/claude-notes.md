@@ -38,6 +38,11 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261210150000_board_visibility_tiers.sql`;
     - `20261210170000_belt_exam_honors.sql`: applied by Claude with `execute_sql` at the user's go-ahead, after checking that only `exam_stats` and `publish_exam_results` filter on `'passed'`.
     - `20261211090000_club_logos.sql`: the user ran it in the SQL Editor after `execute_sql` (with `drop function` inside) was declined. Verified read-only, including a check of the storage policies as club accounts.
+    - `20261211130000_tournament_access_grants.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's go-ahead, then verified read-only per staff account.
+      - Its `has_cap` first overwrote the `view_board` line that `20261211120000_president_sees_board.sql` (the other session) had added minutes before. The line was put back on live at once, and the file now includes it.
+      - The first live version of `can_manage_tournament` returned NULL for staff without a grant, so `if not can_manage_tournament(…)` in the RPCs let them through. It was fixed with `coalesce` within minutes; no results were published or changed in that window. The file has the fixed body. Helpers used as `if not f(…)` must never return NULL.
+  - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying.** Two sessions work on this project at once.
+  - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
   - `execute_sql` does run DDL. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
   - **A `begin; … rollback;` dry run through `execute_sql` is not safe for DDL.** For `20261210090000` and `20261210120000` the "dry run" left every table, function and policy in place, while the test rows were rolled back. The user had agreed to apply both, so the end state was wanted. Treat a dry run with DDL as applying the migration: get the user's go-ahead first. Only read-only role checks (no DDL) are safe inside `begin; … rollback;`.
   - Earlier files match the remote versions.
@@ -130,6 +135,20 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - The tournament title takes at most 3 lines; its first line starts at the middle of the logo and the QR code, never higher.
   - The athlete's "NỘI DUNG THI ĐẤU" panel sits right below the photo, across the card, instead of resting on the role band. Without the top-right QR, the code goes below the panel, centred.
   - The user chose to keep the photo on the left with the details beside it.
+- 2026-12-09: tournament rights per tournament (migration `20261211130000_tournament_access_grants.sql`). The user's answers:
+  - Only the "Giải đấu" admin tab changes. Every other tab keeps its rules.
+  - The thư ký giải has master-level rights there: create, edit and delete tournaments, registrations, results, fees, cards, and granting access. A thư ký giải bound to one tournament (`admins.tournament_id`) has them for that tournament only, and can't create or delete tournaments.
+  - Every other staff account (kế toán, tổng thư ký, chủ tịch, BCH, truyền thông) lost its old tournament rights ("bỏ hết, cấp lại từ đầu"). A master or the tournament's thư ký giải grants each account, per tournament, "Chỉ xem" or "Xem và sửa" with the "Quyền truy cập" button on the tournament row (`TournamentAccessDialog`).
+  - Fees on the admin side are only for masters and the thư ký giải: fee settings in the form, the "Lệ phí" dialog, fee columns in exports, the fee summary, and the fee status on cards. Clubs still see their own fees. Belt-exam fees stay with kế toán.
+  - How it works in SQL:
+    - The SQL caps `tournaments`, `tournament_fees` and `view_tournaments` now belong to `thu_ky_giai` only (masters hold every cap).
+    - Grants live in `tournament_staff_access` (`view` / `edit`). Only RPCs change them: `set_tournament_access` (owners only; masters and thư ký giải are never targets) and `tournament_access_list`.
+    - `tournament_owner(t)` = masters and the tournament's thư ký giải. `can_manage_tournament` = owner or edit grant; `can_view_tournament` = owner or any grant.
+    - `fee_confirmations_read` gives tournament fees only to `can_confirm_fee_for` and the club itself. The trigger `tournaments_guard_fees` rejects fee changes by anyone else (`fees_owner_only`).
+    - Grantees also read the tournament's certificates, signed lists and registration portraits. Edit grantees upload covers, card templates, regulations and portraits (`has_tournament_edit_grant()`).
+  - In the app:
+    - `AppState.tournamentGrants` loads before the admin-page check. Use `ownsTournament`, `canManageTournament`, `canViewTournament`, `canGrantTournament`, `canConfirmFeesOf` / `canSeeTournamentFees` and `canEditRegistrationsOf(id)`.
+    - The admin tab "Giải đấu" shows for `hasTournamentAccess`. A grantee who edits doesn't see the fee fields, and the form saves the stored values unchanged.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.

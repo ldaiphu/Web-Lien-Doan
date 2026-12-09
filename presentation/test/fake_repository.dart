@@ -272,6 +272,54 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteTournament(String id) async {}
+
+  /// Email → tournament id → level granted by a master or thư ký giải.
+  final tournamentGrants = <String, Map<String, TournamentAccessLevel>>{};
+
+  /// Mirrors SQL tournament_owner(): masters, and the thư ký giải (bound: their tournament).
+  bool _ownsTournament(String? id) {
+    final role = session.staffRole;
+    if (role == StaffRole.master) return true;
+    if (role != StaffRole.tournamentSecretary) return false;
+    final bound = staffTournaments[session.email];
+    return bound == null || bound == id;
+  }
+
+  TournamentAccessLevel? _grant(String? id) => tournamentGrants[session.email]?[id];
+
+  /// Mirrors SQL can_view_tournament().
+  bool _viewsTournament(String? id) => _ownsTournament(id) || _grant(id) != null;
+
+  @override
+  Future<Map<String, TournamentAccessLevel>> myTournamentGrants() async => {...?tournamentGrants[session.email]};
+
+  @override
+  Future<List<TournamentAccess>> tournamentAccessList(String tournamentId) async {
+    if (!_ownsTournament(tournamentId)) return const [];
+    return [
+      for (final MapEntry(key: email, value: (role, _, _)) in users.entries)
+        if (role != null && role != StaffRole.master && role != StaffRole.tournamentSecretary)
+          TournamentAccess(userId: 'u-$email', email: email, role: role, level: tournamentGrants[email]?[tournamentId]),
+    ];
+  }
+
+  @override
+  Future<void> setTournamentAccess(String tournamentId, String userId, TournamentAccessLevel? level) async {
+    if (!_ownsTournament(tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final email = userId.substring(2);
+    final role = users[email]?.$1;
+    if (role == null) throw const AppException('Không tìm thấy tài khoản quản trị.');
+    if (role == StaffRole.master || role == StaffRole.tournamentSecretary) {
+      throw const AppException('Tài khoản Master và thư ký giải đã có quyền với giải đấu, không cần cấp thêm.');
+    }
+    final grants = tournamentGrants.putIfAbsent(email, () => {});
+    if (level == null) {
+      grants.remove(tournamentId);
+    } else {
+      grants[tournamentId] = level;
+    }
+  }
+
   @override
   Future<String> uploadRegulation(PickedFile file) async => 'regulations/x.pdf';
   @override
@@ -303,7 +351,7 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<List<Registration>> registrations({String? clubId}) async =>
-      registrationList.where((r) => _staff || r.clubId == _club).toList();
+      registrationList.where((r) => (_staff && _viewsTournament(r.tournamentId)) || r.clubId == _club).toList();
 
   @override
   Future<void> saveRegistration(Registration r) async {
@@ -596,13 +644,20 @@ class FakeRepository implements LienDoanRepository {
   final feeList = <FeeConfirmation>[];
   @override
   Future<List<FeeConfirmation>> feeConfirmations() async =>
-      session.role == SessionRole.none ? const [] : feeList.where((f) => _staff || f.clubId == _club).toList();
+      session.role == SessionRole.none ? const [] : feeList.where((f) => f.clubId == _club || _readsFee(f.kind, f.eventId)).toList();
+
+  /// Tournament fees: masters and the thư ký giải only; belt-exam fees: who views exams (SQL
+  /// fee_confirmations_read).
+  bool _readsFee(FeeKind kind, String? eventId) =>
+      _staff &&
+      (kind == FeeKind.tournament
+          ? _ownsTournament(eventId)
+          : const {StaffRole.master, StaffRole.accountant, StaffRole.generalSecretary, StaffRole.president}.contains(session.staffRole));
+
   @override
   Future<void> confirmFee(FeeConfirmation c) async {
     final role = session.staffRole;
-    final allowed = role == StaffRole.master ||
-        role == StaffRole.accountant ||
-        (c.kind == FeeKind.tournament && role == StaffRole.tournamentSecretary);
+    final allowed = c.kind == FeeKind.tournament ? _ownsTournament(c.eventId) : (role == StaffRole.master || role == StaffRole.accountant);
     if (!allowed) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     feeList
       ..removeWhere((f) => f.kind == c.kind && f.eventId == c.eventId && f.clubId == c.clubId)

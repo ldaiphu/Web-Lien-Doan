@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/admin_page.dart';
+import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog;
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/screen/overview/board_export.dart';
@@ -704,7 +705,8 @@ void main() {
 
     await state.signOut();
     await state.signIn(FakeRepository.viewerEmail, FakeRepository.password);
-    expect(state.canConfirmTournamentFees, isFalse);
+    expect(state.canConfirmFeesOf('t1'), isFalse);
+    expect(state.feeConfirmations, isEmpty);
     await state.signOut();
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await state.confirmFee(FeeKind.tournament, 't1', 'c1', amount: 600000);
@@ -722,16 +724,14 @@ void main() {
     expect(state.isPresident, isTrue);
     expect(state.canExport, isTrue);
     expect(state.canManageTournaments, isFalse);
-    for (final tab in ['CLB & tài khoản', 'Giải đấu', 'Thi thăng đai', 'Xuất dữ liệu', 'Tài khoản quản trị']) {
+    for (final tab in ['CLB & tài khoản', 'Thi thăng đai', 'Xuất dữ liệu', 'Tài khoản quản trị']) {
       expect(find.descendant(of: find.byType(AdminPage), matching: find.text(tab)), findsWidgets);
     }
+    // Tournaments only once a master or the thư ký giải grants one.
+    expect(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')), findsNothing);
     expect(find.descendant(of: find.byType(AdminPage), matching: find.text('Tin tức')), findsNothing);
     expect(find.text('Câu lạc bộ & mã đăng ký'), findsNothing);
     expect(find.text('Gỡ'), findsNothing);
-    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
-    await tester.pumpAndSettle();
-    expect(find.text('Tạo giải đấu'), findsNothing);
-    expect(find.text('Lệ phí'), findsWidgets);
     final accountsTab = find.descendant(of: find.byType(AdminPage), matching: find.text('Tài khoản quản trị')).first;
     await tester.ensureVisible(accountsTab);
     await tester.pumpAndSettle();
@@ -1092,6 +1092,100 @@ void main() {
     expect(rows, findsOneWidget);
     expect(find.descendant(of: rows, matching: find.text('Giải vô địch các CLB năm 2099')), findsOneWidget);
     expect(find.descendant(of: rows, matching: find.text('Xóa')), findsNothing);
+  });
+
+  testWidgets('the thư ký giải grants view or edit per tournament; fees stay with owners', (tester) async {
+    final repo = FakeRepository();
+    repo.tournamentList[0] = Tournament(
+      id: 't1',
+      name: 'Giải vô địch các CLB năm 2099',
+      startDate: DateTime(2099, 3, 12),
+      days: 2,
+      categories: const ['Kata cá nhân nam', 'Kumite cá nhân nữ'],
+      feeIndividual1: 200000,
+    );
+    repo.registrationList.add(const Registration(
+      id: 'r1',
+      tournamentId: 't1',
+      clubId: 'c1',
+      fullName: 'Nguyễn Văn An',
+      birthYear: 2010,
+      gender: 'Nam',
+      category: 'Kata cá nhân nam',
+    ));
+    final accountant = loginToEmail('ketoan');
+    repo.users[loginToEmail('tk.giai')] = (StaffRole.tournamentSecretary, null, null);
+    repo.users[accountant] = (StaffRole.accountant, null, null);
+    final state = await _pump(tester, repo);
+    Finder rows() => find.byWidgetPredicate((w) => w.runtimeType.toString() == '_TournamentRow');
+    Future<void> openTournamentsTab() async {
+      await _openNav(tester, 'Quản trị viên');
+      await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
+      await tester.pumpAndSettle();
+    }
+
+    // Without a grant the accountant has no tournament rights any more.
+    await state.signIn('ketoan', FakeRepository.password);
+    expect(state.hasTournamentAccess, isFalse);
+    expect(state.canViewTournament('t1'), isFalse);
+    expect(state.registrations, isEmpty);
+    await state.signOut();
+
+    // An unbound thư ký giải owns every tournament: fees and grants included.
+    await state.signIn('tk.giai', FakeRepository.password);
+    expect(state.canCreateTournaments, isTrue);
+    expect(state.canConfirmFeesOf('t1'), isTrue);
+    await openTournamentsTab();
+    final first = rows().first;
+    expect(find.descendant(of: first, matching: find.text('Lệ phí')), findsOneWidget);
+    await tester.tap(find.descendant(of: first, matching: find.text('Quyền truy cập')));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(TournamentAccessDialog);
+    expect(find.descendant(of: dialog, matching: find.text('tk.giai')), findsNothing);
+    final row = find.ancestor(of: find.descendant(of: dialog, matching: find.text('ketoan')), matching: find.byType(Wrap)).first;
+    await tester.tap(find.descendant(of: row, matching: find.byType(DropdownButtonFormField<TournamentAccessLevel?>)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chỉ xem').last);
+    await tester.pumpAndSettle();
+    expect(repo.tournamentGrants[accountant], {'t1': TournamentAccessLevel.view});
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+    await state.signOut();
+
+    // View: the granted tournament's entries and cards, no fees, no changes.
+    await state.signIn('ketoan', FakeRepository.password);
+    expect(state.canViewTournament('t1'), isTrue);
+    expect(state.canViewTournament('t0'), isFalse);
+    expect(state.canManageTournament('t1'), isFalse);
+    expect(state.canConfirmFeesOf('t1'), isFalse);
+    expect(state.registrations, hasLength(1));
+    expect(tournamentExport(state, state.tournamentById('t1')!).totalRow, isNull);
+    await openTournamentsTab();
+    expect(rows(), findsOneWidget);
+    expect(find.descendant(of: rows(), matching: find.text('Quyền của bạn: Chỉ xem')), findsOneWidget);
+    for (final hidden in ['Lệ phí', 'Quyền truy cập', 'Chỉnh sửa', 'Xóa']) {
+      expect(find.descendant(of: rows(), matching: find.text(hidden)), findsNothing);
+    }
+    expect(find.descendant(of: rows(), matching: find.text('Xuất thẻ')), findsOneWidget);
+    expect(find.textContaining('Lệ phí:'), findsNothing);
+    await state.signOut();
+
+    // Edit: the tournament's settings without the fee fields; the fees are kept.
+    await state.signIn('tk.giai', FakeRepository.password);
+    await state.setTournamentAccess('t1', 'u-$accountant', TournamentAccessLevel.edit);
+    await state.signOut();
+    await state.signIn('ketoan', FakeRepository.password);
+    expect(state.canManageTournament('t1'), isTrue);
+    expect(state.canGrantTournament('t1'), isFalse);
+    await openTournamentsTab();
+    await tester.tap(find.descendant(of: rows(), matching: find.text('Chỉnh sửa')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chỉnh sửa giải đấu'), findsOneWidget);
+    expect(find.text('Lệ phí thi đấu (đồng; để trống nếu không thu)'), findsNothing);
+    await tester.ensureVisible(_button('Lưu thay đổi'));
+    await tester.tap(_button('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    expect(repo.tournamentList.singleWhere((t) => t.id == 't1').feeIndividual1, 200000);
   });
 
   testWidgets('a Trưởng CLB signs up with the decision of each club; extra clubs wait for review', (tester) async {

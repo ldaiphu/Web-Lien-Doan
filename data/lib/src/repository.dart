@@ -98,6 +98,15 @@ abstract class LienDoanRepository {
   Future<void> saveTournament(Tournament tournament, {Map<String, String> renames = const {}});
   Future<void> deleteTournament(String id);
 
+  /// Tournaments a master or thư ký giải granted the signed-in staff account, by tournament id.
+  Future<Map<String, TournamentAccessLevel>> myTournamentGrants();
+
+  /// Staff accounts that may be granted [tournamentId], with their level (its owners only).
+  Future<List<TournamentAccess>> tournamentAccessList(String tournamentId);
+
+  /// Grants [level] on [tournamentId] to [userId]; null removes the grant.
+  Future<void> setTournamentAccess(String tournamentId, String userId, TournamentAccessLevel? level);
+
   /// Regulations file in the public `regulations/` folder; returns its storage path.
   Future<String> uploadRegulation(PickedFile file);
   Future<String?> regulationUrl(String path);
@@ -581,6 +590,24 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteTournament(String id) => _guard(() => _db.from('tournaments').delete().eq('id', id));
+
+  @override
+  Future<Map<String, TournamentAccessLevel>> myTournamentGrants() => _guard(() async {
+        final uid = _db.auth.currentUser?.id;
+        if (uid == null) return const <String, TournamentAccessLevel>{};
+        final rows = await _db.from('tournament_staff_access').select('tournament_id, level').eq('user_id', uid);
+        return {for (final r in rows) r['tournament_id'] as String: ?TournamentAccessLevel.parse(r['level'])};
+      });
+
+  @override
+  Future<List<TournamentAccess>> tournamentAccessList(String tournamentId) => _guard(() async {
+        final rows = await _db.rpc('tournament_access_list', params: {'p_tournament': tournamentId}) as List;
+        return rows.cast<Map<String, dynamic>>().map(TournamentAccess.fromJson).toList();
+      });
+
+  @override
+  Future<void> setTournamentAccess(String tournamentId, String userId, TournamentAccessLevel? level) => _guard(() =>
+      _db.rpc('set_tournament_access', params: {'p_tournament': tournamentId, 'p_user': userId, 'p_level': level?.value}));
 
   @override
   Future<String> uploadRegulation(PickedFile file) => _guard(() async {

@@ -95,10 +95,20 @@ class _TournamentsPageState extends State<TournamentsPage> {
   }
 
   /// Chosen tournament, else the first one still open for registration, else the first one.
-  Tournament? _selected(AppState state) =>
-      state.tournamentById(_tournamentId) ??
-      state.tournaments.where((t) => t.isOpen).firstOrNull ??
-      state.tournaments.firstOrNull;
+  /// Staff start on a tournament they may see.
+  Tournament? _selected(AppState state) {
+    final picked = state.tournamentById(_tournamentId);
+    if (picked != null) return picked;
+    final mine = state.isStaff ? _listed(state) : state.tournaments;
+    return mine.where((t) => t.isOpen).firstOrNull ??
+        mine.firstOrNull ??
+        state.tournaments.where((t) => t.isOpen).firstOrNull ??
+        state.tournaments.firstOrNull;
+  }
+
+  /// Tournaments in the registration form's picker: every one for clubs, those staff may see.
+  List<Tournament> _listed(AppState state) =>
+      state.isStaff ? state.tournaments.where((t) => state.canViewTournament(t.id)).toList() : state.tournaments;
 
   /// New registrations in a team category pick several people at once.
   bool _teamMode(Tournament? t) => !_coach && _editingId == null && t != null && _category != null && t.isTeam(_category!);
@@ -338,9 +348,9 @@ class _TournamentsPageState extends State<TournamentsPage> {
     final locked = selected != null && !selected.isOpen && !state.canManageTournament(selected.id);
     // Staff entering people after the deadline: late entries (late fee, masters are told).
     final late = selected != null && selected.isPastDeadline && state.canManageTournament(selected.id);
-    final canChange = state.canEditRegistrations && !locked;
-    // Staff without tournament rights (board, media) only see the live statistics.
-    final seesRegistrations = !state.isStaff || state.canViewTournaments;
+    final canChange = state.canEditRegistrationsOf(selected?.id) && !locked;
+    // Staff without rights on the selected tournament only see the live statistics.
+    final seesRegistrations = !state.isStaff || (selected != null && state.canViewTournament(selected.id));
     final team = _teamMode(selected);
     return PageBody(children: [
       const AppPageHeader(
@@ -439,7 +449,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
               value: selected?.id,
               hint: 'Chọn giải đấu',
               items: [
-                for (final t in state.tournaments)
+                for (final t in _listed(state))
                   (t.id!, '${t.name}${t.notYetOpen ? ' (chưa mở đăng ký)' : (t.isOpen ? '' : ' (đã khóa)')}'),
               ],
               onChanged: (v) => setState(() {
@@ -461,7 +471,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
                 'Trang đăng ký đã tự động khóa; liên hệ liên đoàn nếu cần đăng ký muộn.',
                 error: true,
               ),
-            ] else if (!state.canEditRegistrations) ...[
+            ] else if (!state.canEditRegistrationsOf(selected?.id)) ...[
               const SizedBox(height: 16),
               const AppNotice('Tài khoản chỉ xem: không thể thêm hoặc sửa đăng ký.'),
             ] else ...[
@@ -469,7 +479,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
                 const SizedBox(height: 16),
                 AppNotice(
                   'Đã quá hạn đăng ký: người nhập bây giờ là đăng ký muộn'
-                  '${selected.feeLate == null ? '' : ', cộng ${formatVnd(selected.feeLate)} lệ phí muộn mỗi VĐV'}'
+                  '${selected.feeLate == null || !state.canSeeTournamentFees(selected.id) ? '' : ', cộng ${formatVnd(selected.feeLate)} lệ phí muộn mỗi VĐV'}'
                   ' và Master nhận thông báo kèm tài khoản đã nhập.',
                   error: true,
                 ),
@@ -864,7 +874,7 @@ class TournamentCard extends StatelessWidget {
                 ),
               if (state.resultsOf(t.id).isNotEmpty)
                 AppOutlineButton(label: 'Kết quả', icon: Icons.military_tech_outlined, onPressed: () => showResultsDialog(context, t)),
-              if (state.canExportCards)
+              if (state.isStaff && state.canExportCards(t.id))
                 AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, onPressed: () => showBulkCards(context, t)),
             ]),
           ]),
@@ -943,12 +953,12 @@ class _SignedListPanel extends StatelessWidget {
               : 'Bản danh sách các câu lạc bộ đã ký và gửi cho giải này.',
         ),
         exportRow(
-          tournament.hasFees ? 'Vận động viên (kèm lệ phí)' : 'Vận động viên',
+          tournament.hasFees && state.canSeeTournamentFees(tournament.id) ? 'Vận động viên (kèm lệ phí)' : 'Vận động viên',
           () => tournamentExport(state, tournament, clubId: clubId),
           'danh sach vdv',
         ),
         exportRow('Cán bộ đơn vị', () => tournamentOfficialsExport(state, tournament, clubId: clubId), 'danh sach can bo'),
-        if (state.isStaff && tournament.hasFees)
+        if (state.isStaff && tournament.hasFees && state.canConfirmFeesOf(tournament.id))
           exportRow('Tổng hợp lệ phí các đơn vị', () => tournamentFeeSummaryExport(state, tournament), 'tong hop le phi'),
         const SizedBox(height: 16),
         if (state.isClub)
@@ -1003,7 +1013,7 @@ class _FeeSummary extends StatelessWidget {
       ];
       text = 'Lệ phí thi đấu của đơn vị: ${formatVnd(c.total)}'
           '${parts.isEmpty ? '' : ' (${parts.join(', ')})'}. '
-          '${ok ? 'Liên đoàn đã xác nhận nộp đủ: mã QR trên thẻ đã hợp lệ.' : 'Chưa được xác nhận nộp đủ: mã QR trên thẻ chỉ hợp lệ sau khi kế toán / thư ký giải xác nhận.'}';
+          '${ok ? 'Liên đoàn đã xác nhận nộp đủ: mã QR trên thẻ đã hợp lệ.' : 'Chưa được xác nhận nộp đủ: mã QR trên thẻ chỉ hợp lệ sau khi thư ký giải xác nhận.'}';
     } else {
       final clubs = fees.byClub.keys.toList();
       final done = clubs.where((c) => state.feeConfirmed(FeeKind.tournament, t.id, c)).length;
@@ -1041,7 +1051,8 @@ class _RegisteredList extends StatelessWidget {
     final t = tournament;
     final regs = state.visibleRegistrations.where((r) => t == null || r.tournamentId == t.id).toList();
     if (regs.isEmpty) return const SizedBox();
-    final fees = t == null ? null : TournamentFees.compute(t, state.registrations);
+    // Fees: the club's own, or masters and the thư ký giải.
+    final fees = t != null && t.hasFees && state.canSeeTournamentFees(t.id) ? TournamentFees.compute(t, state.registrations) : null;
     int byName(List<Registration> a, List<Registration> b) {
       final k = compareVi(state.clubName(a.first.clubId), state.clubName(b.first.clubId));
       return k != 0 ? k : compareVi(a.first.fullName, b.first.fullName);
@@ -1069,7 +1080,7 @@ class _RegisteredList extends StatelessWidget {
               onPressed: () => showBulkCards(context, t, clubId: state.activeClubId),
             ),
         ]),
-        if (t != null && t.hasFees) _FeeSummary(tournament: t),
+        if (t != null && fees != null) _FeeSummary(tournament: t),
         heading('Vận động viên (${athletes.length})'),
         if (athletes.isEmpty) Text('Chưa đăng ký vận động viên.', style: AppTextStyle.muted),
         for (final g in athletes) _PersonRow(group: g, fees: fees, onEdit: onEdit, onDelete: onDelete),

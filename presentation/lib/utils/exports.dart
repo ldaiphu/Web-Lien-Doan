@@ -188,8 +188,8 @@ ExportTable examExport(AppState s, BeltExam exam, {String? clubId}) {
   );
 }
 
-/// Athletes registered for a tournament, one row per category, with the fee of each row
-/// and the total (officials are listed by [tournamentOfficialsExport]).
+/// Athletes registered for a tournament, one row per category, with the fee of each row and
+/// the total for those who see the fees (officials are listed by [tournamentOfficialsExport]).
 ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
   final fees = TournamentFees.compute(t, s.registrations);
   final list = s.registrations.where((r) => r.tournamentId == t.id && !r.isCoach && (clubId == null || r.clubId == clubId)).toList()
@@ -203,7 +203,8 @@ ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
   final where = t.location == null ? '' : ' · ${t.location}';
   final showClub = clubId == null;
   final showTeam = t.teamCategories.isNotEmpty;
-  final showFee = t.hasFees;
+  // Fees only for the club itself, masters and the thư ký giải.
+  final showFee = t.hasFees && s.canSeeTournamentFees(t.id);
   final people = {for (final r in list) r.personKey}.length;
   final total = list.fold<int>(0, (sum, r) => sum + fees.amountOf(r));
   final columns = [

@@ -66,6 +66,14 @@ class AppException implements Exception {
       }
       if (m.contains('invalid_vip_months')) return const AppException('Số tháng VIP phải từ 0 đến 12.');
       if (m.contains('vip_not_head')) return const AppException('Chỉ tài khoản Trưởng CLB mới được kích hoạt VIP.');
+      if (m.contains('fees_owner_only')) {
+        return const AppException('Chỉ Master và thư ký giải mới thay đổi được lệ phí của giải đấu.');
+      }
+      if (m.contains('access_not_grantable')) {
+        return const AppException('Tài khoản Master và thư ký giải đã có quyền với giải đấu, không cần cấp thêm.');
+      }
+      if (m.contains('invalid_access_level')) return const AppException('Mức quyền không hợp lệ.');
+      if (m.contains('staff_not_found')) return const AppException('Không tìm thấy tài khoản quản trị.');
       if (error.code == '42501' && RegExp('attendance_|tuition_|student_terms').hasMatch(m)) {
         return const AppException(
           'Câu lạc bộ chưa được kích hoạt VIP hoặc đã hết hạn VIP, hoặc tài khoản không có quyền với mục này.',

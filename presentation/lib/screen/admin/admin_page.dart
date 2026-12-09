@@ -82,7 +82,8 @@ class _AdminPageState extends State<AdminPage> {
       if (state.canViewHeadClubs) (Icons.verified_user_outlined, 'Xác thực Trưởng CLB', const HeadClubsAdmin()),
       if (state.canManageBoard) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
       if (state.isMaster) (Icons.palette_outlined, 'Giao diện & Zalo', const AppearanceAdmin()),
-      if (state.canManageTournaments || president)
+      // Masters and the thư ký giải, or staff granted at least one tournament (the president too).
+      if (state.hasTournamentAccess)
         (Icons.emoji_events_outlined, 'Giải đấu', const Column(children: [TournamentsAdmin(), SizedBox(height: 18), RegistrationsAdmin()])),
       if (state.canManageExams || president) (Icons.workspace_premium_outlined, 'Thi thăng đai', const ExamsAdmin()),
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),

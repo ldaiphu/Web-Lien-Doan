@@ -161,6 +161,12 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> deleteTournament(String id) => _fail();
   @override
+  Future<Map<String, TournamentAccessLevel>> myTournamentGrants() async => const {};
+  @override
+  Future<List<TournamentAccess>> tournamentAccessList(String tournamentId) async => const [];
+  @override
+  Future<void> setTournamentAccess(String tournamentId, String userId, TournamentAccessLevel? level) => _fail();
+  @override
   Future<List<Registration>> registrations({String? clubId}) => _fail();
   @override
   Future<void> saveRegistration(Registration registration) => _fail();

@@ -16,15 +16,18 @@ String? _blank(String? v) {
 /// the other roles get the rights listed in the federation's Word file.
 enum StaffRole {
   master('master', 'Master', 'Quyền quản trị tối cao: xem, chỉnh sửa, xóa mọi thứ và tạo tài khoản'),
-  president('chu_tich', 'Chủ tịch liên đoàn', 'Xem và tải về mọi trang, kể cả trang quản trị viên (không chỉnh sửa)'),
+  president('chu_tich', 'Chủ tịch liên đoàn',
+      'Xem và tải về mọi trang, kể cả trang quản trị viên (không chỉnh sửa); giải đấu theo quyền được cấp'),
   board('bch', 'Ban chấp hành', 'Xem toàn bộ hồ sơ thành viên và tổng quan; số liệu tổng hợp giải đấu, thi thăng đai'),
   accountant('ke_toan', 'Kế toán',
-      'Quản lý giải đấu, thi thăng đai, xác nhận lệ phí, xác thực Trưởng CLB nhiều câu lạc bộ và xuất dữ liệu'),
+      'Quản lý thi thăng đai và lệ phí thi đai, xác thực Trưởng CLB nhiều câu lạc bộ và xuất dữ liệu; giải đấu theo quyền được cấp'),
   media('truyen_thong', 'Truyền thông', 'Quản lý tin tức'),
   tournamentSecretary('thu_ky_giai', 'Thư ký giải',
-      'Quản lý giải đấu, xác nhận lệ phí thi đấu, kết quả và thành tích (có thể giới hạn trong một giải)'),
+      'Toàn quyền phần giải đấu như Master: tạo, sửa, xóa giải, đăng ký, lệ phí, kết quả, thành tích và cấp quyền '
+          'xem / sửa từng giải cho tài khoản khác (có thể giới hạn trong một giải)'),
   generalSecretary('tong_thu_ky', 'Tổng thư ký',
-      'Xem toàn bộ tổng quan, giải đấu, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu; quản lý Ban chấp hành và hồ sơ pháp lý');
+      'Xem toàn bộ tổng quan, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu; quản lý Ban chấp hành và hồ sơ pháp lý; '
+          'giải đấu theo quyền được cấp');
 
   final String value;
   final String label;
@@ -104,6 +107,43 @@ class StaffMember {
 
   /// "Master 1", "Master 2" or the role name.
   String get roleLabel => role == StaffRole.master ? (masterSlot == null ? 'Master' : 'Master $masterSlot') : role.label;
+}
+
+/// What a master or the thư ký giải grants another staff account on one tournament.
+enum TournamentAccessLevel {
+  view('view', 'Chỉ xem'),
+  edit('edit', 'Xem và sửa');
+
+  final String value;
+  final String label;
+
+  const TournamentAccessLevel(this.value, this.label);
+
+  static TournamentAccessLevel? parse(Object? v) {
+    for (final l in values) {
+      if (l.value == v) return l;
+    }
+    return null;
+  }
+}
+
+/// A staff account that may be granted access to a tournament, with its level (null: none).
+class TournamentAccess {
+  final String userId;
+  final String email;
+  final StaffRole role;
+  final TournamentAccessLevel? level;
+
+  const TournamentAccess({required this.userId, required this.email, required this.role, this.level});
+
+  factory TournamentAccess.fromJson(Map<String, dynamic> j) => TournamentAccess(
+        userId: j['user_id'] as String,
+        email: j['email'] as String? ?? '',
+        role: StaffRole.parse(j['role']) ?? StaffRole.generalSecretary,
+        level: TournamentAccessLevel.parse(j['level']),
+      );
+
+  String get login => loginName(email);
 }
 
 /// Club account (trưởng CLB, HLV, trợ giảng, or tournament-only) bound to one club.

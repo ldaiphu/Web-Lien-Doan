@@ -97,7 +97,11 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                 child: AppDropdown<String?>(
                   value: _tournamentId,
                   hint: 'Tất cả giải đấu',
-                  items: [(null, 'Tất cả giải đấu'), for (final t in state.tournaments) (t.id, t.name)],
+                  items: [
+                    (null, 'Tất cả giải đấu'),
+                    for (final t in state.tournaments)
+                      if (state.canViewTournament(t.id)) (t.id, t.name),
+                  ],
                   onChanged: (v) => setState(() => _tournamentId = v),
                 ),
               ),
@@ -143,7 +147,7 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                       tooltip: 'Xem hồ sơ',
                       onPressed: state.athleteById(r.athleteId) == null ? null : () => showAthleteDetail(context, state.athleteById(r.athleteId)!),
                     ),
-                    if (state.canManageTournaments)
+                    if (state.canManageTournament(r.tournamentId))
                       AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa đăng ký', onPressed: () => _delete(r)),
                   ]),
                 ],

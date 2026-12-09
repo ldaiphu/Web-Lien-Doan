@@ -333,7 +333,9 @@ class _ExportAdminState extends State<ExportAdmin> {
     final state = AppScope.of(context);
     final clubItems = <(String?, String)>[(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.label)];
     final exam = state.examById(_examId) ?? state.beltExams.firstOrNull;
-    final tournament = state.tournamentById(_tournamentId) ?? state.tournaments.firstOrNull;
+    // Tournaments this account may see (masters and the thư ký giải: all; others: granted ones).
+    final tournaments = state.tournaments.where((t) => state.canViewTournament(t.id)).toList();
+    final tournament = tournaments.where((t) => t.id == _tournamentId).firstOrNull ?? tournaments.firstOrNull;
 
     // Toggle chip for the club officials card (positions and columns).
     Widget pick(String key, String label, bool on, ValueChanged<bool> onSelected) => FilterChip(
@@ -445,35 +447,36 @@ class _ExportAdminState extends State<ExportAdmin> {
                 fileName: exportFileName(['danh sach thi dai', exam.name, if (_examClub != null) state.clubName(_examClub)]),
               ),
       ),
-      card(
-        Icons.emoji_events_outlined,
-        'Danh sách thi đấu',
-        'Vận động viên và huấn luyện viên đăng ký theo giải, sắp theo nội dung thi đấu.',
-        [
-          AppDropdown<String>(
-            label: 'Giải đấu',
-            value: tournament?.id,
-            hint: 'Chưa có giải đấu',
-            items: [for (final t in state.tournaments) (t.id!, t.name)],
-            onChanged: (v) => setState(() => _tournamentId = v),
-          ),
-          AppDropdown<String?>(
-            label: 'Câu lạc bộ',
-            value: _tournamentClub,
-            items: clubItems,
-            onChanged: (v) => setState(() => _tournamentClub = v),
-          ),
-        ],
-        tournament == null
-            ? 0
-            : state.registrations.where((r) => r.tournamentId == tournament.id && (_tournamentClub == null || r.clubId == _tournamentClub)).length,
-        tournament == null
-            ? null
-            : ExportButtons(
-                table: () => tournamentExport(state, tournament, clubId: _tournamentClub),
-                fileName: exportFileName(['danh sach thi dau', tournament.name, if (_tournamentClub != null) state.clubName(_tournamentClub)]),
-              ),
-      ),
+      if (tournaments.isNotEmpty)
+        card(
+          Icons.emoji_events_outlined,
+          'Danh sách thi đấu',
+          'Vận động viên và huấn luyện viên đăng ký theo giải, sắp theo nội dung thi đấu.',
+          [
+            AppDropdown<String>(
+              label: 'Giải đấu',
+              value: tournament?.id,
+              hint: 'Chưa có giải đấu',
+              items: [for (final t in tournaments) (t.id!, t.name)],
+              onChanged: (v) => setState(() => _tournamentId = v),
+            ),
+            AppDropdown<String?>(
+              label: 'Câu lạc bộ',
+              value: _tournamentClub,
+              items: clubItems,
+              onChanged: (v) => setState(() => _tournamentClub = v),
+            ),
+          ],
+          tournament == null
+              ? 0
+              : state.registrations.where((r) => r.tournamentId == tournament.id && (_tournamentClub == null || r.clubId == _tournamentClub)).length,
+          tournament == null
+              ? null
+              : ExportButtons(
+                  table: () => tournamentExport(state, tournament, clubId: _tournamentClub),
+                  fileName: exportFileName(['danh sach thi dau', tournament.name, if (_tournamentClub != null) state.clubName(_tournamentClub)]),
+                ),
+        ),
     ];
     return LayoutBuilder(builder: (context, c) {
       final columns = c.maxWidth >= 1100 ? 3 : (c.maxWidth >= 680 ? 2 : 1);

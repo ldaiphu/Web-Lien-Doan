@@ -505,29 +505,30 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final scope = state.staffTournamentId;
-    final list = state.tournaments
-        .where((t) => (scope == null || t.id == scope) && searchMatches(t.name, _search.text))
-        .toList();
-    if (!state.canManageTournaments || (!state.canCreateTournaments && _editing == null)) {
-      final bound = state.canManageTournaments;
-      // Chủ tịch liên đoàn: tournaments, fees and cards, read-only.
+    // Masters and an unbound thư ký giải see every tournament; a bound one theirs; other staff
+    // the tournaments they were granted.
+    final list = state.tournaments.where((t) => state.canViewTournament(t.id) && searchMatches(t.name, _search.text)).toList();
+    if (!state.canCreateTournaments && _editing == null) {
       return AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           AppSectionHeader(
             title: 'Giải đấu',
-            note: bound
-                ? 'Tài khoản thư ký giải được giao một giải: chỉ quản lý giải này; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
-                : 'Chế độ chỉ xem: danh sách đăng ký, lệ phí của các đơn vị và thẻ; tải về Excel / Word / PDF.',
+            note: state.canManageTournaments
+                ? 'Tài khoản thư ký giải được giao một giải: toàn quyền với giải này, kể cả lệ phí và cấp quyền cho tài khoản '
+                    'khác; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
+                : 'Các giải Master hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
+                    'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do Master và thư ký giải quản lý.',
           ),
           if (list.isEmpty)
             Padding(padding: const EdgeInsets.only(top: 12), child: Text('Chưa có giải đấu.', style: AppTextStyle.muted))
           else
-            for (final t in list) _TournamentRow(tournament: t, onEdit: bound ? () => _edit(t) : null),
+            for (final t in list) _TournamentRow(tournament: t, onEdit: state.canManageTournament(t.id) ? () => _edit(t) : null),
         ]),
       );
     }
     final old = _editing;
+    // Fee settings: masters and the thư ký giải only; a grantee who edits keeps them unchanged.
+    final feesShown = state.canConfirmFeesOf(old?.id);
     final regulationLabel = _regulation?.name ?? (_clearRegulation ? null : old?.regulationName ?? (old?.regulationPath == null ? null : 'Điều lệ đã tải'));
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -580,38 +581,40 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               Text('Chưa có điều lệ', style: AppTextStyle.small),
           ]),
         ),
-        const SizedBox(height: 16),
-        AppField(
-          label: 'Lệ phí thi đấu (đồng; để trống nếu không thu)',
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            FormRow(children: [
-              AppTextField(label: 'Cá nhân – nội dung thứ 1', controller: _fee1, keyboardType: TextInputType.number, maxLength: 15, hint: 'VD: 200.000'),
-              AppTextField(
-                label: 'Cá nhân – nội dung thứ 2 trở đi',
-                controller: _fee2,
-                keyboardType: TextInputType.number,
-                maxLength: 15,
-                hint: 'trống = như nội dung 1',
-              ),
+        if (feesShown) ...[
+          const SizedBox(height: 16),
+          AppField(
+            label: 'Lệ phí thi đấu (đồng; để trống nếu không thu)',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              FormRow(children: [
+                AppTextField(label: 'Cá nhân – nội dung thứ 1', controller: _fee1, keyboardType: TextInputType.number, maxLength: 15, hint: 'VD: 200.000'),
+                AppTextField(
+                  label: 'Cá nhân – nội dung thứ 2 trở đi',
+                  controller: _fee2,
+                  keyboardType: TextInputType.number,
+                  maxLength: 15,
+                  hint: 'trống = như nội dung 1',
+                ),
+              ]),
+              const SizedBox(height: 12),
+              FormRow(children: [
+                AppTextField(label: 'Đồng đội tối đa 4 người (mỗi đội)', controller: _feeTeam4, keyboardType: TextInputType.number, maxLength: 15),
+                AppTextField(label: 'Đồng đội tối đa 7 người (mỗi đội)', controller: _feeTeam7, keyboardType: TextInputType.number, maxLength: 15),
+              ]),
+              const SizedBox(height: 12),
+              FormRow(children: [
+                AppTextField(
+                  label: 'Lệ phí đăng ký muộn (mỗi VĐV đăng ký sau hạn)',
+                  controller: _feeLate,
+                  keyboardType: TextInputType.number,
+                  maxLength: 15,
+                  hint: 'Cộng vào lệ phí thi đấu của đơn vị',
+                ),
+                const SizedBox.shrink(),
+              ]),
             ]),
-            const SizedBox(height: 12),
-            FormRow(children: [
-              AppTextField(label: 'Đồng đội tối đa 4 người (mỗi đội)', controller: _feeTeam4, keyboardType: TextInputType.number, maxLength: 15),
-              AppTextField(label: 'Đồng đội tối đa 7 người (mỗi đội)', controller: _feeTeam7, keyboardType: TextInputType.number, maxLength: 15),
-            ]),
-            const SizedBox(height: 12),
-            FormRow(children: [
-              AppTextField(
-                label: 'Lệ phí đăng ký muộn (mỗi VĐV đăng ký sau hạn)',
-                controller: _feeLate,
-                keyboardType: TextInputType.number,
-                maxLength: 15,
-                hint: 'Cộng vào lệ phí thi đấu của đơn vị',
-              ),
-              const SizedBox.shrink(),
-            ]),
-          ]),
-        ),
+          ),
+        ],
         const SizedBox(height: 16),
         AppField(
           label: 'Người ký giấy chứng nhận của giải (chỉ hiện ở trang xác nhận mã QR)',
@@ -786,7 +789,12 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
         if (list.isEmpty)
           Padding(padding: const EdgeInsets.only(top: 12), child: Text('Không có giải đấu phù hợp.', style: AppTextStyle.muted))
         else
-          for (final t in list) _TournamentRow(tournament: t, onEdit: () => _edit(t), onDelete: () => _delete(t)),
+          for (final t in list)
+            _TournamentRow(
+              tournament: t,
+              onEdit: state.canManageTournament(t.id) ? () => _edit(t) : null,
+              onDelete: () => _delete(t),
+            ),
       ]),
     );
   }
@@ -809,6 +817,8 @@ class _TournamentRow extends StatelessWidget {
     final clubs = fees.byClub.keys.toList();
     final paid = clubs.where((c) => state.feeConfirmed(FeeKind.tournament, t.id, c)).length;
     final manage = state.canManageTournament(t.id);
+    final seesFees = state.canConfirmFeesOf(t.id);
+    final grant = state.tournamentGrants[t.id];
     return Container(
       margin: const EdgeInsets.only(top: 9),
       padding: const EdgeInsets.all(12),
@@ -835,18 +845,27 @@ class _TournamentRow extends StatelessWidget {
               if (regs.any((r) => r.isLate)) AppPill('${regs.where((r) => r.isLate).length} đăng ký muộn', red: true),
               if (t.regulationPath != null) const AppPill('Có điều lệ'),
               if (t.athleteCardPath != null || t.coachCardPath != null) const AppPill('Phôi thẻ riêng'),
-              if (t.hasFees) AppPill('Lệ phí: $paid/${clubs.length} đơn vị đã xác nhận', red: paid < clubs.length),
+              if (seesFees && t.hasFees) AppPill('Lệ phí: $paid/${clubs.length} đơn vị đã xác nhận', red: paid < clubs.length),
               if (results > 0) AppPill('$results huy chương'),
               if (t.resultsPublishedAt != null) const AppPill('Đã cập nhật vào hồ sơ'),
+              if (grant != null && !state.ownsTournament(t.id)) AppPill('Quyền của bạn: ${grant.label}'),
             ]),
           ]),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            AppOutlineButton(
-              label: 'Lệ phí',
-              icon: Icons.payments_outlined,
-              compact: true,
-              onPressed: () => showDialog(context: context, builder: (_) => TournamentFeesDialog(tournamentId: t.id!)),
-            ),
+            if (seesFees)
+              AppOutlineButton(
+                label: 'Lệ phí',
+                icon: Icons.payments_outlined,
+                compact: true,
+                onPressed: () => showDialog(context: context, builder: (_) => TournamentFeesDialog(tournamentId: t.id!)),
+              ),
+            if (state.canGrantTournament(t.id))
+              AppOutlineButton(
+                label: 'Quyền truy cập',
+                icon: Icons.admin_panel_settings_outlined,
+                compact: true,
+                onPressed: () => showDialog(context: context, builder: (_) => TournamentAccessDialog(tournament: t)),
+              ),
             AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
             if (manage)
               AppOutlineButton(
@@ -880,8 +899,8 @@ class _TournamentRow extends StatelessWidget {
   }
 }
 
-/// Fees of every club in a tournament; kế toán / thư ký giải confirm full payment
-/// (the QR codes on that club's cards become valid), others only view and export.
+/// Fees of every club in a tournament; masters and the thư ký giải confirm full payment
+/// (the QR codes on that club's cards become valid). Nobody else opens it.
 class TournamentFeesDialog extends StatelessWidget {
   final String tournamentId;
 
@@ -1002,6 +1021,121 @@ class TournamentFeesDialog extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Masters and the tournament's thư ký giải grant every other staff account (kế toán, tổng thư
+/// ký, chủ tịch, BCH, truyền thông) no access, view, or view and edit on this tournament.
+class TournamentAccessDialog extends StatefulWidget {
+  final Tournament tournament;
+
+  const TournamentAccessDialog({super.key, required this.tournament});
+
+  @override
+  State<TournamentAccessDialog> createState() => _TournamentAccessDialogState();
+}
+
+class _TournamentAccessDialogState extends State<TournamentAccessDialog> {
+  List<TournamentAccess>? _rows;
+  String? _error;
+  String? _busy;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final rows = await AppScope.read(context).tournamentAccessList(widget.tournament.id!);
+      rows.sort((a, b) => a.role.index != b.role.index ? a.role.index.compareTo(b.role.index) : compareVi(a.login, b.login));
+      if (mounted) setState(() => _rows = rows);
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    }
+  }
+
+  Future<void> _set(TournamentAccess a, TournamentAccessLevel? level) async {
+    if (level == a.level) return;
+    setState(() => _busy = a.userId);
+    final ok = await runWithFeedback(
+      context,
+      () => AppScope.read(context).setTournamentAccess(widget.tournament.id!, a.userId, level),
+      success: level == null ? 'Đã bỏ quyền của ${a.login}.' : 'Đã cấp quyền "${level.label}" cho ${a.login}.',
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = null;
+      if (ok) {
+        _rows = [
+          for (final r in _rows ?? const <TournamentAccess>[])
+            r.userId == a.userId ? TournamentAccess(userId: r.userId, email: r.email, role: r.role, level: level) : r,
+        ];
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    final Widget list;
+    if (_error != null) {
+      list = AppNotice(_error!, error: true);
+    } else if (rows == null) {
+      list = const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+    } else if (rows.isEmpty) {
+      list = Text('Chưa có tài khoản quản trị nào khác để cấp quyền.', style: AppTextStyle.muted);
+    } else {
+      list = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final a in rows)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: UIColor.line))),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 200, maxWidth: 320),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(a.login, style: AppTextStyle.bodyStrong),
+                    Text(a.role.label, style: AppTextStyle.small),
+                  ]),
+                ),
+                SizedBox(
+                  width: 190,
+                  child: _busy == a.userId
+                      ? const Padding(padding: EdgeInsets.all(10), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+                      : AppDropdown<TournamentAccessLevel?>(
+                          value: a.level,
+                          items: [(null, 'Không có quyền'), for (final l in TournamentAccessLevel.values) (l, l.label)],
+                          onChanged: _busy != null ? null : (l) => _set(a, l),
+                        ),
+                ),
+              ],
+            ),
+          ),
+      ]);
+    }
+    return AppDialog(
+      title: 'Quyền truy cập giải đấu',
+      subtitle: widget.tournament.name,
+      maxWidth: 640,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+          '"Chỉ xem": danh sách đăng ký, thẻ, kết quả và danh sách có chữ ký của giải, tải về Excel / Word / PDF. '
+          '"Xem và sửa": thêm chỉnh sửa thông tin giải, đăng ký (kể cả đăng ký muộn) và kết quả. '
+          'Lệ phí, cấp quyền, tạo và xóa giải chỉ Master và thư ký giải làm được.',
+          style: AppTextStyle.small,
+        ),
+        const SizedBox(height: 8),
+        list,
+      ]),
+      actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop())],
     );
   }
 }

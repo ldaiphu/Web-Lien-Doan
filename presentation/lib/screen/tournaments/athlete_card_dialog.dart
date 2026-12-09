@@ -21,7 +21,7 @@ Future<void> showBulkCards(BuildContext context, Tournament tournament, {String?
 String _feeNote(AppState s, Registration r) => s.feeConfirmed(FeeKind.tournament, r.tournamentId, r.clubId)
     ? 'Đơn vị đã được xác nhận nộp đủ lệ phí: quét mã QR trên thẻ sẽ báo thẻ hợp lệ.'
     : 'Lệ phí của đơn vị chưa được xác nhận: quét mã QR sẽ báo thẻ chưa hợp lệ cho tới khi '
-        'kế toán hoặc thư ký giải xác nhận đã nộp đủ lệ phí (không cần in lại thẻ).';
+        'Master hoặc thư ký giải xác nhận đã nộp đủ lệ phí (không cần in lại thẻ).';
 
 class _CardDialog extends StatefulWidget {
   final List<Registration> group;
@@ -96,7 +96,8 @@ class _CardDialogState extends State<_CardDialog> {
           style: AppTextStyle.small,
           textAlign: TextAlign.center,
         ),
-        if (first.cardCode != null) ...[
+        // Fee status: the club itself, masters and the thư ký giải.
+        if (first.cardCode != null && state.canSeeTournamentFees(first.tournamentId)) ...[
           const SizedBox(height: 8),
           Text(_feeNote(state, first), style: AppTextStyle.small.copyWith(color: UIColor.textLabel), textAlign: TextAlign.center),
         ],
