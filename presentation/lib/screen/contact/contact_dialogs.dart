@@ -503,7 +503,7 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
           FormRow(children: [
             AppTextField(label: 'Fanpage Facebook', controller: _facebook, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
             AppTextField(
-              label: 'Zalo liên đoàn',
+              label: 'Zalo admin',
               controller: _zalo,
               hint: 'Số điện thoại hoặc link zalo.me',
               prefixIcon: Icons.chat_outlined,

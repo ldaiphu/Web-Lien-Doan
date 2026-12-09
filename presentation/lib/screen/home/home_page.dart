@@ -326,7 +326,7 @@ Future<void> showContactFederationDialog(BuildContext context) => showDialog(
             ),
             const SizedBox(height: 14),
             if (f.facebookUrl != null) row(Icons.thumb_up_alt_outlined, 'Fanpage liên đoàn', 'Nhắn tin qua Fanpage', f.facebookUrl),
-            if (zalo != null) row(Icons.chat_outlined, 'Zalo liên đoàn', f.zalo!, zalo),
+            if (zalo != null) row(Icons.chat_outlined, 'Zalo admin', f.zalo!, zalo),
             for (final p in phones) row(Icons.call_outlined, 'Điện thoại', formatPhone(p), telUrl(p)),
             if (f.email != null) row(Icons.mail_outline_rounded, 'Email', f.email!, 'mailto:${f.email}'),
             if (!f.hasContactChannel)

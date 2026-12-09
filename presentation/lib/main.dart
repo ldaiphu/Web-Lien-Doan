@@ -11,8 +11,9 @@ Future<void> main() async {
     await Supabase.initialize(url: SupabaseConfig.url, publishableKey: SupabaseConfig.publishableKey);
     repo = SupabaseLienDoanRepository(Supabase.instance.client);
   }
-  // Notifications and live statistics refresh every minute.
-  final state = AppState(repo, pollInterval: const Duration(seconds: 60));
+  // Notifications and live statistics refresh every minute; an unused account signs out after
+  // 30 minutes (brief "điều chỉnh lần 5").
+  final state = AppState(repo, pollInterval: const Duration(seconds: 60), idleLimit: const Duration(minutes: 30));
   runApp(LienDoanApp(state: state, location: Uri.base));
   await state.init();
 }

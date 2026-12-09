@@ -4,6 +4,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/club_logo.dart';
@@ -208,6 +209,8 @@ class _AccessGateState extends State<AccessGate> {
     }
     if (_register) {
       if (_name.text.trim().isEmpty) problem = 'Vui lòng nhập họ và tên.';
+      // brief "điều chỉnh lần 5": every account level must leave a phone number
+      if (phoneNumbers(_phone.text).isEmpty) problem ??= 'Vui lòng nhập số điện thoại (8–12 chữ số).';
       if (!isValidUsername(username)) {
         problem ??= 'Tên tài khoản gồm 3–32 ký tự: chữ không dấu, số, dấu chấm, gạch ngang (ví dụ: hlv.quangtrung).';
       }
@@ -377,7 +380,7 @@ class _AccessGateState extends State<AccessGate> {
               const SizedBox(height: 12),
             ],
             AppTextField(
-              label: 'Số điện thoại',
+              label: 'Số điện thoại *',
               controller: _phone,
               keyboardType: TextInputType.phone,
               maxLength: 30,

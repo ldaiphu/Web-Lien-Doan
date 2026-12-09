@@ -60,7 +60,7 @@ class _FederationPanel extends StatelessWidget {
       if (info.facebookUrl != null)
         AppOutlineButton(label: 'Fanpage', icon: Icons.thumb_up_alt_outlined, onPressed: () => openUrl(info.facebookUrl!)),
       if (federationZaloUrl(info.zalo) != null)
-        AppOutlineButton(label: 'Zalo liên đoàn', icon: Icons.chat_outlined, onPressed: () => openUrl(federationZaloUrl(info.zalo)!)),
+        AppOutlineButton(label: 'Zalo admin', icon: Icons.chat_outlined, onPressed: () => openUrl(federationZaloUrl(info.zalo)!)),
       if (info.websiteUrl != null)
         AppOutlineButton(label: 'Website', icon: Icons.language_rounded, onPressed: () => openUrl(info.websiteUrl!)),
       if (state.isMaster)

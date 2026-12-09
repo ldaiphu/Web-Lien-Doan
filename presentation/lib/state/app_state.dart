@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:data/data.dart';
 import 'package:flutter/widgets.dart';
+import 'package:presentation/utils/activity_store.dart';
 import 'package:presentation/utils/exports.dart' show siteOrigin;
 import 'package:presentation/utils/format.dart';
 import 'package:ui_kit/ui_kit.dart' show UIColor;
@@ -24,7 +25,23 @@ class AppState extends ChangeNotifier {
   /// How often notifications (and live statistics) are refreshed; null disables polling (tests).
   final Duration? pollInterval;
 
-  AppState(this.repo, {this.pollInterval});
+  /// A signed-in account is signed out after this long without a click, tap, scroll or key press
+  /// in any tab (brief "điều chỉnh lần 5"); null turns it off (tests).
+  final Duration? idleLimit;
+
+  /// The clock the idle sign-out reads (tests move it by hand).
+  final DateTime Function() clock;
+
+  AppState(this.repo, {this.pollInterval, this.idleLimit, DateTime Function()? clock}) : clock = clock ?? DateTime.now;
+
+  /// The warning before the automatic sign-out starts this long before it.
+  static const idleWarning = Duration(minutes: 1);
+
+  /// Seconds left before the automatic sign-out while the warning shows, else null. A notifier of
+  /// its own, so the countdown repaints only the warning.
+  final idleCountdown = ValueNotifier<int?>(null);
+  DateTime? _lastActivity;
+  DateTime? _storedActivity;
 
   AppPage page = AppPage.home;
   SessionInfo session = SessionInfo.none;
@@ -474,6 +491,12 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       session = SessionInfo.none;
     }
+    // the site was closed (every tab) for longer than the idle limit: the old session ends here
+    final limit = idleLimit, last = readLastActivity();
+    if (limit != null && session.role != SessionRole.none && last != null && clock().difference(last) >= limit) {
+      await signOutIdle();
+    }
+    noteActivity();
     restoring = false;
     notifyListeners();
     await refresh();
@@ -481,8 +504,55 @@ class AppState extends ChangeNotifier {
     if (every != null) _poll = Timer.periodic(every, (_) => _onPoll());
   }
 
+  /// Something was clicked, tapped, scrolled or typed: the idle clock starts again.
+  void noteActivity() {
+    final at = clock();
+    _lastActivity = at;
+    // other tabs read it; pointer moves come in streams, so it is written at most every 10 s
+    final stored = _storedActivity;
+    if (stored == null || at.difference(stored) >= const Duration(seconds: 10) || at.isBefore(stored)) {
+      _storedActivity = at;
+      writeLastActivity(at);
+    }
+    idleCountdown.value = null;
+  }
+
+  /// Called every second while the site is open (IdleGuard): warns in the last minute, then signs
+  /// the account out. The latest activity of any tab counts.
+  Future<void> checkIdle() async {
+    final limit = idleLimit;
+    if (limit == null || session.role == SessionRole.none) {
+      idleCountdown.value = null;
+      return;
+    }
+    final shared = readLastActivity();
+    var last = _lastActivity ?? clock();
+    if (shared != null && shared.isAfter(last)) last = shared;
+    final left = limit - clock().difference(last);
+    if (left <= Duration.zero) {
+      await signOutIdle();
+      notifyListeners();
+      return;
+    }
+    idleCountdown.value = left <= idleWarning ? (left.inMilliseconds / 1000).ceil() : null;
+  }
+
+  /// The automatic sign-out, with a notice saying why.
+  Future<void> signOutIdle() async {
+    idleCountdown.value = null;
+    try {
+      await repo.signOut();
+    } catch (_) {} // offline: the session still ends here
+    session = SessionInfo.none;
+    _clearPrivate();
+    final minutes = idleLimit?.inMinutes ?? 0;
+    notice = 'Bạn đã được đăng xuất vì không sử dụng trang trong $minutes phút. Vui lòng đăng nhập lại.';
+    noticeIsError = false;
+  }
+
   @override
   void dispose() {
+    idleCountdown.dispose();
     _poll?.cancel();
     _recovery?.cancel();
     super.dispose();
@@ -646,6 +716,7 @@ class AppState extends ChangeNotifier {
   /// Sign-in with an email or a username (staff accounts made by a master).
   Future<void> signIn(String login, String password) async {
     session = await repo.signIn(login, password);
+    noteActivity();
     notice = null;
     adminClubId = null;
     await refresh();

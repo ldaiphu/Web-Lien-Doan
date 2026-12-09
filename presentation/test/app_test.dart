@@ -1040,6 +1040,12 @@ void main() {
     await tester.enterText(fields.at(6), FakeRepository.password);
     await tester.tap(_button('Tạo tài khoản'));
     await tester.pumpAndSettle();
+    // brief "điều chỉnh lần 5": the phone number is required
+    expect(find.text('Số điện thoại *'), findsOneWidget);
+    expect(find.text('Vui lòng nhập số điện thoại (8–12 chữ số).'), findsOneWidget);
+    await tester.enterText(fields.at(2), '0263 3822 222');
+    await tester.tap(_button('Tạo tài khoản'));
+    await tester.pumpAndSettle();
     expect(find.text('Vui lòng chọn giải đấu đang mở đăng ký.'), findsOneWidget);
 
     // Only tournaments open right now are offered.
@@ -1183,6 +1189,43 @@ void main() {
     await _pick(tester, genderField, 'Nam');
     expect(tester.widget<AppDropdown<String>>(_categoryField).value, isNull);
     expect(_itemsOf<String>(tester, _categoryField), ['Kumite cá nhân nam']);
+  });
+
+  testWidgets('an unused account sees a countdown in its last minute, then is signed out', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var now = DateTime.now();
+    final state = AppState(FakeRepository(), idleLimit: const Duration(minutes: 30), clock: () => now);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pump();
+    final warning = find.byKey(const ValueKey('idle-warning'));
+
+    now = now.add(const Duration(minutes: 28, seconds: 59));
+    await tester.pump(const Duration(seconds: 1));
+    expect(warning, findsNothing);
+
+    // the last minute counts down; "Tiếp tục làm việc" (any click or key) starts the clock again
+    now = now.add(const Duration(seconds: 31));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Sắp tự đăng xuất sau 30 giây vì không sử dụng.'), findsOneWidget);
+    await tester.tap(_button('Tiếp tục làm việc'));
+    await tester.pump();
+    expect(warning, findsNothing);
+    now = now.add(const Duration(minutes: 29));
+    await tester.pump(const Duration(seconds: 1));
+    expect(state.session.role, SessionRole.club);
+
+    // a full 30 minutes without use: signed out, with the reason on the page
+    now = now.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(state.session.role, SessionRole.none);
+    expect(warning, findsNothing);
+    expect(find.text('Bạn đã được đăng xuất vì không sử dụng trang trong 30 phút. Vui lòng đăng nhập lại.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox()); // disposes the guard and its timer
   });
 
   testWidgets('a club borrows another club\'s athlete for one tournament once the home club agrees', (tester) async {
@@ -1728,6 +1771,7 @@ void main() {
     // name, phone, username, contact email, password, repeat, club code
     final fields = find.descendant(of: dialog, matching: find.byType(TextFormField));
     await tester.enterText(fields.at(0), 'Lê Văn Trưởng');
+    await tester.enterText(fields.at(1), '0912 345 678');
     await tester.enterText(fields.at(2), 'truong.moi');
     await tester.enterText(fields.at(4), FakeRepository.password);
     await tester.enterText(fields.at(5), FakeRepository.password);

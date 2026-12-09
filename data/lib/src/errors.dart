@@ -215,7 +215,7 @@ String _functionMessage(FunctionException e) {
     'last_master' => 'Phải còn ít nhất một tài khoản Master.',
     'cannot_remove_self' => 'Không thể tự gỡ quyền của chính mình.',
     'not_found' => 'Không tìm thấy tài khoản.',
-    'invalid_phone' => 'Số điện thoại không hợp lệ.',
+    'invalid_phone' => 'Vui lòng nhập số điện thoại hợp lệ (8–12 chữ số).',
     'invalid_field' => 'Số Zalo hoặc giải đấu được chọn không hợp lệ.',
     'invalid_tournament' => 'Vui lòng chọn giải đấu đang mở đăng ký.',
     'tournament_closed' => 'Giải đấu này chưa mở hoặc đã hết hạn đăng ký.',

@@ -21,7 +21,7 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - Deploy only through CI; there is no local wrangler login.
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
-  - Edge Functions `register-coach` (v5) and `manage-staff` (v4), both with `verify_jwt` false.
+  - Edge Functions `register-coach` (v6) and `manage-staff` (v4), both with `verify_jwt` false.
   - `deploy_edge_function` through the MCP works; send the whole `index.ts`.
 - **Migrations:**
   - The Supabase MCP declines `apply_migration`, `DROP POLICY` and data `DELETE`/`UPDATE`. Don't retry them. This is so on both the Mac and the Windows machine.
@@ -222,6 +222,15 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - files go to the public bucket `guide-videos` (MP4 / WEBM / MOV, 50 MB, path `<random>.<ext>` at the root) and play in a `<video>` element (`webVideo`). `pickFile(maxBytes:)` refuses a larger file before reading it into memory;
     - links: YouTube and Google Drive play in an iframe (`GuideVideo.embedUrl`, `webFrame(player: true)`); other sites open in a new tab.
   - Replacing a file with another file or a link deletes the old file; a refused save deletes the file just uploaded.
+- 2026-12-09: fifth brief "điều chỉnh lần 5" (PDF, 6 items). The user said to do what is clear and confirm the rest later. First part:
+  - Automatic sign-out of unused accounts after 30 minutes. `AppState.idleLimit` is set in `main.dart`; it is null in tests, which pass their own `clock`.
+    - `IdleGuard` (`widgets/idle_guard.dart`, in `MaterialApp.builder`) counts every pointer event and key press, dialogs included.
+    - It calls `checkIdle()` every second. In the last minute a dark bar counts down with "Tiếp tục làm việc" (`AppState.idleCountdown`, its own notifier).
+    - After the sign-out, the page notice says why.
+    - Tabs share the last activity through localStorage (`utils/activity_store*.dart`, key `karatelamdong.lastActivity`, written at most every 10 s), so a busy tab keeps the others signed in.
+    - Opening the site after more than 30 minutes away ends the restored session at once.
+  - The phone number is required at sign-up, for every account level and also for units without a code. The app checks it with `phoneNumbers` (8–12 digits); `register-coach` v6 refuses it with `invalid_phone`.
+  - "Zalo liên đoàn" is now "Zalo admin" (contact page button, the federation info dialog, the home page's "how to get a code" dialog).
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.

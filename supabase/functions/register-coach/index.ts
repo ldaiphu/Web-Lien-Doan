@@ -54,7 +54,9 @@ Deno.serve(async (req) => {
   const login = username ? `${username}@${USERNAME_DOMAIN}` : email;
   if (password.length < 8) return reply(400, { error: "weak_password" });
   if (fullName.length < 1 || fullName.length > 120) return reply(400, { error: "invalid_name" });
-  if (phone.length > 30) return reply(400, { error: "invalid_phone" });
+  // Every account leaves a phone number (brief "điều chỉnh lần 5"): 8–12 digits, as the app checks.
+  const phoneDigits = phone.replace(/\D/g, "").length;
+  if (phone.length > 30 || phoneDigits < 8 || phoneDigits > 12) return reply(400, { error: "invalid_phone" });
   if (code && code.length < 6) return reply(400, { error: "invalid_code" });
   if (tournamentId && !UUID.test(tournamentId)) return reply(400, { error: "invalid_tournament" });
   if (!code && !tournamentId) return reply(400, { error: "invalid_code" });

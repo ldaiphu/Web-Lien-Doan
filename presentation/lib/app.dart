@@ -4,6 +4,7 @@ import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/verify/certificate_page.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/widgets/idle_guard.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Stand-alone pages opened by link instead of the app shell:
@@ -54,6 +55,7 @@ class LienDoanApp extends StatelessWidget {
             tooltipTheme: TooltipThemeData(textStyle: AppTextStyle.small.copyWith(color: UIColor.white)),
           ),
           home: location == null ? const AppShell() : homeFor(location!),
+          builder: (context, child) => IdleGuard(state: state, child: child ?? const SizedBox()),
         ),
       );
 }
