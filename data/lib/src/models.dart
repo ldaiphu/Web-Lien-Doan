@@ -479,8 +479,44 @@ class Tournament {
   /// Age in the tournament year (Vietnamese competitions count by birth year).
   int ageOf(int birthYear) => startDate.year - birthYear;
 
-  /// Whether [birthYear] fits the category's age group (true when the category has none).
-  bool fitsAge(String category, int birthYear) => categoryAges[category]?.contains(ageOf(birthYear)) ?? true;
+  /// Whether [birthYear] fits the category's age group, or the group just below it, since an athlete
+  /// may register one age group up (true when the category has none).
+  bool fitsAge(String category, int birthYear) {
+    final group = categoryAges[category];
+    return group == null || group.contains(ageOf(birthYear)) || movesUp(category, birthYear);
+  }
+
+  /// The next younger age group among this tournament's categories, below [category]'s (null when
+  /// there is none). Of two groups ending at the same age, the wider one.
+  AgeGroup? lowerAgeGroup(String category) {
+    final min = categoryAges[category]?.minAge;
+    if (min == null) return null;
+    AgeGroup? lower;
+    for (final g in categoryAges.values) {
+      final max = g.maxAge;
+      if (max == null || max >= min) continue;
+      if (lower == null || max > lower.maxAge! || (max == lower.maxAge! && (g.minAge ?? -1) < (lower.minAge ?? -1))) lower = g;
+    }
+    return lower;
+  }
+
+  /// [birthYear] is too young for the category's age group but belongs to the group just below it
+  /// (or to a gap between the two): the athlete enters one group up.
+  bool movesUp(String category, int birthYear) {
+    final group = categoryAges[category];
+    final lower = lowerAgeGroup(category);
+    if (group == null || lower == null) return false;
+    final age = ageOf(birthYear);
+    return age < group.minAge! && (lower.minAge == null || age >= lower.minAge!);
+  }
+
+  /// "12–14 tuổi, hoặc vượt lên từ nhóm 9–11 tuổi" (null when the category has no age group).
+  String? ageRule(String category) {
+    final group = categoryAges[category];
+    if (group == null) return null;
+    final lower = lowerAgeGroup(category);
+    return lower == null ? group.range : '${group.range}, hoặc vượt lên từ nhóm ${lower.range}';
+  }
 
   /// Whether [gender] may enter the category (true when the category is open to both, or the
   /// gender is not known yet).

@@ -288,6 +288,7 @@ void main() {
       expect(t.categoryLabel('Kumite nữ'), 'Kumite nữ');
       expect(t.fitsAge('Kata nam', 2014), isTrue);
       expect(t.fitsAge('Kata nam', 2010), isFalse);
+      expect(t.fitsAge('Kata nam', 2016), isFalse); // no younger group to move up from
       expect(t.fitsAge('Kumite nữ', 1950), isTrue);
       expect(t.toJson()['category_ages'], {
         'Kata nam': {'name': 'Thiếu niên', 'min': 12, 'max': 14},
@@ -296,6 +297,43 @@ void main() {
       // a name that only repeats the range is not printed twice ("Đến 10 tuổi (đến 10 tuổi)")
       expect(const AgeGroup('Đến 10 tuổi', maxAge: 10).label, 'đến 10 tuổi');
       expect(const AgeGroup('Nhi đồng', maxAge: 10).label, 'Nhi đồng (đến 10 tuổi)');
+    });
+
+    test('an athlete may register one age group up, never down', () {
+      final t = Tournament(
+        name: 'Giải',
+        startDate: DateTime(2027, 5, 1),
+        days: 1,
+        categories: const ['Kata U10', 'Kata 11–15', 'Kata 16–18'],
+        categoryAges: const {
+          'Kata U10': AgeGroup('', maxAge: 10),
+          'Kata 11–15': AgeGroup('', minAge: 11, maxAge: 15),
+          'Kata 16–18': AgeGroup('', minAge: 16, maxAge: 18),
+        },
+      );
+      expect(t.fitsAge('Kata 11–15', 2018), isTrue); // 9: one group up
+      expect(t.movesUp('Kata 11–15', 2018), isTrue);
+      expect(t.fitsAge('Kata 11–15', 2015), isTrue); // 12: its own group
+      expect(t.movesUp('Kata 11–15', 2015), isFalse);
+      expect(t.fitsAge('Kata 16–18', 2013), isTrue); // 14: one group up
+      expect(t.fitsAge('Kata 16–18', 2018), isFalse); // 9: two groups up
+      expect(t.fitsAge('Kata 11–15', 2011), isFalse); // 16: never down
+      expect(t.fitsAge('Kata U10', 2016), isFalse);
+      expect(t.lowerAgeGroup('Kata U10'), isNull);
+      expect(t.ageRule('Kata U10'), 'đến 10 tuổi');
+      expect(t.ageRule('Kata 11–15'), '11–15 tuổi, hoặc vượt lên từ nhóm đến 10 tuổi');
+
+      // ages between two groups count with the lower one
+      final gap = Tournament(
+        name: 'Giải',
+        startDate: DateTime(2027, 5, 1),
+        days: 1,
+        categories: const ['A', 'B'],
+        categoryAges: const {'A': AgeGroup('', minAge: 6, maxAge: 8), 'B': AgeGroup('', minAge: 12, maxAge: 14)},
+      );
+      expect(gap.fitsAge('B', 2017), isTrue); // 10
+      expect(gap.fitsAge('B', 2021), isTrue); // 6
+      expect(gap.fitsAge('B', 2022), isFalse); // 5: younger than the lower group
     });
 
     test('club exams: proposal, confirmation and results window', () {

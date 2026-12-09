@@ -264,7 +264,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
     }
     String? ageProblem(String name, int year) => t.fitsAge(category, year)
         ? null
-        : '$name sinh năm $year (${t.ageOf(year)} tuổi) không thuộc lứa tuổi ${t.categoryAges[category]?.range ?? ''} của nội dung này.';
+        : '$name sinh năm $year (${t.ageOf(year)} tuổi) không hợp lứa tuổi của nội dung này: ${t.ageRule(category) ?? ''}.';
     String? genderProblem(String name, String gender) =>
         t.fitsGender(category, gender) ? null : '$name là $gender; nội dung này chỉ dành cho ${t.categoryGenders[category]}.';
     final items = <(Registration, PickedImage?)>[];
@@ -536,8 +536,8 @@ class _TournamentsPageState extends State<TournamentsPage> {
           if (_teamMode(tournament)) return null;
           final year = int.tryParse(_year.text.trim());
           if (tournament != null && year != null && !tournament.fitsAge(v, year)) {
-            return 'Năm sinh $year (${tournament.ageOf(year)} tuổi) không thuộc lứa tuổi '
-                '${tournament.categoryAges[v]!.range} của nội dung này.';
+            return 'Năm sinh $year (${tournament.ageOf(year)} tuổi) không hợp lứa tuổi của nội dung này: '
+                '${tournament.ageRule(v)}.';
           }
           return null;
         },
@@ -613,7 +613,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
               hint: 'Chọn hồ sơ',
               items: [
                 (null, 'Không chọn'),
-                for (final a in clubAthletes) (a.id, '${a.fullName} · ${_coach ? a.positionLabel : a.birthYear}'),
+                for (final a in clubAthletes) (a.id, '${a.fullName} · ${_coach ? a.positionLabel : _yearLabel(tournament, a)}'),
               ],
               onChanged: _useAthlete,
             ),
@@ -685,13 +685,22 @@ class _TournamentsPageState extends State<TournamentsPage> {
       ? members
       : members.where((a) => t.fitsAge(_category!, a.birthYear) && t.fitsGender(_category!, a.gender)).toList();
 
-  /// "nam, lứa tuổi 12–14" for the profile picker, or null when the category is open to everyone.
+  /// "nam, lứa tuổi 12–14 tuổi" for the profile picker, or null when the category is open to everyone.
+  /// When a younger group may move up, the picker label also says so.
   String? _fitLabel(Tournament t, String category) {
     final gender = t.categoryGenders[category];
     final age = t.categoryAges[category];
-    final parts = [if (gender != null) gender.toLowerCase(), if (age != null) 'lứa tuổi ${age.range}'];
+    final lower = t.lowerAgeGroup(category);
+    final parts = [
+      if (gender != null) gender.toLowerCase(),
+      if (age != null) 'lứa tuổi ${age.range}${lower == null ? '' : ' (nhóm ${lower.range} được vượt lên)'}',
+    ];
     return parts.isEmpty ? null : parts.join(', ');
   }
+
+  /// "2014", or "2016 · vượt tuổi" for an athlete entering the chosen category one age group up.
+  String _yearLabel(Tournament? t, Athlete a) =>
+      t != null && _category != null && t.movesUp(_category!, a.birthYear) ? '${a.birthYear} · vượt tuổi' : '${a.birthYear}';
 
   /// Team category: team number, members already in it, profiles to tick and people to type in.
   Widget _teamSection(AppState state, Tournament t, String clubId, List<Athlete> all) {
@@ -753,7 +762,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
             child: Wrap(spacing: 8, runSpacing: 8, children: [
               for (final a in candidates)
                 FilterChip(
-                  label: Text('${a.fullName} · ${a.birthYear}', style: AppTextStyle.label),
+                  label: Text('${a.fullName} · ${_yearLabel(t, a)}', style: AppTextStyle.label),
                   selected: _teamPicked.contains(a.id),
                   selectedColor: UIColor.redSoft,
                   checkmarkColor: UIColor.red,

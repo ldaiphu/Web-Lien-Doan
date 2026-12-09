@@ -948,6 +948,50 @@ void main() {
     expect(profiles(), hasLength(5));
   });
 
+  testWidgets('athletes of the next younger age group may register one group up', (tester) async {
+    final repo = FakeRepository();
+    repo.tournamentList[0] = Tournament(
+      id: 't1',
+      name: 'Giải vô địch các CLB năm 2099',
+      startDate: DateTime(2099, 3, 12),
+      days: 2,
+      categories: const ['Kata thiếu niên', 'Kata trẻ'],
+      categoryAges: const {
+        'Kata thiếu niên': AgeGroup('Thiếu niên', minAge: 12, maxAge: 14),
+        'Kata trẻ': AgeGroup('Trẻ', minAge: 15, maxAge: 17),
+      },
+    );
+    repo.athleteList.addAll(const [
+      Athlete(id: 'a4', clubId: 'c1', fullName: 'Đỗ Thiếu Niên', birthYear: 2086, gender: 'Nam'),
+      Athlete(id: 'a7', clubId: 'c1', fullName: 'Lê Văn Trẻ', birthYear: 2083, gender: 'Nam'),
+    ]);
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+
+    List<String> profiles() => [
+          for (final e in tester.widget<AppDropdown<String?>>(find.byType(AppDropdown<String?>).last).items) e.$2,
+        ];
+    await tester.tap(find.text('Chọn nội dung thi đấu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kata trẻ · Trẻ (15–17 tuổi)').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ lứa tuổi 15–17 tuổi (nhóm 12–14 tuổi được vượt lên) (2)'), findsOneWidget);
+    expect(profiles(), unorderedEquals(['Không chọn', 'Đỗ Thiếu Niên · 2086 · vượt tuổi', 'Lê Văn Trẻ · 2083']));
+
+    // two groups up is refused
+    await tester.enterText(find.descendant(of: find.widgetWithText(AppTextField, 'Họ và tên *'), matching: find.byType(TextFormField)), 'Phạm Văn Nhỏ');
+    await tester.enterText(find.descendant(of: find.widgetWithText(AppTextField, 'Năm sinh *'), matching: find.byType(TextFormField)), '2089');
+    final submit = find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined);
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Năm sinh 2089 (10 tuổi) không hợp lứa tuổi của nội dung này: 15–17 tuổi, hoặc vượt lên từ nhóm 12–14 tuổi.'),
+        findsOneWidget);
+    expect(repo.registrationList, isEmpty);
+  });
+
   testWidgets('a men\'s or women\'s category lists only matching profiles and fills in the gender', (tester) async {
     final repo = FakeRepository();
     repo.tournamentList[0] = Tournament(
