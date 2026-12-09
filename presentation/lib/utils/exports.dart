@@ -91,39 +91,60 @@ List<Athlete> clubOfficials(AppState s, {String? clubId, required Set<MemberPosi
         return c != 0 ? c : compareMembers(a, b, compareVi);
       });
 
-ExportTable clubOfficialsExport(AppState s, {String? clubId, required Set<MemberPosition> positions}) {
+/// Columns the club officials list can be exported with (STT and name are always printed).
+enum OfficialExportField {
+  position('Chức vụ', 16),
+  birthYear('Năm sinh', 10, center: true),
+  gender('Giới tính', 10, center: true),
+  belt('Cấp đai', 20),
+  certificateNo('Số chứng nhận', 16),
+  certificateDate('Ngày cấp', 12, center: true),
+  phone('Điện thoại', 14),
+
+  /// Printed only when the list covers every club.
+  club('Câu lạc bộ', 22);
+
+  final String label;
+  final double width;
+  final bool center;
+
+  const OfficialExportField(this.label, this.width, {this.center = false});
+
+  Object? of(AppState s, Athlete a) => switch (this) {
+        position => a.positionLabel,
+        birthYear => a.birthYear,
+        gender => a.gender ?? '',
+        belt => a.beltRank ?? '',
+        certificateNo => a.beltCertificateNo ?? '',
+        certificateDate => a.beltCertificateDate == null ? '' : formatDate(a.beltCertificateDate),
+        phone => a.phone ?? '',
+        club => s.clubName(a.clubId),
+      };
+}
+
+ExportTable clubOfficialsExport(
+  AppState s, {
+  String? clubId,
+  required Set<MemberPosition> positions,
+  Set<OfficialExportField> fields = const {...OfficialExportField.values},
+}) {
   final list = clubOfficials(s, clubId: clubId, positions: positions);
-  final chosen = [for (final p in kClubOfficialPositions) if (positions.contains(p)) p.label].join(', ');
+  final roles = [for (final p in kClubOfficialPositions) if (positions.contains(p)) p.label].join(', ');
+  final chosen = [
+    for (final f in OfficialExportField.values)
+      if (fields.contains(f) && (f != OfficialExportField.club || clubId == null)) f,
+  ];
   return ExportTable(
     issuer: _issuer(s, clubId),
     title: 'Danh sách cán bộ câu lạc bộ',
-    subtitle: '${_scope(s, clubId)} · $chosen · Cập nhật ngày ${formatDate(DateTime.now())}',
+    subtitle: '${_scope(s, clubId)} · $roles · Cập nhật ngày ${formatDate(DateTime.now())}',
     columns: [
       const ExportColumn('STT', width: 6, center: true),
       const ExportColumn('Họ và tên', width: 26),
-      const ExportColumn('Chức vụ', width: 16),
-      const ExportColumn('Năm sinh', width: 10, center: true),
-      const ExportColumn('Giới tính', width: 10, center: true),
-      const ExportColumn('Cấp đai', width: 20),
-      const ExportColumn('Số chứng nhận', width: 16),
-      const ExportColumn('Ngày cấp', width: 12, center: true),
-      const ExportColumn('Điện thoại', width: 14),
-      if (clubId == null) const ExportColumn('Câu lạc bộ', width: 22),
+      for (final f in chosen) ExportColumn(f.label, width: f.width, center: f.center),
     ],
     rows: [
-      for (final (i, a) in list.indexed)
-        [
-          i + 1,
-          a.fullName,
-          a.positionLabel,
-          a.birthYear,
-          a.gender ?? '',
-          a.beltRank ?? '',
-          a.beltCertificateNo ?? '',
-          a.beltCertificateDate == null ? '' : formatDate(a.beltCertificateDate),
-          a.phone ?? '',
-          if (clubId == null) s.clubName(a.clubId),
-        ],
+      for (final (i, a) in list.indexed) [i + 1, a.fullName, for (final f in chosen) f.of(s, a)],
     ],
     signers: _signers(clubId),
   );

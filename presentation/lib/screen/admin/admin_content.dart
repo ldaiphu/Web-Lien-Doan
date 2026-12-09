@@ -322,6 +322,7 @@ class _ExportAdminState extends State<ExportAdmin> {
   String? _athleteClub;
   String? _officialClub;
   final _officialPositions = {MemberPosition.clubHead, MemberPosition.coach, MemberPosition.assistant};
+  final _officialFields = {...OfficialExportField.values};
   String? _examId;
   String? _examClub;
   String? _tournamentId;
@@ -333,6 +334,20 @@ class _ExportAdminState extends State<ExportAdmin> {
     final clubItems = <(String?, String)>[(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.label)];
     final exam = state.examById(_examId) ?? state.beltExams.firstOrNull;
     final tournament = state.tournamentById(_tournamentId) ?? state.tournaments.firstOrNull;
+
+    // Toggle chip for the club officials card (positions and columns).
+    Widget pick(String key, String label, bool on, ValueChanged<bool> onSelected) => FilterChip(
+          key: ValueKey(key),
+          label: Text(label),
+          labelStyle: on ? AppTextStyle.label.copyWith(color: UIColor.white) : AppTextStyle.label,
+          selected: on,
+          showCheckmark: false,
+          selectedColor: UIColor.red,
+          backgroundColor: UIColor.white,
+          side: BorderSide(color: on ? UIColor.red : UIColor.fieldLine),
+          visualDensity: VisualDensity.compact,
+          onSelected: (v) => setState(() => onSelected(v)),
+        );
 
     Widget card(IconData icon, String title, String note, List<Widget> fields, int count, Widget? buttons) => AppPanel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -373,7 +388,7 @@ class _ExportAdminState extends State<ExportAdmin> {
       card(
         Icons.badge_outlined,
         'Danh sách cán bộ CLB',
-        'Trưởng CLB, huấn luyện viên, trợ giảng: chọn chức vụ cần xuất.',
+        'Trưởng CLB, huấn luyện viên, trợ giảng: chọn chức vụ và các cột cần xuất (STT và họ tên luôn có).',
         [
           AppDropdown<String?>(
             label: 'Câu lạc bộ',
@@ -385,18 +400,18 @@ class _ExportAdminState extends State<ExportAdmin> {
             label: 'Chức vụ',
             child: Wrap(spacing: 8, runSpacing: 8, children: [
               for (final p in kClubOfficialPositions)
-                FilterChip(
-                  key: ValueKey('official-position:${p.value}'),
-                  label: Text(p.label),
-                  labelStyle: _officialPositions.contains(p) ? AppTextStyle.label.copyWith(color: UIColor.white) : AppTextStyle.label,
-                  selected: _officialPositions.contains(p),
-                  showCheckmark: false,
-                  selectedColor: UIColor.red,
-                  backgroundColor: UIColor.white,
-                  side: BorderSide(color: _officialPositions.contains(p) ? UIColor.red : UIColor.fieldLine),
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (on) => setState(() => on ? _officialPositions.add(p) : _officialPositions.remove(p)),
-                ),
+                pick('official-position:${p.value}', p.label, _officialPositions.contains(p),
+                    (on) => on ? _officialPositions.add(p) : _officialPositions.remove(p)),
+            ]),
+          ),
+          AppField(
+            label: 'Cột trong file',
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final f in OfficialExportField.values)
+                // one club's list names the club in its heading, so it has no club column
+                if (f != OfficialExportField.club || _officialClub == null)
+                  pick('official-field:${f.name}', f.label, _officialFields.contains(f),
+                      (on) => on ? _officialFields.add(f) : _officialFields.remove(f)),
             ]),
           ),
         ],
@@ -404,7 +419,7 @@ class _ExportAdminState extends State<ExportAdmin> {
         _officialPositions.isEmpty
             ? Text('Chọn ít nhất một chức vụ.', style: AppTextStyle.small)
             : ExportButtons(
-                table: () => clubOfficialsExport(state, clubId: _officialClub, positions: _officialPositions),
+                table: () => clubOfficialsExport(state, clubId: _officialClub, positions: _officialPositions, fields: _officialFields),
                 fileName: exportFileName(['danh sach can bo clb', _officialClub == null ? 'tat ca clb' : state.clubName(_officialClub)]),
               ),
       ),

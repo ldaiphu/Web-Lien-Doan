@@ -429,6 +429,13 @@ void main() {
     expect(coaches.columns.map((c) => c.title), isNot(contains('Câu lạc bộ')));
     final others = clubOfficialsExport(state, positions: {MemberPosition.other});
     expect(others.rows.single[2], 'Thư ký CLB');
+    // Chosen columns only, after STT and name; one club's list has no club column.
+    final phones = clubOfficialsExport(state, positions: core, fields: {OfficialExportField.phone, OfficialExportField.club});
+    expect(phones.columns.map((c) => c.title), ['STT', 'Họ và tên', 'Điện thoại', 'Câu lạc bộ']);
+    expect(phones.rows.first, [1, 'Võ Trợ Giảng', '', 'Karate Center']);
+    final oneClub = clubOfficialsExport(state, clubId: 'c1', positions: core, fields: {OfficialExportField.club, OfficialExportField.birthYear});
+    expect(oneClub.columns.map((c) => c.title), ['STT', 'Họ và tên', 'Năm sinh']);
+    expect(oneClub.rows.first, [1, 'Phạm Trưởng', 1980]);
 
     // The card on "Xuất dữ liệu": three core positions picked, "Khác" adds the fourth.
     await _openNav(tester, 'Quản trị viên');
@@ -439,6 +446,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Danh sách cán bộ CLB'), findsOneWidget);
     expect(find.text('3 dòng'), findsOneWidget);
+    for (final f in OfficialExportField.values) {
+      expect(tester.widget<FilterChip>(find.byKey(ValueKey('official-field:${f.name}'))).selected, isTrue);
+    }
+    final phoneChip = find.byKey(const ValueKey('official-field:phone'));
+    await tester.ensureVisible(phoneChip);
+    await tester.pumpAndSettle();
+    await tester.tap(phoneChip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(phoneChip).selected, isFalse);
     final other = find.byKey(const ValueKey('official-position:khac'));
     await tester.ensureVisible(other);
     await tester.pumpAndSettle();
