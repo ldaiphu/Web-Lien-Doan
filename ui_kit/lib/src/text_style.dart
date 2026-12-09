@@ -31,6 +31,9 @@ class AppTextStyle {
   /// Section title.
   static TextStyle get h2 => _base(18, FontWeight.w700, UIColor.ink, height: 1.3, spacing: -0.4);
 
+  /// "Tin tức" heading on the home page: [h2] 15% larger.
+  static TextStyle get newsTitle => _base(20.7, FontWeight.w700, UIColor.ink, height: 1.3, spacing: -0.4);
+
   /// Card / dialog title.
   static TextStyle get h3 => _base(15, FontWeight.w700, UIColor.ink, height: 1.35);
 

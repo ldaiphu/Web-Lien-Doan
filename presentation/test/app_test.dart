@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/admin_page.dart';
 import 'package:presentation/screen/athletes/management_export.dart';
+import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/screen/overview/board_export.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
@@ -66,6 +67,11 @@ void main() {
     expect(find.text('TINH THẦN VÕ ĐẠO\nKẾT NỐI CÂU LẠC BỘ'), findsOneWidget);
     expect(find.text('Thông báo kỳ thi thăng đai quý I'), findsOneWidget);
     expect(find.text('Tập huấn trọng tài tháng 12'), findsOneWidget);
+    // News filter: "Tin tức" heading, no "Thông báo" chip.
+    final news = find.byType(NewsSection);
+    expect(find.descendant(of: news, matching: find.text('Tin tức')), findsOneWidget);
+    expect(find.descendant(of: news, matching: find.widgetWithText(ChoiceChip, 'Thông báo')), findsNothing);
+    expect(find.descendant(of: news, matching: find.widgetWithText(ChoiceChip, 'Sự kiện')), findsOneWidget);
     expect(find.text('Lịch sắp tới'), findsOneWidget);
     expect(find.text('Kỳ thi thăng đai quý I/2099'), findsOneWidget);
     for (final label in ['Trang chủ', 'Tổng quan', 'Giải đấu', 'Thi thăng đai', 'Liên hệ', 'Hồ sơ thành viên', 'Văn bản', 'Quản trị viên']) {

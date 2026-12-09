@@ -107,7 +107,7 @@ class _NewsSectionState extends State<NewsSection> {
               child: AppEmptyState(
                 icon: Icons.campaign_outlined,
                 title: 'Chưa có bản tin',
-                message: 'Thông báo mới của liên đoàn sẽ hiển thị tại đây.',
+                message: 'Tin tức mới của liên đoàn sẽ hiển thị tại đây.',
               ),
             ),
           ),
@@ -138,13 +138,19 @@ class _NewsSectionState extends State<NewsSection> {
       ],
     ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const AppSectionHeader(title: 'Tin tức & thông báo', note: 'Sự kiện, thông báo hằng tháng và các kỳ thi thăng đai của liên đoàn.'),
+      AppSectionHeader(
+        title: 'Tin tức',
+        titleStyle: AppTextStyle.newsTitle,
+        note: 'Sự kiện hằng tháng, giải đấu và các kỳ thi thăng đai của liên đoàn.',
+      ),
       const SizedBox(height: 12),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(children: [
           chip(null, 'Tất cả'),
-          for (final c in PostCategory.values) ...[const SizedBox(width: 8), chip(c, c.label)],
+          // No "Thông báo" chip: such posts still show under "Tất cả".
+          for (final c in PostCategory.values)
+            if (c != PostCategory.announcement) ...[const SizedBox(width: 8), chip(c, c.label)],
         ]),
       ),
       const SizedBox(height: 14),

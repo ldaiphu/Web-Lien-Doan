@@ -60,12 +60,15 @@ class AppSectionHeader extends StatelessWidget {
   final String? note;
   final Widget? trailing;
 
-  const AppSectionHeader({super.key, required this.title, this.note, this.trailing});
+  /// Defaults to [AppTextStyle.h2].
+  final TextStyle? titleStyle;
+
+  const AppSectionHeader({super.key, required this.title, this.note, this.trailing, this.titleStyle});
 
   @override
   Widget build(BuildContext context) {
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text(title, style: AppTextStyle.h2),
+      Text(title, style: titleStyle ?? AppTextStyle.h2),
       if (note != null) ...[const SizedBox(height: 5), Text(note!, style: AppTextStyle.small)],
     ]);
     if (trailing == null) return text;
