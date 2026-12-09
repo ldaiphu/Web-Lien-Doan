@@ -69,7 +69,7 @@ ExportTable boardExport(List<BoardMember> board, Set<BoardExportField> fields) {
   );
 }
 
-/// Kế toán, tổng thư ký, chủ tịch and masters: pick the columns, then Excel / Word / PDF.
+/// Masters, tổng thư ký and kế toán (who see the whole board): pick the columns, then Excel / Word / PDF.
 Future<void> showBoardExportDialog(BuildContext context) => showDialog(context: context, builder: (_) => const _BoardExportDialog());
 
 class _BoardExportDialog extends StatefulWidget {

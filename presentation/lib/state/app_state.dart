@@ -129,11 +129,12 @@ class AppState extends ChangeNotifier {
   /// Tổng thư ký and masters keep the legal documents.
   bool get canManageLegalDocuments => _role({StaffRole.generalSecretary});
 
-  /// Tổng thư ký and masters keep the executive board on "Tổng quan" (SQL cap board).
-  bool get canManageBoard => _role({StaffRole.generalSecretary});
+  /// Masters, tổng thư ký and kế toán keep the executive board on "Tổng quan" and see all of
+  /// it (SQL cap board).
+  bool get canManageBoard => _role({StaffRole.generalSecretary, StaffRole.accountant});
 
-  /// Download the board list with chosen fields (kế toán, tổng thư ký, chủ tịch, masters).
-  bool get canExportBoard => _view({StaffRole.accountant, StaffRole.generalSecretary});
+  /// Download the board list with chosen fields: those who see all of it.
+  bool get canExportBoard => canManageBoard;
   bool get canManageExams => _role({StaffRole.accountant});
   bool get canManageNews => _role({StaffRole.media});
   bool get canEditAchievements => _role({StaffRole.tournamentSecretary});
@@ -240,8 +241,9 @@ class AppState extends ChangeNotifier {
   /// Phone numbers of club members (club accounts and staff).
   bool get canSeePhones => isStaff || clubFullAccess;
 
-  /// Phone numbers and qualifications of the executive board: Trưởng CLB accounts and staff.
-  bool get canSeeBoardDetails => isStaff || (clubFullAccess && session.club?.position == MemberPosition.clubHead);
+  /// Phone numbers of the executive board: Trưởng CLB accounts and staff. The rest of the
+  /// profile (residence, background, qualification) only for [canManageBoard].
+  bool get canSeeBoardPhone => isStaff || (clubFullAccess && session.club?.position == MemberPosition.clubHead);
 
   /// The club account's club is VIP now (its Trưởng CLB's VIP, granted by a master).
   bool get clubIsVip => clubVipUntil?.isAfter(DateTime.now()) ?? false;

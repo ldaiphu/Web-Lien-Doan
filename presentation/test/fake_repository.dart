@@ -393,26 +393,26 @@ class FakeRepository implements LienDoanRepository {
             fullName: b.fullName,
             title: b.title,
             workplace: b.workplace,
-            phone: _boardDetails ? b.phone : null,
+            phone: _boardPhone ? b.phone : null,
             photoPath: b.photoPath,
             sortOrder: b.sortOrder,
-            qualification: _boardDetails ? b.qualification : null,
-            qualificationPaths: _boardDetails ? b.qualificationPaths : const [],
+            qualification: _keepsBoard ? b.qualification : null,
+            qualificationPaths: _keepsBoard ? b.qualificationPaths : const [],
             birthYear: b.birthYear,
-            residence: b.residence,
-            ethnicity: _boardDetails ? b.ethnicity : null,
-            religion: _boardDetails ? b.religion : null,
-            hometown: _boardDetails ? b.hometown : null,
-            education: _boardDetails ? b.education : null,
-            occupation: _boardDetails ? b.occupation : null,
+            residence: _keepsBoard ? b.residence : null,
+            ethnicity: _keepsBoard ? b.ethnicity : null,
+            religion: _keepsBoard ? b.religion : null,
+            hometown: _keepsBoard ? b.hometown : null,
+            education: _keepsBoard ? b.education : null,
+            occupation: _keepsBoard ? b.occupation : null,
           ),
       ];
 
-  /// Masters and the general secretary keep the board (SQL cap board).
-  bool get _keepsBoard => session.staffRole == StaffRole.master || session.staffRole == StaffRole.generalSecretary;
+  /// Masters, the general secretary and the accountant keep the board and see all of it (SQL cap board).
+  bool get _keepsBoard => const {StaffRole.master, StaffRole.generalSecretary, StaffRole.accountant}.contains(session.staffRole);
 
-  /// Staff and Trưởng CLB accounts see board phones and qualifications.
-  bool get _boardDetails =>
+  /// Staff and Trưởng CLB accounts see board phones.
+  bool get _boardPhone =>
       session.role == SessionRole.staff || (session.club?.fullAccess == true && session.club?.position == MemberPosition.clubHead);
 
   @override

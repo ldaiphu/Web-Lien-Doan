@@ -10,9 +10,10 @@ import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// "Ban chấp hành liên đoàn" on a background chosen by masters and the general secretary
-/// (a calm default otherwise): one button per position; a click lists the members (name,
-/// birth year, residence) and a click on a member opens the full profile.
+/// "Ban chấp hành liên đoàn" on a background chosen by the board keepers (masters, tổng thư ký,
+/// kế toán; a calm default otherwise): one button per position; a click lists the members (name,
+/// birth year, workplace) and a click on a name opens the profile in a dialog. Everyone sees the
+/// photo, birth year and workplace; Trưởng CLB accounts and staff also the phone; the keepers all.
 class BoardSection extends StatelessWidget {
   const BoardSection({super.key});
 
@@ -26,9 +27,10 @@ class BoardSection extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
         title: 'Ban chấp hành liên đoàn',
-        note: state.canSeeBoardDetails
-            ? 'Bấm vào chức vụ để xem danh sách, bấm vào từng người để xem hồ sơ chi tiết.'
-            : 'Bấm vào chức vụ để xem danh sách. Số điện thoại, trình độ và lý lịch chi tiết chỉ hiển thị với tài khoản Trưởng CLB trở lên.',
+        note: state.canManageBoard
+            ? 'Bấm vào chức vụ để xem danh sách, bấm vào tên để xem hồ sơ đầy đủ.'
+            : 'Bấm vào chức vụ để xem danh sách, bấm vào tên để xem ảnh, năm sinh, nơi công tác'
+                '${state.canSeeBoardPhone ? ' và số điện thoại' : ''}.',
         trailing: manage || export
             ? Wrap(spacing: 8, runSpacing: 8, children: [
                 if (manage) const BackgroundImageButton(which: FederationImage.boardBackground, label: 'Đổi ảnh nền'),
@@ -273,7 +275,7 @@ class _MemberRow extends StatelessWidget {
     final title = _extraTitle(m, group);
     final facts = [
       if (m.birthYear != null) 'Năm sinh ${m.birthYear}',
-      if (m.residence != null) 'Thường trú: ${m.residence}',
+      ?m.workplace,
     ];
     return InkWell(
       key: ValueKey('board-member:${m.fullName}'),
@@ -325,8 +327,9 @@ class _MemberProfile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    // the server already leaves these out for visitors; the check also covers a session that just ended
-    final m = state.canSeeBoardDetails ? member : member.publicView;
+    // the server already leaves out what this account may not see; the check also covers a
+    // session that just ended
+    final m = state.canManageBoard ? member : (state.canSeeBoardPhone ? member.phoneView : member.publicView);
     final phones = phoneNumbers(m.phone);
     final rows = <(String, String)>[
       if (m.title != null) ('Chức vụ', m.title!),
@@ -390,10 +393,15 @@ class _MemberProfile extends StatelessWidget {
               ),
             ),
         ]),
-      if (!state.canSeeBoardDetails)
+      if (!state.canManageBoard)
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text('Lý lịch chi tiết và số điện thoại chỉ hiển thị với tài khoản Trưởng CLB trở lên.', style: AppTextStyle.small),
+          child: Text(
+            state.canSeeBoardPhone
+                ? 'Lý lịch đầy đủ chỉ hiển thị với Master, Tổng thư ký và Kế toán.'
+                : 'Số điện thoại hiển thị với tài khoản Trưởng CLB trở lên; lý lịch đầy đủ chỉ với Master, Tổng thư ký và Kế toán.',
+            style: AppTextStyle.small,
+          ),
         ),
     ]);
     return KeyedSubtree(

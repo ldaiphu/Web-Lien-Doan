@@ -750,12 +750,21 @@ void main() {
     expect(repo.removedDocumentFiles, ['legal/qd.pdf']);
   });
 
-  testWidgets('board phones and qualifications show only to Trưởng CLB accounts and staff', (tester) async {
+  testWidgets('board profiles: photo, birth year and workplace for all, phone from Trưởng CLB, the rest for keepers', (tester) async {
     final repo = FakeRepository();
     repo.boardList
       ..clear()
       ..addAll(const [
-        BoardMember(id: 'b1', fullName: 'Nguyễn Chủ Tịch', title: 'Chủ tịch', phone: '0900 000 001', qualification: 'Cử nhân TDTT'),
+        BoardMember(
+          id: 'b1',
+          fullName: 'Nguyễn Chủ Tịch',
+          title: 'Chủ tịch',
+          workplace: 'Sở VHTTDL',
+          birthYear: 1970,
+          residence: 'Phường Lâm Viên - Đà Lạt',
+          phone: '0900 000 001',
+          qualification: 'Cử nhân TDTT',
+        ),
         BoardMember(id: 'b2', fullName: 'Lý Kiểm Tra', title: 'Trưởng ban Kiểm tra'),
         BoardMember(id: 'b3', fullName: 'Mai Kế Toán', title: 'Kế toán'),
       ]);
@@ -773,8 +782,11 @@ void main() {
     expect(find.text('Trưởng ban Kiểm tra'), findsOneWidget);
     await _openBoardGroup(tester, 'CHỦ TỊCH LIÊN ĐOÀN');
     await _openBoardMember(tester, 'Nguyễn Chủ Tịch'); // a click on the name opens the full profile in a dialog
+    expect(find.textContaining('Sở VHTTDL', findRichText: true), findsWidgets); // workplace and birth year for everyone
+    expect(find.textContaining('1970', findRichText: true), findsWidgets);
     expect(find.text('0900 000 001', findRichText: true), findsNothing);
-    expect(find.textContaining('Lý lịch chi tiết và số điện thoại chỉ hiển thị'), findsOneWidget);
+    expect(find.textContaining('Lâm Viên', findRichText: true), findsNothing);
+    expect(find.textContaining('Số điện thoại hiển thị với tài khoản Trưởng CLB trở lên'), findsOneWidget);
     await _closeDialog(tester);
     expect(find.byKey(const ValueKey('board-profile:Nguyễn Chủ Tịch')), findsNothing);
 
@@ -791,7 +803,31 @@ void main() {
     await tester.pumpAndSettle();
     await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
     expect(find.textContaining('0900 000 001', findRichText: true), findsOneWidget);
+    // the Trưởng CLB sees the phone, not the rest
+    expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsNothing);
+    expect(find.textContaining('Lâm Viên', findRichText: true), findsNothing);
+    await _closeDialog(tester);
+
+    // Masters, the general secretary and the accountant see everything.
+    repo.users[loginToEmail('ketoan')] = (StaffRole.accountant, null, null);
+    await state.signOut();
+    await state.signIn('ketoan', FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Tổng quan');
+    await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
+    expect(find.textContaining('0900 000 001', findRichText: true), findsOneWidget);
     expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Lâm Viên', findRichText: true), findsOneWidget);
+    await _closeDialog(tester);
+
+    // Other staff (chủ tịch) see the phone only.
+    await state.signOut();
+    await state.signIn(FakeRepository.presidentLogin, FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Tổng quan');
+    await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
+    expect(find.textContaining('0900 000 001', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsNothing);
     await _closeDialog(tester);
   });
 
@@ -852,23 +888,24 @@ void main() {
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
     await tester.pumpAndSettle();
 
-    // The public list shows name, birth year and residence; details stay for Trưởng CLB and staff.
+    // The public list shows name, birth year and workplace; the residence stays for the keepers.
     await state.signOut();
     await tester.pumpAndSettle();
     await _openNav(tester, 'Tổng quan');
     if (find.text('Trần Phó Chủ Tịch').evaluate().isEmpty) await _openBoardGroup(tester, 'PHÓ CHỦ TỊCH LIÊN ĐOÀN');
-    expect(find.text('Năm sinh 1972 · Thường trú: Phường Xuân Hương - Đà Lạt'), findsOneWidget);
+    expect(find.text('Năm sinh 1972'), findsOneWidget);
+    expect(find.textContaining('Xuân Hương'), findsNothing);
     await _openBoardMember(tester, 'Trần Phó Chủ Tịch');
     expect(find.textContaining('Kinh', findRichText: true), findsNothing);
     expect(find.text('Xuất danh sách'), findsNothing);
     await _closeDialog(tester);
 
-    // The accountant exports the list with the chosen columns.
+    // The accountant keeps the board too and exports it with the chosen columns.
     await state.signIn('ketoan', FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Tổng quan');
-    expect(state.canManageBoard, isFalse);
-    expect(find.text('Quản lý BCH'), findsNothing);
+    expect(state.canManageBoard, isTrue);
+    expect(find.text('Quản lý BCH'), findsOneWidget);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Xuất danh sách'));
     await tester.pumpAndSettle();
     expect(find.text('Xuất danh sách Ban chấp hành'), findsOneWidget);

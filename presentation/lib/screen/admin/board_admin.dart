@@ -21,8 +21,9 @@ class BoardAdmin extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
         title: 'Ban chấp hành liên đoàn',
-        note: 'Hiển thị ở trang Tổng quan theo chức vụ. Họ tên, năm sinh, thường trú, ảnh và nơi công tác là công khai; '
-            'số điện thoại, dân tộc, tôn giáo, quê quán, trình độ và nghề nghiệp chỉ tài khoản Trưởng CLB trở lên thấy.',
+        note: 'Hiển thị ở trang Tổng quan theo chức vụ. Họ tên, chức vụ, ảnh, năm sinh và nơi công tác là công khai; '
+            'tài khoản Trưởng CLB và cán bộ liên đoàn thấy thêm số điện thoại; thường trú, dân tộc, tôn giáo, quê quán, '
+            'trình độ, nghề nghiệp và văn bằng chỉ Master, Tổng thư ký và Kế toán thấy và sửa.',
         trailing: Wrap(spacing: 8, runSpacing: 8, children: [
           if (list.isNotEmpty && state.canExportBoard)
             AppOutlineButton(

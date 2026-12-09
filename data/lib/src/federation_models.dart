@@ -932,7 +932,8 @@ class BoardMember {
 
   BoardGroup get group => BoardGroup.of(title);
 
-  /// What every visitor may see; the rest is dropped as soon as an account signs out.
+  /// What every visitor and account below Trưởng CLB may see: photo, birth year, workplace.
+  /// The rest is dropped as soon as an account signs out.
   BoardMember get publicView => BoardMember(
         id: id,
         fullName: fullName,
@@ -941,7 +942,18 @@ class BoardMember {
         photoPath: photoPath,
         sortOrder: sortOrder,
         birthYear: birthYear,
-        residence: residence,
+      );
+
+  /// What Trưởng CLB accounts and staff outside the board keepers see: also the phone.
+  BoardMember get phoneView => BoardMember(
+        id: id,
+        fullName: fullName,
+        title: title,
+        workplace: workplace,
+        phone: phone,
+        photoPath: photoPath,
+        sortOrder: sortOrder,
+        birthYear: birthYear,
       );
 
   Map<String, dynamic> toJson() => {

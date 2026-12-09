@@ -34,7 +34,8 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261209090000_board_profiles_and_schedules.sql`;
     - `20261209120000_club_management_vip.sql`;
     - `20261210090000_club_head_records.sql`;
-    - `20261210120000_shared_head_id_cards.sql`.
+    - `20261210120000_shared_head_id_cards.sql`;
+    - `20261210150000_board_visibility_tiers.sql`.
   - `execute_sql` does run DDL. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
   - **A `begin; … rollback;` dry run through `execute_sql` is not safe for DDL.** For `20261210090000` and `20261210120000` the "dry run" left every table, function and policy in place, while the test rows were rolled back. The user had agreed to apply both, so the end state was wanted. Treat a dry run with DDL as applying the migration: get the user's go-ahead first. Only read-only role checks (no DDL) are safe inside `begin; … rollback;`.
   - Earlier files match the remote versions.
@@ -100,6 +101,11 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
       - A club without a head account keeps the CCCD on its own row. The application and the founding decision always stay per club.
       - Saving goes through RPC `save_head_record`, which also returns the files no longer used so the app deletes them.
   - Board on "Tổng quan": a click on a member's name opens the full profile in a dialog (`_MemberDialog`) instead of in place.
+  - Board visibility in three tiers (migration `20261210150000_board_visibility_tiers.sql`). This replaces the round-4 rule "birth year and residence public, the rest for Trưởng CLB and staff".
+    - Everyone, including HLV, trợ giảng and visitors, sees name, position, photo, birth year and workplace (`BoardMember.publicView`).
+    - Trưởng CLB accounts and the other staff (chủ tịch included) also see the phone (`phoneView`, `canSeeBoardPhone`).
+    - Only master, tổng thư ký and kế toán see everything: residence, background, qualification and its files.
+    - SQL cap `board` now includes kế toán, so these three also edit the board and change its background. Exporting the board is limited to them as well: the chủ tịch no longer exports it.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
