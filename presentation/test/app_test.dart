@@ -249,6 +249,15 @@ void main() {
       expect(find.text(tab), findsWidgets);
     }
     expect(find.text('Phạm Huấn Luyện'), findsOneWidget); // coach account list
+    // News form: "Thông báo" is no longer offered; new posts start as "Sự kiện".
+    final newsTab = find.descendant(of: find.byType(AdminPage), matching: find.text('Tin tức'));
+    await tester.ensureVisible(newsTab);
+    await tester.pumpAndSettle();
+    await tester.tap(newsTab);
+    await tester.pumpAndSettle();
+    final category = tester.widget<AppDropdown<PostCategory>>(find.byType(AppDropdown<PostCategory>));
+    expect(category.value, PostCategory.event);
+    expect(category.items.map((e) => e.$1), PostCategory.choices);
     await tester.ensureVisible(find.text('Tài khoản quản trị'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tài khoản quản trị'));

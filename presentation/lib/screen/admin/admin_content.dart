@@ -30,7 +30,7 @@ class _NewsAdminState extends State<NewsAdmin> {
   final _summary = TextEditingController();
   final _body = TextEditingController();
   final _eventDate = TextEditingController();
-  PostCategory _category = PostCategory.announcement;
+  PostCategory _category = PostCategory.event;
   bool _pinned = false;
   bool _published = true;
   PickedImage? _cover;
@@ -51,7 +51,7 @@ class _NewsAdminState extends State<NewsAdmin> {
       c.clear();
     }
     setState(() {
-      _category = PostCategory.announcement;
+      _category = PostCategory.event;
       _pinned = false;
       _published = true;
       _cover = null;
@@ -169,8 +169,9 @@ class _NewsAdminState extends State<NewsAdmin> {
               AppDropdown<PostCategory>(
                 label: 'Chuyên mục',
                 value: _category,
-                items: [for (final c in PostCategory.values) (c, c.label)],
-                onChanged: (v) => setState(() => _category = v ?? PostCategory.announcement),
+                // An older "Thông báo" post keeps its category listed while it is edited.
+                items: [for (final c in {...PostCategory.choices, _category}) (c, c.label)],
+                onChanged: (v) => setState(() => _category = v ?? PostCategory.event),
               ),
             ]),
             const SizedBox(height: 16),

@@ -148,9 +148,8 @@ class _NewsSectionState extends State<NewsSection> {
         scrollDirection: Axis.horizontal,
         child: Row(children: [
           chip(null, 'Tất cả'),
-          // No "Thông báo" chip: such posts still show under "Tất cả".
-          for (final c in PostCategory.values)
-            if (c != PostCategory.announcement) ...[const SizedBox(width: 8), chip(c, c.label)],
+          // No "Thông báo" chip: older posts of that category still show under "Tất cả".
+          for (final c in PostCategory.choices) ...[const SizedBox(width: 8), chip(c, c.label)],
         ]),
       ),
       const SizedBox(height: 14),

@@ -367,6 +367,10 @@ enum PostCategory {
 
   const PostCategory(this.value, this.label);
 
+  /// Offered for new posts and as home filters. The federation dropped "Thông báo" (2026-12-09);
+  /// [announcement] stays only so older rows still read.
+  static const choices = [event, beltExam, tournament];
+
   static PostCategory parse(Object? v) => values.firstWhere((c) => c.value == v, orElse: () => announcement);
 }
 
@@ -391,7 +395,7 @@ class Post {
     required this.title,
     this.summary,
     this.body,
-    this.category = PostCategory.announcement,
+    this.category = PostCategory.event,
     this.eventDate,
     this.coverPath,
     this.pinned = false,
