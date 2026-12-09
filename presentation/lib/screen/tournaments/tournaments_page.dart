@@ -114,7 +114,8 @@ class _TournamentsPageState extends State<TournamentsPage> {
   bool _teamMode(Tournament? t) => !_coach && _editingId == null && t != null && _category != null && t.isTeam(_category!);
 
   void _useAthlete(String? id) {
-    final a = AppScope.read(context).athleteById(id);
+    final state = AppScope.read(context);
+    final a = state.athleteById(id);
     setState(() {
       _athleteId = id;
       if (a != null) {
@@ -123,7 +124,27 @@ class _TournamentsPageState extends State<TournamentsPage> {
         _gender = a.gender;
         if (_photo == null) _existingPhoto = a.portraitPath;
       }
+      _dropUnfitCategory(_selected(state));
     });
+  }
+
+  /// Birth year typed in the form, or null while it is still being typed ("201" is below 1900).
+  /// A year in the future is left to the field's validator.
+  int? get _birthYear {
+    final y = int.tryParse(_year.text.trim());
+    return y == null || y < 1900 ? null : y;
+  }
+
+  /// The person's gender or birth year changed: a chosen category that no longer fits them is
+  /// cleared, since the category list at the bottom only offers the ones that do.
+  void _dropUnfitCategory(Tournament? t) {
+    final c = _category;
+    if (_coach || t == null || c == null || _teamMode(t)) return;
+    final year = _birthYear;
+    if (!t.fitsGender(c, _gender) || (year != null && !t.fitsAge(c, year))) {
+      _category = null;
+      _teamNo = null;
+    }
   }
 
   void _edit(Registration r) {
@@ -417,7 +438,8 @@ class _TournamentsPageState extends State<TournamentsPage> {
                   : team
                       ? 'Chọn nhiều hồ sơ có sẵn và / hoặc nhập thêm người mới; mỗi đội tối đa '
                           '${selected!.kindOf(_category!).maxPeople} người.'
-                      : 'Có thể chọn hồ sơ có sẵn để điền nhanh. Một vận động viên có thể đăng ký nhiều nội dung trong cùng giải.',
+                      : 'Chọn hồ sơ có sẵn hoặc nhập tay, rồi chọn nội dung ở cuối: chỉ hiện các nội dung hợp giới tính và lứa tuổi. '
+                          'Một vận động viên có thể đăng ký nhiều nội dung trong cùng giải.',
               style: AppTextStyle.muted,
             ),
             if (_editingId == null && canChange) ...[
@@ -526,11 +548,32 @@ class _TournamentsPageState extends State<TournamentsPage> {
         ),
       );
 
-  Widget _categoryField(Tournament? tournament) => AppDropdown<String>(
+  /// Last field of the athlete form. Once the gender and birth year are filled in above, only the
+  /// categories open to them are listed, "vượt tuổi" marking one entered one age group up. A team
+  /// being put together has no single person, so it lists every category.
+  Widget _categoryField(Tournament? tournament, {required bool team}) {
+    final gender = team ? null : _gender;
+    final year = team ? null : _birthYear;
+    final all = tournament?.categories ?? const <String>[];
+    final shown = [
+      for (final c in all)
+        if (c == _category || (tournament!.fitsGender(c, gender) && (year == null || tournament.fitsAge(c, year)))) c,
+    ];
+    final who = [
+      if (gender != null) gender.toLowerCase(),
+      if (year != null && tournament != null) 'sinh năm $year (${tournament.ageOf(year)} tuổi)',
+    ].join(', ');
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      AppDropdown<String>(
         label: 'Nội dung đăng ký thi đấu *',
         value: _category,
-        hint: tournament == null ? 'Chọn giải đấu trước' : 'Chọn nội dung thi đấu',
-        items: [for (final c in tournament?.categories ?? const <String>[]) (c, tournament!.categoryLabel(c))],
+        hint: tournament == null
+            ? 'Chọn giải đấu trước'
+            : (shown.isEmpty && all.isNotEmpty ? 'Không có nội dung phù hợp' : 'Chọn nội dung thi đấu'),
+        items: [
+          for (final c in shown)
+            (c, '${tournament!.categoryLabel(c)}${year != null && tournament.movesUp(c, year) ? ' · vượt tuổi' : ''}'),
+        ],
         validator: (v) {
           if (v == null) return 'Vui lòng chọn nội dung.';
           if (_teamMode(tournament)) return null;
@@ -545,19 +588,17 @@ class _TournamentsPageState extends State<TournamentsPage> {
           _category = v;
           _teamNo = null;
           _teamPicked.clear();
-          final a = AppScope.read(context).athleteById(_athleteId);
-          if (tournament != null && v != null && a != null && !(tournament.fitsAge(v, a.birthYear) && tournament.fitsGender(v, a.gender))) {
-            _athleteId = null;
-            _name.clear();
-            _year.clear();
-            _gender = null;
-            _existingPhoto = null;
-          }
           // a men's or women's category fills in the gender
           final g = v == null ? null : tournament?.categoryGenders[v];
           if (g != null) _gender = g;
         }),
-      );
+      ),
+      if (who.isNotEmpty && shown.length < all.length) ...[
+        const SizedBox(height: 6),
+        Text('Chỉ hiện ${shown.length}/${all.length} nội dung hợp với $who.', style: AppTextStyle.small),
+      ],
+    ]);
+  }
 
   Widget _teamField(AppState state, Tournament t, String clubId) {
     final max = t.kindOf(_category!).maxPeople;
@@ -578,10 +619,8 @@ class _TournamentsPageState extends State<TournamentsPage> {
     final clubId = state.activeClubId;
     final members = clubId == null ? <Athlete>[] : state.visibleAthletes;
     final staffOfClub = members.where((a) => a.position.isStaffOfClub).toList();
-    // With a category chosen, only profiles of its gender and age group are offered.
-    final fitting = _fitting(tournament, members);
-    final clubAthletes = _coach ? (staffOfClub.isEmpty ? members : staffOfClub) : fitting;
-    final fit = _coach || tournament == null || _category == null ? null : _fitLabel(tournament, _category!);
+    // Every profile is offered: the category, chosen last, is the one that adapts to the person.
+    final clubAthletes = _coach ? (staffOfClub.isEmpty ? members : staffOfClub) : members;
     final team = _teamMode(tournament);
     final editingTeam = !_coach && !team && tournament != null && _category != null && tournament.isTeam(_category!) && clubId != null;
     return Form(
@@ -596,9 +635,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
               items: [for (final r in kCoachRoles) (r, r)],
               validator: (v) => v == null ? 'Vui lòng chọn chức danh.' : null,
               onChanged: (v) => setState(() => _role = v),
-            )
-          else
-            _categoryField(tournament),
+            ),
           _clubField(state),
         ]),
         const SizedBox(height: 16),
@@ -608,7 +645,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
           FormRow(children: [
             if (editingTeam) _teamField(state, tournament, clubId),
             AppDropdown<String?>(
-              label: fit == null ? 'Chọn hồ sơ có sẵn (không bắt buộc)' : 'Hồ sơ $fit (${clubAthletes.length})',
+              label: 'Chọn hồ sơ có sẵn (không bắt buộc)',
               value: clubAthletes.any((a) => a.id == _athleteId) ? _athleteId : null,
               hint: 'Chọn hồ sơ',
               items: [
@@ -643,6 +680,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
                 final y = int.tryParse(v?.trim() ?? '');
                 return (y == null || y < 1900 || y > DateTime.now().year) ? 'Năm sinh không hợp lệ.' : null;
               },
+              onChanged: (_) => setState(() => _dropUnfitCategory(tournament)),
             ),
             AppDropdown<String>(
               label: 'Giới tính *',
@@ -656,7 +694,10 @@ class _TournamentsPageState extends State<TournamentsPage> {
                 }
                 return null;
               },
-              onChanged: (v) => setState(() => _gender = v),
+              onChanged: (v) => setState(() {
+                _gender = v;
+                _dropUnfitCategory(tournament);
+              }),
             ),
           ]),
           const SizedBox(height: 18),
@@ -675,28 +716,17 @@ class _TournamentsPageState extends State<TournamentsPage> {
             note: _coach ? 'Ảnh dùng cho thẻ cán bộ đơn vị.' : 'Ảnh dùng cho thẻ vận động viên.',
           ),
         ],
+        // last, since the categories offered depend on the gender and birth year above
+        if (!_coach) ...[const SizedBox(height: 18), _categoryField(tournament, team: team)],
       ]),
     );
   }
 
-  /// Profiles whose gender and age fit the chosen category (all of them before a category is
-  /// chosen); a profile without a gender stays, its gender is asked in the form.
+  /// Profiles whose gender and age fit the chosen team category; a profile without a gender stays,
+  /// and the submit asks for it.
   List<Athlete> _fitting(Tournament? t, List<Athlete> members) => t == null || _category == null
       ? members
       : members.where((a) => t.fitsAge(_category!, a.birthYear) && t.fitsGender(_category!, a.gender)).toList();
-
-  /// "nam, lứa tuổi 12–14 tuổi" for the profile picker, or null when the category is open to everyone.
-  /// When a younger group may move up, the picker label also says so.
-  String? _fitLabel(Tournament t, String category) {
-    final gender = t.categoryGenders[category];
-    final age = t.categoryAges[category];
-    final lower = t.lowerAgeGroup(category);
-    final parts = [
-      if (gender != null) gender.toLowerCase(),
-      if (age != null) 'lứa tuổi ${age.range}${lower == null ? '' : ' (nhóm ${lower.range} được vượt lên)'}',
-    ];
-    return parts.isEmpty ? null : parts.join(', ');
-  }
 
   /// "2014", or "2016 · vượt tuổi" for an athlete entering the chosen category one age group up.
   String _yearLabel(Tournament? t, Athlete a) =>
