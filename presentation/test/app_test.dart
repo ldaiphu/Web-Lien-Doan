@@ -1330,6 +1330,88 @@ void main() {
     expect(repo.removedDocumentFiles, ['legal/qd.pdf']);
   });
 
+  testWidgets('guide videos: the home button opens "Tổng quan" at the section; only masters add them', (tester) async {
+    final repo = FakeRepository();
+    repo.guideVideoList.add(
+      GuideVideo(id: 'v1', title: 'Đăng ký tài khoản CLB', videoUrl: 'https://youtu.be/dQw4w9WgXcQ', createdAt: DateTime(2026, 12, 9)),
+    );
+    final state = await _pump(tester, repo, size: const Size(1440, 700));
+    final header = find.text('Video hướng dẫn sử dụng website');
+    // opened from the sidebar, the page starts at the top and the section is below the screen
+    await _openNav(tester, 'Tổng quan');
+    expect(tester.getTopLeft(header).dy, greaterThan(700));
+    await _openNav(tester, 'Trang chủ');
+    final button = find.byKey(const ValueKey('home-guide-videos'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(state.page, AppPage.overview);
+    expect(header, findsOneWidget);
+    // scrolled to the section: its title is on screen although the board and the legal files come first
+    final top = tester.getTopLeft(header).dy;
+    expect(top, inInclusiveRange(0, 250), reason: 'section title at $top');
+    expect(state.scrollTarget, isNull);
+
+    // anyone watches: a YouTube link plays in a dialog
+    await tester.tap(find.byKey(const ValueKey('guide-video:v1')));
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is AppDialog && w.title == 'Đăng ký tài khoản CLB'), findsOneWidget);
+    expect(find.text('https://www.youtube.com/embed/dQw4w9WgXcQ'), findsOneWidget);
+    await _closeDialog(tester);
+
+    final add = find.byKey(const ValueKey('guide-video-add'));
+    expect(add, findsNothing);
+    for (final (login, manages) in [
+      (FakeRepository.coachEmail, false),
+      (FakeRepository.boardLogin, false),
+      (FakeRepository.viewerEmail, false),
+      (FakeRepository.presidentLogin, false),
+      (FakeRepository.masterEmail, true),
+    ]) {
+      await state.signOut();
+      await state.signIn(login, FakeRepository.password);
+      await tester.pumpAndSettle();
+      if (state.page != AppPage.overview) state.go(AppPage.overview);
+      await tester.pumpAndSettle();
+      expect(add, manages ? findsOneWidget : findsNothing, reason: login);
+    }
+
+    // a master adds a link: a bad one is refused, a good one is listed
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: find.widgetWithText(AppTextField, 'Tên video *'), matching: find.byType(TextFormField)),
+      'Đăng ký thi đấu',
+    );
+    await tester.tap(find.byKey(const ValueKey('guide-video-source:link')));
+    await tester.pumpAndSettle();
+    final link = find.descendant(of: find.byKey(const ValueKey('guide-video-link')), matching: find.byType(TextFormField));
+    await tester.enterText(link, 'youtu.be/abc');
+    await tester.tap(find.byKey(const ValueKey('guide-video-save')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Đường dẫn cần bắt đầu bằng https://'), findsOneWidget);
+    await tester.enterText(link, 'https://www.youtube.com/watch?v=abcdefghijk');
+    await tester.tap(find.byKey(const ValueKey('guide-video-save')));
+    await tester.pumpAndSettle();
+    expect(repo.guideVideoList.map((v) => v.title), ['Đăng ký tài khoản CLB', 'Đăng ký thi đấu']);
+    expect(repo.guideVideoList.last.videoUrl, 'https://www.youtube.com/watch?v=abcdefghijk');
+    expect(find.text('Đăng ký thi đấu'), findsOneWidget);
+
+    // a new file replaces a link; a link replacing a file deletes that file
+    final added = repo.guideVideoList.last;
+    await state.saveGuideVideo(added, file: PickedFile(Uint8List(4), 'dang-ky.mp4', 'video/mp4'));
+    final withFile = repo.guideVideoList.last;
+    expect(withFile.videoUrl, isNull);
+    expect(withFile.fileName, 'dang-ky.mp4');
+    expect(repo.removedGuideVideoFiles, isEmpty);
+    await state.saveGuideVideo(withFile, link: 'https://youtu.be/dQw4w9WgXcQ');
+    expect(repo.removedGuideVideoFiles, [withFile.videoPath]);
+    await state.deleteGuideVideo(repo.guideVideoList.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Đăng ký tài khoản CLB'), findsNothing);
+  });
+
   testWidgets('board profiles: photo, birth year and workplace for all, phone from Trưởng CLB, the rest for keepers', (tester) async {
     final repo = FakeRepository();
     repo.boardList

@@ -2,8 +2,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
-/// Shows [url] in an iframe (web only).
-Widget webFrame(String url) => Center(child: Text(url));
+/// Shows [url] in an iframe (web only); [player] lets an embedded video player go full screen.
+Widget webFrame(String url, {bool player = false}) => Center(child: Text(url));
+
+/// Plays the video at [url] with the browser's own controls (web only).
+Widget webVideo(String url) => Center(child: Text(url));
 
 /// Object URL for [bytes]; free it with [revokeBlobUrl].
 String blobUrl(Uint8List bytes, String mimeType) => '';

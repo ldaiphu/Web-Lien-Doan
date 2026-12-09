@@ -541,6 +541,44 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<String> uploadLegalFile(PickedFile file) async => 'legal/${_next('f')}-${file.name}';
 
+  final guideVideoList = <GuideVideo>[];
+  final removedGuideVideoFiles = <String>[];
+  @override
+  Future<List<GuideVideo>> guideVideos() async => [...guideVideoList];
+  @override
+  Future<void> saveGuideVideo(GuideVideo video) async {
+    // RLS: has_cap('guide_videos') is true for masters only
+    if (session.staffRole != StaffRole.master) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final j = video.toJson();
+    final saved = GuideVideo(
+      id: video.id ?? _next('v'),
+      title: j['title'] as String,
+      note: j['note'] as String?,
+      videoPath: j['video_path'] as String?,
+      fileName: j['file_name'] as String?,
+      videoUrl: j['video_url'] as String?,
+      sortOrder: video.sortOrder,
+      createdAt: DateTime(2026, 12, 9),
+    );
+    if ((saved.videoPath == null) == (saved.videoUrl == null)) throw const AppException('guide_videos_one_source');
+    guideVideoList
+      ..removeWhere((v) => v.id == saved.id)
+      ..add(saved);
+  }
+
+  @override
+  Future<void> deleteGuideVideo(GuideVideo video) async {
+    guideVideoList.removeWhere((v) => v.id == video.id);
+    if (video.videoPath != null) removedGuideVideoFiles.add(video.videoPath!);
+  }
+
+  @override
+  Future<String> uploadGuideVideo(PickedFile file) async => '${_next('gv')}.mp4';
+  @override
+  Future<void> removeGuideVideoFiles(List<String> paths) async => removedGuideVideoFiles.addAll(paths);
+  @override
+  String guideVideoUrl(String path) => 'https://example.invalid/guide-videos/$path';
+
   @override
   Future<void> deleteBoardMember(String id) async => boardList.removeWhere((b) => b.id == id);
 

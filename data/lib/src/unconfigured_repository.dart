@@ -133,6 +133,18 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<String> uploadLegalFile(PickedFile file) => _fail();
   @override
+  Future<List<GuideVideo>> guideVideos() async => const [];
+  @override
+  Future<void> saveGuideVideo(GuideVideo video) => _fail();
+  @override
+  Future<void> deleteGuideVideo(GuideVideo video) => _fail();
+  @override
+  Future<String> uploadGuideVideo(PickedFile file) => _fail();
+  @override
+  Future<void> removeGuideVideoFiles(List<String> paths) async {}
+  @override
+  String guideVideoUrl(String path) => '';
+  @override
   Future<List<AppNotification>> notifications() async => const [];
   @override
   Future<void> markNotificationsRead(List<int> ids) async {}

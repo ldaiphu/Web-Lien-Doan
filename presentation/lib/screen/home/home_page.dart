@@ -572,6 +572,14 @@ class _CoachGuide extends StatelessWidget {
             ),
             AppOutlineButton(label: 'Đã có tài khoản? Đăng nhập', icon: Icons.login_rounded, onPressed: () => showAccessDialog(context)),
           ],
+          // the guide videos sit on "Tổng quan", below "Hồ sơ pháp lý"
+          if (state.canOpen(AppPage.overview))
+            AppOutlineButton(
+              key: const ValueKey('home-guide-videos'),
+              label: 'Video hướng dẫn sử dụng website',
+              icon: Icons.play_circle_outline_rounded,
+              onPressed: () => state.openSection(AppPage.overview, AppState.guideVideosSection),
+            ),
         ]),
       ]),
     );

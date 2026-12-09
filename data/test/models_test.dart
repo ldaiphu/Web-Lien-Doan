@@ -874,4 +874,62 @@ void main() {
       expect(weekdayShort(6), 'T7');
     });
   });
+
+  group('guide videos', () {
+    test('YouTube and Google Drive links play inside the page', () {
+      for (final url in [
+        'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10s',
+        'https://youtu.be/dQw4w9WgXcQ?si=abc',
+        'https://m.youtube.com/shorts/dQw4w9WgXcQ',
+        'https://www.youtube.com/live/dQw4w9WgXcQ',
+      ]) {
+        expect(GuideVideo.youtubeId(url), 'dQw4w9WgXcQ', reason: url);
+      }
+      expect(GuideVideo.youtubeId('https://www.youtube.com/@karate'), isNull);
+      expect(GuideVideo.youtubeId('https://example.com/watch?v=dQw4w9WgXcQ'), isNull);
+      expect(GuideVideo.driveFileId('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing'), '1AbCdEfGhIjKlMnOp');
+      expect(GuideVideo.driveFileId('https://drive.google.com/open?id=1AbCdEfGhIjKlMnOp'), '1AbCdEfGhIjKlMnOp');
+      expect(GuideVideo.driveFileId('https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp'), isNull);
+
+      expect(const GuideVideo(title: 'a', videoUrl: 'https://youtu.be/dQw4w9WgXcQ').embedUrl, 'https://www.youtube.com/embed/dQw4w9WgXcQ');
+      expect(const GuideVideo(title: 'a', videoUrl: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view').embedUrl,
+          'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/preview');
+      expect(const GuideVideo(title: 'a', videoUrl: 'https://vimeo.com/123').embedUrl, isNull);
+      expect(const GuideVideo(title: 'a', videoPath: 'x.mp4').embedUrl, isNull);
+    });
+
+    test('a video has a file or a link, never both', () {
+      final v = GuideVideo.fromJson({
+        'id': 'v1',
+        'title': ' Đăng ký tài khoản ',
+        'note': ' ',
+        'video_path': 'abc.mp4',
+        'file_name': 'dang-ky.mp4',
+        'sort_order': 2,
+        'created_at': '2026-12-09T08:00:00Z',
+      });
+      expect(v.isFile, isTrue);
+      expect(v.toJson(), {
+        'title': 'Đăng ký tài khoản',
+        'note': null,
+        'video_path': 'abc.mp4',
+        'file_name': 'dang-ky.mp4',
+        'video_url': null,
+        'sort_order': 2,
+      });
+      const both = GuideVideo(title: 'a', videoPath: 'x.mp4', fileName: 'x.mp4', videoUrl: 'https://youtu.be/dQw4w9WgXcQ');
+      expect(both.toJson()['video_url'], isNull);
+      const link = GuideVideo(title: 'a', fileName: 'x.mp4', videoUrl: ' https://youtu.be/dQw4w9WgXcQ ');
+      expect(link.toJson()['file_name'], isNull);
+      expect(link.toJson()['video_url'], 'https://youtu.be/dQw4w9WgXcQ');
+    });
+
+    test('named checks of guide_videos read as Vietnamese', () {
+      AppException check(String name) => AppException.from(
+          PostgrestException(message: 'new row for relation "guide_videos" violates check constraint "$name"', code: '23514'));
+      expect(check('guide_videos_url_valid').message, contains('https://'));
+      expect(check('guide_videos_one_source').message, contains('đúng một nguồn'));
+      expect(check('guide_videos_title_valid').message, 'Tên video cần 1–200 ký tự.');
+    });
+  });
 }

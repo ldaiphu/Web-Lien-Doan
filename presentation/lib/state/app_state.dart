@@ -44,6 +44,12 @@ class AppState extends ChangeNotifier {
 
   /// "Hồ sơ pháp lý" on the overview page (public).
   List<LegalDocument> legalDocuments = [];
+
+  /// "Video hướng dẫn sử dụng website" on the overview page (public; masters keep them).
+  List<GuideVideo> guideVideos = [];
+
+  /// Section the page just opened should scroll to (see [openSection]); taken once by that section.
+  String? scrollTarget;
   List<Club> clubs = [];
   List<Athlete> athletes = [];
   List<Registration> registrations = [];
@@ -153,6 +159,9 @@ class AppState extends ChangeNotifier {
 
   /// Tổng thư ký and masters keep the legal documents.
   bool get canManageLegalDocuments => _role({StaffRole.generalSecretary});
+
+  /// Only masters upload the guide videos (SQL has_cap('guide_videos') gives an unlisted cap to masters only).
+  bool get canManageGuideVideos => isMaster;
 
   /// Masters, tổng thư ký and kế toán keep the executive board on "Tổng quan" (SQL cap board).
   bool get canManageBoard => _role({StaffRole.generalSecretary, StaffRole.accountant});
@@ -421,6 +430,26 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Opens [p] and scrolls it to [section] (a key such as [guideVideosSection]).
+  void openSection(AppPage p, String section) {
+    if (!canOpen(p)) return;
+    scrollTarget = section;
+    if (page == p) {
+      notifyListeners();
+    } else {
+      go(p);
+    }
+  }
+
+  /// Returns true once if the page should scroll to [section], then forgets it.
+  bool takeScrollTarget(String section) {
+    if (scrollTarget != section) return false;
+    scrollTarget = null;
+    return true;
+  }
+
+  static const guideVideosSection = 'guide-videos';
+
   void showNotice(String message, {bool error = false}) {
     notice = message;
     noticeIsError = error;
@@ -496,6 +525,7 @@ class AppState extends ChangeNotifier {
         repo.tournamentResults(),
         repo.boardMembers(),
         repo.legalDocuments().catchError((_) => <LegalDocument>[]),
+        repo.guideVideos().catchError((_) => <GuideVideo>[]),
       ]);
       tournaments = public[0] as List<Tournament>;
       posts = public[1] as List<Post>;
@@ -506,6 +536,7 @@ class AppState extends ChangeNotifier {
       board = (public[6] as List<BoardMember>)
         ..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.fullName, b.fullName));
       legalDocuments = public[7] as List<LegalDocument>;
+      guideVideos = public[8] as List<GuideVideo>;
       if (hasDataAccess) {
         final seesCertificates = canViewProfiles || hasTournamentAccess || canViewExams || clubFullAccess;
         final data = await Future.wait([
@@ -1180,6 +1211,32 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteLegalDocument(LegalDocument d) => _run(() => repo.deleteLegalDocument(d));
   Future<String?> legalFileUrl(LegalDocument d) => repo.documentUrl(d.filePath);
+
+  // ------------------------------------------------------------ guide videos
+
+  /// Saves [v]. A new [file] replaces the old file or link; a [link] replaces the old file or link.
+  /// A file no longer used is deleted afterwards.
+  Future<void> saveGuideVideo(GuideVideo v, {PickedFile? file, String? link}) async {
+    var video = v;
+    if (file != null) {
+      final path = await repo.uploadGuideVideo(file);
+      video = GuideVideo(id: v.id, title: v.title, note: v.note, videoPath: path, fileName: file.name, sortOrder: v.sortOrder);
+    } else if (link != null) {
+      video = GuideVideo(id: v.id, title: v.title, note: v.note, videoUrl: link.trim(), sortOrder: v.sortOrder);
+    }
+    try {
+      await _run(() => repo.saveGuideVideo(video));
+    } catch (_) {
+      // the new file is of no use when the row was refused
+      if (file != null && video.videoPath != null) await repo.removeGuideVideoFiles([video.videoPath!]);
+      rethrow;
+    }
+    final old = v.videoPath;
+    if (v.id != null && old != null && old != video.videoPath) await repo.removeGuideVideoFiles([old]);
+  }
+
+  Future<void> deleteGuideVideo(GuideVideo v) => _run(() => repo.deleteGuideVideo(v));
+  String guideVideoUrl(GuideVideo v) => v.videoPath == null ? (v.videoUrl ?? '') : repo.guideVideoUrl(v.videoPath!);
 
   Future<void> deleteBoardMember(String id) => _run(() => repo.deleteBoardMember(id));
 

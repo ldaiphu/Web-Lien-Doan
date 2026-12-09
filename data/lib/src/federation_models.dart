@@ -1111,6 +1111,116 @@ class LegalDocument {
       );
 }
 
+/// A guide video ("Video hướng dẫn sử dụng website") on "Tổng quan". Public; only masters keep them.
+/// Either a file in the public bucket `guide-videos` ([videoPath]) or a link ([videoUrl]), never both.
+class GuideVideo {
+  final String? id;
+  final String title;
+  final String? note;
+
+  /// Object name in the `guide-videos` bucket (`<random>.<ext>`, no folder).
+  final String? videoPath;
+
+  /// The uploaded file's own name, shown next to the title.
+  final String? fileName;
+
+  /// A link instead of a file: YouTube and Google Drive play in the page, other sites open in a new tab.
+  final String? videoUrl;
+  final int sortOrder;
+  final DateTime? createdAt;
+
+  const GuideVideo({
+    this.id,
+    required this.title,
+    this.note,
+    this.videoPath,
+    this.fileName,
+    this.videoUrl,
+    this.sortOrder = 0,
+    this.createdAt,
+  });
+
+  bool get isFile => videoPath != null;
+
+  factory GuideVideo.fromJson(Map<String, dynamic> j) => GuideVideo(
+        id: j['id'] as String,
+        title: j['title'] as String,
+        note: j['note'] as String?,
+        videoPath: j['video_path'] as String?,
+        fileName: j['file_name'] as String?,
+        videoUrl: j['video_url'] as String?,
+        sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
+        createdAt: _date(j['created_at']),
+      );
+
+  /// A file and a link exclude each other: the file wins when both are set.
+  Map<String, dynamic> toJson() {
+    final path = _blank(videoPath);
+    return {
+      'title': title.trim(),
+      'note': _blank(note),
+      'video_path': path,
+      'file_name': path == null ? null : _blank(fileName),
+      'video_url': path == null ? _blank(videoUrl) : null,
+      'sort_order': sortOrder,
+    };
+  }
+
+  GuideVideo copyWith({String? title, String? note, int? sortOrder}) => GuideVideo(
+        id: id,
+        title: title ?? this.title,
+        note: note ?? this.note,
+        videoPath: videoPath,
+        fileName: fileName,
+        videoUrl: videoUrl,
+        sortOrder: sortOrder ?? this.sortOrder,
+        createdAt: createdAt,
+      );
+
+  /// Address to play a link inside the page (YouTube or Google Drive), or null when the link must open
+  /// in a new tab.
+  String? get embedUrl {
+    final url = videoUrl;
+    if (url == null) return null;
+    final youtube = youtubeId(url);
+    if (youtube != null) return 'https://www.youtube.com/embed/$youtube';
+    final drive = driveFileId(url);
+    if (drive != null) return 'https://drive.google.com/file/d/$drive/preview';
+    return null;
+  }
+
+  static final _youtubeIdPattern = RegExp(r'^[A-Za-z0-9_-]{6,20}$');
+
+  /// The video id of a YouTube link: `watch?v=`, `youtu.be/`, `/shorts/`, `/embed/` and `/live/`.
+  static String? youtubeId(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || !uri.hasScheme) return null;
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www\.|m\.)'), '');
+    String? id;
+    if (host == 'youtu.be') {
+      id = uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
+    } else if (host == 'youtube.com' || host == 'youtube-nocookie.com') {
+      final s = uri.pathSegments;
+      if (s.length >= 2 && const {'shorts', 'embed', 'live', 'v'}.contains(s.first)) {
+        id = s[1];
+      } else if (s.isNotEmpty && s.first == 'watch') {
+        id = uri.queryParameters['v'];
+      }
+    }
+    return id != null && _youtubeIdPattern.hasMatch(id) ? id : null;
+  }
+
+  /// The file id of a Google Drive link (`drive.google.com/file/d/<id>/…` or `open?id=<id>`).
+  static String? driveFileId(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.toLowerCase() != 'drive.google.com') return null;
+    final s = uri.pathSegments;
+    final i = s.indexOf('d');
+    final id = (i > 0 && s[i - 1] == 'file' && i + 1 < s.length) ? s[i + 1] : uri.queryParameters['id'];
+    return id != null && RegExp(r'^[A-Za-z0-9_-]{10,}$').hasMatch(id) ? id : null;
+  }
+}
+
 /// One row of the public member search ("Tra cứu thành viên").
 class MemberSearchResult {
   final String id;

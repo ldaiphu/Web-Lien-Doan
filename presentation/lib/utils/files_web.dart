@@ -14,10 +14,15 @@ const _mimeByExt = {
   'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'xls': 'application/vnd.ms-excel',
   'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'mp4': 'video/mp4',
+  'm4v': 'video/mp4',
+  'webm': 'video/webm',
+  'mov': 'video/quicktime',
 };
 
-/// Opens the browser's file chooser. Null when cancelled.
-Future<PickedFile?> pickFile({String accept = ''}) {
+/// Opens the browser's file chooser. Null when cancelled. A file over [maxBytes] is refused with an
+/// [AppException] before it is read, so a large video never fills the memory.
+Future<PickedFile?> pickFile({String accept = '', int? maxBytes}) {
   final done = Completer<PickedFile?>();
   final input = web.HTMLInputElement()
     ..type = 'file'
@@ -30,6 +35,10 @@ Future<PickedFile?> pickFile({String accept = ''}) {
       final file = input.files?.item(0);
       if (file == null) {
         done.complete(null);
+        return;
+      }
+      if (maxBytes != null && file.size > maxBytes) {
+        done.completeError(AppException('Tệp quá lớn (tối đa ${maxBytes ~/ (1024 * 1024)} MB).'));
         return;
       }
       final buffer = await file.arrayBuffer().toDart;

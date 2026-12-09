@@ -5,17 +5,40 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
-Widget webFrame(String url) => HtmlElementView.fromTagName(
+Widget webFrame(String url, {bool player = false}) => HtmlElementView.fromTagName(
       key: ValueKey(url),
       tagName: 'iframe',
       onElementCreated: (e) {
         final frame = e as web.HTMLIFrameElement;
+        if (player) {
+          // embedded video players (YouTube, Google Drive) need these to play and go full screen
+          frame
+            ..allowFullscreen = true
+            ..allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        }
         frame.src = url;
         frame.style
           ..border = 'none'
           ..width = '100%'
           ..height = '100%'
           ..backgroundColor = '#ffffff';
+      },
+    );
+
+Widget webVideo(String url) => HtmlElementView.fromTagName(
+      key: ValueKey('video:$url'),
+      tagName: 'video',
+      onElementCreated: (e) {
+        final video = e as web.HTMLVideoElement;
+        video
+          ..src = url
+          ..controls = true
+          ..preload = 'metadata'
+          ..setAttribute('playsinline', '');
+        video.style
+          ..width = '100%'
+          ..height = '100%'
+          ..backgroundColor = '#000000';
       },
     );
 

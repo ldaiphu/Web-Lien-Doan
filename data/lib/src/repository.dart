@@ -189,6 +189,20 @@ abstract class LienDoanRepository {
   /// File under `legal/` (documents bucket); returns its path.
   Future<String> uploadLegalFile(PickedFile file);
 
+  // guide videos (Video hướng dẫn sử dụng website), masters only
+  Future<List<GuideVideo>> guideVideos();
+  Future<void> saveGuideVideo(GuideVideo video);
+
+  /// Deletes the row and its file, if it has one.
+  Future<void> deleteGuideVideo(GuideVideo video);
+
+  /// Video file in the public bucket `guide-videos`; returns its path.
+  Future<String> uploadGuideVideo(PickedFile file);
+  Future<void> removeGuideVideoFiles(List<String> paths);
+
+  /// Public address of an uploaded guide video.
+  String guideVideoUrl(String path);
+
   /// Public member search on the overview page.
   Future<List<MemberSearchResult>> searchMembers(String query);
 
@@ -909,6 +923,58 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<String> uploadLegalFile(PickedFile file) => _uploadDocumentFile('legal', file);
+
+  // ------------------------------------------------------------ guide videos
+
+  static const guideVideoBucket = 'guide-videos';
+
+  @override
+  Future<List<GuideVideo>> guideVideos() => _guard(() async {
+        final rows = await _db.from('guide_videos').select().order('sort_order').order('created_at');
+        return rows.map(GuideVideo.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveGuideVideo(GuideVideo v) => _guard(() => v.id == null
+      ? _db.from('guide_videos').insert(v.toJson())
+      : _db
+          .from('guide_videos')
+          .update({...v.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', v.id!));
+
+  @override
+  Future<void> deleteGuideVideo(GuideVideo v) => _guard(() async {
+        await _db.from('guide_videos').delete().eq('id', v.id!);
+        if (v.videoPath != null) await removeGuideVideoFiles([v.videoPath!]);
+      });
+
+  @override
+  Future<String> uploadGuideVideo(PickedFile file) => _guard(() async {
+        final dot = file.name.lastIndexOf('.');
+        final ext = dot >= 0 ? file.name.substring(dot + 1).toLowerCase() : 'mp4';
+        // The bucket takes mp4, webm and quicktime only; m4v is mp4 in another box.
+        final type = switch (ext) {
+          'mp4' || 'm4v' => 'video/mp4',
+          'webm' => 'video/webm',
+          'mov' => 'video/quicktime',
+          _ => throw const AppException('Chỉ nhận video MP4, WEBM hoặc MOV.'),
+        };
+        final path = '${_randomId()}.$ext';
+        await _db.storage.from(guideVideoBucket).uploadBinary(path, file.bytes, fileOptions: FileOptions(contentType: type));
+        return path;
+      });
+
+  @override
+  Future<void> removeGuideVideoFiles(List<String> paths) async {
+    if (paths.isEmpty) return;
+    try {
+      await _db.storage.from(guideVideoBucket).remove(paths);
+    } catch (_) {
+      // Orphaned files are harmless; never block the main action on cleanup.
+    }
+  }
+
+  @override
+  String guideVideoUrl(String path) => _db.storage.from(guideVideoBucket).getPublicUrl(path);
 
   @override
   Future<List<MemberSearchResult>> searchMembers(String query) => _guard(() async {

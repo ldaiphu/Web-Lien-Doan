@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/overview/board_section.dart';
+import 'package:presentation/screen/overview/guide_videos_section.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
@@ -10,8 +11,8 @@ import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// "Tổng quan": the executive board, a public member search and, at the bottom,
-/// the profile and tournament statistics.
+/// "Tổng quan": the executive board, the legal documents, the guide videos, a public member search
+/// and, at the bottom, the profile and tournament statistics.
 class OverviewPage extends StatefulWidget {
   const OverviewPage({super.key});
 
@@ -80,6 +81,8 @@ class _OverviewPageState extends State<OverviewPage> {
       const BoardSection(),
       const SizedBox(height: 34),
       const LegalDocumentsSection(),
+      const SizedBox(height: 34),
+      const GuideVideosSection(),
       const SizedBox(height: 34),
       const MemberSearchSection(),
       const SizedBox(height: 34),
