@@ -245,6 +245,119 @@ class HeadClub {
   String get login => loginName(email ?? '');
 }
 
+/// The papers the federation keeps for each club head (documents bucket, `head-records/<club>/`).
+enum HeadRecordFile {
+  idFront('id_front_path', 'CCCD mặt trước'),
+  idBack('id_back_path', 'CCCD mặt sau'),
+  application('application_path', 'Đơn tham gia liên đoàn'),
+  decision('decision_path', 'Quyết định thành lập CLB');
+
+  final String column;
+  final String label;
+
+  const HeadRecordFile(this.column, this.label);
+}
+
+/// A member profile of the club marked Trưởng CLB.
+class RosterProfileHead {
+  final String id;
+  final String fullName;
+  final int? birthYear;
+  final String? phone;
+
+  /// Founding-decision photo on the profile (athlete-files bucket).
+  final String? decisionPath;
+
+  const RosterProfileHead({required this.id, required this.fullName, this.birthYear, this.phone, this.decisionPath});
+
+  factory RosterProfileHead.fromJson(Map<String, dynamic> j) => RosterProfileHead(
+        id: j['id'] as String,
+        fullName: j['full_name'] as String? ?? '',
+        birthYear: j['birth_year'] as int?,
+        phone: _blank(j['phone'] as String?),
+        decisionPath: _blank(j['club_decision_path'] as String?),
+      );
+}
+
+/// One club of the Trưởng CLB roster ("CLB & tài khoản"): its head, as the approved Trưởng CLB
+/// account and the member profiles show it, and the federation's own papers.
+class HeadRosterEntry {
+  final String clubId;
+  final String clubName;
+  final String? area;
+
+  /// Contact person of the club directory.
+  final String? contactPerson;
+
+  /// The approved Trưởng CLB account, with the decision photo it sent.
+  final String? headUserId;
+  final String? headName;
+  final String? headPhone;
+  final String? headDecisionPath;
+  final List<RosterProfileHead> profileHeads;
+
+  /// Name typed in by staff, as on the papers.
+  final String? recordHeadName;
+  final Map<HeadRecordFile, String> files;
+  final String? note;
+  final DateTime? updatedAt;
+
+  const HeadRosterEntry({
+    required this.clubId,
+    required this.clubName,
+    this.area,
+    this.contactPerson,
+    this.headUserId,
+    this.headName,
+    this.headPhone,
+    this.headDecisionPath,
+    this.profileHeads = const [],
+    this.recordHeadName,
+    this.files = const {},
+    this.note,
+    this.updatedAt,
+  });
+
+  factory HeadRosterEntry.fromJson(Map<String, dynamic> j) => HeadRosterEntry(
+        clubId: j['club_id'] as String,
+        clubName: j['club_name'] as String? ?? '',
+        area: _blank(j['area'] as String?),
+        contactPerson: _blank(j['contact_person'] as String?),
+        headUserId: j['head_user_id'] as String?,
+        headName: _blank(j['head_name'] as String?),
+        headPhone: _blank(j['head_phone'] as String?),
+        headDecisionPath: _blank(j['head_decision_path'] as String?),
+        profileHeads: [
+          for (final p in (j['profile_heads'] as List?) ?? const []) RosterProfileHead.fromJson(p as Map<String, dynamic>),
+        ],
+        recordHeadName: _blank(j['record_head_name'] as String?),
+        files: {
+          for (final f in HeadRecordFile.values)
+            f: ?_blank(j[f.column] as String?),
+        },
+        note: _blank(j['note'] as String?),
+        updatedAt: _date(j['updated_at']),
+      );
+
+  /// The head's name: the account, else a profile, else the papers, else the directory contact.
+  String? get displayName => headName ?? profileHeads.firstOrNull?.fullName ?? recordHeadName ?? contactPerson;
+
+  bool get complete => files.length == HeadRecordFile.values.length;
+
+  /// Founding-decision photos the club sent (account and profiles), to compare with the papers.
+  List<String> get sentDecisionPaths => [?headDecisionPath, for (final p in profileHeads) ?p.decisionPath];
+
+  /// Row for `club_head_records`.
+  static Map<String, dynamic> recordRow(String clubId,
+          {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
+      {
+        'club_id': clubId,
+        'head_name': _blank(headName),
+        for (final f in HeadRecordFile.values) f.column: files[f],
+        'note': _blank(note),
+      };
+}
+
 enum PostCategory {
   announcement('thong_bao', 'Thông báo'),
   event('su_kien', 'Sự kiện'),

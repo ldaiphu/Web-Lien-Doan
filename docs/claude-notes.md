@@ -87,6 +87,12 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
   - Attendance (`attendance_marks`, one row per student and day, 'v' present / 'x' excused; no row = absent without leave; `attendance_off_days` for days the club did not train). Columns are the club's `schedule_slots` weekdays plus days with marks or added by hand. Days count from the student's first mark (or the start month in `student_terms`), up to today. Monthly summary export (Excel / Word / PDF).
   - Tuition (`tuition_rates` per month or per training day with a "from month" history; `tuition_payments` of 1, 3 or 6 months with the amount actually received; `student_terms` start / stop months). Per-day charge = rate × (present + absent without leave). A month covered by a payment is settled; debt = unpaid months up to now ("phải đóng − đã đóng"). All computed client-side in `ClubBook` (data/lib/src/club_management.dart).
   - Rows are read 1000 at a time (`_allRows`): PostgREST caps a response at 1000 rows.
+- 2026-12-09: follow-up requests after brief "điều chỉnh lần 3" (migration `20261210090000_club_head_records.sql`).
+  - "Danh sách Trưởng CLB" on the admin tab "CLB & tài khoản" (`head_records_admin.dart`): every non-guest club with its head (approved Trưởng CLB account, member profiles marked Trưởng CLB) from RPC `club_head_roster()`.
+    - The federation keeps four papers per club in `club_head_records`: CCCD front, CCCD back, application to join, founding decision. Files go to `documents/head-records/<club_id>/`, plus the name on the papers and a note. A dialog shows them next to the decision photos the head sent, for comparison.
+    - "Từ cấp kế toán trở lên" was read as: SQL cap `view_head_records` (master, chủ tịch, tổng thư ký, kế toán) and `head_records` (master, tổng thư ký, kế toán) to edit. Kế toán and tổng thư ký see only this section in that tab. Clubs never see it.
+    - `athlete_files_head_read` now also admits `view_head_records`, so the tổng thư ký sees the photos heads sent.
+  - Board on "Tổng quan": a click on a member's name opens the full profile in a dialog (`_MemberDialog`) instead of in place.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.

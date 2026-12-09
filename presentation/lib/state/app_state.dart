@@ -64,6 +64,9 @@ class AppState extends ChangeNotifier {
   /// the president views them.
   List<HeadClub> headClubRequests = [];
 
+  /// Every club with its head and the federation's papers (kế toán and above).
+  List<HeadRosterEntry> headRoster = [];
+
   /// End of the VIP period of the club a club account works on (null: not VIP).
   DateTime? clubVipUntil;
 
@@ -154,6 +157,12 @@ class AppState extends ChangeNotifier {
   bool get canViewHeadClubs => canReviewHeadClubs || isPresident;
   int get pendingHeadClubs => headClubRequests.where((h) => h.pending).length;
 
+  /// Roster of club heads with their papers (CCCD, application, founding decision): masters,
+  /// tổng thư ký and kế toán keep it, the president views it (SQL caps head_records /
+  /// view_head_records).
+  bool get canViewHeadRecords => _view({StaffRole.accountant, StaffRole.generalSecretary});
+  bool get canEditHeadRecords => _role({StaffRole.accountant, StaffRole.generalSecretary});
+
   /// Bulk card export of a tournament.
   bool get canExportCards => canManageTournaments || isPresident;
 
@@ -172,7 +181,13 @@ class AppState extends ChangeNotifier {
 
   /// Any management tab in "Quản trị viên".
   bool get hasAdminPage =>
-      canManageClubs || canManageTournaments || canManageExams || canManageNews || canExport || canViewHeadClubs;
+      canManageClubs ||
+      canManageTournaments ||
+      canManageExams ||
+      canManageNews ||
+      canExport ||
+      canViewHeadClubs ||
+      canViewHeadRecords;
 
   /// Masters delete any file. Files sent to the federation are deleted only by the club
   /// that sent them; staff who manage exams / tournaments delete the federation's own files.
@@ -479,6 +494,9 @@ class AppState extends ChangeNotifier {
               ? repo.clubVipUntil(session.club!.clubId).catchError((_) => null)
               : Future<DateTime?>.value(),
           isMaster ? repo.clubVips().catchError((_) => <ClubVip>[]) : Future.value(<ClubVip>[]),
+          canViewHeadRecords
+              ? repo.headRoster().catchError((_) => <HeadRosterEntry>[])
+              : Future.value(<HeadRosterEntry>[]),
         ]);
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
@@ -495,6 +513,7 @@ class AppState extends ChangeNotifier {
         headClubRequests = data[12] as List<HeadClub>;
         clubVipUntil = data[13] as DateTime?;
         clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v.expiresAt};
+        headRoster = (data[15] as List<HeadRosterEntry>)..sort((a, b) => compareVi(a.clubName, b.clubName));
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         imageUrls.clear();
@@ -530,6 +549,7 @@ class AppState extends ChangeNotifier {
     feeConfirmations = [];
     headClubs = [];
     headClubRequests = [];
+    headRoster = [];
     clubVipUntil = null;
     clubVips = {};
     directory = [for (final c in directory) if (c.listed) c];
@@ -964,6 +984,36 @@ class AppState extends ChangeNotifier {
   /// or rejects it with [note].
   Future<void> reviewHeadClub(HeadClub link, {required bool approve, String? clubId, String? name, String? note}) =>
       _run(() => repo.reviewHeadClub(link.id, approve: approve, clubId: clubId, name: name, note: note));
+
+  /// Saves the papers of [entry]'s head: [keep] are the stored files still wanted, [add] the
+  /// new ones (replacing a kept file of the same kind). Replaced or removed files are deleted.
+  Future<void> saveHeadRecord(
+    HeadRosterEntry entry, {
+    String? headName,
+    required Map<HeadRecordFile, String> keep,
+    Map<HeadRecordFile, PickedFile> add = const {},
+    String? note,
+  }) async {
+    final files = {...keep};
+    for (final MapEntry(key: kind, value: file) in add.entries) {
+      files[kind] = await repo.uploadHeadRecordFile(entry.clubId, file);
+    }
+    try {
+      await repo.saveHeadRecord(entry.clubId, headName: headName, files: files, note: note);
+    } catch (_) {
+      // The record was not saved: drop what was just uploaded.
+      await repo.removeDocumentFiles([for (final k in add.keys) ?files[k]]);
+      rethrow;
+    }
+    await repo.removeDocumentFiles([
+      for (final MapEntry(key: kind, value: path) in entry.files.entries)
+        if (files[kind] != path) path,
+    ]);
+    await refresh();
+  }
+
+  /// Short-lived link to one of the head papers.
+  Future<String?> headRecordUrl(String path) => repo.documentUrl(path);
 
   // ------------------------------------------------------------ "Quản lý" of VIP clubs
 

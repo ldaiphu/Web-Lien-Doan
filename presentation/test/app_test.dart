@@ -42,12 +42,20 @@ Future<void> _openBoardGroup(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
-/// Opens a board member's profile, first opening [group] when the list is closed.
+/// Opens a board member's profile dialog, first opening [group] when the list is closed.
 Future<void> _openBoardMember(WidgetTester tester, String name, {String? group}) async {
   if (group != null && find.text(name).evaluate().isEmpty) await _openBoardGroup(tester, group);
-  if (find.byKey(ValueKey('board-profile:$name')).evaluate().isNotEmpty) return; // already open
-  await tester.ensureVisible(find.text(name));
-  await tester.tap(find.text(name));
+  final row = find.byKey(ValueKey('board-member:$name'));
+  await tester.ensureVisible(row);
+  await tester.tap(row);
+  await tester.pumpAndSettle();
+  expect(find.byWidgetPredicate((w) => w is AppDialog && w.title == name), findsOneWidget);
+  expect(find.byKey(ValueKey('board-profile:$name')), findsOneWidget);
+}
+
+/// Closes the dialog on top (its × button).
+Future<void> _closeDialog(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Đóng').last);
   await tester.pumpAndSettle();
 }
 
@@ -764,15 +772,18 @@ void main() {
     expect(find.text('Lý Kiểm Tra'), findsOneWidget);
     expect(find.text('Trưởng ban Kiểm tra'), findsOneWidget);
     await _openBoardGroup(tester, 'CHỦ TỊCH LIÊN ĐOÀN');
-    await _openBoardMember(tester, 'Nguyễn Chủ Tịch');
+    await _openBoardMember(tester, 'Nguyễn Chủ Tịch'); // a click on the name opens the full profile in a dialog
     expect(find.text('0900 000 001', findRichText: true), findsNothing);
     expect(find.textContaining('Lý lịch chi tiết và số điện thoại chỉ hiển thị'), findsOneWidget);
+    await _closeDialog(tester);
+    expect(find.byKey(const ValueKey('board-profile:Nguyễn Chủ Tịch')), findsNothing);
 
     await state.signIn(FakeRepository.coachEmail, FakeRepository.password); // HLV
     await tester.pumpAndSettle();
     await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
     expect(find.textContaining('0900 000 001', findRichText: true), findsNothing);
     expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsNothing);
+    await _closeDialog(tester);
 
     repo.positions[FakeRepository.coachEmail] = MemberPosition.clubHead;
     await state.signOut();
@@ -781,6 +792,7 @@ void main() {
     await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
     expect(find.textContaining('0900 000 001', findRichText: true), findsOneWidget);
     expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsOneWidget);
+    await _closeDialog(tester);
   });
 
   testWidgets('the general secretary keeps the board: personal details, commune picker, export', (tester) async {
@@ -849,6 +861,7 @@ void main() {
     await _openBoardMember(tester, 'Trần Phó Chủ Tịch');
     expect(find.textContaining('Kinh', findRichText: true), findsNothing);
     expect(find.text('Xuất danh sách'), findsNothing);
+    await _closeDialog(tester);
 
     // The accountant exports the list with the chosen columns.
     await state.signIn('ketoan', FakeRepository.password);
@@ -1024,6 +1037,98 @@ void main() {
     expect(find.byTooltip('Chọn câu lạc bộ'), findsNothing);
     expect(find.text('Thêm CLB mới'), findsNothing);
     expect(find.text('Quang Trung Karate'), findsWidgets);
+  });
+
+  testWidgets('the Trưởng CLB roster keeps CCCD, application and founding decision for kế toán and above', (tester) async {
+    final repo = FakeRepository();
+    repo.addClubHead('truongclb', 'c1', 'Lê Trưởng');
+    repo.athleteList.add(const Athlete(
+      id: 'a9',
+      clubId: 'c2',
+      fullName: 'Võ Trưởng Hồ Sơ',
+      birthYear: 1980,
+      position: MemberPosition.clubHead,
+      clubDecisionPath: 'c2/qd.jpg',
+    ));
+    final state = await _pump(tester, repo);
+    // The general secretary sees only the roster on "CLB & tài khoản".
+    await state.signIn(FakeRepository.viewerEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(state.canEditHeadRecords, isTrue);
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.text('CLB & tài khoản'));
+    await tester.pumpAndSettle();
+    expect(find.text('Danh sách Trưởng CLB (2)'), findsOneWidget);
+    expect(find.text('Câu lạc bộ & mã đăng ký'), findsNothing);
+    expect(find.text('Trưởng CLB: Lê Trưởng'), findsOneWidget);
+    expect(find.text('Trưởng CLB: Võ Trưởng Hồ Sơ'), findsOneWidget);
+    expect(find.text('Giấy tờ 0/4'), findsNWidgets(2));
+
+    await tester.tap(find.byKey(const ValueKey('head-record:c2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ Võ Trưởng Hồ Sơ'), findsOneWidget); // the decision photo the profile holds, to compare
+    await _closeDialog(tester);
+    await tester.tap(find.byKey(const ValueKey('head-record:c1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Trưởng CLB chưa gửi ảnh quyết định thành lập.'), findsOneWidget);
+    for (final f in HeadRecordFile.values) {
+      expect(find.byKey(ValueKey('head-record-slot:${f.name}')), findsOneWidget);
+    }
+    await tester.enterText(
+      find.descendant(of: find.byKey(const ValueKey('head-record-name')), matching: find.byType(TextFormField)),
+      'Lê Văn Trưởng',
+    );
+    await tester.tap(find.byKey(const ValueKey('head-record-save')));
+    await tester.pumpAndSettle();
+    expect(repo.headRecords['c1']!['head_name'], 'Lê Văn Trưởng');
+
+    // Papers: new files replace old ones, which are deleted (the file picker does not run in tests).
+    PickedFile file(String name) => PickedFile(Uint8List(4), name, 'image/jpeg');
+    await state.saveHeadRecord(
+      state.headRoster.firstWhere((e) => e.clubId == 'c1'),
+      headName: 'Lê Văn Trưởng',
+      keep: const {},
+      add: {for (final f in HeadRecordFile.values) f: file('${f.name}.jpg')},
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Đủ 4/4 giấy tờ'), findsOneWidget);
+    final full = state.headRoster.firstWhere((e) => e.clubId == 'c1');
+    await state.saveHeadRecord(
+      full,
+      headName: full.recordHeadName,
+      keep: {...full.files}..remove(HeadRecordFile.idBack),
+      add: {HeadRecordFile.idFront: file('front2.jpg')},
+    );
+    await tester.pumpAndSettle();
+    expect(repo.removedDocumentFiles, containsAll([full.files[HeadRecordFile.idFront], full.files[HeadRecordFile.idBack]]));
+    final now = state.headRoster.firstWhere((e) => e.clubId == 'c1');
+    expect(now.files.length, 3);
+    expect(now.files[HeadRecordFile.idFront], endsWith('front2.jpg'));
+    expect(find.text('Thiếu: CCCD mặt sau'), findsOneWidget);
+
+    // The president only views; the board (BCH) and club accounts never get the roster.
+    await state.signOut();
+    await state.signIn(FakeRepository.presidentLogin, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(state.canViewHeadRecords && !state.canEditHeadRecords, isTrue);
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.text('CLB & tài khoản'));
+    await tester.pumpAndSettle();
+    expect(find.text('Danh sách Trưởng CLB (2)'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('head-record:c1')));
+    await tester.tap(find.byKey(const ValueKey('head-record:c1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Họ tên theo giấy tờ: Lê Văn Trưởng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('head-record-save')), findsNothing);
+    expect(find.text('Tải lên'), findsNothing);
+    await _closeDialog(tester);
+    for (final login in [FakeRepository.boardLogin, 'truongclb']) {
+      await state.signOut();
+      await state.signIn(login, FakeRepository.password);
+      await tester.pumpAndSettle();
+      expect(state.canViewHeadRecords, isFalse);
+      expect(state.headRoster, isEmpty);
+    }
   });
 
   testWidgets('a master makes a Trưởng CLB VIP: the club takes attendance, the head keeps tuition', (tester) async {

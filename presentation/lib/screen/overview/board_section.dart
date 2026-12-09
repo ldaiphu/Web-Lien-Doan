@@ -108,7 +108,6 @@ class BoardGroups extends StatefulWidget {
 
 class _BoardGroupsState extends State<BoardGroups> {
   final _open = <BoardGroup>{};
-  String? _member;
 
   @override
   Widget build(BuildContext context) {
@@ -136,12 +135,7 @@ class _BoardGroupsState extends State<BoardGroups> {
                   ? const SizedBox(width: double.infinity)
                   : Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: _MemberList(
-                        group: group,
-                        members: members,
-                        openId: _member,
-                        onToggle: (id) => setState(() => _member = _member == id ? null : id),
-                      ),
+                      child: _MemberList(group: group, members: members),
                     ),
             ),
             const SizedBox(height: 12),
@@ -230,14 +224,12 @@ class _GroupButton extends StatelessWidget {
   }
 }
 
-/// Members of one group: name, birth year and residence; a click opens the profile in place.
+/// Members of one group: name, birth year and residence; a click opens the full profile in a dialog.
 class _MemberList extends StatelessWidget {
   final BoardGroup group;
   final List<BoardMember> members;
-  final String? openId;
-  final ValueChanged<String?> onToggle;
 
-  const _MemberList({required this.group, required this.members, required this.openId, required this.onToggle});
+  const _MemberList({required this.group, required this.members});
 
   @override
   Widget build(BuildContext context) {
@@ -258,50 +250,69 @@ class _MemberList extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final (i, m) in members.indexed) ...[
           if (i > 0) const Divider(height: 1, color: UIColor.line),
-          _MemberRow(member: m, group: group, open: openId == m.id, onTap: () => onToggle(m.id)),
+          _MemberRow(member: m, group: group),
         ],
       ]),
     );
   }
 }
 
+/// The title when it says more than the group (control committee, board members).
+String? _extraTitle(BoardMember m, BoardGroup group) =>
+    m.title != null && m.title!.trim().toLowerCase() != group.label.toLowerCase() ? m.title : null;
+
 class _MemberRow extends StatelessWidget {
   final BoardMember member;
   final BoardGroup group;
-  final bool open;
-  final VoidCallback onTap;
 
-  const _MemberRow({required this.member, required this.group, required this.open, required this.onTap});
+  const _MemberRow({required this.member, required this.group});
 
   @override
   Widget build(BuildContext context) {
     final m = member;
-    // the title says more than the group for the control committee and the board members
-    final title = m.title != null && m.title!.trim().toLowerCase() != group.label.toLowerCase() ? m.title : null;
+    final title = _extraTitle(m, group);
     final facts = [
       if (m.birthYear != null) 'Năm sinh ${m.birthYear}',
       if (m.residence != null) 'Thường trú: ${m.residence}',
     ];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      InkWell(
-        onTap: onTap,
-        child: Container(
-          color: open ? UIColor.boardGoldSoft : null,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(m.fullName, style: AppTextStyle.h3),
-                if (title != null) Text(title, style: AppTextStyle.meta),
-                if (facts.isNotEmpty) Text(facts.join(' · '), style: AppTextStyle.muted),
-              ]),
-            ),
-            Icon(open ? Icons.expand_less_rounded : Icons.chevron_right_rounded, color: UIColor.iconMuted),
-          ]),
-        ),
+    return InkWell(
+      key: ValueKey('board-member:${m.fullName}'),
+      onTap: () => showDialog(context: context, builder: (_) => _MemberDialog(member: m, group: group)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(m.fullName, style: AppTextStyle.h3),
+              if (title != null) Text(title, style: AppTextStyle.meta),
+              if (facts.isNotEmpty) Text(facts.join(' · '), style: AppTextStyle.muted),
+            ]),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: UIColor.iconMuted),
+        ]),
       ),
-      if (open) _MemberProfile(m),
-    ]);
+    );
+  }
+}
+
+/// Full profile of one board member in a dialog.
+class _MemberDialog extends StatelessWidget {
+  final BoardMember member;
+  final BoardGroup group;
+
+  const _MemberDialog({required this.member, required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    // the board may have been reloaded meanwhile
+    final m = state.board.where((b) => b.id != null && b.id == member.id).firstOrNull ?? member;
+    return AppDialog(
+      title: m.fullName,
+      subtitle: group.label,
+      maxWidth: 600,
+      body: _MemberProfile(m),
+    );
   }
 }
 
@@ -332,13 +343,13 @@ class _MemberProfile extends StatelessWidget {
     final photo = ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: m.photoPath == null
-          ? const AppImagePlaceholder(width: 96, height: 128, text: '3×4')
+          ? const AppImagePlaceholder(width: 120, height: 160, text: '3×4')
           : Image.network(
               state.publicImageUrl(m.photoPath!),
-              width: 96,
-              height: 128,
+              width: 120,
+              height: 160,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const AppImagePlaceholder(width: 96, height: 128, text: '3×4'),
+              errorBuilder: (_, _, _) => const AppImagePlaceholder(width: 120, height: 160, text: '3×4'),
             ),
     );
     final details = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -385,10 +396,8 @@ class _MemberProfile extends StatelessWidget {
           child: Text('Lý lịch chi tiết và số điện thoại chỉ hiển thị với tài khoản Trưởng CLB trở lên.', style: AppTextStyle.small),
         ),
     ]);
-    return Container(
+    return KeyedSubtree(
       key: ValueKey('board-profile:${m.fullName}'),
-      color: UIColor.surfaceSoft,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       child: LayoutBuilder(builder: (context, box) {
         if (box.maxWidth < 380) {
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [photo, const SizedBox(height: 12), details]);

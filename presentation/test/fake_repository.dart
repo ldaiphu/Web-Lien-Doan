@@ -982,4 +982,57 @@ class FakeRepository implements LienDoanRepository {
     _need(_keepsTuition(p.clubId));
     paymentRows.remove(p);
   }
+
+  // ------------------------------------------------------------ Trưởng CLB roster and papers
+
+  /// club id → row of club_head_records.
+  final headRecords = <String, Map<String, dynamic>>{};
+  final headRecordFiles = <String>[];
+
+  bool get _viewsHeadRecords => _keepsHeadRecords || session.staffRole == StaffRole.president;
+  bool get _keepsHeadRecords => const {StaffRole.master, StaffRole.accountant, StaffRole.generalSecretary}.contains(session.staffRole);
+
+  @override
+  Future<List<HeadRosterEntry>> headRoster() async {
+    if (!_viewsHeadRecords) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    return [
+      for (final c in clubList)
+        if (!c.guest)
+          () {
+            final link = headLinks.where((h) => h.clubId == c.id && h.approved).firstOrNull;
+            final user = link == null ? null : users[link.userId];
+            final record = headRecords[c.id] ?? const {};
+            return HeadRosterEntry.fromJson({
+              'club_id': c.id,
+              'club_name': c.name,
+              'head_user_id': link?.userId,
+              'head_name': user?.$3,
+              'head_decision_path': link?.decisionPath,
+              'profile_heads': [
+                for (final a in athleteList)
+                  if (a.clubId == c.id && a.position == MemberPosition.clubHead)
+                    {'id': a.id, 'full_name': a.fullName, 'birth_year': a.birthYear, 'club_decision_path': a.clubDecisionPath},
+              ],
+              'record_head_name': record['head_name'],
+              for (final f in HeadRecordFile.values) f.column: record[f.column],
+              'note': record['note'],
+              'updated_at': record.isEmpty ? null : DateTime(2026, 12, 9).toIso8601String(),
+            });
+          }(),
+    ];
+  }
+
+  @override
+  Future<String> uploadHeadRecordFile(String clubId, PickedFile file) async {
+    if (!_keepsHeadRecords) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final path = 'head-records/$clubId/${_next('f')}-${file.name}';
+    headRecordFiles.add(path);
+    return path;
+  }
+
+  @override
+  Future<void> saveHeadRecord(String clubId, {String? headName, required Map<HeadRecordFile, String> files, String? note}) async {
+    if (!_keepsHeadRecords) throw const AppException('Bạn không có quyền thực hiện thao tác này (hoặc đã hết hạn đăng ký).');
+    headRecords[clubId] = HeadRosterEntry.recordRow(clubId, headName: headName, files: files, note: note);
+  }
 }

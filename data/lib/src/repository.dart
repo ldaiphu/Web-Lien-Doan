@@ -256,6 +256,15 @@ abstract class LienDoanRepository {
   /// Approves a typed-in club, linked to [clubId] or created as [name], or rejects it with [note].
   Future<void> reviewHeadClub(String linkId, {required bool approve, String? clubId, String? name, String? note});
 
+  /// Every club with its head and the federation's papers (masters, chủ tịch, tổng thư ký, kế toán).
+  Future<List<HeadRosterEntry>> headRoster();
+
+  /// Uploads one paper of [clubId]'s head; returns its path in the documents bucket.
+  Future<String> uploadHeadRecordFile(String clubId, PickedFile file);
+
+  /// Saves the papers of [clubId]'s head (masters, tổng thư ký, kế toán).
+  Future<void> saveHeadRecord(String clubId, {String? headName, required Map<HeadRecordFile, String> files, String? note});
+
   // "Quản lý" of VIP clubs: attendance (masters, every full account of the club) and tuition
   // (masters, the Trưởng CLB)
 
@@ -1132,6 +1141,21 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             'p_name': name?.trim(),
             'p_note': note?.trim(),
           }));
+
+  @override
+  Future<List<HeadRosterEntry>> headRoster() => _guard(() async {
+        final rows = await _db.rpc('club_head_roster') as List;
+        return rows.cast<Map<String, dynamic>>().map(HeadRosterEntry.fromJson).toList();
+      });
+
+  @override
+  Future<String> uploadHeadRecordFile(String clubId, PickedFile file) => _uploadDocumentFile('head-records/$clubId', file);
+
+  @override
+  Future<void> saveHeadRecord(String clubId, {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
+      _guard(() => _db
+          .from('club_head_records')
+          .upsert(HeadRosterEntry.recordRow(clubId, headName: headName, files: files, note: note), onConflict: 'club_id'));
 
   // ------------------------------------------------------------ club management (VIP)
 

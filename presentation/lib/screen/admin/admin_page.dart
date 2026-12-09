@@ -7,6 +7,7 @@ import 'package:presentation/screen/admin/admin_events.dart';
 import 'package:presentation/screen/admin/appearance_admin.dart';
 import 'package:presentation/screen/admin/board_admin.dart';
 import 'package:presentation/screen/admin/head_clubs_admin.dart';
+import 'package:presentation/screen/admin/head_records_admin.dart';
 import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/screen/contact/contact_dialogs.dart';
 import 'package:presentation/state/app_state.dart';
@@ -67,8 +68,17 @@ class _AdminPageState extends State<AdminPage> {
     // The president (chủ tịch) sees every tab read-only.
     final president = state.isPresident;
     final tabs = <(IconData, String, Widget)>[
-      if (state.canManageClubs || president)
-        (Icons.groups_outlined, 'CLB & tài khoản', const Column(children: [_ClubsSection(), SizedBox(height: 18), _CoachesSection()])),
+      if (state.canManageClubs || president || state.canViewHeadRecords)
+        (
+          Icons.groups_outlined,
+          'CLB & tài khoản',
+          Column(children: [
+            // Kế toán and tổng thư ký see only the roster of club heads.
+            if (state.canManageClubs || president) ...const [_ClubsSection(), SizedBox(height: 18)],
+            if (state.canViewHeadRecords) ...const [HeadRosterSection(), SizedBox(height: 18)],
+            if (state.canManageClubs || president) const _CoachesSection(),
+          ]),
+        ),
       if (state.canViewHeadClubs) (Icons.verified_user_outlined, 'Xác thực Trưởng CLB', const HeadClubsAdmin()),
       if (state.canManageBoard) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
       if (state.isMaster) (Icons.palette_outlined, 'Giao diện & Zalo', const AppearanceAdmin()),
