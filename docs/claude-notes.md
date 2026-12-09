@@ -32,7 +32,8 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - `20261208120000_federation_brief_round_three.sql`;
     - `20261208160000_club_heads_multiple_clubs.sql`;
     - `20261209090000_board_profiles_and_schedules.sql`;
-    - `20261209120000_club_management_vip.sql`.
+    - `20261209120000_club_management_vip.sql`;
+    - `20261210090000_club_head_records.sql`: when Claude went to apply it at the user's request, everything was already in place, probably from the SQL Editor. Claude's own run stopped at `create table` and rolled back. Verified read-only afterwards.
   - `execute_sql` does run DDL. Inside `begin; … rollback;` a whole migration plus role checks can be dry-run before it is applied. `20261209120000_club_management_vip.sql` was applied by Claude with `execute_sql` in `begin; … commit;` at the user's request, after their SQL Editor run had not reached the project. Always check the result read-only afterwards.
   - Earlier files match the remote versions.
   - Use `ALTER POLICY` instead of `DROP POLICY`.
