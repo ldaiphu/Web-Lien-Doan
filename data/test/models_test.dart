@@ -58,6 +58,7 @@ void main() {
       'coach_card_path': null,
       'category_kinds': <String, dynamic>{},
       'category_genders': <String, dynamic>{},
+      'allow_age_up': true,
       'fee_individual_1': null,
       'fee_individual_2': null,
       'fee_team_4': null,
@@ -322,6 +323,14 @@ void main() {
       expect(t.lowerAgeGroup('Kata U10'), isNull);
       expect(t.ageRule('Kata U10'), 'đến 10 tuổi');
       expect(t.ageRule('Kata 11–15'), '11–15 tuổi, hoặc vượt lên từ nhóm đến 10 tuổi');
+
+      // a tournament whose regulations forbid it keeps every group strict
+      final strict = Tournament.fromJson({...t.toJson(), 'id': 't', 'allow_age_up': false});
+      expect(strict.allowAgeUp, isFalse);
+      expect(strict.fitsAge('Kata 11–15', 2018), isFalse);
+      expect(strict.fitsAge('Kata 11–15', 2015), isTrue);
+      expect(strict.ageRule('Kata 11–15'), '11–15 tuổi');
+      expect(Tournament.fromJson({...t.toJson(), 'id': 't'}..remove('allow_age_up')).allowAgeUp, isTrue);
 
       // ages between two groups count with the lower one
       final gap = Tournament(

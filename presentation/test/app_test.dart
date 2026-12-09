@@ -742,6 +742,11 @@ void main() {
     await tester.tap(_button('Xong'));
     await tester.pumpAndSettle();
     expect(find.text('Kata cá nhân nam U14 · Nam · Thiếu niên (12–14 tuổi)'), findsOneWidget);
+    // this tournament's regulations forbid moving up an age group
+    await tester.ensureVisible(find.byKey(const ValueKey('allow-age-up')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('allow-age-up')));
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(_button('Lưu thay đổi'));
     await tester.tap(_button('Lưu thay đổi'));
@@ -751,6 +756,7 @@ void main() {
     expect(saved.categories, ['Kata cá nhân nam U14', 'Kumite cá nhân nữ']);
     expect(saved.categoryAges['Kata cá nhân nam U14']?.minAge, 12);
     expect(saved.categoryGenders, {'Kata cá nhân nam U14': 'Nam'});
+    expect(saved.allowAgeUp, isFalse);
     expect(saved.decisionNo, '25/QĐ-LĐ');
   });
 

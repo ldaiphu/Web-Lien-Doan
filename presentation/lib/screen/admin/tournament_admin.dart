@@ -160,6 +160,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   Map<String, AgeGroup> _ages = {};
   Map<String, CategoryKind> _kinds = {};
   Map<String, String> _genders = {};
+  bool _allowAgeUp = true;
 
   /// Saved category name → its current name, for renames of existing categories.
   Map<String, String> _renames = {};
@@ -199,6 +200,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       _ages = {};
       _kinds = {};
       _genders = {};
+      _allowAgeUp = true;
       _renames = {};
       _newAge = null;
       _newKind = CategoryKind.individual;
@@ -244,6 +246,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
       _ages = {...t.categoryAges};
       _kinds = {...t.categoryKinds};
       _genders = {...t.categoryGenders};
+      _allowAgeUp = t.allowAgeUp;
       _renames = {for (final c in t.categories) c: c};
     });
   }
@@ -405,6 +408,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               for (final c in _categories)
                 if (_genders[c] != null) c: _genders[c]!,
             },
+            allowAgeUp: _allowAgeUp,
             feeIndividual1: fees[0].$2,
             feeIndividual2: fees[1].$2,
             feeTeam4: fees[2].$2,
@@ -862,7 +866,27 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               ]),
             ],
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 6),
+        // a plain row: a SwitchListTile would paint under the card's background
+        Row(children: [
+          Switch(
+            key: const ValueKey('allow-age-up'),
+            value: _allowAgeUp,
+            activeTrackColor: UIColor.red,
+            onChanged: (v) => setState(() => _allowAgeUp = v),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Cho phép đăng ký vượt lên 1 nhóm tuổi', style: AppTextStyle.label),
+              Text(
+                'VĐV của nhóm tuổi ngay dưới được đăng ký nội dung của nhóm trên. Tắt nếu điều lệ giải không cho vượt tuổi.',
+                style: AppTextStyle.small,
+              ),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 10),
         Wrap(spacing: 10, runSpacing: 10, children: [
           AppButton(label: old == null ? 'Tạo giải đấu' : 'Lưu thay đổi', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
           if (old != null) AppOutlineButton(label: 'Hủy chỉnh sửa', onPressed: _reset),

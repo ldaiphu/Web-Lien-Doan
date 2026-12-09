@@ -263,6 +263,10 @@ class Tournament {
   /// [kGenderMale] or [kGenderFemale], keyed by category name (missing = open to both).
   final Map<String, String> categoryGenders;
 
+  /// Athletes of the next younger age group may register one group up (off when the tournament's
+  /// regulations forbid it).
+  final bool allowAgeUp;
+
   /// Fees in VND: an athlete's first and further individual categories, one team of 4 / of 7.
   final int? feeIndividual1;
   final int? feeIndividual2;
@@ -309,6 +313,7 @@ class Tournament {
     this.resultsPublishedAt,
     this.categoryKinds = const {},
     this.categoryGenders = const {},
+    this.allowAgeUp = true,
     this.feeIndividual1,
     this.feeIndividual2,
     this.feeTeam4,
@@ -349,6 +354,7 @@ class Tournament {
           for (final e in ((j['category_genders'] as Map?) ?? const {}).entries)
             if (kGenders.contains(e.value)) e.key as String: e.value as String,
         },
+        allowAgeUp: j['allow_age_up'] as bool? ?? true,
         feeIndividual1: (j['fee_individual_1'] as num?)?.toInt(),
         feeIndividual2: (j['fee_individual_2'] as num?)?.toInt(),
         feeTeam4: (j['fee_team_4'] as num?)?.toInt(),
@@ -388,6 +394,7 @@ class Tournament {
           for (final e in categoryGenders.entries)
             if (categories.contains(e.key) && kGenders.contains(e.value)) e.key: e.value,
         },
+        'allow_age_up': allowAgeUp,
         'fee_individual_1': feeIndividual1,
         'fee_individual_2': feeIndividual2,
         'fee_team_4': feeTeam4,
@@ -432,6 +439,7 @@ class Tournament {
         resultsPublishedAt: resultsPublishedAt,
         categoryKinds: categoryKinds,
         categoryGenders: categoryGenders,
+        allowAgeUp: allowAgeUp,
         feeIndividual1: feeIndividual1,
         feeIndividual2: feeIndividual2,
         feeTeam4: feeTeam4,
@@ -487,10 +495,11 @@ class Tournament {
   }
 
   /// The next younger age group among this tournament's categories, below [category]'s (null when
-  /// there is none). Of two groups ending at the same age, the wider one.
+  /// there is none, or when the tournament does not allow moving up). Of two groups ending at the
+  /// same age, the wider one.
   AgeGroup? lowerAgeGroup(String category) {
     final min = categoryAges[category]?.minAge;
-    if (min == null) return null;
+    if (min == null || !allowAgeUp) return null;
     AgeGroup? lower;
     for (final g in categoryAges.values) {
       final max = g.maxAge;
