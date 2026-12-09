@@ -224,3 +224,4 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
 - To check that a deploy is live, `curl` https://karatelamdong.com/main.dart.js and grep for a new string.
   - Vietnamese text is escaped in the bundle, e.g. `Tin tức`.
   - Git Bash `grep` on Windows does not match the backslash, either with `-F` or as `\\`. Put `.` or `[\]` in its place, e.g. `grep 'Tin t.u1ee9c'`.
+  - Letters up to U+00FF (ì, ê, â, ã, ó, đ is not one) are written `\xNN`, not `\u00NN`: "Tìm" is `T\xecm`. Easiest is an ASCII string from the change, such as a widget key (`club-menu:`).
