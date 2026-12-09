@@ -113,7 +113,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<String> uploadHeadRecordFile(String clubId, PickedFile file) => _fail();
   @override
-  Future<void> saveHeadRecord(String clubId, {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
+  Future<List<String>> saveHeadRecord(String clubId,
+          {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
       _fail();
   @override
   Future<String> uploadBoardFile(PickedFile file) => _fail();

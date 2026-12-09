@@ -985,12 +985,18 @@ class FakeRepository implements LienDoanRepository {
 
   // ------------------------------------------------------------ Trưởng CLB roster and papers
 
-  /// club id → row of club_head_records.
-  final headRecords = <String, Map<String, dynamic>>{};
+  /// club id → (head name, files without the CCCD of a club with a head account, note), like
+  /// club_head_records.
+  final headRecords = <String, (String?, Map<HeadRecordFile, String>, String?)>{};
+
+  /// Head account → its CCCD, shared by all its clubs (club_head_id_cards).
+  final headIdCards = <String, Map<HeadRecordFile, String>>{};
   final headRecordFiles = <String>[];
 
   bool get _viewsHeadRecords => _keepsHeadRecords || session.staffRole == StaffRole.president;
   bool get _keepsHeadRecords => const {StaffRole.master, StaffRole.accountant, StaffRole.generalSecretary}.contains(session.staffRole);
+
+  HeadClub? _approvedHead(String clubId) => headLinks.where((h) => h.clubId == clubId && h.approved).firstOrNull;
 
   @override
   Future<List<HeadRosterEntry>> headRoster() async {
@@ -999,9 +1005,10 @@ class FakeRepository implements LienDoanRepository {
       for (final c in clubList)
         if (!c.guest)
           () {
-            final link = headLinks.where((h) => h.clubId == c.id && h.approved).firstOrNull;
+            final link = _approvedHead(c.id);
             final user = link == null ? null : users[link.userId];
-            final record = headRecords[c.id] ?? const {};
+            final record = headRecords[c.id];
+            final card = link == null ? const <HeadRecordFile, String>{} : headIdCards[link.userId] ?? const {};
             return HeadRosterEntry.fromJson({
               'club_id': c.id,
               'club_name': c.name,
@@ -1013,10 +1020,10 @@ class FakeRepository implements LienDoanRepository {
                   if (a.clubId == c.id && a.position == MemberPosition.clubHead)
                     {'id': a.id, 'full_name': a.fullName, 'birth_year': a.birthYear, 'club_decision_path': a.clubDecisionPath},
               ],
-              'record_head_name': record['head_name'],
-              for (final f in HeadRecordFile.values) f.column: record[f.column],
-              'note': record['note'],
-              'updated_at': record.isEmpty ? null : DateTime(2026, 12, 9).toIso8601String(),
+              'record_head_name': record?.$1,
+              for (final f in HeadRecordFile.values) f.column: card[f] ?? record?.$2[f],
+              'note': record?.$3,
+              'updated_at': record == null && card.isEmpty ? null : DateTime(2026, 12, 9).toIso8601String(),
             });
           }(),
     ];
@@ -1030,9 +1037,19 @@ class FakeRepository implements LienDoanRepository {
     return path;
   }
 
+  /// Like SQL save_head_record: the CCCD goes to the club's head account when it has one.
   @override
-  Future<void> saveHeadRecord(String clubId, {String? headName, required Map<HeadRecordFile, String> files, String? note}) async {
-    if (!_keepsHeadRecords) throw const AppException('Bạn không có quyền thực hiện thao tác này (hoặc đã hết hạn đăng ký).');
-    headRecords[clubId] = HeadRosterEntry.recordRow(clubId, headName: headName, files: files, note: note);
+  Future<List<String>> saveHeadRecord(String clubId,
+      {String? headName, required Map<HeadRecordFile, String> files, String? note}) async {
+    if (!_keepsHeadRecords) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final head = _approvedHead(clubId)?.userId;
+    final old = [...?headRecords[clubId]?.$2.values, if (head != null) ...?headIdCards[head]?.values];
+    if (head != null) headIdCards[head] = {for (final f in HeadRecordFile.values) if (f.idCard && files[f] != null) f: files[f]!};
+    headRecords[clubId] = (
+      headName?.trim().isEmpty ?? true ? null : headName!.trim(),
+      {for (final f in HeadRecordFile.values) if (files[f] != null && (head == null || !f.idCard)) f: files[f]!},
+      note?.trim().isEmpty ?? true ? null : note!.trim(),
+    );
+    return {for (final p in old) if (!files.values.contains(p)) p}.toList();
   }
 }

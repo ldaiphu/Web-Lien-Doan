@@ -986,7 +986,8 @@ class AppState extends ChangeNotifier {
       _run(() => repo.reviewHeadClub(link.id, approve: approve, clubId: clubId, name: name, note: note));
 
   /// Saves the papers of [entry]'s head: [keep] are the stored files still wanted, [add] the
-  /// new ones (replacing a kept file of the same kind). Replaced or removed files are deleted.
+  /// new ones (replacing a kept file of the same kind). The CCCD is shared by every club of the
+  /// head's account. Files no longer used are deleted.
   Future<void> saveHeadRecord(
     HeadRosterEntry entry, {
     String? headName,
@@ -998,19 +999,22 @@ class AppState extends ChangeNotifier {
     for (final MapEntry(key: kind, value: file) in add.entries) {
       files[kind] = await repo.uploadHeadRecordFile(entry.clubId, file);
     }
+    final List<String> unused;
     try {
-      await repo.saveHeadRecord(entry.clubId, headName: headName, files: files, note: note);
+      unused = await repo.saveHeadRecord(entry.clubId, headName: headName, files: files, note: note);
     } catch (_) {
       // The record was not saved: drop what was just uploaded.
       await repo.removeDocumentFiles([for (final k in add.keys) ?files[k]]);
       rethrow;
     }
-    await repo.removeDocumentFiles([
-      for (final MapEntry(key: kind, value: path) in entry.files.entries)
-        if (files[kind] != path) path,
-    ]);
+    await repo.removeDocumentFiles(unused);
     await refresh();
   }
+
+  /// Clubs whose CCCD is the same as [entry]'s (every club of its Trưởng CLB account).
+  List<HeadRosterEntry> idCardClubsOf(HeadRosterEntry entry) => entry.headUserId == null
+      ? [entry]
+      : [for (final e in headRoster) if (e.headUserId == entry.headUserId) e];
 
   /// Short-lived link to one of the head papers.
   Future<String?> headRecordUrl(String path) => repo.documentUrl(path);

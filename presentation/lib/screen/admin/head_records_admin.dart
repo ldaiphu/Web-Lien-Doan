@@ -216,6 +216,7 @@ class _HeadRecordDialogState extends State<_HeadRecordDialog> {
     final e = widget.entry;
     final edit = state.canEditHeadRecords;
     final lines = _headLines(e);
+    final shared = state.idCardClubsOf(e);
     final sent = [
       if (e.headDecisionPath != null) (e.headDecisionPath!, 'Tài khoản ${e.headName ?? ''}'),
       for (final p in e.profileHeads)
@@ -245,6 +246,20 @@ class _HeadRecordDialogState extends State<_HeadRecordDialog> {
           Text('Họ tên theo giấy tờ: ${e.recordHeadName}', style: AppTextStyle.label),
         const SizedBox(height: 14),
         Text('Giấy tờ liên đoàn lưu', style: AppTextStyle.label),
+        const SizedBox(height: 4),
+        Text(
+          !e.sharesIdCard
+              ? 'Câu lạc bộ chưa có tài khoản Trưởng CLB nên CCCD lưu riêng cho câu lạc bộ này. Đơn tham gia và quyết định '
+                  'thành lập luôn lưu theo từng câu lạc bộ.'
+              : shared.length > 1
+                  ? 'CCCD gắn với tài khoản Trưởng CLB ${e.headName ?? ''}, dùng chung cho ${shared.length} câu lạc bộ: '
+                      '${shared.map((s) => s.clubName).join(', ')}. Chỉ cần tải lên một lần; thay đổi ở đây áp dụng cho cả '
+                      '${shared.length} câu lạc bộ. Đơn tham gia và quyết định thành lập lưu theo từng câu lạc bộ.'
+                  : 'CCCD gắn với tài khoản Trưởng CLB ${e.headName ?? ''}: người này làm Trưởng thêm câu lạc bộ khác thì '
+                      'dùng chung, không cần tải lại. Đơn tham gia và quyết định thành lập lưu theo từng câu lạc bộ.',
+          key: const ValueKey('head-record-id-note'),
+          style: AppTextStyle.small,
+        ),
         const SizedBox(height: 8),
         // two slots a row, one on narrow screens
         LayoutBuilder(builder: (context, box) {
@@ -256,6 +271,7 @@ class _HeadRecordDialogState extends State<_HeadRecordDialog> {
                 child: _FileSlot(
                   kind: kind,
                   club: e.clubName,
+                  sharedBy: kind.idCard ? shared.length : 1,
                   stored: _keep[kind],
                   added: _add[kind],
                   onPick: edit ? () => _pick(kind) : null,
@@ -319,7 +335,18 @@ class _FileSlot extends StatelessWidget {
   final VoidCallback? onPick;
   final VoidCallback? onRemove;
 
-  const _FileSlot({required this.kind, required this.club, this.stored, this.added, this.onPick, this.onRemove});
+  /// Clubs that use this file (a CCCD is shared by every club of the head's account).
+  final int sharedBy;
+
+  const _FileSlot({
+    required this.kind,
+    required this.club,
+    this.stored,
+    this.added,
+    this.onPick,
+    this.onRemove,
+    this.sharedBy = 1,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -328,7 +355,7 @@ class _FileSlot extends StatelessWidget {
     final status = added != null
         ? 'Tệp mới: ${added!.name} (lưu để tải lên)'
         : path != null
-            ? 'Đã lưu · ${path.split('.').last.toUpperCase()}'
+            ? 'Đã lưu · ${path.split('.').last.toUpperCase()}${sharedBy > 1 ? ' · dùng chung $sharedBy CLB' : ''}'
             : 'Chưa có';
     return Container(
       key: ValueKey('head-record-slot:${kind.name}'),
@@ -341,7 +368,7 @@ class _FileSlot extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Icon(
-            kind == HeadRecordFile.idFront || kind == HeadRecordFile.idBack ? Icons.badge_outlined : Icons.description_outlined,
+            kind.idCard ? Icons.badge_outlined : Icons.description_outlined,
             size: 18,
             color: has ? UIColor.ink : UIColor.iconMuted,
           ),

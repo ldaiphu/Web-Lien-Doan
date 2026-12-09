@@ -256,6 +256,9 @@ enum HeadRecordFile {
   final String label;
 
   const HeadRecordFile(this.column, this.label);
+
+  /// The CCCD belongs to the person: kept once on a Trưởng CLB account for all its clubs.
+  bool get idCard => this == idFront || this == idBack;
 }
 
 /// A member profile of the club marked Trưởng CLB.
@@ -298,6 +301,8 @@ class HeadRosterEntry {
 
   /// Name typed in by staff, as on the papers.
   final String? recordHeadName;
+
+  /// The CCCD comes from the head's account when the club has one ([sharesIdCard]).
   final Map<HeadRecordFile, String> files;
   final String? note;
   final DateTime? updatedAt;
@@ -347,15 +352,8 @@ class HeadRosterEntry {
   /// Founding-decision photos the club sent (account and profiles), to compare with the papers.
   List<String> get sentDecisionPaths => [?headDecisionPath, for (final p in profileHeads) ?p.decisionPath];
 
-  /// Row for `club_head_records`.
-  static Map<String, dynamic> recordRow(String clubId,
-          {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
-      {
-        'club_id': clubId,
-        'head_name': _blank(headName),
-        for (final f in HeadRecordFile.values) f.column: files[f],
-        'note': _blank(note),
-      };
+  /// The CCCD is kept on the approved Trưởng CLB account, shared by every club it heads.
+  bool get sharesIdCard => headUserId != null;
 }
 
 enum PostCategory {

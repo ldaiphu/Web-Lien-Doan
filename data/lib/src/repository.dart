@@ -262,8 +262,11 @@ abstract class LienDoanRepository {
   /// Uploads one paper of [clubId]'s head; returns its path in the documents bucket.
   Future<String> uploadHeadRecordFile(String clubId, PickedFile file);
 
-  /// Saves the papers of [clubId]'s head (masters, tổng thư ký, kế toán).
-  Future<void> saveHeadRecord(String clubId, {String? headName, required Map<HeadRecordFile, String> files, String? note});
+  /// Saves the papers of [clubId]'s head (masters, tổng thư ký, kế toán). The CCCD goes to the
+  /// club's Trưởng CLB account when it has one, shared by all its clubs. Returns the files no
+  /// longer used.
+  Future<List<String>> saveHeadRecord(String clubId,
+      {String? headName, required Map<HeadRecordFile, String> files, String? note});
 
   // "Quản lý" of VIP clubs: attendance (masters, every full account of the club) and tuition
   // (masters, the Trưởng CLB)
@@ -1152,10 +1155,20 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<String> uploadHeadRecordFile(String clubId, PickedFile file) => _uploadDocumentFile('head-records/$clubId', file);
 
   @override
-  Future<void> saveHeadRecord(String clubId, {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
-      _guard(() => _db
-          .from('club_head_records')
-          .upsert(HeadRosterEntry.recordRow(clubId, headName: headName, files: files, note: note), onConflict: 'club_id'));
+  Future<List<String>> saveHeadRecord(String clubId,
+          {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
+      _guard(() async {
+        final dropped = await _db.rpc('save_head_record', params: {
+          'p_club': clubId,
+          'p_head_name': headName?.trim(),
+          'p_id_front': files[HeadRecordFile.idFront],
+          'p_id_back': files[HeadRecordFile.idBack],
+          'p_application': files[HeadRecordFile.application],
+          'p_decision': files[HeadRecordFile.decision],
+          'p_note': note?.trim(),
+        });
+        return [for (final p in (dropped as List?) ?? const []) p as String];
+      });
 
   // ------------------------------------------------------------ club management (VIP)
 

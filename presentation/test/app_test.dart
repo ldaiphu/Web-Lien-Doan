@@ -1050,6 +1050,15 @@ void main() {
       position: MemberPosition.clubHead,
       clubDecisionPath: 'c2/qd.jpg',
     ));
+    // the same Trưởng CLB account also heads a second club
+    repo.clubList.add(const Club(id: 'c3', name: 'Võ đường Sơn Trà'));
+    repo.headLinks.add(HeadClub(
+      id: 'h-c3',
+      userId: loginToEmail('truongclb'),
+      clubId: 'c3',
+      clubName: 'Võ đường Sơn Trà',
+      status: HeadClubStatus.approved,
+    ));
     final state = await _pump(tester, repo);
     // The general secretary sees only the roster on "CLB & tài khoản".
     await state.signIn(FakeRepository.viewerEmail, FakeRepository.password);
@@ -1058,15 +1067,16 @@ void main() {
     await _openNav(tester, 'Quản trị viên');
     await tester.tap(find.text('CLB & tài khoản'));
     await tester.pumpAndSettle();
-    expect(find.text('Danh sách Trưởng CLB (2)'), findsOneWidget);
+    expect(find.text('Danh sách Trưởng CLB (3)'), findsOneWidget);
     expect(find.text('Câu lạc bộ & mã đăng ký'), findsNothing);
-    expect(find.text('Trưởng CLB: Lê Trưởng'), findsOneWidget);
+    expect(find.text('Trưởng CLB: Lê Trưởng'), findsNWidgets(2));
     expect(find.text('Trưởng CLB: Võ Trưởng Hồ Sơ'), findsOneWidget);
-    expect(find.text('Giấy tờ 0/4'), findsNWidgets(2));
+    expect(find.text('Giấy tờ 0/4'), findsNWidgets(3));
 
     await tester.tap(find.byKey(const ValueKey('head-record:c2')));
     await tester.pumpAndSettle();
     expect(find.text('Hồ sơ Võ Trưởng Hồ Sơ'), findsOneWidget); // the decision photo the profile holds, to compare
+    expect(find.textContaining('CCCD lưu riêng cho câu lạc bộ này'), findsOneWidget); // no head account
     await _closeDialog(tester);
     await tester.tap(find.byKey(const ValueKey('head-record:c1')));
     await tester.pumpAndSettle();
@@ -1080,7 +1090,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('head-record-save')));
     await tester.pumpAndSettle();
-    expect(repo.headRecords['c1']!['head_name'], 'Lê Văn Trưởng');
+    expect(repo.headRecords['c1']!.$1, 'Lê Văn Trưởng');
 
     // Papers: new files replace old ones, which are deleted (the file picker does not run in tests).
     PickedFile file(String name) => PickedFile(Uint8List(4), name, 'image/jpeg');
@@ -1093,6 +1103,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Đủ 4/4 giấy tờ'), findsOneWidget);
     final full = state.headRoster.firstWhere((e) => e.clubId == 'c1');
+    // The CCCD is kept once on the head's account: the second club has it too, not its own papers.
+    final second = state.headRoster.firstWhere((e) => e.clubId == 'c3');
+    expect(second.files[HeadRecordFile.idFront], full.files[HeadRecordFile.idFront]);
+    expect(second.files[HeadRecordFile.idBack], full.files[HeadRecordFile.idBack]);
+    expect(second.files[HeadRecordFile.application], isNull);
+    expect(find.text('Giấy tờ 2/4'), findsOneWidget);
+    expect(repo.headIdCards.length, 1);
+    await tester.tap(find.byKey(const ValueKey('head-record:c3')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('dùng chung cho 2 câu lạc bộ: Quang Trung Karate, Võ đường Sơn Trà'), findsOneWidget);
+    expect(find.textContaining('dùng chung 2 CLB'), findsNWidgets(2)); // both CCCD slots
+    await _closeDialog(tester);
     await state.saveHeadRecord(
       full,
       headName: full.recordHeadName,
@@ -1105,6 +1127,8 @@ void main() {
     expect(now.files.length, 3);
     expect(now.files[HeadRecordFile.idFront], endsWith('front2.jpg'));
     expect(find.text('Thiếu: CCCD mặt sau'), findsOneWidget);
+    // changed once, for both clubs
+    expect(state.headRoster.firstWhere((e) => e.clubId == 'c3').files[HeadRecordFile.idFront], endsWith('front2.jpg'));
 
     // The president only views; the board (BCH) and club accounts never get the roster.
     await state.signOut();
@@ -1114,7 +1138,7 @@ void main() {
     await _openNav(tester, 'Quản trị viên');
     await tester.tap(find.text('CLB & tài khoản'));
     await tester.pumpAndSettle();
-    expect(find.text('Danh sách Trưởng CLB (2)'), findsOneWidget);
+    expect(find.text('Danh sách Trưởng CLB (3)'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('head-record:c1')));
     await tester.tap(find.byKey(const ValueKey('head-record:c1')));
     await tester.pumpAndSettle();
