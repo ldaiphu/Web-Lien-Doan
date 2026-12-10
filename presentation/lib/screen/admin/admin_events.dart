@@ -1,12 +1,11 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
+import 'package:presentation/screen/admin/tournament_overview.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/state/app_state.dart';
-import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
-import 'package:presentation/widgets/export_buttons.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Khóa ngay" (deadline = now) or "Mở lại 7 ngày" for a tournament / exam.
@@ -83,12 +82,7 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
             AppSectionHeader(
               title: 'Danh sách tổng đăng ký (vận động viên và cán bộ đơn vị)',
               note: '${rows.length} / ${all.length} đăng ký',
-              trailing: tournament == null
-                  ? Text('Chọn một giải để xuất danh sách', style: AppTextStyle.small)
-                  : ExportButtons(
-                      table: () => tournamentExport(state, tournament, clubId: _clubId),
-                      fileName: exportFileName(['danh sach thi dau', tournament.name, if (_clubId != null) state.clubName(_clubId)]),
-                    ),
+              trailing: tournament == null ? Text('Chọn một giải để xem tổng quan và xuất danh sách', style: AppTextStyle.small) : null,
             ),
             const SizedBox(height: 14),
             Wrap(spacing: 10, runSpacing: 10, children: [
@@ -115,6 +109,10 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                 ),
               ),
             ]),
+            if (tournament != null) ...[
+              const SizedBox(height: 18),
+              TournamentOverviewPanel(tournament: tournament, clubId: _clubId),
+            ],
           ]),
         ),
         const Divider(height: 1, color: UIColor.line),

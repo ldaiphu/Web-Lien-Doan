@@ -90,6 +90,10 @@ class ExportTable {
   final String? summary;
   final DateTime createdAt;
 
+  /// Columns whose runs of equal, non-empty values in consecutive rows print as one merged cell,
+  /// e.g. a club over the rows of its officials.
+  final Set<int> mergeColumns;
+
   ExportTable({
     this.issuer = const [kFederationName],
     required this.title,
@@ -103,7 +107,35 @@ class ExportTable {
     this.totalRow,
     this.summary,
     DateTime? createdAt,
+    this.mergeColumns = const {},
   }) : createdAt = createdAt ?? DateTime.now();
+
+  /// Rows the cell at [row] / [col] spans: above 1 it starts a merged run, 0 means the run above
+  /// covers it, 1 is a plain cell.
+  int spanAt(int row, int col) => _spans[col]?[row] ?? 1;
+
+  late final Map<int, List<int>> _spans = {
+    for (final c in mergeColumns)
+      if (c < columns.length) c: _runs(c),
+  };
+
+  List<int> _runs(int col) {
+    String key(int r) => '${col < rows[r].length ? rows[r][col] ?? '' : ''}';
+    final out = List.filled(rows.length, 1);
+    var r = 0;
+    while (r < rows.length) {
+      var end = r + 1;
+      if (key(r).isNotEmpty) {
+        while (end < rows.length && key(end) == key(r)) {
+          out[end] = 0;
+          end++;
+        }
+      }
+      out[r] = end - r;
+      r = end;
+    }
+    return out;
+  }
 
   bool get hasQr => qrLinks != null && qrLinks!.any((l) => l != null && l.isNotEmpty);
 
@@ -222,9 +254,12 @@ class ExportTable {
       for (final (r, row) in rows.indexed) {
         b.write('<tr><td class="n">${_headerRow + 1 + r}</td>');
         for (var i = 0; i < columns.length; i++) {
+          final span = spanAt(r, i);
+          if (span == 0) continue; // covered by the merged cell above
           final qr = i == this.columns.length ? qrAt(r) : null;
           final v = i < row.length ? row[i] : null;
-          b.write('<td class="${_cellClass(columns[i])}">${qr != null ? qrImg(qr, 66) : esc(columns[i].text(v))}</td>');
+          final rowspan = span > 1 ? ' rowspan="$span"' : '';
+          b.write('<td$rowspan class="${_cellClass(columns[i])}">${qr != null ? qrImg(qr, 66) : esc(columns[i].text(v))}</td>');
         }
         b.write('</tr>');
       }
@@ -259,9 +294,12 @@ class ExportTable {
       for (final (r, row) in rows.indexed) {
         b.write('<tr>');
         for (var i = 0; i < columns.length; i++) {
+          final span = spanAt(r, i);
+          if (span == 0) continue; // covered by the merged cell above
           final qr = i == this.columns.length ? qrAt(r) : null;
           final v = i < row.length ? row[i] : null;
-          b.write('<td class="${_cellClass(columns[i])}">${qr != null ? qrImg(qr, 64) : esc(columns[i].text(v))}</td>');
+          final rowspan = span > 1 ? ' rowspan="$span"' : '';
+          b.write('<td$rowspan class="${_cellClass(columns[i])}">${qr != null ? qrImg(qr, 64) : esc(columns[i].text(v))}</td>');
         }
         b.write('</tr>');
       }
@@ -320,12 +358,16 @@ class ExportTable {
       b.write('<c r="${_colName(i)}$headerRow" s="$_sHeader" t="inlineStr"><is><t xml:space="preserve">${_esc(columns[i].title)}</t></is></c>');
     }
     b.write('</row>');
+    final merges = ['A1:${last}1', 'A2:${last}2', 'A3:${last}3'];
     for (var r = 0; r < rows.length; r++) {
       final n = headerRow + 1 + r;
       b.write(qrAt(r) != null ? '<row r="$n" ht="58" customHeight="1">' : '<row r="$n">');
       for (var i = 0; i < columns.length; i++) {
-        final v = i < rows[r].length ? rows[r][i] : null;
+        final span = spanAt(r, i);
+        // a covered cell stays, empty, so the merged area keeps its borders
+        final v = span == 0 || i >= rows[r].length ? null : rows[r][i];
         _xlsxCell(b, '${_colName(i)}$n', v, columns[i].money ? _sMoney : (columns[i].center ? _sCenter : _sCell));
+        if (span > 1) merges.add('${_colName(i)}$n:${_colName(i)}${n + span - 1}');
       }
       b.write('</row>');
     }
@@ -339,8 +381,7 @@ class ExportTable {
       }
       b.write('</row>');
     }
-    b.write('</sheetData><mergeCells count="3">'
-        '<mergeCell ref="A1:${last}1"/><mergeCell ref="A2:${last}2"/><mergeCell ref="A3:${last}3"/></mergeCells>'
+    b.write('</sheetData><mergeCells count="${merges.length}">${[for (final m in merges) '<mergeCell ref="$m"/>'].join()}</mergeCells>'
         '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
         '<pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/>'
         '${drawing ? '<drawing r:id="rId1"/>' : ''}</worksheet>');
@@ -434,12 +475,14 @@ class ExportTable {
     for (final (r, row) in rows.indexed) {
       b.write('<w:tr><w:trPr><w:cantSplit/></w:trPr>');
       for (var i = 0; i < columns.length; i++) {
-        final v = i < row.length ? row[i] : null;
+        final span = spanAt(r, i);
+        final v = span == 0 || i >= row.length ? null : row[i];
         final qr = i == this.columns.length ? qrRuns[r] : null;
         final cell = qr != null
             ? '<w:p><w:pPr><w:spacing w:before="40" w:after="40"/><w:jc w:val="center"/></w:pPr>$qr</w:p>'
             : _p(columns[i].text(v), center: columns[i].center, right: columns[i].money, size: 22);
-        b.write('<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>$cell</w:tc>');
+        final merge = switch (span) { 0 => '<w:vMerge/>', 1 => '', _ => '<w:vMerge w:val="restart"/>' };
+        b.write('<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/>$merge<w:vAlign w:val="center"/></w:tcPr>$cell</w:tc>');
       }
       b.write('</w:tr>');
     }

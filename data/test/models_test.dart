@@ -174,6 +174,50 @@ void main() {
     });
   });
 
+  group('tournament overview (brief "điều chỉnh lần 5")', () {
+    test('counts units, people, entries, teams, officials and late entries per tournament', () {
+      final t = Tournament(
+        id: 't1',
+        name: 'Giải A',
+        startDate: DateTime(2099, 3, 1),
+        days: 1,
+        categories: const ['Kata nam', 'Kata đồng đội', 'Kumite nữ'],
+        categoryKinds: const {'Kata đồng đội': CategoryKind.team4},
+      );
+      Registration r(String club, String name, String gender, String category, {int? team, bool coach = false, bool late = false}) =>
+          Registration(
+            tournamentId: 't1',
+            clubId: club,
+            fullName: name,
+            birthYear: 2010,
+            gender: gender,
+            category: category,
+            teamNo: team,
+            isCoach: coach,
+            isLate: late,
+          );
+      final o = TournamentOverview.compute(t, [
+        r('c1', 'An', 'Nam', 'Kata nam'),
+        r('c1', 'An', 'Nam', 'Kata đồng đội', team: 1),
+        r('c1', 'Bình', 'Nam', 'Kata đồng đội', team: 1),
+        r('c1', 'Cường', 'Nam', 'Kata đồng đội', team: 2),
+        r('c1', 'Thầy Dũng', 'Nam', 'Huấn luyện viên', coach: true),
+        r('c2', 'Hoa', 'Nữ', 'Kata đồng đội', team: 1, late: true),
+        r('c3', 'Trưởng đoàn E', 'Nam', 'Trưởng đoàn', coach: true),
+        const Registration(tournamentId: 't2', clubId: 'c9', fullName: 'Khác', birthYear: 2010, gender: 'Nam', category: 'Kata nam'),
+      ]);
+      expect(o.units, {'c1', 'c2', 'c3'});
+      expect((o.athletes, o.men, o.women), (4, 3, 1));
+      expect((o.entries, o.teams, o.officials, o.late), (5, 3, 2, 1));
+      expect(o.unitsWithoutOfficials, {'c2'});
+      expect([for (final c in o.categories) (c.category, c.entries, c.teams, c.men, c.women)], [
+        ('Kata nam', 1, 0, 1, 0),
+        ('Kata đồng đội', 4, 3, 3, 1),
+        ('Kumite nữ', 0, 0, 0, 0),
+      ]);
+    });
+  });
+
   group('athlete loans', () {
     test('AthleteLoan parses the list row and gives the borrower a profile of the home club', () {
       final l = AthleteLoan.fromJson({

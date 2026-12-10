@@ -110,11 +110,60 @@ void main() {
     expect(pdf.length, greaterThan(5000));
   });
 
+  ExportTable merged() => ExportTable(
+        title: 'Danh sách cán bộ đơn vị',
+        columns: const [
+          ExportColumn('STT', width: 6, center: true),
+          ExportColumn('Đơn vị', width: 28),
+          ExportColumn('Họ và tên', width: 26),
+        ],
+        rows: const [
+          [1, 'CLB Đà Lạt', 'Trưởng đoàn A'],
+          [1, 'CLB Đà Lạt', 'HLV B'],
+          [1, 'CLB Đà Lạt', 'Săn sóc viên C'],
+          [2, 'CLB Bảo Lộc', 'Chưa đăng ký cán bộ'],
+          [3, 'CLB Di Linh', 'HLV D'],
+          [3, 'CLB Di Linh', 'HLV E'],
+        ],
+        mergeColumns: const {0, 1},
+      );
+
+  test('merged columns: a unit spans the rows of its officials in every format', () async {
+    final t = merged();
+    expect([for (var r = 0; r < 6; r++) t.spanAt(r, 1)], [3, 0, 0, 1, 2, 0]);
+    expect(t.spanAt(1, 2), 1); // other columns stay plain
+
+    final sheet = unzip(t.toXlsx())['xl/worksheets/sheet1.xml']!;
+    expect(sheet, contains('<mergeCells count="7">'));
+    for (final ref in ['A6:A8', 'B6:B8', 'A10:A11', 'B10:B11']) {
+      expect(sheet, contains('<mergeCell ref="$ref"/>'));
+    }
+    expect(sheet, isNot(contains('A9:A9')));
+    // the covered cells stay, empty, so the merged area keeps its borders
+    expect(sheet, contains('<c r="B7" s="3" t="inlineStr"><is><t xml:space="preserve"></t></is></c>'));
+
+    final doc = unzip(t.toDocx())['word/document.xml']!;
+    expect('w:vMerge w:val="restart"'.allMatches(doc).length, 4);
+    expect('<w:vMerge/>'.allMatches(doc).length, 6);
+
+    for (final html in [t.toHtml(), t.toHtml(sheet: true)]) {
+      expect('rowspan="3"'.allMatches(html).length, 2);
+      expect('rowspan="2"'.allMatches(html).length, 2);
+      expect('CLB Đà Lạt'.allMatches(html).length, 1);
+    }
+
+    final pdf = await t.toPdf(fonts());
+    expect(String.fromCharCodes(pdf.sublist(0, 5)), '%PDF-');
+  });
+
   test('writes sample files when EXPORT_DIR is set (manual check in Word/Excel)', () async {
     final dir = Platform.environment['EXPORT_DIR'];
     if (dir == null) return;
     File('$dir/sample.xlsx').writeAsBytesSync(sample(qr: true).toXlsx());
     File('$dir/sample.docx').writeAsBytesSync(sample(qr: true).toDocx());
     File('$dir/sample.pdf').writeAsBytesSync(await sample(qr: true).toPdf(fonts()));
+    File('$dir/merged.xlsx').writeAsBytesSync(merged().toXlsx());
+    File('$dir/merged.docx').writeAsBytesSync(merged().toDocx());
+    File('$dir/merged.pdf').writeAsBytesSync(await merged().toPdf(fonts()));
   });
 }

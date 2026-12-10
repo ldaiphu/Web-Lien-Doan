@@ -13,6 +13,7 @@ export 'src/export_pdf.dart';
 export 'src/federation_models.dart';
 export 'src/fees.dart';
 export 'src/models.dart';
+export 'src/tournament_overview.dart';
 export 'src/repository.dart';
 export 'src/unconfigured_repository.dart';
 export 'src/vn_places.dart';

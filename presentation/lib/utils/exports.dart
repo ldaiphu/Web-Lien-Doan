@@ -257,6 +257,39 @@ ExportTable tournamentOfficialsExport(AppState s, Tournament t, {String? clubId}
       return c != 0 ? c : compareVi(a.fullName, b.fullName);
     });
   final where = t.location == null ? '' : ' · ${t.location}';
+  if (clubId == null) {
+    // every unit (brief "điều chỉnh lần 5"): its number and name in one merged cell over the rows of
+    // its officials; a unit with athletes but no official yet gets one row saying so
+    final units = _tournamentUnits(s, t);
+    final rows = <List<Object?>>[];
+    for (final (i, u) in units.indexed) {
+      final officials = list.where((r) => r.clubId == u).toList();
+      if (officials.isEmpty) {
+        rows.add([i + 1, s.clubName(u), 'Chưa đăng ký cán bộ', '', '', '']);
+      } else {
+        for (final r in officials) {
+          rows.add([i + 1, s.clubName(u), r.fullName, r.category, r.birthYear, r.gender]);
+        }
+      }
+    }
+    return ExportTable(
+      issuer: _issuer(s, null),
+      title: 'Danh sách cán bộ đơn vị (trưởng đoàn, huấn luyện viên, săn sóc viên)',
+      subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where',
+      columns: const [
+        ExportColumn('STT', width: 6, center: true),
+        ExportColumn('Đơn vị', width: 28),
+        ExportColumn('Họ và tên', width: 26),
+        ExportColumn('Chức danh', width: 18),
+        ExportColumn('Năm sinh', width: 10, center: true),
+        ExportColumn('Giới tính', width: 10, center: true),
+      ],
+      rows: rows,
+      mergeColumns: const {0, 1},
+      summary: 'Tổng cộng: ${list.length} cán bộ của ${units.length} đơn vị.',
+      signers: _signers(null),
+    );
+  }
   return ExportTable(
     issuer: _issuer(s, clubId),
     title: 'Danh sách cán bộ đơn vị (trưởng đoàn, huấn luyện viên, săn sóc viên)',
@@ -266,7 +299,6 @@ ExportTable tournamentOfficialsExport(AppState s, Tournament t, {String? clubId}
       const ExportColumn('Họ và tên', width: 28),
       const ExportColumn('Năm sinh', width: 10, center: true),
       const ExportColumn('Giới tính', width: 10, center: true),
-      if (clubId == null) const ExportColumn('Câu lạc bộ', width: 24),
       const ExportColumn('Chức danh', width: 22),
     ],
     rows: [
@@ -276,11 +308,56 @@ ExportTable tournamentOfficialsExport(AppState s, Tournament t, {String? clubId}
           r.fullName,
           r.birthYear,
           r.gender,
-          if (clubId == null) s.clubName(r.clubId),
           r.category,
         ],
     ],
     signers: _signers(clubId),
+  );
+}
+
+/// Units with any registration in [t], sorted by name.
+List<String> _tournamentUnits(AppState s, Tournament t) =>
+    TournamentOverview.compute(t, s.registrations).units.toList()..sort((a, b) => compareVi(s.clubName(a), s.clubName(b)));
+
+/// The units taking part in [t] with their numbers (brief "điều chỉnh lần 5": "danh sách tên CLB").
+ExportTable tournamentUnitsExport(AppState s, Tournament t) {
+  final units = _tournamentUnits(s, t);
+  final regs = s.registrations.where((r) => r.tournamentId == t.id).toList();
+  final showTeam = t.teamCategories.isNotEmpty;
+  final where = t.location == null ? '' : ' · ${t.location}';
+  final guests = units.where((u) => s.clubs.any((c) => c.id == u && c.guest)).length;
+  return ExportTable(
+    title: 'Danh sách đơn vị tham gia giải',
+    subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where',
+    columns: [
+      const ExportColumn('STT', width: 6, center: true),
+      const ExportColumn('Tên đơn vị', width: 34),
+      const ExportColumn('Loại', width: 18),
+      const ExportColumn('Số VĐV', width: 10, center: true),
+      const ExportColumn('Lượt thi đấu', width: 12, center: true),
+      if (showTeam) const ExportColumn('Số đội', width: 10, center: true),
+      const ExportColumn('Cán bộ', width: 10, center: true),
+    ],
+    rows: [
+      for (final (i, u) in units.indexed)
+        () {
+          final o = TournamentOverview.compute(t, regs.where((r) => r.clubId == u));
+          final guest = s.clubs.any((c) => c.id == u && c.guest);
+          return <Object?>[
+            i + 1,
+            s.clubName(u),
+            guest ? 'Đơn vị ngoài liên đoàn' : 'CLB thành viên',
+            o.athletes,
+            o.entries,
+            if (showTeam) o.teams,
+            o.officials,
+          ];
+        }(),
+    ],
+    unit: 'đơn vị',
+    summary: 'Tổng cộng: ${units.length} đơn vị'
+        '${guests == 0 ? '' : ' (${units.length - guests} CLB thành viên, $guests đơn vị ngoài liên đoàn)'}.',
+    signers: _signers(null),
   );
 }
 

@@ -782,6 +782,71 @@ void main() {
     expect(find.text('Danh sách dự thi'), findsNothing);
   });
 
+  testWidgets('the total registration list shows the tournament overview and exports units and officials', (tester) async {
+    final repo = FakeRepository();
+    Registration reg(String club, String name, String category, {bool coach = false, bool late = false, String gender = 'Nam'}) =>
+        Registration(
+          id: 'r-$name-$category',
+          tournamentId: 't1',
+          clubId: club,
+          fullName: name,
+          birthYear: coach ? 1985 : 2010,
+          gender: gender,
+          category: category,
+          isCoach: coach,
+          isLate: late,
+        );
+    repo.registrationList.addAll([
+      reg('c1', 'Nguyễn Văn An', 'Kata cá nhân nam'),
+      reg('c1', 'Trần Thị Bình', 'Kumite cá nhân nữ', gender: 'Nữ', late: true),
+      reg('c1', 'Phạm Trưởng Đoàn', 'Trưởng đoàn', coach: true),
+      reg('c1', 'Phạm Huấn Luyện', 'Huấn luyện viên', coach: true),
+      reg('c1', 'Vũ Săn Sóc', 'Săn sóc viên', coach: true),
+      reg('c2', 'Lê Văn Cường', 'Kata cá nhân nam'),
+    ]);
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn một giải để xem tổng quan và xuất danh sách'), findsOneWidget);
+    await _pick(tester, find.widgetWithText(AppDropdown<String?>, 'Tất cả giải đấu'), 'Giải vô địch các CLB năm 2099');
+
+    final overview = find.byKey(const ValueKey('tournament-overview'));
+    expect(overview, findsOneWidget);
+    String figure(String label) {
+      final box = find.ancestor(of: find.text(label), matching: find.byType(Container)).first;
+      return [for (final t in tester.widgetList<Text>(find.descendant(of: box, matching: find.byType(Text)))) t.data].join(' | ');
+    }
+
+    expect(figure('Đơn vị tham gia'), 'Đơn vị tham gia | 2');
+    expect(figure('Vận động viên'), 'Vận động viên | 3 | Nam 2 · Nữ 1');
+    expect(figure('Cán bộ đơn vị'), 'Cán bộ đơn vị | 3');
+    expect(figure('Đăng ký muộn'), 'Đăng ký muộn | 1');
+    expect(figure('Danh sách có chữ ký'), 'Danh sách có chữ ký | 0/2 | đơn vị đã gửi');
+    expect(find.text('Chưa đăng ký cán bộ đơn vị (1): Karate Center.'), findsOneWidget);
+    expect(find.text('Xuất danh sách'), findsOneWidget);
+
+    // units, and the officials grouped by unit with its number and name merged over their rows
+    final t = state.tournamentById('t1')!;
+    final units = tournamentUnitsExport(state, t);
+    expect([for (final r in units.rows) r.take(5).toList()], [
+      [1, 'Karate Center', 'CLB thành viên', 1, 1],
+      [2, 'Quang Trung Karate', 'CLB thành viên', 2, 2],
+    ]);
+    final officials = tournamentOfficialsExport(state, t);
+    expect(officials.mergeColumns, {0, 1});
+    expect([for (final r in officials.rows) r.take(4).toList()], [
+      [1, 'Karate Center', 'Chưa đăng ký cán bộ', ''],
+      [2, 'Quang Trung Karate', 'Phạm Trưởng Đoàn', 'Trưởng đoàn'],
+      [2, 'Quang Trung Karate', 'Phạm Huấn Luyện', 'Huấn luyện viên'],
+      [2, 'Quang Trung Karate', 'Vũ Săn Sóc', 'Săn sóc viên'],
+    ]);
+    expect([for (var r = 0; r < 4; r++) officials.spanAt(r, 1)], [1, 3, 0, 0]);
+    // one club's list keeps its plain layout
+    expect(tournamentOfficialsExport(state, t, clubId: 'c1').mergeColumns, isEmpty);
+  });
+
   testWidgets('admin renames a tournament category and gives it an age group', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);
@@ -871,7 +936,7 @@ void main() {
     final athletes = tournamentExport(state, t);
     expect(athletes.rows, hasLength(3)); // officials are listed separately
     expect(athletes.totalRow?.last, 600000);
-    expect(tournamentOfficialsExport(state, t).rows.single[1], 'Phạm Huấn Luyện');
+    expect(tournamentOfficialsExport(state, t).rows.single.sublist(1, 3), ['Quang Trung Karate', 'Phạm Huấn Luyện']);
     expect(tournamentFeeSummaryExport(state, t).rows.single.last, 'Chưa xác nhận');
 
     await _openNav(tester, 'Giải đấu');

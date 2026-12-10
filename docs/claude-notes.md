@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-09. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-10. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -231,6 +231,18 @@ Last updated 2026-12-09. These notes travel with the repo, so they hold what the
     - Opening the site after more than 30 minutes away ends the restored session at once.
   - The phone number is required at sign-up, for every account level and also for units without a code. The app checks it with `phoneNumbers` (8–12 digits); `register-coach` v6 refuses it with `invalid_phone`.
   - "Zalo liên đoàn" is now "Zalo admin" (contact page button, the federation info dialog, the home page's "how to get a code" dialog).
+- 2026-12-10: same brief, second part (item 6, without the accounts): "Danh sách tổng đăng ký" in the admin tab "Giải đấu".
+  - Once a tournament is picked, `TournamentOverviewPanel` (`screen/admin/tournament_overview.dart`, key `tournament-overview`) shows the overview for the thư ký giải. It follows the club filter.
+    - Figures: units, athletes (men / women), entries (teams), unit officials, late registrations, signed lists sent, and confirmed fees for those who see fees.
+    - A notice names the units without officials, and a table counts entries per category.
+    - Counts come from `TournamentOverview.compute` (`data/lib/src/tournament_overview.dart`): people by `personKey`, teams by club + category + team number.
+  - Its "Xuất danh sách" holds the exports that used to sit in the header:
+    - athletes;
+    - the units' names (`tournamentUnitsExport`);
+    - the unit officials;
+    - the fee summary, for those who see fees.
+  - Unit officials for all units ("cột CLB sẽ có 3 dòng thông tin cán bộ"): one row per official, and the unit's STT and name cells span its rows. A unit without officials gets one row "Chưa đăng ký cán bộ".
+    - `ExportTable.mergeColumns` merges runs of equal, non-empty consecutive values in those columns, in every format: xlsx `mergeCells`, docx `vMerge`, html `rowspan`, pdf cells with their own top borders.
 
 ## Open items (user side)
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.

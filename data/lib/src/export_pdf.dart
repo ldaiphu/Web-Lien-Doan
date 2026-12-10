@@ -42,11 +42,25 @@ extension ExportTablePdf on ExportTable {
       return center || right ? pw.SizedBox(width: double.infinity, child: t) : t;
     }
 
-    pw.Widget cell(pw.Widget child) => pw.Padding(padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3), child: child);
+    // With merged columns the table draws no lines between rows: each cell draws the line above
+    // itself, and cells covered by a merged run leave it out (pdf tables have no row spans).
+    final merged = mergeColumns.isNotEmpty;
+    const line = pw.BorderSide(width: 0.5);
+    pw.Widget cell(pw.Widget child, {bool lineAbove = true}) {
+      final padded = pw.Padding(padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3), child: child);
+      if (!merged) return padded;
+      return pw.Container(
+        alignment: pw.Alignment.centerLeft,
+        decoration: lineAbove ? const pw.BoxDecoration(border: pw.Border(top: line)) : null,
+        child: padded,
+      );
+    }
 
     final table = pw.Table(
-      border: pw.TableBorder.all(width: 0.5),
-      defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+      border: merged
+          ? const pw.TableBorder(left: line, right: line, top: line, bottom: line, verticalInside: line)
+          : pw.TableBorder.all(width: 0.5),
+      defaultVerticalAlignment: merged ? pw.TableCellVerticalAlignment.full : pw.TableCellVerticalAlignment.middle,
       columnWidths: {for (var i = 0; i < columns.length; i++) i: pw.FlexColumnWidth(columns[i].width)},
       children: [
         pw.TableRow(
@@ -63,6 +77,8 @@ extension ExportTablePdf on ExportTable {
                       ? pw.SizedBox()
                       : pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: qrAt(r)!, width: 48, height: 48, drawText: false),
                 ))
+              else if (spanAt(r, i) == 0)
+                cell(pw.SizedBox(), lineAbove: false)
               else
                 cell(text(columns[i].text(i < row.length ? row[i] : null), center: columns[i].center, right: columns[i].money)),
           ]),
