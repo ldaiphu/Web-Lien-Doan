@@ -272,6 +272,167 @@ enum FederationColor {
   const FederationColor(this.column);
 }
 
+/// Display font of the home page slogan. Anton and Be Vietnam Pro are always there; the others are
+/// loaded when first used.
+enum SloganFont {
+  anton('anton', 'Anton (mặc định)'),
+  beVietnam('be_vietnam', 'Be Vietnam Pro'),
+  oswald('oswald', 'Oswald'),
+  bungee('bungee', 'Bungee'),
+  playfair('playfair', 'Playfair Display'),
+  dancing('dancing', 'Dancing Script'),
+  pacifico('pacifico', 'Pacifico');
+
+  final String value;
+  final String label;
+
+  const SloganFont(this.value, this.label);
+
+  static SloganFont parse(Object? v) => values.firstWhere((f) => f.value == v, orElse: () => anton);
+}
+
+/// Where the slogan sits next to the home photos.
+enum SloganPosition {
+  left('left', 'Bên trái ảnh'),
+  right('right', 'Bên phải ảnh'),
+  above('above', 'Phía trên ảnh'),
+  below('below', 'Phía dưới ảnh');
+
+  final String value;
+  final String label;
+
+  const SloganPosition(this.value, this.label);
+
+  static SloganPosition parse(Object? v) => values.firstWhere((p) => p.value == v, orElse: () => left);
+
+  bool get beside => this == left || this == right;
+}
+
+enum SloganAlign {
+  start('start', 'Canh trái'),
+  center('center', 'Canh giữa'),
+  end('end', 'Canh phải');
+
+  final String value;
+  final String label;
+
+  const SloganAlign(this.value, this.label);
+
+  static SloganAlign parse(Object? v) => values.firstWhere((a) => a.value == v, orElse: () => start);
+}
+
+/// How the slogan appears when the page opens.
+enum SloganEffect {
+  none('none', 'Không hiệu ứng'),
+  slideRight('slide_right', 'Chạy ngang từ phải sang'),
+  slideLeft('slide_left', 'Chạy ngang từ trái sang'),
+  slideUp('slide_up', 'Trồi lên từ dưới'),
+  zoomIn('zoom_in', 'Phóng to dần (zoom in)'),
+  zoomOut('zoom_out', 'Thu nhỏ dần (zoom out)'),
+  fade('fade', 'Hiện dần'),
+  bounce('bounce', 'Nảy vào'),
+  typewriter('typewriter', 'Gõ từng chữ'),
+  marquee('marquee', 'Chữ chạy liên tục');
+
+  final String value;
+  final String label;
+
+  const SloganEffect(this.value, this.label);
+
+  static SloganEffect parse(Object? v) => values.firstWhere((e) => e.value == v, orElse: () => slideRight);
+}
+
+/// The home page slogan, edited by masters: two lines (the second on the red band), font, size,
+/// position next to the photos and an entrance effect.
+class HomeSlogan {
+  static const defaultLine1 = 'Tinh thần võ đạo';
+  static const defaultLine2 = 'Kết nối câu lạc bộ';
+
+  /// Smallest and largest [size] masters can pick (pixels on a wide screen; phones scale it down).
+  static const minSize = 24;
+  static const maxSize = 110;
+
+  final String line1;
+
+  /// Second line on the slanted red band; empty = no band.
+  final String line2;
+  final SloganFont font;
+
+  /// Letter size in pixels on a wide screen; null = fitted to the column (the original look).
+  final int? size;
+  final SloganPosition position;
+  final SloganAlign align;
+  final SloganEffect effect;
+
+  /// Capital letters throughout (the original look).
+  final bool uppercase;
+
+  const HomeSlogan({
+    this.line1 = defaultLine1,
+    this.line2 = defaultLine2,
+    this.font = SloganFont.anton,
+    this.size,
+    this.position = SloganPosition.left,
+    this.align = SloganAlign.start,
+    this.effect = SloganEffect.slideRight,
+    this.uppercase = true,
+  });
+
+  static const standard = HomeSlogan();
+
+  factory HomeSlogan.fromJson(Map<String, dynamic> j) {
+    final size = (j['size'] as num?)?.toInt();
+    return HomeSlogan(
+      line1: (j['line1'] as String?)?.trim() ?? defaultLine1,
+      line2: (j['line2'] as String?)?.trim() ?? defaultLine2,
+      font: SloganFont.parse(j['font']),
+      size: size?.clamp(minSize, maxSize),
+      position: SloganPosition.parse(j['position']),
+      align: SloganAlign.parse(j['align']),
+      effect: SloganEffect.parse(j['effect']),
+      uppercase: j['uppercase'] as bool? ?? true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'line1': line1.trim(),
+        'line2': line2.trim(),
+        'font': font.value,
+        'size': size,
+        'position': position.value,
+        'align': align.value,
+        'effect': effect.value,
+        'uppercase': uppercase,
+      };
+
+  /// "Tinh thần võ đạo – Kết nối câu lạc bộ" (the footer line).
+  String get text => [line1.trim(), line2.trim()].where((l) => l.isNotEmpty).join(' – ');
+
+  HomeSlogan copyWith({
+    String? line1,
+    String? line2,
+    SloganFont? font,
+    int? Function()? size,
+    SloganPosition? position,
+    SloganAlign? align,
+    SloganEffect? effect,
+    bool? uppercase,
+  }) =>
+      HomeSlogan(
+        line1: line1 ?? this.line1,
+        line2: line2 ?? this.line2,
+        font: font ?? this.font,
+        size: size == null ? this.size : size(),
+        position: position ?? this.position,
+        align: align ?? this.align,
+        effect: effect ?? this.effect,
+        uppercase: uppercase ?? this.uppercase,
+      );
+}
+
+/// Most home photos masters can show (the carousel on the home page).
+const int kMaxHeroPhotos = 10;
+
 /// The federation office (a single row).
 class FederationInfo {
   final String? officeName;
@@ -290,8 +451,20 @@ class FederationInfo {
   final String? signerName;
   final String? signerTitle;
 
-  /// Home page background chosen by the federation (public-media), null = default image.
+  /// First home photo (public-media), null = default image. Older clients show only this one.
   final String? heroPath;
+
+  /// Every home photo in order (public-media `hero/…`), shown one after the other.
+  final List<String> heroPaths;
+
+  /// The home photos slide to the next one every 5 seconds.
+  final bool heroAutoplay;
+
+  /// Short portrait (9:16) video left of the home photos (bucket `guide-videos`), null = none.
+  final String? homeClipPath;
+
+  /// The slogan as masters set it (the built-in one when they did not).
+  final HomeSlogan slogan;
 
   /// Federation logo chosen by masters (public-media), null = the bundled logo.
   final String? logoPath;
@@ -313,6 +486,9 @@ class FederationInfo {
   String? get homeBandColor => colors[FederationColor.homeBand];
   String? get homeBgColor => colors[FederationColor.homeBackground];
 
+  /// The home photos to show: the list, else the single older photo (empty = the built-in image).
+  List<String> get heroImages => heroPaths.isNotEmpty ? heroPaths : [?heroPath];
+
   const FederationInfo({
     this.officeName,
     this.address,
@@ -326,6 +502,10 @@ class FederationInfo {
     this.signerName,
     this.signerTitle,
     this.heroPath,
+    this.heroPaths = const [],
+    this.heroAutoplay = true,
+    this.homeClipPath,
+    this.slogan = HomeSlogan.standard,
     this.logoPath,
     this.boardBgPath,
     this.zaloBusiness,
@@ -348,6 +528,10 @@ class FederationInfo {
         signerName: _blank(j['signer_name']),
         signerTitle: _blank(j['signer_title']),
         heroPath: _blank(j['hero_path']),
+        heroPaths: ((j['hero_paths'] as List?) ?? const []).cast<String>(),
+        heroAutoplay: j['hero_autoplay'] as bool? ?? true,
+        homeClipPath: _blank(j['home_clip_path']),
+        slogan: j['slogan'] is Map ? HomeSlogan.fromJson((j['slogan'] as Map).cast<String, dynamic>()) : HomeSlogan.standard,
         logoPath: _blank(j['logo_path']),
         boardBgPath: _blank(j['board_bg_path']),
         zaloBusiness: _blank(j['zalo_business']),
@@ -386,29 +570,46 @@ class FederationInfo {
   String? colorOf(FederationColor which) => colors[which];
 
   /// Same info with [which] set to [hex] (null: back to the default).
-  FederationInfo withColor(FederationColor which, String? hex) => FederationInfo(
-        officeName: officeName,
-        address: address,
-        phone: phone,
-        email: email,
-        workingHours: workingHours,
-        mapUrl: mapUrl,
-        facebookUrl: facebookUrl,
-        websiteUrl: websiteUrl,
-        zalo: zalo,
-        signerName: signerName,
-        signerTitle: signerTitle,
-        heroPath: heroPath,
-        logoPath: logoPath,
-        boardBgPath: boardBgPath,
-        zaloBusiness: zaloBusiness,
-        colors: {
-          for (final e in colors.entries)
-            if (e.key != which) e.key: e.value,
-          which: ?hex,
-        },
-        updatedAt: updatedAt,
-      );
+  FederationInfo withColor(FederationColor which, String? hex) => copyWith(colors: {
+        for (final e in colors.entries)
+          if (e.key != which) e.key: e.value,
+        which: ?hex,
+      });
+
+  /// Same info with the home page parts replaced (a function gives a value that may be null).
+  FederationInfo copyWith({
+    List<String>? heroPaths,
+    bool? heroAutoplay,
+    String? Function()? homeClipPath,
+    HomeSlogan? slogan,
+    Map<FederationColor, String>? colors,
+  }) {
+    final photos = heroPaths ?? this.heroPaths;
+    return FederationInfo(
+      officeName: officeName,
+      address: address,
+      phone: phone,
+      email: email,
+      workingHours: workingHours,
+      mapUrl: mapUrl,
+      facebookUrl: facebookUrl,
+      websiteUrl: websiteUrl,
+      zalo: zalo,
+      signerName: signerName,
+      signerTitle: signerTitle,
+      // the first photo stays in hero_path for older clients
+      heroPath: heroPaths == null ? heroPath : photos.firstOrNull,
+      heroPaths: photos,
+      heroAutoplay: heroAutoplay ?? this.heroAutoplay,
+      homeClipPath: homeClipPath == null ? this.homeClipPath : homeClipPath(),
+      slogan: slogan ?? this.slogan,
+      logoPath: logoPath,
+      boardBgPath: boardBgPath,
+      zaloBusiness: zaloBusiness,
+      colors: colors ?? this.colors,
+      updatedAt: updatedAt,
+    );
+  }
 
   /// Fanpage, Zalo or phone: something a visitor can use to ask for a coach code.
   bool get hasContactChannel => facebookUrl != null || zalo != null || phone != null || email != null;

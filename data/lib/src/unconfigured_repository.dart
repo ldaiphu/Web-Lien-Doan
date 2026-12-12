@@ -74,6 +74,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<MemberSearchResult>> searchMembers(String query) => _fail();
   @override
+  Future<List<TournamentAthlete>> searchTournamentAthletes(String query) => _fail();
+  @override
   Future<ExamStats> examStats(String examId) => _fail();
   @override
   Future<int> publishExamResults(String examId) => _fail();
@@ -96,6 +98,12 @@ class UnconfiguredRepository implements LienDoanRepository {
 
   @override
   Future<void> saveFederationColor(FederationColor which, String? hex) => _fail();
+  @override
+  Future<void> saveHomeSlogan(HomeSlogan? slogan) => _fail();
+  @override
+  Future<void> saveHeroPhotos(List<String> paths, {required bool autoplay}) => _fail();
+  @override
+  Future<void> saveHomeClip(String? path) => _fail();
   @override
   Future<List<HeadClub>> myHeadClubs() async => const [];
   @override

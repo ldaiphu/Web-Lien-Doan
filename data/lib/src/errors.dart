@@ -1,3 +1,4 @@
+import 'package:data/src/contact_models.dart' show kMaxHeroPhotos;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Error with a message ready to show to Vietnamese users.
@@ -79,6 +80,16 @@ class AppException implements Exception {
       }
       if (m.contains('invalid_background_path') || m.contains('clubs_contact_bg_path_valid')) {
         return const AppException('Không lưu được ảnh nền. Hãy tải lại trang rồi chọn ảnh lần nữa.');
+      }
+      if (m.contains('federation_info_slogan_valid')) return const AppException('Câu slogan quá dài, hãy rút gọn lại.');
+      if (m.contains('federation_info_hero_paths_valid')) {
+        return const AppException('Trang chủ có tối đa $kMaxHeroPhotos ảnh. Hãy tải lại trang rồi thử lần nữa.');
+      }
+      if (m.contains('federation_info_home_clip_path_valid')) {
+        return const AppException('Không lưu được clip. Hãy tải lại trang rồi chọn tệp lần nữa.');
+      }
+      if (m.contains('athletes_federation_cert_valid')) {
+        return const AppException('Số giấy chứng nhận Liên đoàn tối đa 60 ký tự.');
       }
       // federation_info_<colour column>_valid, one check per colour
       if (m.contains('federation_info_') && m.contains('_color_valid')) {

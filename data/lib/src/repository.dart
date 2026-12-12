@@ -221,6 +221,10 @@ abstract class LienDoanRepository {
   /// Public member search on the overview page.
   Future<List<MemberSearchResult>> searchMembers(String query);
 
+  /// Public search of everyone who competed in the federation's tournaments, with the results it
+  /// published.
+  Future<List<TournamentAthlete>> searchTournamentAthletes(String query);
+
   // news
   Future<List<Post>> posts();
   Future<void> savePost(Post post);
@@ -295,6 +299,16 @@ abstract class LienDoanRepository {
 
   /// A background colour of the site (`#RRGGBB`, null = default); masters only.
   Future<void> saveFederationColor(FederationColor which, String? hex);
+
+  /// Home page slogan (null = the built-in one); masters only.
+  Future<void> saveHomeSlogan(HomeSlogan? slogan);
+
+  /// Home photos in order (public-media `hero/…`; the first also goes to `hero_path`) and whether they
+  /// slide by themselves; masters only.
+  Future<void> saveHeroPhotos(List<String> paths, {required bool autoplay});
+
+  /// Portrait clip left of the home photos (a `guide-videos` path, null removes it); masters only.
+  Future<void> saveHomeClip(String? path);
 
   // Trưởng CLB of several clubs (one club at a time)
 
@@ -1028,6 +1042,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         return rows.cast<Map<String, dynamic>>().map(MemberSearchResult.fromJson).toList();
       });
 
+  @override
+  Future<List<TournamentAthlete>> searchTournamentAthletes(String query) => _guard(() async {
+        final rows = await _db.rpc('search_tournament_athletes', params: {'p_query': query.trim()}) as List;
+        return rows.cast<Map<String, dynamic>>().map(TournamentAthlete.fromJson).toList();
+      });
+
   // ------------------------------------------------------------ news
 
   static const publicBucket = 'public-media';
@@ -1306,6 +1326,26 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> saveFederationColor(FederationColor which, String? hex) => _guard(() => _db.from('federation_info').update({
         which.column: hex,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', 1));
+
+  @override
+  Future<void> saveHomeSlogan(HomeSlogan? slogan) => _guard(() => _db.from('federation_info').update({
+        'slogan': slogan?.toJson(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', 1));
+
+  @override
+  Future<void> saveHeroPhotos(List<String> paths, {required bool autoplay}) => _guard(() => _db.from('federation_info').update({
+        'hero_paths': paths,
+        'hero_path': paths.firstOrNull,
+        'hero_autoplay': autoplay,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', 1));
+
+  @override
+  Future<void> saveHomeClip(String? path) => _guard(() => _db.from('federation_info').update({
+        'home_clip_path': path,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', 1));
 

@@ -1137,6 +1137,9 @@ class GuideVideo {
   final int sortOrder;
   final DateTime? createdAt;
 
+  /// Where the video is listed.
+  final GuideVideoPlacement placement;
+
   const GuideVideo({
     this.id,
     required this.title,
@@ -1146,6 +1149,7 @@ class GuideVideo {
     this.videoUrl,
     this.sortOrder = 0,
     this.createdAt,
+    this.placement = GuideVideoPlacement.overview,
   });
 
   bool get isFile => videoPath != null;
@@ -1159,6 +1163,7 @@ class GuideVideo {
         videoUrl: j['video_url'] as String?,
         sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
         createdAt: _date(j['created_at']),
+        placement: GuideVideoPlacement.parse(j['placement']),
       );
 
   /// A file and a link exclude each other: the file wins when both are set.
@@ -1171,6 +1176,7 @@ class GuideVideo {
       'file_name': path == null ? null : _blank(fileName),
       'video_url': path == null ? _blank(videoUrl) : null,
       'sort_order': sortOrder,
+      'placement': placement.value,
     };
   }
 
@@ -1183,6 +1189,7 @@ class GuideVideo {
         videoUrl: videoUrl,
         sortOrder: sortOrder ?? this.sortOrder,
         createdAt: createdAt,
+        placement: placement,
       );
 
   /// Address to play a link inside the page (YouTube or Google Drive), or null when the link must open
@@ -1226,6 +1233,105 @@ class GuideVideo {
     final i = s.indexOf('d');
     final id = (i > 0 && s[i - 1] == 'file' && i + 1 < s.length) ? s[i + 1] : uri.queryParameters['id'];
     return id != null && RegExp(r'^[A-Za-z0-9_-]{10,}$').hasMatch(id) ? id : null;
+  }
+}
+
+/// Where a guide video is listed.
+enum GuideVideoPlacement {
+  /// "Tổng quan" → "Video hướng dẫn sử dụng website".
+  overview('overview'),
+
+  /// "Giải đấu": creating a tournament account for a unit outside the federation.
+  tournamentGuest('tournament_guest');
+
+  final String value;
+
+  const GuideVideoPlacement(this.value);
+
+  static GuideVideoPlacement parse(Object? v) => values.firstWhere((p) => p.value == v, orElse: () => overview);
+}
+
+/// An athlete who competed in the federation's tournaments, from the public search: one person
+/// across tournaments (the profile, else the name and birth year), with the results the federation
+/// published.
+class TournamentAthlete {
+  final String key;
+  final String fullName;
+  final int birthYear;
+  final String? gender;
+
+  /// Unit of the latest tournament (the name it competed under).
+  final String? unitName;
+  final String? portraitPath;
+  final List<TournamentEntrySummary> tournaments;
+  final List<PublishedResult> results;
+
+  const TournamentAthlete({
+    required this.key,
+    required this.fullName,
+    required this.birthYear,
+    this.gender,
+    this.unitName,
+    this.portraitPath,
+    this.tournaments = const [],
+    this.results = const [],
+  });
+
+  factory TournamentAthlete.fromJson(Map<String, dynamic> j) => TournamentAthlete(
+        key: j['key'] as String,
+        fullName: j['full_name'] as String,
+        birthYear: (j['birth_year'] as num).toInt(),
+        gender: j['gender'] as String?,
+        unitName: _blank(j['unit_name']),
+        portraitPath: j['portrait_path'] as String?,
+        tournaments: [
+          for (final t in (j['tournaments'] as List? ?? const []).cast<Map<String, dynamic>>())
+            TournamentEntrySummary(
+              name: t['name'] as String,
+              startDate: _date(t['start_date']),
+              unitName: _blank(t['unit_name']),
+              categories: [...((t['categories'] as List?) ?? const []).cast<String>()]..sort(),
+            ),
+        ],
+        results: [
+          for (final r in (j['achievements'] as List? ?? const []).cast<Map<String, dynamic>>())
+            PublishedResult(
+              eventName: r['event_name'] as String,
+              eventDate: _date(r['event_date']),
+              detail: r['detail'] as String,
+              code: r['code'] as String?,
+            ),
+        ],
+      );
+}
+
+/// One tournament an athlete entered, with the categories.
+class TournamentEntrySummary {
+  final String name;
+  final DateTime? startDate;
+  final String? unitName;
+  final List<String> categories;
+
+  const TournamentEntrySummary({required this.name, this.startDate, this.unitName, this.categories = const []});
+}
+
+/// A result the federation published (a tournament certificate): "Huy chương Vàng – Kata cá nhân".
+class PublishedResult {
+  final String eventName;
+  final DateTime? eventDate;
+  final String detail;
+
+  /// Code of the certificate's QR check page (`/xac-nhan/<code>`).
+  final String? code;
+
+  const PublishedResult({required this.eventName, this.eventDate, required this.detail, this.code});
+
+  /// Gold, silver or bronze, read from the certificate line.
+  Medal get medal {
+    final d = detail.toLowerCase();
+    if (d.startsWith('huy chương vàng')) return Medal.gold;
+    if (d.startsWith('huy chương bạc')) return Medal.silver;
+    return Medal.bronze;
   }
 }
 

@@ -960,6 +960,7 @@ void main() {
         'file_name': 'dang-ky.mp4',
         'video_url': null,
         'sort_order': 2,
+        'placement': 'overview',
       });
       const both = GuideVideo(title: 'a', videoPath: 'x.mp4', fileName: 'x.mp4', videoUrl: 'https://youtu.be/dQw4w9WgXcQ');
       expect(both.toJson()['video_url'], isNull);
@@ -1025,6 +1026,136 @@ void main() {
       expect(db('new row violates check constraint "athletes_official_fields_valid"').message, contains('5 tệp'));
       final fn = AppException.from(const FunctionException(status: 403, details: {'error': 'not_allowed'}));
       expect(fn.message, contains('thư ký của giải'));
+    });
+  });
+
+  group('brief of 2026-12-12 (round 6)', () {
+    test('one age group up even when the groups share their boundary age', () {
+      // the live tournament: "Đến 10", "11-15" and "trên 15" entered as from 15
+      final t = Tournament(
+        name: 'Giải',
+        startDate: DateTime(2026, 12, 20),
+        days: 1,
+        categories: const ['Kumite nam đến 10', 'Kata nam 11-15', 'Kumite nam trên 15'],
+        categoryAges: const {
+          'Kumite nam đến 10': AgeGroup('Đến 10 tuổi', maxAge: 10),
+          'Kata nam 11-15': AgeGroup('11-15', minAge: 11, maxAge: 15),
+          'Kumite nam trên 15': AgeGroup('trên 15', minAge: 15),
+        },
+      );
+      expect(t.lowerAgeGroup('Kumite nam trên 15')?.minAge, 11);
+      expect(t.fitsAge('Kumite nam trên 15', 2014), isTrue); // 12: one group up
+      expect(t.movesUp('Kumite nam trên 15', 2014), isTrue);
+      expect(t.fitsAge('Kumite nam trên 15', 2018), isFalse); // 8: two groups up
+      expect(t.fitsAge('Kumite nam trên 15', 2016), isFalse); // 10: two groups up
+      expect(t.fitsAge('Kata nam 11-15', 2016), isTrue); // 10: one group up
+      expect(t.fitsAge('Kumite nam trên 15', 2011), isTrue); // 15: its own group
+      expect(t.ageRule('Kumite nam trên 15'), contains('vượt lên từ nhóm 11–15 tuổi'));
+    });
+
+    test('members list the highest belt first within each position', () {
+      int byName(String a, String b) => a.compareTo(b);
+      const head = Athlete(clubId: 'c', fullName: 'Z', birthYear: 1980, position: MemberPosition.clubHead);
+      const white = Athlete(clubId: 'c', fullName: 'A', birthYear: 2015, beltRank: 'Đai trắng');
+      const blue = Athlete(clubId: 'c', fullName: 'B', birthYear: 2012, beltRank: 'Đai xanh dương');
+      const black = Athlete(clubId: 'c', fullName: 'C', birthYear: 2000, beltRank: 'Huyền đai Nhất đẳng');
+      const none = Athlete(clubId: 'c', fullName: 'D', birthYear: 2016);
+      final list = [none, white, black, head, blue]..sort((a, b) => compareMembers(a, b, byName));
+      expect(list.map((a) => a.fullName), ['Z', 'C', 'B', 'A', 'D']);
+    });
+
+    test('federation certificate on the member profile', () {
+      final a = Athlete.fromJson({
+        'id': 'a1',
+        'club_id': 'c1',
+        'full_name': 'Lê Văn A',
+        'birth_year': 2012,
+        'federation_cert_no': ' LĐ-2026/015 ',
+        'federation_cert_date': '2026-11-30',
+        'federation_cert_path': 'c1/cert.jpg',
+      });
+      expect(a.federationCertNo, 'LĐ-2026/015');
+      expect(a.federationCertDate, DateTime(2026, 11, 30));
+      expect(a.hasFederationCert, isTrue);
+      expect(a.imagePaths, contains('c1/cert.jpg'));
+      final j = a.toJson();
+      expect([j['federation_cert_no'], j['federation_cert_date'], j['federation_cert_path']],
+          ['LĐ-2026/015', '2026-11-30', 'c1/cert.jpg']);
+      expect(a.copyWith(clearFederationCert: true).federationCertPath, isNull);
+      expect(a.copyWith(beltRank: 'Đai vàng').federationCertNo, 'LĐ-2026/015');
+    });
+
+    test('home slogan, photos and clip', () {
+      final f = FederationInfo.fromJson({
+        'hero_path': 'hero/a.jpg',
+        'hero_paths': ['hero/a.jpg', 'hero/b.png'],
+        'hero_autoplay': false,
+        'home_clip_path': 'abc.mp4',
+        'slogan': {'line1': 'Võ đạo', 'line2': '', 'font': 'pacifico', 'size': 300, 'position': 'above', 'effect': 'zoom_in'},
+      });
+      expect(f.heroImages, ['hero/a.jpg', 'hero/b.png']);
+      expect(f.heroAutoplay, isFalse);
+      expect(f.homeClipPath, 'abc.mp4');
+      expect(f.slogan.font, SloganFont.pacifico);
+      expect(f.slogan.size, HomeSlogan.maxSize);
+      expect(f.slogan.position, SloganPosition.above);
+      expect(f.slogan.effect, SloganEffect.zoomIn);
+      expect(f.slogan.text, 'Võ đạo');
+      expect(f.slogan.uppercase, isTrue);
+      // an older row: one photo, no slogan
+      final old = FederationInfo.fromJson({'hero_path': 'hero/a.jpg'});
+      expect(old.heroImages, ['hero/a.jpg']);
+      expect(old.heroAutoplay, isTrue);
+      expect(old.slogan.text, 'Tinh thần võ đạo – Kết nối câu lạc bộ');
+      expect(old.slogan.position, SloganPosition.left);
+      expect(FederationInfo.empty.heroImages, isEmpty);
+      // the first photo follows the list
+      final moved = f.copyWith(heroPaths: ['hero/b.png']);
+      expect(moved.heroPath, 'hero/b.png');
+      expect(f.copyWith(heroPaths: const []).heroPath, isNull);
+      expect(f.copyWith(homeClipPath: () => null).homeClipPath, isNull);
+      expect(f.withColor(FederationColor.homeBand, '#000000').heroPaths, f.heroPaths);
+      final s = const HomeSlogan().copyWith(size: () => 40, uppercase: false);
+      expect(HomeSlogan.fromJson(s.toJson()).size, 40);
+      expect(HomeSlogan.fromJson(s.toJson()).uppercase, isFalse);
+    });
+
+    test('tournament athletes from the public search', () {
+      final a = TournamentAthlete.fromJson({
+        'key': 'k1',
+        'full_name': 'Trần B',
+        'birth_year': 2013,
+        'gender': 'Nữ',
+        'unit_name': 'CLB X',
+        'portrait_path': 'c1/p.jpg',
+        'tournaments': [
+          {'name': 'Giải 2026', 'start_date': '2026-12-20', 'unit_name': 'CLB X', 'categories': ['Kumite', 'Kata']},
+        ],
+        'achievements': [
+          {'event_name': 'Giải 2026', 'event_date': '2026-12-20', 'detail': 'Huy chương Bạc – Kata', 'code': 'ABC'},
+        ],
+      });
+      expect(a.tournaments.single.categories, ['Kata', 'Kumite']);
+      expect(a.results.single.medal, Medal.silver);
+      expect(a.results.single.code, 'ABC');
+      expect(const PublishedResult(eventName: 'G', detail: 'Huy chương Vàng – Kata (đồng đội)').medal, Medal.gold);
+      expect(const PublishedResult(eventName: 'G', detail: 'Huy chương Đồng – Kata').medal, Medal.bronze);
+    });
+
+    test('guide videos keep their placement', () {
+      final v = GuideVideo.fromJson({'id': 'v', 'title': 'T', 'video_url': 'https://youtu.be/abcdefgh', 'placement': 'tournament_guest'});
+      expect(v.placement, GuideVideoPlacement.tournamentGuest);
+      expect(v.toJson()['placement'], 'tournament_guest');
+      expect(GuideVideo.fromJson({'id': 'v', 'title': 'T'}).placement, GuideVideoPlacement.overview);
+      expect(v.copyWith(title: 'U').placement, GuideVideoPlacement.tournamentGuest);
+    });
+
+    test('their errors read as Vietnamese', () {
+      AppException db(String m) => AppException.from(PostgrestException(message: m, code: '23514'));
+      expect(db('violates check constraint "federation_info_hero_paths_valid"').message, contains('tối đa 10 ảnh'));
+      expect(db('violates check constraint "federation_info_slogan_valid"').message, contains('slogan'));
+      expect(db('violates check constraint "federation_info_home_clip_path_valid"').message, contains('clip'));
+      expect(db('violates check constraint "athletes_federation_cert_valid"').message, contains('60 ký tự'));
     });
   });
 }
