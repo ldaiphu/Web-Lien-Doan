@@ -125,6 +125,8 @@ class FakeRepository implements LienDoanRepository {
     if (role != null) {
       return session = SessionInfo(role: SessionRole.staff, email: email, staffRole: role, staffTournamentId: staffTournaments[email]);
     }
+    // a Trưởng CLB whose first club is not verified yet
+    if (clubId == null) return session = SessionInfo(role: SessionRole.club, email: email, clubless: true, memberName: coach);
     final club = clubList.firstWhere((c) => c.id == clubId);
     return session = SessionInfo(
       role: SessionRole.club,
@@ -161,16 +163,36 @@ class FakeRepository implements LienDoanRepository {
       guestTournaments[login] = tournamentId;
       return unit.name;
     }
-    final club = clubList.where((c) => c.accessCode == clubCode!.trim() && c.hasActiveCode).firstOrNull;
-    if (club == null) throw const AppException('Mã câu lạc bộ không đúng hoặc đã hết hạn.');
-    if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
-    users[login] = (null, club.id, fullName);
-    registeredPositions[login] = position;
-    if (position != null) positions[login] = position;
-    contactEmails[login] = email;
-    if (position == MemberPosition.clubHead) {
-      headLinks.add(HeadClub(id: _next('h'), userId: login, clubId: club.id, clubName: club.name, status: HeadClubStatus.approved));
+    // like register-coach v7: a personal Trưởng CLB code, or a club's tournament code; club codes are retired
+    final code = clubCode!.trim().toUpperCase();
+    final invite = headInviteList.where((i) => i.code == code && !i.used && i.expiresAt.isAfter(DateTime.now())).firstOrNull;
+    final club = clubList.where((c) => c.tournamentCode?.toUpperCase() == code && c.hasActiveTournamentCode).firstOrNull;
+    if (invite == null && club == null) {
+      if (clubList.any((c) => c.accessCode?.toUpperCase() == code)) {
+        throw const AppException('Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB dùng mã cá nhân do liên đoàn cấp; HLV và trợ giảng do Trưởng CLB tạo.');
+      }
+      throw const AppException('Mã không đúng hoặc đã hết hạn.');
     }
+    if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
+    contactEmails[login] = email;
+    if (invite != null) {
+      users[login] = (null, null, fullName);
+      positions[login] = MemberPosition.clubHead;
+      headInviteList[headInviteList.indexOf(invite)] = HeadInvite(
+        id: invite.id,
+        fullName: invite.fullName,
+        phone: invite.phone,
+        code: invite.code,
+        expiresAt: invite.expiresAt,
+        createdAt: invite.createdAt,
+        usedBy: 'u-$login',
+        usedAt: DateTime.now(),
+        usedEmail: login,
+      );
+      return '';
+    }
+    users[login] = (null, club!.id, fullName);
+    guestTournaments[login] = '';
     return club.name;
   }
 
@@ -432,7 +454,16 @@ class FakeRepository implements LienDoanRepository {
   Future<List<Coach>> coaches() async => [
         for (final MapEntry(key: email, value: (role, club, name)) in users.entries)
           if (role == null)
-            Coach(userId: 'u-$email', email: email, fullName: name!, clubId: club!, active: true, position: positions[email] ?? MemberPosition.coach),
+            Coach(
+              userId: 'u-$email',
+              email: email,
+              fullName: name!,
+              clubId: club,
+              active: true,
+              position: guestTournaments.containsKey(email) ? null : positions[email] ?? MemberPosition.coach,
+              fullAccess: !guestTournaments.containsKey(email),
+              tournamentId: (guestTournaments[email] ?? '').isEmpty ? null : guestTournaments[email],
+            ),
         ...tournamentAccountList,
       ];
   @override
@@ -1026,7 +1057,16 @@ class FakeRepository implements LienDoanRepository {
 
   String _clubName(String? id) => clubList.where((c) => c.id == id).firstOrNull?.name ?? '';
 
-  HeadClub _link(HeadClub h, {String? clubId, String? clubName, HeadClubStatus? status, String? decisionPath, String? note}) {
+  HeadClub _link(
+    HeadClub h, {
+    String? clubId,
+    String? clubName,
+    HeadClubStatus? status,
+    String? decisionPath,
+    String? note,
+    DateTime? confirmedAt,
+    bool clearConfirmed = false,
+  }) {
     final user = users[h.userId];
     final id = clubId ?? h.clubId;
     return HeadClub(
@@ -1035,18 +1075,34 @@ class FakeRepository implements LienDoanRepository {
       clubName: clubName ?? (id == null ? h.clubName : _clubName(id)),
       decisionPath: decisionPath ?? h.decisionPath,
       status: status ?? h.status,
-      reviewNote: note ?? h.reviewNote,
+      reviewNote: note == null ? h.reviewNote : (note.isEmpty ? null : note),
+      // a new decision waits for a new check
+      decisionConfirmedAt: clearConfirmed || decisionPath != null ? null : confirmedAt ?? h.decisionConfirmedAt,
       isCurrent: id != null && id == user?.$2,
-      userId: h.userId,
+      // the account's user id, like club_people's (the links keep the login email)
+      userId: h.userId == null ? null : 'u-${h.userId}',
       email: h.userId,
       fullName: user?.$3,
       currentClubId: user?.$2,
     );
   }
 
-  bool get _isHead => session.club?.position == MemberPosition.clubHead && session.email != null;
+  bool get _isHead => (session.clubless || session.club?.position == MemberPosition.clubHead) && session.email != null;
 
-  void _replace(HeadClub h) => headLinks[headLinks.indexWhere((x) => x.id == h.id)] = h;
+  /// Stores a link made by [_link] back with the login email as its user id.
+  void _replace(HeadClub h) {
+    final uid = h.userId;
+    headLinks[headLinks.indexWhere((x) => x.id == h.id)] = HeadClub(
+      id: h.id,
+      clubId: h.clubId,
+      clubName: h.clubName,
+      decisionPath: h.decisionPath,
+      status: h.status,
+      reviewNote: h.reviewNote,
+      decisionConfirmedAt: h.decisionConfirmedAt,
+      userId: uid != null && uid.startsWith('u-') ? uid.substring(2) : uid,
+    );
+  }
 
   HeadClub _own(String linkId) {
     final h = headLinks.where((x) => x.id == linkId && x.userId == session.email).firstOrNull;
@@ -1069,6 +1125,9 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<void> requestHeadClub(String name, String decisionPath) async {
     if (!_isHead) throw const AppException('Chỉ tài khoản Trưởng CLB mới khai báo được nhiều câu lạc bộ.');
+    if (_profileOf(session.email!)?.status != ProfileStatus.approved) {
+      throw const AppException('Hồ sơ Trưởng CLB chưa được liên đoàn xác thực.');
+    }
     final key = name.trim().toLowerCase();
     if (headLinks.any((h) => h.userId == session.email && h.pending && h.clubName.toLowerCase() == key)) {
       throw const AppException('Bạn đã gửi đề nghị cho câu lạc bộ này, đang chờ xác thực.');
@@ -1112,7 +1171,7 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<List<HeadClub>> headClubRequests() async {
-    if (!_reviewsHeads && session.staffRole != StaffRole.president) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (!_staffViewsPeople) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     return [for (final h in headLinks) _link(h)];
   }
 
@@ -1132,7 +1191,10 @@ class FakeRepository implements LienDoanRepository {
       id = club.id;
     }
     if (headLinks.any((x) => x.clubId == id && x.approved)) throw const AppException('Câu lạc bộ này đã có Trưởng CLB khác.');
-    _replace(_link(h, clubId: id, status: HeadClubStatus.approved, note: note));
+    // approving a club also confirms its founding decision; the first one opens the club pages
+    _replace(_link(h, clubId: id, status: HeadClubStatus.approved, note: note, confirmedAt: DateTime.now()));
+    final (role, current, coach) = users[h.userId]!;
+    if (current == null) users[h.userId!] = (role, id, coach);
   }
 
   // ------------------------------------------------------------ "Quản lý" of VIP clubs
@@ -1273,73 +1335,205 @@ class FakeRepository implements LienDoanRepository {
     paymentRows.remove(p);
   }
 
-  // ------------------------------------------------------------ Trưởng CLB roster and papers
+  // ------------------------------------------------------------ club accounts' own profiles and codes
 
-  /// club id → (head name, files without the CCCD of a club with a head account, note), like
-  /// club_head_records.
-  final headRecords = <String, (String?, Map<HeadRecordFile, String>, String?)>{};
+  /// Profiles by coach user id (`u-` + login email).
+  final profiles = <String, AccountProfile>{};
 
-  /// Head account → its CCCD, shared by all its clubs (club_head_id_cards).
-  final headIdCards = <String, Map<HeadRecordFile, String>>{};
-  final headRecordFiles = <String>[];
+  /// False: a club account without a stored profile reads a filled one (approved for a Trưởng
+  /// CLB), so tests about other pages never meet the profile page. Tests of that page set it.
+  bool requireProfiles = false;
+  final uploadedProfileFiles = <String>[];
+  final headInviteList = <HeadInvite>[];
+  final staffPasswords = <String, String>{};
 
-  bool get _viewsHeadRecords => _keepsHeadRecords || session.staffRole == StaffRole.president;
-  bool get _keepsHeadRecords => const {StaffRole.master, StaffRole.accountant, StaffRole.generalSecretary}.contains(session.staffRole);
+  String? get _uid => session.email == null ? null : 'u-${session.email}';
+  bool get _fullClubAccount => session.role == SessionRole.club && (session.clubless || (session.club?.fullAccess ?? false));
+  bool _headLogin(String? email) => positions[email] == MemberPosition.clubHead;
+  bool get _staffViewsPeople =>
+      const {StaffRole.master, StaffRole.accountant, StaffRole.generalSecretary, StaffRole.president}.contains(session.staffRole);
 
-  HeadClub? _approvedHead(String clubId) => headLinks.where((h) => h.clubId == clubId && h.approved).firstOrNull;
+  AccountProfile? _profileOf(String email) {
+    final stored = profiles['u-$email'];
+    if (stored != null || requireProfiles) return stored;
+    final user = users[email];
+    return AccountProfile(
+      userId: 'u-$email',
+      fullName: user?.$3 ?? '',
+      birthYear: 1985,
+      phone: '0909000000',
+      files: _headLogin(email) ? {for (final f in ProfileFile.values) f: 'profiles/u-$email/${f.name}.jpg'} : const {},
+      status: _headLogin(email) ? ProfileStatus.approved : null,
+    );
+  }
 
   @override
-  Future<List<HeadRosterEntry>> headRoster() async {
-    if (!_viewsHeadRecords) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+  Future<AccountProfile?> myProfile() async => _fullClubAccount ? _profileOf(session.email!) : null;
+
+  @override
+  Future<String> uploadProfileFile(PickedFile file) async {
+    if (!_fullClubAccount) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final path = 'profiles/$_uid/${_next('f')}-${file.name}';
+    uploadedProfileFiles.add(path);
+    return path;
+  }
+
+  /// Like SQL save_my_profile.
+  @override
+  Future<List<String>> saveMyProfile(AccountProfile profile) async {
+    if (!_fullClubAccount) throw const AppException('Chỉ tài khoản câu lạc bộ mới có hồ sơ cá nhân.');
+    final email = session.email!;
+    final head = _headLogin(email);
+    if (head && !profile.papersComplete) {
+      throw const AppException('Hồ sơ Trưởng CLB cần đủ ảnh CCCD hai mặt, đơn thành lập CLB và quyết định thành lập CLB.');
+    }
+    final old = profiles['u-$email'];
+    final files = head ? profile.files : const <ProfileFile, String>{};
+    final same = old != null &&
+        old.fullName == profile.fullName.trim() &&
+        old.birthYear == profile.birthYear &&
+        ProfileFile.values.every((f) => old.files[f] == files[f]);
+    final status = !head ? null : (old?.status == ProfileStatus.approved && same ? ProfileStatus.approved : ProfileStatus.pending);
+    final saved = AccountProfile.fromJson({...profile.toJson(), 'user_id': 'u-$email'})
+        .withFiles(portraitPath: profile.portraitPath, files: files, qualificationPaths: profile.qualificationPaths)
+        .reviewed(status, note: status == ProfileStatus.approved ? old?.reviewNote : null, at: status == null ? null : old?.reviewedAt);
+    profiles['u-$email'] = saved;
+    final (role, club, _) = users[email]!;
+    users[email] = (role, club, saved.fullName);
+    final used = {...saved.filePaths, for (final h in headLinks) ?h.decisionPath};
+    return [for (final p in old?.filePaths ?? const <String>[]) if (!used.contains(p)) p];
+  }
+
+  ClubPerson _person(String email) {
+    final (_, club, name) = users[email]!;
+    return ClubPerson(
+      Coach(userId: 'u-$email', email: email, fullName: name ?? '', clubId: club, active: true, position: positions[email] ?? MemberPosition.coach),
+      _profileOf(email),
+    );
+  }
+
+  bool _isClubAccount(String email) {
+    final (role, club, _) = users[email]!;
+    return role == null && !guestTournaments.containsKey(email) && !(clubList.where((c) => c.id == club).firstOrNull?.guest ?? false);
+  }
+
+  @override
+  Future<List<ClubPerson>> clubPeople() async {
+    if (!_staffViewsPeople) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    return [for (final email in users.keys) if (_isClubAccount(email)) _person(email)];
+  }
+
+  @override
+  Future<void> reviewProfile(String userId, {required bool approve, String? note}) async {
+    if (!_reviewsHeads) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final p = profiles[userId];
+    if (p == null) throw const AppException('Tài khoản này chưa gửi hồ sơ.');
+    profiles[userId] = p.reviewed(approve ? ProfileStatus.approved : ProfileStatus.rejected, note: note, at: DateTime.now());
+  }
+
+  @override
+  Future<List<HeadInvite>> headInvites() async {
+    if (!_reviewsHeads && session.staffRole != StaffRole.president) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    return [...headInviteList];
+  }
+
+  @override
+  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) async {
+    if (!_reviewsHeads) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final invite = HeadInvite(
+      id: _next('i'),
+      fullName: fullName.trim(),
+      phone: (phone ?? '').trim().isEmpty ? null : phone!.trim(),
+      code: 'TR${(_id * 7919).toString().padLeft(8, '0').substring(0, 8)}',
+      expiresAt: DateTime.now().add(Duration(days: days)),
+      createdAt: DateTime.now(),
+    );
+    headInviteList.insert(0, invite);
+    return invite;
+  }
+
+  HeadInvite _invite(String id) {
+    final i = headInviteList.where((x) => x.id == id).firstOrNull;
+    if (i == null) throw const AppException('Không tìm thấy mã này (có thể đã bị xóa).');
+    return i;
+  }
+
+  @override
+  Future<void> renewHeadInvite(String id, {int days = 30}) async {
+    if (!_reviewsHeads) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final i = _invite(id);
+    if (i.used) throw const AppException('Mã này đã được dùng để tạo tài khoản.');
+    headInviteList[headInviteList.indexOf(i)] = HeadInvite(
+      id: i.id,
+      fullName: i.fullName,
+      phone: i.phone,
+      code: i.code,
+      expiresAt: DateTime.now().add(Duration(days: days)),
+      createdAt: i.createdAt,
+    );
+  }
+
+  @override
+  Future<void> deleteHeadInvite(String id) async {
+    if (!_reviewsHeads) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    headInviteList.remove(_invite(id));
+  }
+
+  @override
+  Future<void> confirmHeadDecision(String linkId, {required bool confirm, String? note}) async {
+    if (!_reviewsHeads) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final h = headLinks.firstWhere((x) => x.id == linkId);
+    if (h.decisionPath == null) throw const AppException('Câu lạc bộ này chưa có quyết định thành lập.');
+    _replace(_link(h, note: note ?? '', confirmedAt: confirm ? DateTime.now() : null, clearConfirmed: !confirm));
+  }
+
+  /// Clubs of the signed-in Trưởng CLB (approved links).
+  Set<String> get _myClubIds => {for (final h in headLinks) if (h.userId == session.email && h.approved && h.clubId != null) h.clubId!};
+
+  @override
+  Future<List<ClubPerson>> myClubStaff() async {
+    final mine = _myClubIds;
     return [
-      for (final c in clubList)
-        if (!c.guest)
-          () {
-            final link = _approvedHead(c.id);
-            final user = link == null ? null : users[link.userId];
-            final record = headRecords[c.id];
-            final card = link == null ? const <HeadRecordFile, String>{} : headIdCards[link.userId] ?? const {};
-            return HeadRosterEntry.fromJson({
-              'club_id': c.id,
-              'club_name': c.name,
-              'head_user_id': link?.userId,
-              'head_name': user?.$3,
-              'head_decision_path': link?.decisionPath,
-              'profile_heads': [
-                for (final a in athleteList)
-                  if (a.clubId == c.id && a.position == MemberPosition.clubHead)
-                    {'id': a.id, 'full_name': a.fullName, 'birth_year': a.birthYear, 'club_decision_path': a.clubDecisionPath},
-              ],
-              'record_head_name': record?.$1,
-              for (final f in HeadRecordFile.values) f.column: card[f] ?? record?.$2[f],
-              'note': record?.$3,
-              'updated_at': record == null && card.isEmpty ? null : DateTime(2026, 12, 9).toIso8601String(),
-            });
-          }(),
+      for (final email in users.keys)
+        if (_isClubAccount(email) && !_headLogin(email) && mine.contains(users[email]!.$2)) _person(email),
     ];
   }
 
   @override
-  Future<String> uploadHeadRecordFile(String clubId, PickedFile file) async {
-    if (!_keepsHeadRecords) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
-    final path = 'head-records/$clubId/${_next('f')}-${file.name}';
-    headRecordFiles.add(path);
-    return path;
+  Future<void> createClubStaff({
+    required String clubId,
+    required MemberPosition position,
+    required String username,
+    required String password,
+    required String fullName,
+    required String phone,
+  }) async {
+    if (!_myClubIds.contains(clubId)) throw const AppException('Câu lạc bộ này không thuộc tài khoản Trưởng CLB của bạn.');
+    if (users.entries.any((e) => e.value.$2 == clubId && positions[e.key] == position && _isClubAccount(e.key))) {
+      throw const AppException('Câu lạc bộ đã có tài khoản này: mỗi câu lạc bộ 1 HLV và 1 trợ giảng.');
+    }
+    final login = loginToEmail(username);
+    if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
+    users[login] = (null, clubId, fullName.trim());
+    positions[login] = position;
+    staffPasswords[login] = password;
   }
 
-  /// Like SQL save_head_record: the CCCD goes to the club's head account when it has one.
+  String _staffLogin(String userId) {
+    final email = userId.startsWith('u-') ? userId.substring(2) : userId;
+    if (!users.containsKey(email) || _headLogin(email) || !_myClubIds.contains(users[email]!.$2)) {
+      throw const AppException('Tài khoản này không thuộc câu lạc bộ của bạn.');
+    }
+    return email;
+  }
+
   @override
-  Future<List<String>> saveHeadRecord(String clubId,
-      {String? headName, required Map<HeadRecordFile, String> files, String? note}) async {
-    if (!_keepsHeadRecords) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
-    final head = _approvedHead(clubId)?.userId;
-    final old = [...?headRecords[clubId]?.$2.values, if (head != null) ...?headIdCards[head]?.values];
-    if (head != null) headIdCards[head] = {for (final f in HeadRecordFile.values) if (f.idCard && files[f] != null) f: files[f]!};
-    headRecords[clubId] = (
-      headName?.trim().isEmpty ?? true ? null : headName!.trim(),
-      {for (final f in HeadRecordFile.values) if (files[f] != null && (head == null || !f.idCard)) f: files[f]!},
-      note?.trim().isEmpty ?? true ? null : note!.trim(),
-    );
-    return {for (final p in old) if (!files.values.contains(p)) p}.toList();
+  Future<void> resetClubStaffPassword(String userId, String password) async => staffPasswords[_staffLogin(userId)] = password;
+
+  @override
+  Future<void> removeClubStaff(String userId) async {
+    final email = _staffLogin(userId);
+    users.remove(email);
+    profiles.remove('u-$email');
   }
 }

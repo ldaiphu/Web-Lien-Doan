@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
 import 'package:data/src/club_management.dart';
+import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
@@ -113,13 +114,41 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> reviewHeadClub(String linkId, {required bool approve, String? clubId, String? name, String? note}) => _fail();
   @override
-  Future<List<HeadRosterEntry>> headRoster() async => const [];
+  Future<void> confirmHeadDecision(String linkId, {required bool confirm, String? note}) => _fail();
   @override
-  Future<String> uploadHeadRecordFile(String clubId, PickedFile file) => _fail();
+  Future<AccountProfile?> myProfile() async => null;
   @override
-  Future<List<String>> saveHeadRecord(String clubId,
-          {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
+  Future<String> uploadProfileFile(PickedFile file) => _fail();
+  @override
+  Future<List<String>> saveMyProfile(AccountProfile profile) => _fail();
+  @override
+  Future<List<ClubPerson>> clubPeople() async => const [];
+  @override
+  Future<void> reviewProfile(String userId, {required bool approve, String? note}) => _fail();
+  @override
+  Future<List<HeadInvite>> headInvites() async => const [];
+  @override
+  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) => _fail();
+  @override
+  Future<void> renewHeadInvite(String id, {int days = 30}) => _fail();
+  @override
+  Future<void> deleteHeadInvite(String id) => _fail();
+  @override
+  Future<List<ClubPerson>> myClubStaff() async => const [];
+  @override
+  Future<void> createClubStaff({
+    required String clubId,
+    required MemberPosition position,
+    required String username,
+    required String password,
+    required String fullName,
+    required String phone,
+  }) =>
       _fail();
+  @override
+  Future<void> resetClubStaffPassword(String userId, String password) => _fail();
+  @override
+  Future<void> removeClubStaff(String userId) => _fail();
   @override
   Future<String> uploadBoardFile(PickedFile file) => _fail();
   @override

@@ -64,8 +64,9 @@ class _AdminPageState extends State<AdminPage> {
     // The president (chủ tịch) sees every tab read-only.
     final president = state.isPresident;
     final tabs = <(IconData, String, Widget)>[
-      if (state.canManageClubs || president || state.canViewHeadRecords)
-        // Clubs, club accounts and the roster of club heads, one at a time (kế toán and tổng thư ký: the roster only).
+      if (state.canManageClubs || president || state.canViewClubPeople)
+        // Trưởng CLB with their clubs, club accounts and tournament accounts, one at a time (kế toán and tổng thư ký:
+        // the Trưởng CLB only).
         (Icons.groups_outlined, 'CLB & tài khoản', const ClubsAdmin()),
       if (state.canViewHeadClubs) (Icons.verified_user_outlined, 'Xác thực Trưởng CLB', const HeadClubsAdmin()),
       if (state.canManageBoard) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),

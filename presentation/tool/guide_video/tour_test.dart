@@ -29,7 +29,6 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/common.dart';
-import 'package:presentation/widgets/head_clubs.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 import '../../test/fake_repository.dart';
@@ -128,7 +127,7 @@ void main() {
       await tour.tap(_dropdown('Chức vụ trong câu lạc bộ *'));
       await tour.tap(find.text('Trưởng CLB').last);
       _picker.next = _art['decision'];
-      final headFields = find.byType(HeadClubsSignUpFields);
+      final headFields = find.byKey(const ValueKey('head-clubs-sign-up'));
       await tour.tap(find.descendant(of: headFields, matching: _button(find.text('Chọn từ máy'))));
       expect(find.descendant(of: headFields, matching: find.text('Chọn ảnh khác')), findsOneWidget, reason: 'the decision was not picked');
       await tour.reveal(headFields, alignment: 0);
@@ -169,7 +168,7 @@ void main() {
     } finally {
       _restoreDebugVars();
     }
-  }, skip: _out.isEmpty, timeout: timeout);
+  }, skip: true, timeout: timeout); // the club-code sign-up shown here gave way to personal Trưởng CLB codes on 2026-12-13: record it again
 
   testWidgets('Bài 2: đăng nhập và nhập hồ sơ võ sinh', (tester) async {
     final repo = _DemoRepository(coachAccount: true);

@@ -1,0 +1,288 @@
+import 'package:data/src/belts.dart';
+import 'package:data/src/federation_models.dart';
+
+// Club accounts and their own profiles (request of 2026-12-12 for "CLB & tài khoản"):
+// - the federation adds a Trưởng CLB by name and gives that person a personal code;
+// - with it the person creates the account, then fills a profile like the board's, with the
+//   CCCD, the application and the founding decision; once the federation verifies it, the
+//   Trưởng CLB adds the clubs (each founding decision is checked);
+// - a Trưởng CLB creates one HLV and one trợ giảng account per club, who fill the same profile
+//   (no papers, no verification).
+
+DateTime? _date(Object? v) => v == null ? null : DateTime.tryParse(v as String);
+
+String? _blank(Object? v) {
+  final s = (v as String?)?.trim();
+  return s == null || s.isEmpty ? null : s;
+}
+
+/// Verification of a Trưởng CLB profile. HLV and trợ giảng profiles have none.
+enum ProfileStatus {
+  pending('pending', 'Chờ xác thực'),
+  approved('approved', 'Đã xác thực'),
+  rejected('rejected', 'Không được xác thực');
+
+  final String value;
+  final String label;
+
+  const ProfileStatus(this.value, this.label);
+
+  static ProfileStatus? parse(Object? v) => values.where((s) => s.value == v).firstOrNull;
+}
+
+/// Papers of a Trưởng CLB profile, kept in the documents bucket under `profiles/<user_id>/`.
+enum ProfileFile {
+  idFront('id_front_path', 'CCCD mặt trước', imageOnly: true),
+  idBack('id_back_path', 'CCCD mặt sau', imageOnly: true),
+  application('application_path', 'Đơn thành lập CLB'),
+  decision('decision_path', 'Quyết định thành lập CLB');
+
+  final String column;
+  final String label;
+
+  /// The CCCD is a photo; the application and the decision may also be PDF files.
+  final bool imageOnly;
+
+  const ProfileFile(this.column, this.label, {this.imageOnly = false});
+}
+
+/// Files of profiles and of the founding decisions sent with them live in the documents bucket;
+/// decisions sent before (`heads/<user_id>/…`) are photos in the athlete-files bucket.
+bool isProfileDocumentPath(String path) => path.startsWith('profiles/');
+
+/// The own profile of a club account (Trưởng CLB, HLV, trợ giảng), apart from the club's member
+/// list. It has the fields of a board profile; a Trưởng CLB adds the four [ProfileFile]s.
+class AccountProfile {
+  final String userId;
+  final String fullName;
+  final int? birthYear;
+  final String? phone;
+  final String? portraitPath;
+  final String? residence;
+  final String? hometown;
+  final String? ethnicity;
+  final String? religion;
+  final String? education;
+  final String? occupation;
+  final String? workplace;
+  final String? qualification;
+  final List<String> qualificationPaths;
+  final Map<ProfileFile, String> files;
+
+  /// Trưởng CLB only (null for HLV and trợ giảng).
+  final ProfileStatus? status;
+  final String? reviewNote;
+  final DateTime? reviewedAt;
+  final DateTime? updatedAt;
+
+  /// Most qualification files a profile keeps (as on board profiles).
+  static const maxQualificationFiles = 5;
+
+  const AccountProfile({
+    required this.userId,
+    required this.fullName,
+    this.birthYear,
+    this.phone,
+    this.portraitPath,
+    this.residence,
+    this.hometown,
+    this.ethnicity,
+    this.religion,
+    this.education,
+    this.occupation,
+    this.workplace,
+    this.qualification,
+    this.qualificationPaths = const [],
+    this.files = const {},
+    this.status,
+    this.reviewNote,
+    this.reviewedAt,
+    this.updatedAt,
+  });
+
+  factory AccountProfile.fromJson(Map<String, dynamic> j) => AccountProfile(
+        userId: j['user_id'] as String,
+        fullName: j['full_name'] as String? ?? '',
+        birthYear: (j['birth_year'] as num?)?.toInt(),
+        phone: _blank(j['phone']),
+        portraitPath: _blank(j['portrait_path']),
+        residence: _blank(j['residence']),
+        hometown: _blank(j['hometown']),
+        ethnicity: _blank(j['ethnicity']),
+        religion: _blank(j['religion']),
+        education: _blank(j['education']),
+        occupation: _blank(j['occupation']),
+        workplace: _blank(j['workplace']),
+        qualification: _blank(j['qualification']),
+        qualificationPaths: [for (final p in (j['qualification_paths'] as List?) ?? const []) p as String],
+        files: {
+          for (final f in ProfileFile.values) f: ?_blank(j[f.column]),
+        },
+        status: ProfileStatus.parse(j['status']),
+        reviewNote: _blank(j['review_note']),
+        reviewedAt: _date(j['reviewed_at']),
+        updatedAt: _date(j['updated_at']),
+      );
+
+  /// What the account sends (save_my_profile); the status is the server's.
+  Map<String, dynamic> toJson() => {
+        'full_name': fullName.trim(),
+        'birth_year': birthYear,
+        'phone': _blank(phone),
+        'portrait_path': portraitPath,
+        'residence': _blank(residence),
+        'hometown': _blank(hometown),
+        'ethnicity': _blank(ethnicity),
+        'religion': _blank(religion),
+        'education': _blank(education),
+        'occupation': _blank(occupation),
+        'workplace': _blank(workplace),
+        'qualification': _blank(qualification),
+        'qualification_paths': qualificationPaths.take(maxQualificationFiles).toList(),
+        for (final f in ProfileFile.values) f.column: files[f],
+      };
+
+  /// The same profile after a review (fake repository, tests).
+  AccountProfile reviewed(ProfileStatus? status, {String? note, DateTime? at}) =>
+      _copy(portraitPath, files, qualificationPaths, status, note, at);
+
+  /// The same profile with other stored files (after uploads in the profile form).
+  AccountProfile withFiles({
+    required String? portraitPath,
+    required Map<ProfileFile, String> files,
+    required List<String> qualificationPaths,
+  }) =>
+      _copy(portraitPath, files, qualificationPaths, status, reviewNote, reviewedAt);
+
+  AccountProfile _copy(
+    String? portraitPath,
+    Map<ProfileFile, String> files,
+    List<String> qualificationPaths,
+    ProfileStatus? status,
+    String? reviewNote,
+    DateTime? reviewedAt,
+  ) =>
+      AccountProfile(
+        userId: userId,
+        fullName: fullName,
+        birthYear: birthYear,
+        phone: phone,
+        portraitPath: portraitPath,
+        residence: residence,
+        hometown: hometown,
+        ethnicity: ethnicity,
+        religion: religion,
+        education: education,
+        occupation: occupation,
+        workplace: workplace,
+        qualification: qualification,
+        qualificationPaths: qualificationPaths,
+        files: files,
+        status: status,
+        reviewNote: reviewNote,
+        reviewedAt: reviewedAt,
+        updatedAt: updatedAt,
+      );
+
+  /// Every stored file of the profile.
+  List<String> get filePaths => [?portraitPath, ...qualificationPaths, ...files.values];
+
+  bool get papersComplete => ProfileFile.values.every(files.containsKey);
+  bool get approved => status == ProfileStatus.approved;
+}
+
+/// A personal Trưởng CLB code: the federation types the person's name, the code makes one account.
+class HeadInvite {
+  final String id;
+  final String fullName;
+  final String? phone;
+  final String code;
+  final DateTime expiresAt;
+  final DateTime? createdAt;
+
+  /// The account made with the code.
+  final String? usedBy;
+  final DateTime? usedAt;
+  final String? usedEmail;
+
+  const HeadInvite({
+    required this.id,
+    required this.fullName,
+    this.phone,
+    required this.code,
+    required this.expiresAt,
+    this.createdAt,
+    this.usedBy,
+    this.usedAt,
+    this.usedEmail,
+  });
+
+  factory HeadInvite.fromJson(Map<String, dynamic> j) => HeadInvite(
+        id: j['id'] as String,
+        fullName: j['full_name'] as String? ?? '',
+        phone: _blank(j['phone']),
+        code: j['code'] as String? ?? '',
+        expiresAt: _date(j['expires_at']) ?? DateTime(2000),
+        createdAt: _date(j['created_at']),
+        usedBy: j['used_by'] as String?,
+        usedAt: _date(j['used_at']),
+        usedEmail: j['used_email'] as String?,
+      );
+
+  bool get used => usedAt != null;
+  bool expiredAt(DateTime now) => !used && !expiresAt.isAfter(now);
+}
+
+/// Where a club account stands with its profile.
+enum ProfileState {
+  missing('Chưa nộp hồ sơ'),
+  pending('Hồ sơ chờ xác thực'),
+  approved('Hồ sơ đã xác thực'),
+  rejected('Hồ sơ không được xác thực'),
+
+  /// HLV and trợ giảng: filled in, nothing to verify.
+  filled('Đã có hồ sơ');
+
+  final String label;
+
+  const ProfileState(this.label);
+
+  /// Needs the federation, or the person, to act.
+  bool get open => this != approved && this != filled;
+
+  /// The state of [profile] (null: not filled in) of a Trưởng CLB ([head]) or another account.
+  static ProfileState of(AccountProfile? profile, {required bool head}) {
+    if (profile == null) return missing;
+    if (!head) return filled;
+    return switch (profile.status) {
+      ProfileStatus.approved => approved,
+      ProfileStatus.rejected => rejected,
+      _ => pending,
+    };
+  }
+}
+
+/// A club account (Trưởng CLB, HLV, trợ giảng) with its profile, for the staff's view of the
+/// club heads and their clubs (RPC club_people).
+class ClubPerson {
+  final Coach account;
+  final AccountProfile? profile;
+
+  const ClubPerson(this.account, this.profile);
+
+  factory ClubPerson.fromJson(Map<String, dynamic> j) {
+    final p = j['profile'];
+    return ClubPerson(
+      Coach.fromJson(j),
+      p is Map ? AccountProfile.fromJson({...p.cast<String, dynamic>(), 'user_id': j['user_id']}) : null,
+    );
+  }
+
+  String get userId => account.userId;
+  String get name => profile?.fullName.isNotEmpty == true ? profile!.fullName : account.fullName;
+  String? get phone => profile?.phone ?? account.phone;
+  MemberPosition get position => account.position ?? MemberPosition.coach;
+  bool get isHead => position == MemberPosition.clubHead;
+
+  ProfileState get profileState => ProfileState.of(profile, head: isHead);
+}

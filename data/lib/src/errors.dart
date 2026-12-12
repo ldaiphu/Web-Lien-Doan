@@ -74,6 +74,8 @@ class AppException implements Exception {
       if (m.contains('athletes_official_fields_valid')) {
         return const AppException('Thông tin cán bộ quá dài, hoặc có hơn 5 tệp trình độ chuyên môn.');
       }
+      final people = _clubPeopleMessage(m);
+      if (people != null) return AppException(people);
       if (m.contains('invalid_logo_path') || m.contains('clubs_logo_path_valid')) {
         return const AppException('Không lưu được logo. Hãy tải lại trang rồi chọn ảnh lần nữa.');
       }
@@ -196,15 +198,42 @@ String? _headClubMessage(String m) {
   return null;
 }
 
-/// Error codes returned by the register-coach / manage-staff Edge Functions.
+/// Errors of the club accounts' own profiles and the Trưởng CLB codes.
+String? _clubPeopleMessage(String m) {
+  if (m.contains('profile_not_approved')) {
+    return 'Hồ sơ Trưởng CLB của bạn cần được liên đoàn xác thực trước khi thêm câu lạc bộ.';
+  }
+  if (m.contains('profile_incomplete')) {
+    return 'Hồ sơ Trưởng CLB cần đủ ảnh CCCD hai mặt, đơn thành lập và quyết định thành lập CLB.';
+  }
+  if (m.contains('invalid_profile_file')) return 'Tệp của hồ sơ không hợp lệ. Hãy chọn lại tệp.';
+  if (m.contains('invalid_profile') || (m.contains('account_profiles_') && m.contains('_valid'))) {
+    return 'Thông tin hồ sơ chưa hợp lệ: họ tên 1–120 ký tự, năm sinh từ 1900, các trường không quá dài, '
+        'tối đa 5 tệp trình độ chuyên môn.';
+  }
+  if (m.contains('not_club_account')) return 'Chỉ tài khoản Trưởng CLB, HLV và trợ giảng mới có hồ sơ này.';
+  if (m.contains('profile_not_found')) return 'Tài khoản này chưa nộp hồ sơ.';
+  if (m.contains('decision_missing')) return 'Câu lạc bộ chưa nộp quyết định thành lập.';
+  if (m.contains('invite_not_found')) return 'Không tìm thấy mã Trưởng CLB này (có thể đã bị xóa).';
+  if (m.contains('invite_used')) return 'Mã này đã được dùng để tạo tài khoản.';
+  if (m.contains('invalid_invite') || m.contains('head_invites_')) {
+    return 'Họ tên Trưởng CLB cần 2–120 ký tự, số điện thoại tối đa 30 ký tự, hiệu lực 1–90 ngày.';
+  }
+  return null;
+}
+
+/// Error codes returned by the register-coach / manage-staff / club-staff Edge Functions.
 String _functionMessage(FunctionException e) {
   final details = e.details;
   final code = details is Map ? details['error'] as String? : null;
   return switch (code) {
-    'invalid_code' => 'Mã câu lạc bộ không đúng hoặc đã hết hạn. Hãy liên hệ liên đoàn để nhận mã.',
-    'invalid_position' => 'Vui lòng chọn chức vụ: Trưởng CLB, Huấn luyện viên hoặc Trợ giảng.',
-    'position_taken' =>
-      'Câu lạc bộ đã có tài khoản cho chức vụ này (mỗi mã chỉ đăng ký 1 Trưởng CLB, 1 HLV, 1 Trợ giảng). Hãy liên hệ liên đoàn.',
+    'invalid_code' => 'Mã không đúng hoặc đã hết hạn. Hãy liên hệ liên đoàn để nhận mã Trưởng CLB hoặc mã giải đấu.',
+    'club_code_retired' => 'Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB nhận mã riêng từ liên đoàn; '
+        'tài khoản HLV và trợ giảng do Trưởng CLB tạo trong "Câu lạc bộ của tôi".',
+    'invalid_position' => 'Vui lòng chọn chức vụ: Huấn luyện viên hoặc Trợ giảng.',
+    'position_taken' => 'Câu lạc bộ đã có tài khoản cho chức vụ này (mỗi câu lạc bộ 1 HLV và 1 trợ giảng).',
+    'club_not_yours' => 'Câu lạc bộ này chưa được liên đoàn xác thực cho tài khoản Trưởng CLB của bạn.',
+    'not_club_staff' => 'Tài khoản này không phải HLV hoặc trợ giảng của câu lạc bộ bạn.',
     'invalid_login' => 'Tên đăng nhập 3–32 ký tự (chữ không dấu, số, dấu chấm, gạch) hoặc một email hợp lệ.',
     'max_masters' => 'Chỉ được có tối đa 2 tài khoản Master (Master 1 và Master 2).',
     'cannot_demote_self' => 'Không thể tự hạ quyền của chính mình.',

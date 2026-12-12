@@ -94,8 +94,20 @@ class AppState extends ChangeNotifier {
   /// the president views them.
   List<HeadClub> headClubRequests = [];
 
-  /// Every club with its head and the federation's papers (kế toán and above).
-  List<HeadRosterEntry> headRoster = [];
+  /// The own profile of a club account (Trưởng CLB, HLV, trợ giảng); null: not filled in yet.
+  AccountProfile? myProfile;
+
+  /// Whether [myProfile] was read (the profile page is asked for only then).
+  bool myProfileLoaded = false;
+
+  /// Every full club account with its profile (staff from kế toán up, the president).
+  List<ClubPerson> clubPeople = [];
+
+  /// Personal Trưởng CLB codes the federation issued.
+  List<HeadInvite> headInvites = [];
+
+  /// HLV / trợ giảng accounts of the clubs a Trưởng CLB heads.
+  List<ClubPerson> myClubStaff = [];
 
   /// End of the VIP period of the club a club account works on (null: not VIP).
   DateTime? clubVipUntil;
@@ -210,16 +222,19 @@ class AppState extends ChangeNotifier {
   /// Club accounts and staff accounts lists (read-only for the president).
   bool get canViewAccounts => isMaster || isPresident;
 
-  /// Masters and the accountant approve the extra clubs of a Trưởng CLB (SQL cap club_heads).
+  /// Masters and the accountant verify Trưởng CLB profiles, their clubs and founding decisions,
+  /// and issue the personal Trưởng CLB codes (SQL cap club_heads).
   bool get canReviewHeadClubs => _role({StaffRole.accountant});
-  bool get canViewHeadClubs => canReviewHeadClubs || isPresident;
-  int get pendingHeadClubs => headClubRequests.where((h) => h.pending).length;
+  bool get canViewHeadClubs => canViewClubPeople;
+  bool get canManageHeadInvites => canReviewHeadClubs;
+  bool get canViewHeadInvites => canReviewHeadClubs || isPresident;
+  int get pendingHeadClubs =>
+      headClubRequests.where((h) => h.pending || (h.approved && h.decisionPath != null && !h.decisionConfirmed)).length +
+      clubPeople.where((p) => p.profileState == ProfileState.pending).length;
 
-  /// Roster of club heads with their papers (CCCD, application, founding decision): masters,
-  /// tổng thư ký and kế toán keep it, the president views it (SQL caps head_records /
-  /// view_head_records).
-  bool get canViewHeadRecords => _view({StaffRole.accountant, StaffRole.generalSecretary});
-  bool get canEditHeadRecords => _role({StaffRole.accountant, StaffRole.generalSecretary});
+  /// Trưởng CLB, their clubs, HLV and trợ giảng with their profiles: masters, kế toán, tổng thư
+  /// ký and the president (SQL caps club_heads / view_head_records / view_accounts).
+  bool get canViewClubPeople => _view({StaffRole.accountant, StaffRole.generalSecretary});
 
   /// Bulk card export of a tournament.
   bool canExportCards(String? tournamentId) => canViewTournament(tournamentId);
@@ -242,8 +257,7 @@ class AppState extends ChangeNotifier {
       canManageExams ||
       canManageNews ||
       canExport ||
-      canViewHeadClubs ||
-      canViewHeadRecords;
+      canViewClubPeople;
 
   /// Masters delete any file. Files sent to the federation are deleted only by the club
   /// that sent them; staff who manage exams / tournaments delete the federation's own files.
@@ -275,10 +289,22 @@ class AppState extends ChangeNotifier {
 
   /// Club account with the full club code (a tournament code only opens "Giải đấu").
   bool get clubFullAccess => isClub && (session.club?.fullAccess ?? false);
-  bool get isTournamentOnly => isClub && !clubFullAccess;
+  bool get isTournamentOnly => isClub && !clubFullAccess && !isClubless;
+
+  /// Trưởng CLB account whose first club is not verified yet: it only sees its profile page.
+  bool get isClubless => isClub && session.clubless;
 
   /// Trưởng CLB account: may head several clubs and switch between the approved ones.
   bool get isClubHead => isCoach && clubFullAccess && session.club?.position == MemberPosition.clubHead;
+  bool get isHeadAccount => isClubHead || isClubless;
+
+  /// Full club accounts keep a profile of their own (HLV / trợ giảng like the board, the Trưởng
+  /// CLB also with the papers the federation checks).
+  bool get keepsOwnProfile => isClubless || (isCoach && clubFullAccess);
+
+  /// The profile page replaces every page: an account without a club, or one that has not
+  /// filled its profile in (only once the profile was read, so a failed read never locks it).
+  bool get profileGate => isClubless || (keepsOwnProfile && myProfileLoaded && myProfile == null);
 
   /// Approved clubs of a Trưởng CLB account, the current one first.
   List<HeadClub> get approvedHeadClubs => [for (final h in headClubs) if (h.approved && h.clubId != null) h];
@@ -353,6 +379,7 @@ class AppState extends ChangeNotifier {
       final role = me == null ? (staffRole?.label ?? 'Quản trị') : staffLabel(me);
       return '$role: ${loginName(session.email ?? '')}';
     }
+    if (isClubless) return 'Trưởng CLB ${session.memberName ?? loginName(session.email ?? '')} · chưa có CLB';
     final club = session.club;
     if (club == null) return '';
     final who = club.coachName == null
@@ -407,6 +434,8 @@ class AppState extends ChangeNotifier {
       ];
 
   String publicImageUrl(String path) => repo.publicImageUrl(path);
+
+  Club? clubById(String? id) => id == null ? null : clubs.where((c) => c.id == id).firstOrNull;
 
   String clubName(String? id) {
     if (id == null) return '—';
@@ -641,19 +670,21 @@ class AppState extends ChangeNotifier {
           seesCertificates ? repo.certificates() : Future.value(<Certificate>[]),
           repo.notifications(),
           _loadFees(),
-          isClubHead ? repo.myHeadClubs().catchError((_) => <HeadClub>[]) : Future.value(<HeadClub>[]),
+          isHeadAccount ? repo.myHeadClubs().catchError((_) => <HeadClub>[]) : Future.value(<HeadClub>[]),
           canViewHeadClubs ? repo.headClubRequests().catchError((_) => <HeadClub>[]) : Future.value(<HeadClub>[]),
           // VIP: the own club's end date, or every head's for masters (absent before the migration)
           isCoach && clubFullAccess && session.club != null
               ? repo.clubVipUntil(session.club!.clubId).catchError((_) => null)
               : Future<DateTime?>.value(),
           isMaster ? repo.clubVips().catchError((_) => <ClubVip>[]) : Future.value(<ClubVip>[]),
-          canViewHeadRecords
-              ? repo.headRoster().catchError((_) => <HeadRosterEntry>[])
-              : Future.value(<HeadRosterEntry>[]),
+          canViewClubPeople ? repo.clubPeople().catchError((_) => <ClubPerson>[]) : Future.value(<ClubPerson>[]),
           repo.athleteLoans().catchError((_) => <AthleteLoan>[]),
           // absent before migration 20261212090000
           repo.tournamentUnits().catchError((_) => <TournamentUnit>[]),
+          // absent before migration 20261213090000
+          _loadMyProfile(),
+          canViewHeadInvites ? repo.headInvites().catchError((_) => <HeadInvite>[]) : Future.value(<HeadInvite>[]),
+          isClubHead ? repo.myClubStaff().catchError((_) => <ClubPerson>[]) : Future.value(<ClubPerson>[]),
         ]);
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
@@ -670,9 +701,14 @@ class AppState extends ChangeNotifier {
         headClubRequests = data[12] as List<HeadClub>;
         clubVipUntil = data[13] as DateTime?;
         clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v.expiresAt};
-        headRoster = (data[15] as List<HeadRosterEntry>)..sort((a, b) => compareVi(a.clubName, b.clubName));
+        clubPeople = (data[15] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
         athleteLoans = data[16] as List<AthleteLoan>;
         tournamentUnits = {for (final u in data[17] as List<TournamentUnit>) u.key: u.unitName};
+        final own = data[18] as (AccountProfile?, bool);
+        myProfile = own.$1;
+        myProfileLoaded = own.$2;
+        headInvites = data[19] as List<HeadInvite>;
+        myClubStaff = (data[20] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         imageUrls.clear();
@@ -682,6 +718,9 @@ class AppState extends ChangeNotifier {
           for (final r in registrations) ?r.portraitPath,
           for (final r in results) ?r.portraitPath,
           for (final l in athleteLoans) ?l.portraitPath,
+          ?myProfile?.portraitPath,
+          for (final p in clubPeople) ?p.profile?.portraitPath,
+          for (final p in myClubStaff) ?p.profile?.portraitPath,
         ]);
       } else {
         _clearPrivate();
@@ -692,6 +731,16 @@ class AppState extends ChangeNotifier {
     } finally {
       loading = false;
       notifyListeners();
+    }
+  }
+
+  /// The own profile of a full club account and whether it could be read.
+  Future<(AccountProfile?, bool)> _loadMyProfile() async {
+    if (!keepsOwnProfile) return (null, false);
+    try {
+      return (await repo.myProfile(), true);
+    } catch (_) {
+      return (null, false);
     }
   }
 
@@ -711,7 +760,11 @@ class AppState extends ChangeNotifier {
     feeConfirmations = [];
     headClubs = [];
     headClubRequests = [];
-    headRoster = [];
+    myProfile = null;
+    myProfileLoaded = false;
+    clubPeople = [];
+    headInvites = [];
+    myClubStaff = [];
     clubVipUntil = null;
     clubVips = {};
     tournamentGrants = {};
@@ -1155,62 +1208,42 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Right after sign-up: the founding decision of the code's club, then the other clubs the
-  /// Trưởng CLB heads (each waits for a master or the accountant). The account already exists,
-  /// so failures are returned as text instead of thrown.
-  Future<String?> submitHeadClubs({PickedImage? decision, List<(String, PickedImage)> others = const []}) async {
-    if (!isClubHead) {
-      return others.isEmpty ? null : 'Mã đã nhập không phải mã câu lạc bộ nên chưa gửi được các câu lạc bộ thêm.';
-    }
-    final failed = <String>[];
-    try {
-      if (headClubs.isEmpty) await _reloadHeadClubs();
-      final current = headClubs.where((h) => h.isCurrent).firstOrNull;
-      if (decision != null && current != null) await setHeadClubDecision(current, decision);
-    } catch (e) {
-      failed.add('ảnh quyết định của ${session.club?.clubName ?? 'câu lạc bộ theo mã'} (${AppException.from(e).message})');
-    }
-    for (final (name, img) in others) {
-      try {
-        await addHeadClub(name, img);
-      } catch (e) {
-        failed.add('$name (${AppException.from(e).message})');
-      }
-    }
-    if (failed.isEmpty) return null;
-    return 'Tài khoản đã tạo nhưng chưa gửi được: ${failed.join('; ')}. Hãy gửi lại ở mục "Câu lạc bộ của tôi".';
-  }
-
-  /// Asks the federation to add a club typed in by name, with its founding decision.
-  Future<void> addHeadClub(String name, PickedImage decision) async {
-    final path = await repo.uploadHeadDecision(decision.bytes, decision.mimeType);
+  /// Asks the federation to add a club typed in by name, with its founding decision: a new
+  /// [file] (PDF or photo), or [existingPath], the decision already sent with the profile.
+  Future<void> addHeadClub(String name, {PickedFile? file, String? existingPath}) async {
+    final path = file != null ? await repo.uploadProfileFile(file) : existingPath;
+    if (path == null) throw const AppException('Vui lòng tải quyết định thành lập của câu lạc bộ.');
     try {
       await repo.requestHeadClub(name, path);
     } catch (_) {
-      await repo.removeImages([path]);
+      if (file != null) await repo.removeDocumentFiles([path]);
       rethrow;
     }
     await _reloadHeadClubs();
   }
 
-  /// Replaces the founding-decision photo of one of the account's clubs.
-  Future<void> setHeadClubDecision(HeadClub link, PickedImage decision) async {
-    final path = await repo.uploadHeadDecision(decision.bytes, decision.mimeType);
+  /// Deletes a founding-decision file: old photos are in the athlete-files bucket.
+  Future<void> _removeHeadFile(String path) =>
+      isProfileDocumentPath(path) ? repo.removeDocumentFiles([path]) : repo.removeImages([path]);
+
+  /// Replaces the founding decision of one of the account's clubs (it waits for a new check).
+  Future<void> setHeadClubDecision(HeadClub link, PickedFile file) async {
+    final path = await repo.uploadProfileFile(file);
     final String? old;
     try {
       old = await repo.setHeadClubDecision(link.id, path);
     } catch (_) {
-      await repo.removeImages([path]);
+      await repo.removeDocumentFiles([path]);
       rethrow;
     }
-    if (old != null && old != path) await repo.removeImages([old]);
+    if (old != null && old != path) await _removeHeadFile(old);
     await _reloadHeadClubs();
   }
 
   /// Drops a club (not the current one) from the account.
   Future<void> removeHeadClub(HeadClub link) async {
     final path = await repo.removeHeadClub(link.id);
-    if (path != null) await repo.removeImages([path]);
+    if (path != null) await _removeHeadFile(path);
     await _reloadHeadClubs();
   }
 
@@ -1226,39 +1259,128 @@ class AppState extends ChangeNotifier {
   Future<void> reviewHeadClub(HeadClub link, {required bool approve, String? clubId, String? name, String? note}) =>
       _run(() => repo.reviewHeadClub(link.id, approve: approve, clubId: clubId, name: name, note: note));
 
-  /// Saves the papers of [entry]'s head: [keep] are the stored files still wanted, [add] the
-  /// new ones (replacing a kept file of the same kind). The CCCD is shared by every club of the
-  /// head's account. Files no longer used are deleted.
-  Future<void> saveHeadRecord(
-    HeadRosterEntry entry, {
-    String? headName,
-    required Map<HeadRecordFile, String> keep,
-    Map<HeadRecordFile, PickedFile> add = const {},
-    String? note,
+  /// Master / accountant: the founding decision of a club is right, or not ([note] says why).
+  Future<void> confirmHeadDecision(HeadClub link, {required bool confirm, String? note}) =>
+      _run(() => repo.confirmHeadDecision(link.id, confirm: confirm, note: note));
+
+  /// Short-lived link to a founding decision, a profile paper or a qualification file of a profile.
+  Future<String?> profileFileUrl(String path) => repo.documentUrl(path);
+
+  // ------------------------------------------------------------ club accounts' own profiles
+
+  /// Saves the own profile. [portrait], [papers] and [addFiles] are uploaded first; [draft] holds
+  /// the stored files still wanted. Files the profile no longer uses are deleted.
+  Future<void> saveMyProfile(
+    AccountProfile draft, {
+    PickedImage? portrait,
+    Map<ProfileFile, PickedFile> papers = const {},
+    List<PickedFile> addFiles = const [],
   }) async {
-    final files = {...keep};
-    for (final MapEntry(key: kind, value: file) in add.entries) {
-      files[kind] = await repo.uploadHeadRecordFile(entry.clubId, file);
+    final uploaded = <String>[];
+    Future<String> upload(PickedFile f) async {
+      final path = await repo.uploadProfileFile(f);
+      uploaded.add(path);
+      return path;
     }
-    final List<String> unused;
+
     try {
-      unused = await repo.saveHeadRecord(entry.clubId, headName: headName, files: files, note: note);
+      final portraitPath = portrait == null
+          ? draft.portraitPath
+          : await upload(PickedFile(portrait.bytes, 'chan-dung.${_portraitExtension(portrait.mimeType)}', portrait.mimeType));
+      final files = {...draft.files};
+      for (final MapEntry(key: kind, value: file) in papers.entries) {
+        files[kind] = await upload(file);
+      }
+      final quals = [...draft.qualificationPaths];
+      for (final f in addFiles) {
+        if (quals.length >= AccountProfile.maxQualificationFiles) break;
+        quals.add(await upload(f));
+      }
+      final unused = await repo.saveMyProfile(draft.withFiles(portraitPath: portraitPath, files: files, qualificationPaths: quals));
+      if (unused.isNotEmpty) await repo.removeDocumentFiles(unused).catchError((_) {});
     } catch (_) {
-      // The record was not saved: drop what was just uploaded.
-      await repo.removeDocumentFiles([for (final k in add.keys) ?files[k]]);
+      if (uploaded.isNotEmpty) await repo.removeDocumentFiles(uploaded).catchError((_) {});
       rethrow;
     }
-    await repo.removeDocumentFiles(unused);
+    // the account's name follows the profile
     await refresh();
   }
 
-  /// Clubs whose CCCD is the same as [entry]'s (every club of its Trưởng CLB account).
-  List<HeadRosterEntry> idCardClubsOf(HeadRosterEntry entry) => entry.headUserId == null
-      ? [entry]
-      : [for (final e in headRoster) if (e.headUserId == entry.headUserId) e];
+  /// The documents bucket takes JPEG, PNG and WebP pictures.
+  static String _portraitExtension(String mimeType) => switch (mimeType) {
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        _ => 'jpg',
+      };
 
-  /// Short-lived link to one of the head papers.
-  Future<String?> headRecordUrl(String path) => repo.documentUrl(path);
+  /// Master / accountant: verifies a Trưởng CLB profile, or turns it down with [note].
+  Future<void> reviewProfile(String userId, {required bool approve, String? note}) =>
+      _run(() => repo.reviewProfile(userId, approve: approve, note: note));
+
+  /// The person behind [userId] in the staff's list (null: not a club account).
+  ClubPerson? personById(String? userId) => clubPeople.where((p) => p.userId == userId).firstOrNull;
+
+  /// Club accounts working for [clubId] (the head's account may be on another of its clubs).
+  List<ClubPerson> staffOfClub(String clubId, {bool forHead = false}) => [
+        for (final p in forHead ? myClubStaff : clubPeople)
+          if (p.account.clubId == clubId && !p.isHead) p,
+      ];
+
+  // ------------------------------------------------------------ personal Trưởng CLB codes
+
+  /// Issues a code for the Trưởng CLB [fullName]; returns it to be sent to the person.
+  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) async {
+    final invite = await repo.createHeadInvite(fullName, phone: phone, days: days);
+    headInvites = await repo.headInvites();
+    notifyListeners();
+    return invite;
+  }
+
+  Future<void> renewHeadInvite(String id, {int days = 30}) async {
+    await repo.renewHeadInvite(id, days: days);
+    headInvites = await repo.headInvites();
+    notifyListeners();
+  }
+
+  Future<void> deleteHeadInvite(String id) async {
+    await repo.deleteHeadInvite(id);
+    headInvites = [for (final i in headInvites) if (i.id != id) i];
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ HLV / trợ giảng of a Trưởng CLB
+
+  Future<void> _reloadClubStaff() async {
+    myClubStaff = await repo.myClubStaff();
+    notifyListeners();
+  }
+
+  /// The Trưởng CLB creates the HLV or trợ giảng account of [clubId].
+  Future<void> createClubStaff({
+    required String clubId,
+    required MemberPosition position,
+    required String username,
+    required String password,
+    required String fullName,
+    required String phone,
+  }) async {
+    await repo.createClubStaff(
+      clubId: clubId,
+      position: position,
+      username: username,
+      password: password,
+      fullName: fullName,
+      phone: phone,
+    );
+    await _reloadClubStaff();
+  }
+
+  Future<void> resetClubStaffPassword(String userId, String password) => repo.resetClubStaffPassword(userId, password);
+
+  Future<void> removeClubStaff(String userId) async {
+    await repo.removeClubStaff(userId);
+    await _reloadClubStaff();
+  }
 
   // ------------------------------------------------------------ "Quản lý" of VIP clubs
 

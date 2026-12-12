@@ -2,11 +2,13 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
+import 'package:presentation/widgets/person_profile.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// "Xác thực Trưởng CLB": clubs that Trưởng CLB accounts typed in, waiting for a master or the
-/// accountant (kế toán), and every account that heads several clubs. The president only views.
+/// "Xác thực Trưởng CLB": Trưởng CLB profiles, typed-in clubs and founding decisions waiting for
+/// a master or the accountant (kế toán). The president and the tổng thư ký only view.
 class HeadClubsAdmin extends StatelessWidget {
   const HeadClubsAdmin({super.key});
 
@@ -15,51 +17,271 @@ class HeadClubsAdmin extends StatelessWidget {
     final state = AppScope.of(context);
     final all = state.headClubRequests;
     final pending = [for (final h in all) if (h.pending) h];
+    final decisions = [for (final h in all) if (h.approved && h.decisionPath != null && !h.decisionConfirmed) h];
+    final profiles = [for (final p in state.clubPeople) if (p.isHead && p.profileState == ProfileState.pending) p];
     final byUser = <String, List<HeadClub>>{};
     for (final h in all) {
       byUser.putIfAbsent(h.userId ?? '', () => []).add(h);
     }
-    final multi = [for (final links in byUser.values) if (links.length > 1) links]
-      ..sort((a, b) => compareVi(a.first.fullName ?? '', b.first.fullName ?? ''));
+    final review = state.canReviewHeadClubs;
+    Widget section(String title, String note, List<Widget> cards, String empty) => AppPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppSectionHeader(title: title, note: note),
+            if (cards.isEmpty)
+              Padding(padding: const EdgeInsets.only(top: 8), child: Text(empty, style: AppTextStyle.muted))
+            else
+              ...cards,
+          ]),
+        );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      AppPanel(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AppSectionHeader(
-            title: 'Chờ xác thực (${pending.length})',
-            note: state.canReviewHeadClubs
-                ? 'Trưởng CLB khai báo thêm câu lạc bộ kèm ảnh quyết định thành lập. Xem ảnh rồi gắn vào câu lạc bộ có sẵn '
-                    'hoặc tạo câu lạc bộ mới; câu lạc bộ chỉ dùng được sau khi xác thực.'
-                : 'Chế độ chỉ xem: Master hoặc Kế toán xác thực.',
-          ),
-          if (pending.isEmpty)
-            const AppEmptyState(
-              icon: Icons.verified_user_outlined,
-              title: 'Không có đề nghị nào',
-              message: 'Đề nghị mới hiện ở đây và trong chuông thông báo của Master và Kế toán.',
-            )
-          else
-            for (final h in pending) _PendingCard(link: h, others: byUser[h.userId ?? ''] ?? const []),
-        ]),
+      section(
+        'Hồ sơ Trưởng CLB chờ xác thực (${profiles.length})',
+        review
+            ? 'Đối chiếu CCCD, đơn và quyết định thành lập với thông tin khai báo. Hồ sơ được xác thực thì Trưởng CLB thêm '
+                'được câu lạc bộ.'
+            : 'Chế độ chỉ xem: Master hoặc Kế toán xác thực.',
+        [for (final p in profiles) _ProfileCard(person: p)],
+        'Không có hồ sơ nào chờ xác thực.',
       ),
       const SizedBox(height: 18),
-      AppPanel(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AppSectionHeader(
-            title: 'Trưởng CLB nhiều câu lạc bộ',
-            note: '${multi.length} tài khoản. Mỗi tài khoản làm việc với một câu lạc bộ tại một thời điểm và tự chuyển giữa '
-                'các câu lạc bộ đã xác thực.',
-          ),
-          if (multi.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('Chưa có tài khoản nào khai báo từ 2 câu lạc bộ.', style: AppTextStyle.muted),
-            )
-          else
-            for (final links in multi) _AccountCard(links: links),
-        ]),
+      section(
+        'Câu lạc bộ chờ xác thực (${pending.length})',
+        'Trưởng CLB khai báo câu lạc bộ kèm quyết định thành lập. Xem quyết định rồi gắn vào câu lạc bộ có sẵn hoặc tạo câu '
+            'lạc bộ mới; xác thực cũng là xác nhận quyết định thành lập.',
+        [for (final h in pending) _PendingCard(link: h, others: byUser[h.userId ?? ''] ?? const [])],
+        'Không có câu lạc bộ nào chờ xác thực.',
+      ),
+      const SizedBox(height: 18),
+      section(
+        'Quyết định thành lập chờ xác nhận (${decisions.length})',
+        'Câu lạc bộ đã xác thực nhưng quyết định thành lập chưa được đối chiếu, hoặc Trưởng CLB vừa gửi quyết định mới.',
+        [for (final h in decisions) _DecisionCard(link: h)],
+        'Không có quyết định nào chờ xác nhận.',
       ),
     ]);
   }
+}
+
+/// Card of a Trưởng CLB profile waiting for review: portrait, name, papers, buttons.
+class _ProfileCard extends StatelessWidget {
+  final ClubPerson person;
+
+  const _ProfileCard({required this.person});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final p = person.profile!;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          StorageImage(path: p.portraitPath, width: 54, height: 72, placeholder: '3×4'),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(person.name, style: AppTextStyle.bodyStrong),
+              Text(
+                [if (p.birthYear != null) 'sinh ${p.birthYear}', ?p.phone, 'đăng nhập: ${loginName(person.account.email)}'].join(' · '),
+                style: AppTextStyle.small,
+              ),
+              if (p.updatedAt != null) Text('Gửi lúc ${formatDateTime(p.updatedAt)}', style: AppTextStyle.small),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        ProfilePapers(p, width: 52),
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          AppOutlineButton(
+            label: 'Chi tiết',
+            icon: Icons.badge_outlined,
+            compact: true,
+            onPressed: () => showPersonProfileDialog(context, person),
+          ),
+          if (state.canReviewHeadClubs) ...[
+            AppOutlineButton(
+              label: 'Xác thực hồ sơ',
+              icon: Icons.verified_outlined,
+              compact: true,
+              onPressed: () => showProfileReviewDialog(context, person, approve: true),
+            ),
+            AppOutlineButton(
+              label: 'Không xác thực',
+              compact: true,
+              danger: true,
+              onPressed: () => showProfileReviewDialog(context, person, approve: false),
+            ),
+          ],
+        ]),
+      ]),
+    );
+  }
+}
+
+/// An approved club whose founding decision waits for a check.
+class _DecisionCard extends StatelessWidget {
+  final HeadClub link;
+
+  const _DecisionCard({required this.link});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        HeadDecisionThumb(link, width: 60),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(link.clubName, style: AppTextStyle.bodyStrong),
+            _accountLines(state, link),
+            HeadDecisionLine(link),
+            if (state.canReviewHeadClubs) ...[
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                AppOutlineButton(
+                  label: 'Xác nhận QĐ',
+                  icon: Icons.verified_outlined,
+                  compact: true,
+                  onPressed: () => showDecisionReviewDialog(context, link, confirm: true),
+                ),
+                AppOutlineButton(
+                  label: 'QĐ không đúng',
+                  compact: true,
+                  danger: true,
+                  onPressed: () => showDecisionReviewDialog(context, link, confirm: false),
+                ),
+              ]),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Master / kế toán: approve a typed-in club (link it to a club or create it).
+Future<void> showApproveHeadClubDialog(BuildContext context, HeadClub link) =>
+    showDialog(context: context, builder: (_) => _ApproveDialog(link: link));
+
+/// Master / kế toán: reject a typed-in club with a reason.
+Future<void> showRejectHeadClubDialog(BuildContext context, HeadClub link) =>
+    showDialog(context: context, builder: (_) => _RejectDialog(link: link));
+
+/// Master / kế toán: verify a Trưởng CLB profile, or turn it down with a reason the person sees.
+Future<void> showProfileReviewDialog(BuildContext context, ClubPerson person, {required bool approve}) => showDialog(
+      context: context,
+      builder: (_) => _NoteActionDialog(
+        title: approve ? 'Xác thực hồ sơ Trưởng CLB' : 'Không xác thực hồ sơ',
+        subtitle: approve
+            ? '${person.name}: đã đối chiếu CCCD, đơn và quyết định thành lập. Sau khi xác thực, Trưởng CLB thêm được câu lạc bộ.'
+            : '${person.name} thấy lý do, sửa hồ sơ và gửi lại.',
+        action: approve ? 'Xác thực' : 'Không xác thực',
+        noteRequired: !approve,
+        hint: approve ? null : 'VD: ảnh CCCD bị mờ, quyết định không đúng tên',
+        run: (note) => AppScope.read(context).reviewProfile(person.userId, approve: approve, note: note),
+        success: approve ? 'Đã xác thực hồ sơ ${person.name}.' : 'Đã gửi lý do cho ${person.name}.',
+      ),
+    );
+
+/// Master / kế toán: the founding decision of an approved club is right, or not.
+Future<void> showDecisionReviewDialog(BuildContext context, HeadClub link, {required bool confirm}) => showDialog(
+      context: context,
+      builder: (_) => _NoteActionDialog(
+        title: confirm ? 'Xác nhận quyết định thành lập' : 'Quyết định thành lập không đúng',
+        subtitle: confirm
+            ? '${link.clubName}: quyết định thành lập khớp với câu lạc bộ.'
+            : '${link.clubName}: Trưởng CLB ${link.fullName ?? ''} thấy lý do và gửi lại quyết định.',
+        action: confirm ? 'Xác nhận' : 'Gửi lý do',
+        noteRequired: !confirm,
+        hint: confirm ? null : 'VD: quyết định của câu lạc bộ khác, ảnh bị mờ',
+        run: (note) => AppScope.read(context).confirmHeadDecision(link, confirm: confirm, note: note),
+        success: confirm ? 'Đã xác nhận quyết định thành lập ${link.clubName}.' : 'Đã gửi lý do cho Trưởng CLB.',
+      ),
+    );
+
+/// Confirms an action with an optional (or required) note.
+class _NoteActionDialog extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final String action;
+  final bool noteRequired;
+  final String? hint;
+  final Future<void> Function(String? note) run;
+  final String success;
+
+  const _NoteActionDialog({
+    required this.title,
+    required this.subtitle,
+    required this.action,
+    required this.noteRequired,
+    required this.run,
+    required this.success,
+    this.hint,
+  });
+
+  @override
+  State<_NoteActionDialog> createState() => _NoteActionDialogState();
+}
+
+class _NoteActionDialogState extends State<_NoteActionDialog> {
+  final _note = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final note = _note.text.trim();
+    if (widget.noteRequired && note.isEmpty) {
+      setState(() => _error = 'Vui lòng ghi lý do.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.run(note.isEmpty ? null : note);
+      messenger.showSnackBar(SnackBar(content: Text(widget.success)));
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        title: widget.title,
+        subtitle: widget.subtitle,
+        maxWidth: 520,
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppTextField(
+            label: widget.noteRequired ? 'Lý do *' : 'Ghi chú (không bắt buộc)',
+            controller: _note,
+            maxLength: 500,
+            hint: widget.hint,
+          ),
+          if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
+        ]),
+        actions: [
+          AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
+          AppButton(label: widget.action, loading: _saving, onPressed: _saving ? null : _save),
+        ],
+      );
 }
 
 /// Who asked: name, login, phone and the club the account works on.
@@ -124,47 +346,6 @@ class _PendingCard extends StatelessWidget {
               : info,
         ),
         if (!phone && actions != null) ...[const SizedBox(width: 12), actions],
-      ]),
-    );
-  }
-}
-
-class _AccountCard extends StatelessWidget {
-  final List<HeadClub> links;
-
-  const _AccountCard({required this.links});
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(links.first.fullName ?? '', style: AppTextStyle.bodyStrong),
-        _accountLines(state, links.first),
-        const SizedBox(height: 8),
-        Wrap(spacing: 10, runSpacing: 10, children: [
-          for (final h in links)
-            Container(
-              width: 230,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: UIColor.surfaceSoft, borderRadius: BorderRadius.circular(8)),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                HeadDecisionThumb(h, width: 40),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(h.clubName, style: AppTextStyle.label),
-                    const SizedBox(height: 4),
-                    HeadClubStatusPill(h),
-                    if (h.reviewNote != null) Text(h.reviewNote!, style: AppTextStyle.small),
-                  ]),
-                ),
-              ]),
-            ),
-        ]),
       ]),
     );
   }

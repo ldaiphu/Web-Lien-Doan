@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
 import 'package:data/src/club_management.dart';
+import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
@@ -24,7 +25,22 @@ class SessionInfo {
   /// The one tournament a thư ký giải account works on (null: every tournament).
   final String? staffTournamentId;
 
-  const SessionInfo({required this.role, this.club, this.email, this.staffRole, this.staffTournamentId});
+  /// A Trưởng CLB account with no verified club yet ([club] is null): it fills its profile,
+  /// waits for the federation, then adds its clubs.
+  final bool clubless;
+
+  /// Name of a [clubless] account.
+  final String? memberName;
+
+  const SessionInfo({
+    required this.role,
+    this.club,
+    this.email,
+    this.staffRole,
+    this.staffTournamentId,
+    this.clubless = false,
+    this.memberName,
+  });
 
   static const none = SessionInfo(role: SessionRole.none);
 }
@@ -322,17 +338,55 @@ abstract class LienDoanRepository {
   /// Approves a typed-in club, linked to [clubId] or created as [name], or rejects it with [note].
   Future<void> reviewHeadClub(String linkId, {required bool approve, String? clubId, String? name, String? note});
 
-  /// Every club with its head and the federation's papers (masters, chủ tịch, tổng thư ký, kế toán).
-  Future<List<HeadRosterEntry>> headRoster();
+  /// Confirms a club's founding decision, or turns it down with [note] (masters, kế toán).
+  Future<void> confirmHeadDecision(String linkId, {required bool confirm, String? note});
 
-  /// Uploads one paper of [clubId]'s head; returns its path in the documents bucket.
-  Future<String> uploadHeadRecordFile(String clubId, PickedFile file);
+  // Club accounts' own profiles, the personal Trưởng CLB codes and the HLV / trợ giảng accounts
+  // a Trưởng CLB creates (request of 2026-12-12)
 
-  /// Saves the papers of [clubId]'s head (masters, tổng thư ký, kế toán). The CCCD goes to the
-  /// club's Trưởng CLB account when it has one, shared by all its clubs. Returns the files no
-  /// longer used.
-  Future<List<String>> saveHeadRecord(String clubId,
-      {String? headName, required Map<HeadRecordFile, String> files, String? note});
+  /// The signed-in club account's profile (null until it was sent).
+  Future<AccountProfile?> myProfile();
+
+  /// Uploads a file of the own profile (portrait, CCCD, papers, qualification files, decisions)
+  /// into `documents/profiles/<user id>/`; returns its path.
+  Future<String> uploadProfileFile(PickedFile file);
+
+  /// Saves the own profile. A Trưởng CLB's goes back to the federation when its name, birth year
+  /// or papers change. Returns the files no longer used.
+  Future<List<String>> saveMyProfile(AccountProfile profile);
+
+  /// Every club account with its profile (masters, chủ tịch, kế toán, tổng thư ký).
+  Future<List<ClubPerson>> clubPeople();
+
+  /// Verifies a Trưởng CLB profile, or turns it down with [note] (masters, kế toán).
+  Future<void> reviewProfile(String userId, {required bool approve, String? note});
+
+  /// Personal Trưởng CLB codes (masters and kế toán issue them, the chủ tịch views them).
+  Future<List<HeadInvite>> headInvites();
+
+  /// Issues a code for the Trưởng CLB [fullName], valid [days] days.
+  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30});
+  Future<void> renewHeadInvite(String id, {int days = 30});
+  Future<void> deleteHeadInvite(String id);
+
+  /// HLV and trợ giảng accounts of the signed-in Trưởng CLB's clubs, with their profiles.
+  Future<List<ClubPerson>> myClubStaff();
+
+  /// A Trưởng CLB creates the HLV or trợ giảng account of one of its verified clubs.
+  Future<void> createClubStaff({
+    required String clubId,
+    required MemberPosition position,
+    required String username,
+    required String password,
+    required String fullName,
+    required String phone,
+  });
+
+  /// A Trưởng CLB sets a new password for one of its HLV / trợ giảng accounts.
+  Future<void> resetClubStaffPassword(String userId, String password);
+
+  /// A Trưởng CLB deletes one of its HLV / trợ giảng accounts (the username becomes free).
+  Future<void> removeClubStaff(String userId);
 
   // "Quản lý" of VIP clubs: attendance (masters, every full account of the club) and tuition
   // (masters, the Trưởng CLB)
@@ -424,6 +478,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       if (member is Map) {
         final c = member.cast<String, dynamic>();
         if (c['active'] != true) return SessionInfo.none;
+        // A Trưởng CLB whose first club is not verified yet
+        if (c['club_id'] == null) {
+          return SessionInfo(role: SessionRole.club, email: user.email, clubless: true, memberName: c['full_name'] as String?);
+        }
         final full = (c['scope'] ?? 'full') == 'full';
         return SessionInfo(
           role: SessionRole.club,
@@ -501,7 +559,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           'tournament_id': ?tournamentId,
           'unit_name': ?unitName?.trim(),
         });
-        return (res.data as Map)['club_name'] as String;
+        // empty for a Trưởng CLB code: the account has no club yet
+        return (res.data as Map)['club_name'] as String? ?? '';
       });
 
   @override
@@ -779,17 +838,24 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       }
     }
     if (missing.isEmpty) return result;
-    try {
-      final signed = await _db.storage.from(bucket).createSignedUrlsResult(missing, _urlTtl.inSeconds);
-      final expiry = now.add(_urlTtl - const Duration(minutes: 5));
-      for (final s in signed) {
-        if (s case SignedUrlSuccess(:final path, :final signedUrl)) {
-          result[path] = signedUrl;
-          _urlCache[path] = (signedUrl, expiry);
+    // Portraits of club accounts' own profiles live with their papers in the documents bucket.
+    final groups = <String, List<String>>{};
+    for (final p in missing) {
+      groups.putIfAbsent(isProfileDocumentPath(p) ? documentsBucket : bucket, () => []).add(p);
+    }
+    for (final MapEntry(key: from, value: paths) in groups.entries) {
+      try {
+        final signed = await _db.storage.from(from).createSignedUrlsResult(paths, _urlTtl.inSeconds);
+        final expiry = now.add(_urlTtl - const Duration(minutes: 5));
+        for (final s in signed) {
+          if (s case SignedUrlSuccess(:final path, :final signedUrl)) {
+            result[path] = signedUrl;
+            _urlCache[path] = (signedUrl, expiry);
+          }
         }
+      } catch (_) {
+        // Images are optional; the UI shows a placeholder.
       }
-    } catch (_) {
-      // Images are optional; the UI shows a placeholder.
     }
     return result;
   }
@@ -1359,29 +1425,95 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           }));
 
   @override
-  Future<List<HeadRosterEntry>> headRoster() => _guard(() async {
-        final rows = await _db.rpc('club_head_roster') as List;
-        return rows.cast<Map<String, dynamic>>().map(HeadRosterEntry.fromJson).toList();
+  Future<void> confirmHeadDecision(String linkId, {required bool confirm, String? note}) => _guard(() =>
+      _db.rpc('confirm_head_decision', params: {'p_link': linkId, 'p_confirm': confirm, 'p_note': note?.trim()}));
+
+  // ------------------------------------------------------------ club accounts' own profiles
+
+  @override
+  Future<AccountProfile?> myProfile() => _guard(() async {
+        final user = _db.auth.currentUser;
+        if (user == null) return null;
+        final row = await _db.from('account_profiles').select().eq('user_id', user.id).maybeSingle();
+        return row == null ? null : AccountProfile.fromJson(row);
       });
 
   @override
-  Future<String> uploadHeadRecordFile(String clubId, PickedFile file) => _uploadDocumentFile('head-records/$clubId', file);
+  Future<String> uploadProfileFile(PickedFile file) async {
+    final user = _db.auth.currentUser;
+    if (user == null) throw const AppException('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    // documents/profiles/<user id>/ (storage policy documents_profiles_insert)
+    return _uploadDocumentFile('profiles/${user.id}', file);
+  }
 
   @override
-  Future<List<String>> saveHeadRecord(String clubId,
-          {String? headName, required Map<HeadRecordFile, String> files, String? note}) =>
-      _guard(() async {
-        final dropped = await _db.rpc('save_head_record', params: {
-          'p_club': clubId,
-          'p_head_name': headName?.trim(),
-          'p_id_front': files[HeadRecordFile.idFront],
-          'p_id_back': files[HeadRecordFile.idBack],
-          'p_application': files[HeadRecordFile.application],
-          'p_decision': files[HeadRecordFile.decision],
-          'p_note': note?.trim(),
-        });
-        return [for (final p in (dropped as List?) ?? const []) p as String];
+  Future<List<String>> saveMyProfile(AccountProfile profile) => _guard(() async {
+        final unused = await _db.rpc('save_my_profile', params: {'p_profile': profile.toJson()});
+        return [for (final p in (unused as List?) ?? const []) p as String];
       });
+
+  @override
+  Future<List<ClubPerson>> clubPeople() => _guard(() async {
+        final rows = await _db.rpc('club_people') as List;
+        return rows.cast<Map<String, dynamic>>().map(ClubPerson.fromJson).toList();
+      });
+
+  @override
+  Future<void> reviewProfile(String userId, {required bool approve, String? note}) => _guard(() =>
+      _db.rpc('review_account_profile', params: {'p_user': userId, 'p_approve': approve, 'p_note': note?.trim()}));
+
+  @override
+  Future<List<HeadInvite>> headInvites() => _guard(() async {
+        final rows = await _db.rpc('head_invites_list') as List;
+        return rows.cast<Map<String, dynamic>>().map(HeadInvite.fromJson).toList();
+      });
+
+  @override
+  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) => _guard(() async {
+        final row = await _db.rpc('create_head_invite', params: {'p_name': fullName.trim(), 'p_phone': phone?.trim(), 'p_days': days});
+        return HeadInvite.fromJson((row as Map).cast<String, dynamic>());
+      });
+
+  @override
+  Future<void> renewHeadInvite(String id, {int days = 30}) =>
+      _guard(() => _db.rpc('renew_head_invite', params: {'p_id': id, 'p_days': days}));
+
+  @override
+  Future<void> deleteHeadInvite(String id) => _guard(() => _db.rpc('delete_head_invite', params: {'p_id': id}));
+
+  @override
+  Future<List<ClubPerson>> myClubStaff() => _guard(() async {
+        final rows = await _db.rpc('my_club_staff') as List;
+        return rows.cast<Map<String, dynamic>>().map(ClubPerson.fromJson).toList();
+      });
+
+  Future<void> _clubStaff(Map<String, dynamic> body) => _guard(() => _db.functions.invoke('club-staff', body: body));
+
+  @override
+  Future<void> createClubStaff({
+    required String clubId,
+    required MemberPosition position,
+    required String username,
+    required String password,
+    required String fullName,
+    required String phone,
+  }) =>
+      _clubStaff({
+        'action': 'create',
+        'club_id': clubId,
+        'position': position.value,
+        'username': username.trim().toLowerCase(),
+        'password': password,
+        'full_name': fullName.trim(),
+        'phone': phone.trim(),
+      });
+
+  @override
+  Future<void> resetClubStaffPassword(String userId, String password) =>
+      _clubStaff({'action': 'reset_password', 'user_id': userId, 'password': password});
+
+  @override
+  Future<void> removeClubStaff(String userId) => _clubStaff({'action': 'remove', 'user_id': userId});
 
   // ------------------------------------------------------------ club management (VIP)
 

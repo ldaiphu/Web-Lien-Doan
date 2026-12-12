@@ -1,138 +1,139 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
-import 'package:presentation/widgets/athlete_widgets.dart';
+import 'package:presentation/utils/contact.dart';
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/person_profile.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Most clubs a Trưởng CLB may send for review at once (the server allows 10 pending).
-const kMaxExtraHeadClubs = 10;
+/// Papers sent to the federation: PDF or a picture, at most 10 MB (documents bucket).
+const kPaperAccept = '.pdf,.jpg,.jpeg,.png,.webp';
+const kPictureAccept = '.jpg,.jpeg,.png,.webp';
+const kPaperMaxBytes = 10 * 1024 * 1024;
 
-/// A club typed in by a Trưởng CLB, with the photo of its founding decision.
-class HeadClubDraft {
-  final name = TextEditingController();
-  PickedImage? decision;
-
-  void dispose() => name.dispose();
-}
-
-/// Checks the sign-up / "Thêm câu lạc bộ" drafts; returns the first problem.
-String? headClubDraftsProblem(List<HeadClubDraft> drafts) {
-  final seen = <String>{};
-  for (final d in drafts) {
-    final name = d.name.text.trim();
-    if (name.length < 2 || name.length > 120) return 'Nhập tên cho từng câu lạc bộ thêm (2–120 ký tự).';
-    if (!seen.add(name.toLowerCase())) return 'Câu lạc bộ "$name" bị nhập trùng.';
-    if (d.decision == null) return 'Tải ảnh quyết định thành lập cho câu lạc bộ "$name".';
-  }
-  return null;
-}
-
-/// Founding decision of a club, A4 portrait, shown small.
-class _DecisionField extends StatelessWidget {
+/// One paper of a profile or of a club (CCCD, application, founding decision): a stored file,
+/// or a new one picked from the device or taken with the camera.
+class PaperPickField extends StatelessWidget {
   final String label;
-  final PickedImage? picked;
-  final ValueChanged<PickedImage> onPicked;
-  final VoidCallback onRemove;
+  final String? existingPath;
+  final PickedFile? picked;
 
-  const _DecisionField({required this.label, required this.picked, required this.onPicked, required this.onRemove});
+  /// Only a picture (the CCCD); otherwise a PDF is taken too.
+  final bool imageOnly;
+  final CameraGuide camera;
+  final ValueChanged<PickedFile> onPicked;
 
-  @override
-  Widget build(BuildContext context) => ImagePickField(
-        label: label,
-        frameText: 'A4 dọc',
-        width: 84,
-        height: 119,
-        fit: BoxFit.contain,
-        picked: picked,
-        existingPath: null,
-        onPicked: onPicked,
-        onRemove: onRemove,
-        camera: CameraGuide.documentPortrait,
-      );
-}
+  /// Drops the file just picked (the stored one stays).
+  final VoidCallback onClear;
 
-/// Sign-up of a Trưởng CLB: the founding decision of the club whose code was entered, then
-/// any other clubs the person heads (name + decision each). The club of the code works at
-/// once; from the second club on, a master or the accountant checks each one first.
-class HeadClubsSignUpFields extends StatelessWidget {
-  final PickedImage? decision;
-  final ValueChanged<PickedImage?> onDecision;
-  final List<HeadClubDraft> others;
-  final VoidCallback onAdd;
-  final ValueChanged<HeadClubDraft> onRemove;
-
-  /// Rebuilds the form after a photo was picked for one of [others].
-  final VoidCallback onChanged;
-
-  const HeadClubsSignUpFields({
+  const PaperPickField({
     super.key,
-    required this.decision,
-    required this.onDecision,
-    required this.others,
-    required this.onAdd,
-    required this.onRemove,
-    required this.onChanged,
+    required this.label,
+    required this.existingPath,
+    required this.picked,
+    required this.onPicked,
+    required this.onClear,
+    this.imageOnly = false,
+    this.camera = CameraGuide.documentPortrait,
   });
 
+  static String _ext(String mimeType) => switch (mimeType) {
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        _ => 'jpg',
+      };
+
+  Future<void> _photo(BuildContext context) async {
+    final img = await takePhoto(context, camera);
+    if (img == null || !context.mounted) return;
+    onPicked(PickedFile(img.bytes, 'anh-chup.${_ext(img.mimeType)}', img.mimeType));
+  }
+
+  Future<void> _file(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final f = await pickFile(accept: imageOnly ? kPictureAccept : kPaperAccept, maxBytes: kPaperMaxBytes);
+      if (f == null) return;
+      final ext = f.name.split('.').last.toLowerCase();
+      final ok = imageOnly ? kPictureAccept.contains('.$ext') : kPaperAccept.contains('.$ext');
+      if (!ok || !f.name.contains('.')) {
+        messenger.showSnackBar(SnackBar(
+          content: Text(imageOnly ? 'Chọn ảnh JPG, PNG hoặc WebP.' : 'Chọn tệp PDF hoặc ảnh JPG, PNG, WebP.'),
+          backgroundColor: UIColor.redText,
+        ));
+        return;
+      }
+      onPicked(f);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Câu lạc bộ do bạn làm Trưởng CLB', style: AppTextStyle.label),
-        const SizedBox(height: 4),
-        Text(
-          'Câu lạc bộ theo mã ở trên dùng được ngay. Nếu bạn là Trưởng CLB của nhiều câu lạc bộ, thêm từng câu lạc bộ '
-          'kèm ảnh quyết định thành lập: từ câu lạc bộ thứ 2, Master hoặc Kế toán liên đoàn xác thực trước khi dùng.',
-          style: AppTextStyle.small,
+  Widget build(BuildContext context) {
+    const w = 64.0, h = 88.0;
+    final p = picked;
+    final Widget preview;
+    if (p != null && p.mimeType.startsWith('image/')) {
+      preview = ClipRRect(
+        borderRadius: BorderRadius.circular(5),
+        child: ColoredBox(color: UIColor.iconBg, child: Image.memory(p.bytes, width: w, height: h, fit: BoxFit.contain)),
+      );
+    } else if (p != null) {
+      preview = Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          color: UIColor.redSoft,
+          border: Border.all(color: UIColor.redLine),
+          borderRadius: BorderRadius.circular(5),
         ),
-        const SizedBox(height: 10),
-        _DecisionField(
-          label: 'Quyết định thành lập CLB theo mã *',
-          picked: decision,
-          onPicked: onDecision,
-          onRemove: () => onDecision(null),
-        ),
-        for (final (i, d) in others.indexed) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(10)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: AppTextField(label: 'Tên câu lạc bộ ${i + 2} *', controller: d.name, maxLength: 120)),
-                const SizedBox(width: 6),
-                Padding(
-                  padding: const EdgeInsets.only(top: 22),
-                  child: AppIconButton(icon: Icons.close_rounded, tooltip: 'Bỏ câu lạc bộ này', onPressed: () => onRemove(d)),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              _DecisionField(
-                label: 'Quyết định thành lập CLB ${i + 2} *',
-                picked: d.decision,
-                onPicked: (img) {
-                  d.decision = img;
-                  onChanged();
-                },
-                onRemove: () {
-                  d.decision = null;
-                  onChanged();
-                },
+        child: const Icon(Icons.picture_as_pdf_outlined, color: UIColor.red),
+      );
+    } else {
+      preview = ProfileFileThumb(path: existingPath, title: label, width: w, height: h);
+    }
+    final has = p != null || existingPath != null;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: UIColor.surfaceSoft,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: UIColor.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: AppTextStyle.label),
+        const SizedBox(height: 8),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          preview,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(spacing: 6, runSpacing: 6, children: [
+              AppOutlineButton(
+                label: has ? 'Chụp lại' : 'Chụp ảnh',
+                icon: Icons.photo_camera_outlined,
+                compact: true,
+                onPressed: () => _photo(context),
               ),
+              AppOutlineButton(
+                label: imageOnly ? 'Chọn ảnh' : 'Chọn tệp',
+                icon: Icons.upload_outlined,
+                compact: true,
+                onPressed: () => _file(context),
+              ),
+              if (p != null) AppOutlineButton(label: 'Bỏ tệp mới', danger: true, compact: true, onPressed: onClear),
             ]),
           ),
+        ]),
+        if (p != null) ...[
+          const SizedBox(height: 6),
+          Text('Tệp mới: ${p.name}', style: AppTextStyle.small, overflow: TextOverflow.ellipsis),
         ],
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AppOutlineButton(
-            label: 'Thêm câu lạc bộ',
-            icon: Icons.add_rounded,
-            compact: true,
-            onPressed: others.length >= kMaxExtraHeadClubs ? null : onAdd,
-          ),
-        ),
-      ]);
+      ]),
+    );
+  }
 }
 
 /// Status of one club of a Trưởng CLB account.
@@ -148,7 +149,30 @@ class HeadClubStatusPill extends StatelessWidget {
   }
 }
 
-/// Small founding-decision thumbnail that opens the full photo.
+/// Founding-decision line of a club: confirmed or not, a tap opens the paper.
+class HeadDecisionLine extends StatelessWidget {
+  final HeadClub link;
+
+  const HeadDecisionLine(this.link, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final path = link.decisionPath;
+    final color = link.decisionConfirmed ? UIColor.success : (path == null ? UIColor.redText : UIColor.warning);
+    final text = Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(link.decisionConfirmed ? Icons.verified_outlined : Icons.description_outlined, size: 16, color: color),
+      const SizedBox(width: 6),
+      Flexible(child: Text(link.decisionLabel, style: AppTextStyle.small.copyWith(color: color))),
+    ]);
+    if (path == null) return text;
+    return InkWell(
+      onTap: () => openProfileFile(context, path, 'Quyết định thành lập ${link.clubName}'),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: text),
+    );
+  }
+}
+
+/// Small founding-decision thumbnail that opens the whole paper.
 class HeadDecisionThumb extends StatelessWidget {
   final HeadClub link;
   final double width;
@@ -156,29 +180,125 @@ class HeadDecisionThumb extends StatelessWidget {
   const HeadDecisionThumb(this.link, {super.key, this.width = 48});
 
   @override
-  Widget build(BuildContext context) {
-    final height = width * 297 / 210;
-    final path = link.decisionPath;
-    final image = StorageImage(path: path, width: width, height: height, fit: BoxFit.contain, placeholder: 'QĐ');
-    if (path == null) return image;
-    return Tooltip(
-      message: 'Xem quyết định thành lập',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(5),
-        onTap: () => showImageViewer(context, path, 'Quyết định thành lập ${link.clubName}'),
-        child: image,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ProfileFileThumb(
+        path: link.decisionPath,
+        title: 'Quyết định thành lập ${link.clubName}',
+        width: width,
+        height: width * 297 / 210,
+      );
 }
 
-/// "Câu lạc bộ của tôi" for a Trưởng CLB: switch club, decision photos, add a club.
+/// "Câu lạc bộ của tôi" for a Trưởng CLB: switch club, founding decisions, HLV and trợ giảng
+/// accounts of each club, add a club.
 Future<void> showMyClubsDialog(BuildContext context) =>
     showDialog(context: context, builder: (_) => const _MyClubsDialog());
 
 /// "Thêm CLB mới" of the club bar: only the form for one more club (sent for review).
 Future<void> showAddHeadClubDialog(BuildContext context) =>
     showDialog(context: context, builder: (_) => const _MyClubsDialog(addOnly: true));
+
+/// Form for one more club of a Trưởng CLB: its name and founding decision (a new file, or the
+/// decision sent with the profile while no club uses it yet).
+class AddHeadClubForm extends StatefulWidget {
+  /// Called once the club was sent.
+  final VoidCallback? onSent;
+
+  const AddHeadClubForm({super.key, this.onSent});
+
+  @override
+  State<AddHeadClubForm> createState() => _AddHeadClubFormState();
+}
+
+class _AddHeadClubFormState extends State<AddHeadClubForm> {
+  final _name = TextEditingController();
+  PickedFile? _decision;
+  bool _useProfile = true;
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  /// The decision of the profile, while no club of the account uses it.
+  String? _profileDecision(AppState state) {
+    final path = state.myProfile?.files[ProfileFile.decision];
+    if (path == null || state.headClubs.any((h) => h.decisionPath == path)) return null;
+    return path;
+  }
+
+  Future<void> _send() async {
+    final state = AppScope.read(context);
+    final name = _name.text.trim();
+    final fromProfile = _useProfile ? _profileDecision(state) : null;
+    String? problem;
+    if (name.length < 2 || name.length > 120) problem = 'Nhập tên câu lạc bộ (2–120 ký tự).';
+    if (problem == null && fromProfile == null && _decision == null) problem = 'Tải quyết định thành lập của câu lạc bộ.';
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await state.addHeadClub(name, file: fromProfile == null ? _decision : null, existingPath: fromProfile);
+      messenger.showSnackBar(const SnackBar(content: Text('Đã gửi. Câu lạc bộ dùng được sau khi Master hoặc Kế toán xác thực.')));
+      if (!mounted) return;
+      setState(() {
+        _name.clear();
+        _decision = null;
+      });
+      widget.onSent?.call();
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final fromProfile = _profileDecision(state);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Nhập đúng tên câu lạc bộ theo quyết định thành lập của Liên đoàn Karate tỉnh Lâm Đồng.', style: AppTextStyle.small),
+      const SizedBox(height: 10),
+      AppTextField(label: 'Tên câu lạc bộ *', controller: _name, maxLength: 120),
+      const SizedBox(height: 10),
+      if (fromProfile != null) ...[
+        // a plain row: a ListTile would paint under the panel's decoration
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _useProfile = !_useProfile),
+          child: Row(children: [
+            Checkbox(value: _useProfile, onChanged: (v) => setState(() => _useProfile = v ?? false)),
+            Flexible(child: Text('Dùng quyết định thành lập đã gửi trong hồ sơ', style: AppTextStyle.body)),
+          ]),
+        ),
+        const SizedBox(height: 6),
+      ],
+      if (fromProfile == null || !_useProfile)
+        PaperPickField(
+          label: 'Quyết định thành lập CLB * (PDF hoặc ảnh)',
+          existingPath: null,
+          picked: _decision,
+          onPicked: (f) => setState(() => _decision = f),
+          onClear: () => setState(() => _decision = null),
+        ),
+      if (_error != null) ...[const SizedBox(height: 10), AppNotice(_error!, error: true)],
+      const SizedBox(height: 12),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: AppButton(label: 'Gửi xác thực', icon: Icons.send_rounded, loading: _sending, onPressed: _sending ? null : _send),
+      ),
+    ]);
+  }
+}
 
 class _MyClubsDialog extends StatefulWidget {
   /// Only the "add a club" form, closed once sent.
@@ -191,16 +311,8 @@ class _MyClubsDialog extends StatefulWidget {
 }
 
 class _MyClubsDialogState extends State<_MyClubsDialog> {
-  final _draft = HeadClubDraft();
-  bool _sending = false;
   String? _busyId;
   String? _error;
-
-  @override
-  void dispose() {
-    _draft.dispose();
-    super.dispose();
-  }
 
   Future<void> _act(String id, Future<void> Function() action, String success) async {
     setState(() {
@@ -224,9 +336,16 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
   }
 
   Future<void> _changeDecision(HeadClub h) async {
-    final img = await pickImageFile(context);
-    if (img == null || !mounted) return;
-    await _act(h.id, () => AppScope.read(context).setHeadClubDecision(h, img), 'Đã cập nhật ảnh quyết định thành lập.');
+    final messenger = ScaffoldMessenger.of(context);
+    PickedFile? f;
+    try {
+      f = await pickFile(accept: kPaperAccept, maxBytes: kPaperMaxBytes);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));
+    }
+    if (f == null || !mounted) return;
+    final file = f;
+    await _act(h.id, () => AppScope.read(context).setHeadClubDecision(h, file), 'Đã gửi quyết định thành lập mới, chờ liên đoàn xác nhận.');
   }
 
   Future<void> _remove(HeadClub h) async {
@@ -240,37 +359,63 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
     await _act(h.id, () => AppScope.read(context).removeHeadClub(h), 'Đã bỏ ${h.clubName} khỏi tài khoản.');
   }
 
-  Future<void> _send() async {
-    final problem = headClubDraftsProblem([_draft]);
-    if (problem != null) {
-      setState(() => _error = problem);
-      return;
+  Widget _staffLine(HeadClub h, MemberPosition position, List<ClubPerson> staff) {
+    final person = staff.where((p) => p.position == position).firstOrNull;
+    final label = position == MemberPosition.coach ? 'HLV' : 'Trợ giảng';
+    if (person == null) {
+      return Row(children: [
+        Expanded(child: Text('$label: chưa có tài khoản', style: AppTextStyle.small)),
+        AppOutlineButton(
+          label: 'Tạo tài khoản $label',
+          icon: Icons.person_add_alt_1_outlined,
+          compact: true,
+          onPressed: _busyId == null ? () => showClubStaffDialog(context, clubId: h.clubId!, clubName: h.clubName, position: position) : null,
+        ),
+      ]);
     }
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await AppScope.read(context).addHeadClub(_draft.name.text.trim(), _draft.decision!);
-      messenger.showSnackBar(const SnackBar(content: Text('Đã gửi. Câu lạc bộ dùng được sau khi Master hoặc Kế toán xác thực.')));
-      if (mounted && widget.addOnly) {
-        Navigator.of(context).pop();
-      } else if (mounted) {
-        setState(() {
-          _draft.name.clear();
-          _draft.decision = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = AppException.from(e).message);
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
+    return Row(children: [
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$label: ${person.name}', style: AppTextStyle.bodyStrong),
+          Text(
+            [loginName(person.account.email), if (person.profileState == ProfileState.missing) 'chưa điền hồ sơ', if (!person.account.active) 'đã khóa']
+                .join(' · '),
+            style: AppTextStyle.small,
+          ),
+        ]),
+      ),
+      AppIconButton(
+        icon: Icons.badge_outlined,
+        tooltip: 'Xem hồ sơ',
+        onPressed: person.profile == null ? null : () => showPersonProfileDialog(context, person),
+      ),
+      AppIconButton(
+        icon: Icons.key_rounded,
+        tooltip: 'Đặt lại mật khẩu',
+        onPressed: _busyId == null ? () => showClubStaffPasswordDialog(context, person) : null,
+      ),
+      AppIconButton(
+        icon: Icons.person_remove_outlined,
+        tooltip: 'Gỡ tài khoản',
+        onPressed: _busyId == null ? () => _removeStaff(person) : null,
+      ),
+    ]);
   }
 
-  Widget _row(HeadClub h) {
+  Future<void> _removeStaff(ClubPerson p) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Gỡ tài khoản',
+      message: 'Gỡ tài khoản ${p.position.label} ${p.name}? Tài khoản và hồ sơ của người này bị xóa, không khôi phục được.',
+      confirmLabel: 'Gỡ',
+    );
+    if (!ok || !mounted) return;
+    await _act(p.userId, () => AppScope.read(context).removeClubStaff(p.userId), 'Đã gỡ tài khoản ${p.name}.');
+  }
+
+  Widget _row(AppState state, HeadClub h) {
     final busy = _busyId == h.id;
+    final staff = h.clubId == null ? const <ClubPerson>[] : state.staffOfClub(h.clubId!, forHead: true);
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.all(10),
@@ -288,7 +433,7 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
               Text(h.clubName, style: AppTextStyle.bodyStrong),
               HeadClubStatusPill(h),
             ]),
-            if (h.decisionPath == null) Text('Chưa có ảnh quyết định thành lập.', style: AppTextStyle.small),
+            HeadDecisionLine(h),
             if (h.reviewNote != null) Text('Ghi chú của liên đoàn: ${h.reviewNote}', style: AppTextStyle.small),
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -300,12 +445,13 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
                   loading: busy,
                   onPressed: _busyId == null ? () => _switch(h) : null,
                 ),
-              AppOutlineButton(
-                label: h.decisionPath == null ? 'Tải ảnh QĐ' : 'Đổi ảnh QĐ',
-                icon: Icons.upload_outlined,
-                compact: true,
-                onPressed: _busyId == null ? () => _changeDecision(h) : null,
-              ),
+              if (!h.decisionConfirmed)
+                AppOutlineButton(
+                  label: h.decisionPath == null ? 'Tải QĐ thành lập' : 'Gửi QĐ khác',
+                  icon: Icons.upload_outlined,
+                  compact: true,
+                  onPressed: _busyId == null ? () => _changeDecision(h) : null,
+                ),
               if (!h.isCurrent)
                 AppOutlineButton(
                   label: 'Bỏ',
@@ -314,6 +460,14 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
                   onPressed: _busyId == null ? () => _remove(h) : null,
                 ),
             ]),
+            if (h.approved && h.clubId != null) ...[
+              const SizedBox(height: 10),
+              const Divider(height: 1, color: UIColor.line),
+              const SizedBox(height: 8),
+              _staffLine(h, MemberPosition.coach, staff),
+              const SizedBox(height: 6),
+              _staffLine(h, MemberPosition.assistant, staff),
+            ],
           ]),
         ),
       ]),
@@ -329,36 +483,207 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
       subtitle: addOnly
           ? 'Câu lạc bộ thêm dùng được sau khi Master hoặc Kế toán liên đoàn xác thực; '
               'sau đó chọn câu lạc bộ ở tên câu lạc bộ trên đầu trang.'
-          : 'Tài khoản Trưởng CLB làm việc với một câu lạc bộ tại một thời điểm. '
-              'Câu lạc bộ thêm dùng được sau khi Master hoặc Kế toán liên đoàn xác thực.',
-      maxWidth: 620,
+          : 'Tài khoản Trưởng CLB làm việc với một câu lạc bộ tại một thời điểm. Mỗi câu lạc bộ có 1 tài khoản HLV '
+              'và 1 tài khoản trợ giảng do Trưởng CLB tạo. Câu lạc bộ thêm dùng được sau khi liên đoàn xác thực.',
+      maxWidth: 680,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (!addOnly) ...[
           if (state.headClubs.isEmpty)
             Text('Chưa tải được danh sách câu lạc bộ. Vui lòng thử lại.', style: AppTextStyle.muted)
           else
-            for (final h in state.headClubs) _row(h),
+            for (final h in state.headClubs) _row(state, h),
+          if (_error != null) ...[AppNotice(_error!, error: true), const SizedBox(height: 10)],
           const SizedBox(height: 10),
           Text('Thêm câu lạc bộ', style: AppTextStyle.h3),
+          const SizedBox(height: 4),
         ],
-        const SizedBox(height: 4),
-        Text('Nhập đúng tên câu lạc bộ và chụp rõ quyết định thành lập của Liên đoàn Karate tỉnh Lâm Đồng.',
-            style: AppTextStyle.small),
-        const SizedBox(height: 10),
-        AppTextField(label: 'Tên câu lạc bộ *', controller: _draft.name, maxLength: 120),
-        const SizedBox(height: 12),
-        _DecisionField(
-          label: 'Quyết định thành lập CLB *',
-          picked: _draft.decision,
-          onPicked: (img) => setState(() => _draft.decision = img),
-          onRemove: () => setState(() => _draft.decision = null),
-        ),
-        if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
+        AddHeadClubForm(onSent: addOnly ? () => Navigator.of(context).pop() : null),
       ]),
-      actions: [
-        AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
-        AppButton(label: 'Gửi xác thực', icon: Icons.send_rounded, loading: _sending, onPressed: _sending ? null : _send),
-      ],
+      actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop())],
     );
   }
 }
+
+/// A Trưởng CLB creates the HLV or trợ giảng account of one club (username + password it gives
+/// to the person, who fills the profile at the first sign-in).
+Future<void> showClubStaffDialog(
+  BuildContext context, {
+  required String clubId,
+  required String clubName,
+  required MemberPosition position,
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _ClubStaffDialog(clubId: clubId, clubName: clubName, position: position),
+    );
+
+class _ClubStaffDialog extends StatefulWidget {
+  final String clubId;
+  final String clubName;
+  final MemberPosition position;
+
+  const _ClubStaffDialog({required this.clubId, required this.clubName, required this.position});
+
+  @override
+  State<_ClubStaffDialog> createState() => _ClubStaffDialogState();
+}
+
+class _ClubStaffDialogState extends State<_ClubStaffDialog> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _phone, _username, _password]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _saving = true);
+    final state = AppScope.read(context);
+    final label = widget.position.label;
+    final ok = await runWithFeedback(
+      context,
+      () => state.createClubStaff(
+        clubId: widget.clubId,
+        position: widget.position,
+        username: _username.text.trim().toLowerCase(),
+        password: _password.text,
+        fullName: _name.text.trim(),
+        phone: _phone.text.trim(),
+      ),
+      success: 'Đã tạo tài khoản $label. Gửi tên đăng nhập và mật khẩu cho ${_name.text.trim()}.',
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        title: 'Tạo tài khoản ${widget.position.label}',
+        subtitle: '${widget.clubName}. Người dùng đăng nhập bằng tên đăng nhập và mật khẩu dưới đây, '
+            'rồi điền hồ sơ cá nhân ở lần đăng nhập đầu.',
+        maxWidth: 520,
+        body: Form(
+          key: _form,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppTextField(
+              label: 'Họ và tên *',
+              controller: _name,
+              maxLength: 120,
+              validator: (v) => (v?.trim().length ?? 0) < 2 ? 'Vui lòng nhập họ tên.' : null,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              label: 'Số điện thoại *',
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              maxLength: 20,
+              validator: (v) => phoneNumbers(v ?? '').isEmpty ? 'Số điện thoại chưa đúng (8–12 chữ số).' : null,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              label: 'Tên đăng nhập *',
+              controller: _username,
+              maxLength: 32,
+              hint: 'VD: hlv.nguyenvana',
+              validator: (v) => isValidUsername(v ?? '')
+                  ? null
+                  : 'Tên đăng nhập gồm 3–32 ký tự: chữ không dấu, số, dấu chấm, gạch ngang.',
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              label: 'Mật khẩu *',
+              controller: _password,
+              maxLength: 72,
+              validator: (v) => (v?.length ?? 0) < 8 ? 'Mật khẩu ít nhất 8 ký tự.' : null,
+            ),
+          ]),
+        ),
+        actions: [
+          AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
+          AppButton(label: 'Tạo tài khoản', icon: Icons.check_rounded, loading: _saving, onPressed: _saving ? null : _save),
+        ],
+      );
+}
+
+/// A Trưởng CLB gives an HLV / trợ giảng of its clubs a new password.
+Future<void> showClubStaffPasswordDialog(BuildContext context, ClubPerson person) =>
+    showDialog(context: context, builder: (_) => _StaffPasswordDialog(person: person));
+
+class _StaffPasswordDialog extends StatefulWidget {
+  final ClubPerson person;
+
+  const _StaffPasswordDialog({required this.person});
+
+  @override
+  State<_StaffPasswordDialog> createState() => _StaffPasswordDialogState();
+}
+
+class _StaffPasswordDialogState extends State<_StaffPasswordDialog> {
+  final _password = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_password.text.length < 8) {
+      setState(() => _error = 'Mật khẩu ít nhất 8 ký tự.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final ok = await runWithFeedback(
+      context,
+      () => AppScope.read(context).resetClubStaffPassword(widget.person.userId, _password.text),
+      success: 'Đã đặt mật khẩu mới cho ${widget.person.name}.',
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        title: 'Đặt lại mật khẩu',
+        subtitle: '${widget.person.position.label} ${widget.person.name} · ${loginName(widget.person.account.email)}',
+        maxWidth: 460,
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppTextField(label: 'Mật khẩu mới *', controller: _password, maxLength: 72),
+          if (_error != null) ...[const SizedBox(height: 10), AppNotice(_error!, error: true)],
+        ]),
+        actions: [
+          AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
+          AppButton(label: 'Lưu', icon: Icons.check_rounded, loading: _saving, onPressed: _saving ? null : _save),
+        ],
+      );
+}
+
+/// Read-only profile of a club account in a dialog.
+Future<void> showPersonProfileDialog(BuildContext context, ClubPerson person, {List<Widget> actions = const []}) => showDialog(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: person.name,
+        subtitle: '${person.position.label} · ${person.profileState.label}',
+        maxWidth: 680,
+        body: person.profile == null
+            ? Text('Tài khoản này chưa điền hồ sơ.', style: AppTextStyle.muted)
+            : PersonProfileView(person.profile!, role: person.position.label, showPapers: person.isHead),
+        actions: [...actions, AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(ctx).pop())],
+      ),
+    );

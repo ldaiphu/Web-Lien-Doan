@@ -20,7 +20,7 @@ enum StaffRole {
       'Xem và tải về mọi trang, kể cả trang quản trị viên (không chỉnh sửa); giải đấu theo quyền được cấp'),
   board('bch', 'Ban chấp hành', 'Xem toàn bộ hồ sơ thành viên và tổng quan; số liệu tổng hợp giải đấu, thi thăng đai'),
   accountant('ke_toan', 'Kế toán',
-      'Quản lý thi thăng đai và lệ phí thi đai, xác thực Trưởng CLB nhiều câu lạc bộ và xuất dữ liệu; giải đấu theo quyền được cấp'),
+      'Quản lý thi thăng đai và lệ phí thi đai, cấp mã và xác thực Trưởng CLB, câu lạc bộ và xuất dữ liệu; giải đấu theo quyền được cấp'),
   media('truyen_thong', 'Truyền thông', 'Quản lý tin tức'),
   tournamentSecretary('thu_ky_giai', 'Thư ký giải',
       'Toàn quyền phần giải đấu như Master: tạo, sửa, xóa giải, đăng ký, lệ phí, kết quả, thành tích và cấp quyền '
@@ -152,7 +152,9 @@ class Coach {
   final String email;
   final String fullName;
   final String? phone;
-  final String clubId;
+
+  /// The club the account works on; null for a Trưởng CLB whose first club is not verified yet.
+  final String? clubId;
   final bool active;
 
   /// Null for tournament-only accounts.
@@ -172,7 +174,7 @@ class Coach {
     required this.email,
     required this.fullName,
     this.phone,
-    required this.clubId,
+    this.clubId,
     required this.active,
     this.position,
     this.fullAccess = true,
@@ -189,7 +191,7 @@ class Coach {
       email: j['email'] as String? ?? '',
       fullName: j['full_name'] as String,
       phone: j['phone'] as String?,
-      clubId: j['club_id'] as String,
+      clubId: j['club_id'] as String?,
       active: j['active'] as bool? ?? true,
       position: pos == null ? null : MemberPosition.parse(pos),
       fullAccess: (j['scope'] ?? 'full') == 'full',
@@ -236,6 +238,10 @@ class HeadClub {
   final HeadClubStatus status;
   final String? reviewNote;
 
+  /// When a master or the kế toán confirmed the founding decision ([decisionPath]); a new
+  /// file clears it. Clubs approved by name are confirmed with their decision.
+  final DateTime? decisionConfirmedAt;
+
   /// The club the account works on now.
   final bool isCurrent;
   final DateTime? reviewedAt;
@@ -255,6 +261,7 @@ class HeadClub {
     this.decisionPath,
     this.status = HeadClubStatus.pending,
     this.reviewNote,
+    this.decisionConfirmedAt,
     this.isCurrent = false,
     this.reviewedAt,
     this.createdAt,
@@ -275,6 +282,7 @@ class HeadClub {
       decisionPath: _blank(j['decision_path'] as String?),
       status: HeadClubStatus.parse(j['status']),
       reviewNote: _blank(j['review_note'] as String?),
+      decisionConfirmedAt: _date(j['decision_confirmed_at']),
       isCurrent: j['is_current'] as bool? ?? (clubId != null && clubId == current),
       reviewedAt: _date(j['reviewed_at']),
       createdAt: _date(j['created_at']),
@@ -289,119 +297,18 @@ class HeadClub {
   bool get approved => status == HeadClubStatus.approved;
   bool get pending => status == HeadClubStatus.pending;
 
+  /// The founding decision was checked by the federation.
+  bool get decisionConfirmed => decisionPath != null && decisionConfirmedAt != null;
+
+  /// "Quyết định thành lập" line of the club: missing, waiting, confirmed.
+  String get decisionLabel => decisionPath == null
+      ? 'Chưa nộp quyết định thành lập'
+      : decisionConfirmed
+          ? 'Quyết định thành lập đã xác nhận'
+          : 'Quyết định thành lập chờ xác nhận';
+
   /// Username of the account (reviewers' list).
   String get login => loginName(email ?? '');
-}
-
-/// The papers the federation keeps for each club head (documents bucket, `head-records/<club>/`).
-enum HeadRecordFile {
-  idFront('id_front_path', 'CCCD mặt trước'),
-  idBack('id_back_path', 'CCCD mặt sau'),
-  application('application_path', 'Đơn tham gia liên đoàn'),
-  decision('decision_path', 'Quyết định thành lập CLB');
-
-  final String column;
-  final String label;
-
-  const HeadRecordFile(this.column, this.label);
-
-  /// The CCCD belongs to the person: kept once on a Trưởng CLB account for all its clubs.
-  bool get idCard => this == idFront || this == idBack;
-}
-
-/// A member profile of the club marked Trưởng CLB.
-class RosterProfileHead {
-  final String id;
-  final String fullName;
-  final int? birthYear;
-  final String? phone;
-
-  /// Founding-decision photo on the profile (athlete-files bucket).
-  final String? decisionPath;
-
-  const RosterProfileHead({required this.id, required this.fullName, this.birthYear, this.phone, this.decisionPath});
-
-  factory RosterProfileHead.fromJson(Map<String, dynamic> j) => RosterProfileHead(
-        id: j['id'] as String,
-        fullName: j['full_name'] as String? ?? '',
-        birthYear: j['birth_year'] as int?,
-        phone: _blank(j['phone'] as String?),
-        decisionPath: _blank(j['club_decision_path'] as String?),
-      );
-}
-
-/// One club of the Trưởng CLB roster ("CLB & tài khoản"): its head, as the approved Trưởng CLB
-/// account and the member profiles show it, and the federation's own papers.
-class HeadRosterEntry {
-  final String clubId;
-  final String clubName;
-  final String? area;
-
-  /// Contact person of the club directory.
-  final String? contactPerson;
-
-  /// The approved Trưởng CLB account, with the decision photo it sent.
-  final String? headUserId;
-  final String? headName;
-  final String? headPhone;
-  final String? headDecisionPath;
-  final List<RosterProfileHead> profileHeads;
-
-  /// Name typed in by staff, as on the papers.
-  final String? recordHeadName;
-
-  /// The CCCD comes from the head's account when the club has one ([sharesIdCard]).
-  final Map<HeadRecordFile, String> files;
-  final String? note;
-  final DateTime? updatedAt;
-
-  const HeadRosterEntry({
-    required this.clubId,
-    required this.clubName,
-    this.area,
-    this.contactPerson,
-    this.headUserId,
-    this.headName,
-    this.headPhone,
-    this.headDecisionPath,
-    this.profileHeads = const [],
-    this.recordHeadName,
-    this.files = const {},
-    this.note,
-    this.updatedAt,
-  });
-
-  factory HeadRosterEntry.fromJson(Map<String, dynamic> j) => HeadRosterEntry(
-        clubId: j['club_id'] as String,
-        clubName: j['club_name'] as String? ?? '',
-        area: _blank(j['area'] as String?),
-        contactPerson: _blank(j['contact_person'] as String?),
-        headUserId: j['head_user_id'] as String?,
-        headName: _blank(j['head_name'] as String?),
-        headPhone: _blank(j['head_phone'] as String?),
-        headDecisionPath: _blank(j['head_decision_path'] as String?),
-        profileHeads: [
-          for (final p in (j['profile_heads'] as List?) ?? const []) RosterProfileHead.fromJson(p as Map<String, dynamic>),
-        ],
-        recordHeadName: _blank(j['record_head_name'] as String?),
-        files: {
-          for (final f in HeadRecordFile.values)
-            f: ?_blank(j[f.column] as String?),
-        },
-        note: _blank(j['note'] as String?),
-        updatedAt: _date(j['updated_at']),
-      );
-
-  /// The head's name: the account, else a profile, else the papers, else the directory contact.
-  String? get displayName => headName ?? profileHeads.firstOrNull?.fullName ?? recordHeadName ?? contactPerson;
-
-  bool get complete => files.length == HeadRecordFile.values.length;
-
-  /// Founding-decision photos the club sent (account and profiles), to compare with the papers.
-  List<String> get sentDecisionPaths => [?headDecisionPath, for (final p in profileHeads) ?p.decisionPath];
-
-  /// The CCCD is kept on the approved Trưởng CLB account, shared by every club it heads.
-  bool get sharesIdCard => headUserId != null;
 }
 
 enum PostCategory {

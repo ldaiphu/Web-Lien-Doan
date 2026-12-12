@@ -175,7 +175,6 @@ class _AccessGateState extends State<AccessGate> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
   final _unit = TextEditingController();
-  MemberPosition _position = MemberPosition.coach;
 
   /// Sign-up without a code: a tournament-only account for a unit outside the federation.
   bool _noCode = false;
@@ -183,19 +182,10 @@ class _AccessGateState extends State<AccessGate> {
   bool _busy = false;
   String? _error;
 
-  /// Trưởng CLB: founding decision of the code's club and the other clubs they head.
-  PickedImage? _decision;
-  final _otherClubs = <HeadClubDraft>[];
-
-  bool get _signsUpHead => _register && !_noCode && _position == MemberPosition.clubHead;
-
   @override
   void dispose() {
     for (final c in [_email, _username, _password, _confirm, _name, _phone, _code, _unit]) {
       c.dispose();
-    }
-    for (final d in _otherClubs) {
-      d.dispose();
     }
     super.dispose();
   }
@@ -222,11 +212,7 @@ class _AccessGateState extends State<AccessGate> {
         final unit = _unit.text.trim();
         if (unit.length < 2 || unit.length > 120) problem ??= 'Vui lòng nhập tên đơn vị (2–120 ký tự).';
       } else if (_code.text.trim().length < 6) {
-        problem ??= 'Vui lòng nhập mã câu lạc bộ do liên đoàn cấp.';
-      }
-      if (_signsUpHead) {
-        if (_decision == null) problem ??= 'Vui lòng tải ảnh quyết định thành lập của câu lạc bộ theo mã.';
-        problem ??= headClubDraftsProblem(_otherClubs);
+        problem ??= 'Vui lòng nhập mã Trưởng CLB hoặc mã giải đấu do liên đoàn cấp.';
       }
     }
     if (problem != null) {
@@ -239,10 +225,6 @@ class _AccessGateState extends State<AccessGate> {
     });
     final state = AppScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
-    // Read now: signing in may replace this form (and dispose its fields) before they are sent.
-    final head = _signsUpHead;
-    final headDecision = _decision;
-    final headOthers = [if (head) for (final d in _otherClubs) (d.name.text.trim(), d.decision!)];
     try {
       if (_register) {
         final club = await state.registerCoach(
@@ -252,21 +234,14 @@ class _AccessGateState extends State<AccessGate> {
           fullName: _name.text,
           phone: _phone.text,
           clubCode: _noCode ? null : _code.text,
-          position: _noCode ? null : _position,
           tournamentId: _noCode ? _tournamentId : null,
           unitName: _noCode ? _unit.text : null,
         );
-        final what = state.clubFullAccess ? 'tài khoản ${_position.label}' : 'tài khoản giải đấu';
-        final unit = _noCode ? 'đơn vị' : 'câu lạc bộ';
-        var done = 'Đã tạo $what cho $unit $club. Lần sau đăng nhập bằng tên tài khoản "$username".';
-        if (head) {
-          final problem = await state.submitHeadClubs(decision: headDecision, others: headOthers);
-          if (problem != null) {
-            done = '$done $problem';
-          } else if (headOthers.isNotEmpty) {
-            done = '$done ${headOthers.length} câu lạc bộ khác đang chờ Master hoặc Kế toán liên đoàn xác thực.';
-          }
-        }
+        final done = state.isClubless
+            ? 'Đã tạo tài khoản Trưởng CLB. Lần sau đăng nhập bằng tên tài khoản "$username". '
+                'Bước tiếp theo: điền hồ sơ Trưởng CLB để liên đoàn xác thực.'
+            : 'Đã tạo tài khoản giải đấu cho ${_noCode ? 'đơn vị' : 'câu lạc bộ'} $club. '
+                'Lần sau đăng nhập bằng tên tài khoản "$username".';
         messenger.showSnackBar(SnackBar(content: Text(done), duration: const Duration(seconds: 8)));
       } else {
         await state.signIn(email, password);
@@ -334,8 +309,8 @@ class _AccessGateState extends State<AccessGate> {
                 ? (_noCode
                     ? 'Đơn vị ngoài liên đoàn tạo tài khoản giải đấu không cần mã: chỉ dùng để đăng ký thi đấu cho giải đã chọn. '
                         'Thông tin tài khoản tự xóa 7 ngày sau khi giải kết thúc; mã QR của thẻ đã xác nhận vẫn được giữ.'
-                    : 'Mỗi mã câu lạc bộ do liên đoàn cấp tạo được 3 tài khoản: Trưởng CLB, HLV và Trợ giảng. '
-                        'Mã giải đấu chỉ dùng để đăng ký thi đấu.')
+                    : 'Trưởng CLB dùng mã cá nhân do liên đoàn cấp (dùng 1 lần) để tạo tài khoản, rồi điền hồ sơ và thêm '
+                        'câu lạc bộ; tài khoản HLV và trợ giảng do Trưởng CLB tạo. Mã giải đấu chỉ dùng để đăng ký thi đấu.')
                 : widget.message,
             style: AppTextStyle.body.copyWith(color: UIColor.textMuted),
           ),
@@ -370,15 +345,6 @@ class _AccessGateState extends State<AccessGate> {
               autofillHints: const [AutofillHints.name],
             ),
             const SizedBox(height: 12),
-            if (!_noCode) ...[
-              AppDropdown<MemberPosition>(
-                label: 'Chức vụ trong câu lạc bộ *',
-                value: _position,
-                items: [for (final p in MemberPosition.accountPositions) (p, p.label)],
-                onChanged: (v) => setState(() => _position = v ?? MemberPosition.coach),
-              ),
-              const SizedBox(height: 12),
-            ],
             AppTextField(
               label: 'Số điện thoại *',
               controller: _phone,
@@ -428,21 +394,7 @@ class _AccessGateState extends State<AccessGate> {
             ),
             if (!_noCode) ...[
               const SizedBox(height: 12),
-              AppTextField(label: 'Mã câu lạc bộ / mã giải đấu *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
-            ],
-            if (_signsUpHead) ...[
-              const SizedBox(height: 16),
-              HeadClubsSignUpFields(
-                decision: _decision,
-                onDecision: (img) => setState(() => _decision = img),
-                others: _otherClubs,
-                onAdd: () => setState(() => _otherClubs.add(HeadClubDraft())),
-                onRemove: (d) => setState(() {
-                  _otherClubs.remove(d);
-                  d.dispose();
-                }),
-                onChanged: () => setState(() {}),
-              ),
+              AppTextField(label: 'Mã Trưởng CLB / mã giải đấu *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
             ],
           ],
           if (_error != null) ...[
@@ -488,7 +440,7 @@ class _AccountKindSwitch extends StatelessWidget {
           showCheckmark: false,
         );
     return Wrap(spacing: 8, runSpacing: 8, children: [
-      choice(false, 'Có mã CLB / mã giải'),
+      choice(false, 'Có mã Trưởng CLB / mã giải'),
       choice(true, 'Tài khoản giải đấu (không cần mã)'),
     ]);
   }

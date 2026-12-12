@@ -6,6 +6,7 @@ import 'package:presentation/screen/documents/documents_page.dart';
 import 'package:presentation/screen/exams/exams_page.dart';
 import 'package:presentation/screen/home/home_page.dart';
 import 'package:presentation/screen/overview/overview_page.dart';
+import 'package:presentation/screen/profile/own_profile.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/screen/shell/notification_bell.dart';
@@ -76,7 +77,10 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     _maybeAskPassword(state);
-    final body = KeyedSubtree(key: ValueKey(state.page), child: _page(state.page));
+    // A club account fills its own profile in first; a Trưởng CLB without a verified club stays there.
+    final body = state.profileGate
+        ? const OwnProfilePage(key: ValueKey('own-profile'))
+        : KeyedSubtree(key: ValueKey(state.page), child: _page(state.page));
     if (isWide(context)) {
       return Scaffold(
         body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -107,11 +111,14 @@ class _AppShellState extends State<AppShell> {
               onSelected: (v) => switch (v) {
                 'pw' => showChangePasswordDialog(context),
                 'clubs' => showMyClubsDialog(context),
+                'profile' => showOwnProfileDialog(context),
                 _ => _signOut(state),
               },
               itemBuilder: (_) => [
                 PopupMenuItem(enabled: false, child: Text(state.sessionLabel, style: AppTextStyle.small)),
-                if (state.isClubHead) const PopupMenuItem(value: 'clubs', child: Text('Câu lạc bộ của tôi')),
+                if (state.keepsOwnProfile && !state.profileGate)
+                  const PopupMenuItem(value: 'profile', child: Text('Hồ sơ của tôi')),
+                if (state.isClubHead && !state.profileGate) const PopupMenuItem(value: 'clubs', child: Text('Câu lạc bộ của tôi')),
                 if (state.session.email != null) const PopupMenuItem(value: 'pw', child: Text('Đổi mật khẩu')),
                 const PopupMenuItem(value: 'out', child: Text('Đăng xuất')),
               ],
@@ -154,9 +161,11 @@ class Sidebar extends StatelessWidget {
       if (inDrawer) Navigator.of(context).pop();
     }
 
+    // the profile page stands in for every page until it is filled in
     final groups = [
-      for (final (group, items) in _navGroups)
-        if (items.any((i) => state.canOpen(i.$1))) (group, items),
+      if (!state.profileGate)
+        for (final (group, items) in _navGroups)
+          if (items.any((i) => state.canOpen(i.$1))) (group, items),
     ];
     final column = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
@@ -186,10 +195,21 @@ class Sidebar extends StatelessWidget {
         for (final (page, icon, label) in items)
           if (state.canOpen(page)) _NavLink(icon: icon, label: label, active: state.page == page, onTap: () => open(page)),
       ],
+      if (state.profileGate) ...[
+        const SizedBox(height: 20),
+        _NavLink(icon: Icons.badge_outlined, label: 'Hồ sơ của tôi', active: true, onTap: () {}),
+      ],
       const Spacer(),
       const SizedBox(height: 20),
+      if (state.keepsOwnProfile && !state.profileGate)
+        _NavLink(
+          icon: Icons.badge_outlined,
+          label: 'Hồ sơ của tôi',
+          active: false,
+          onTap: () => showOwnProfileDialog(context),
+        ),
       // A Trưởng CLB of several clubs switches club here (and from the club bar).
-      if (state.isClubHead)
+      if (state.isClubHead && !state.profileGate)
         _NavLink(
           icon: Icons.swap_horiz_rounded,
           label: state.approvedHeadClubs.length > 1 ? 'Đổi câu lạc bộ' : 'Câu lạc bộ của tôi',

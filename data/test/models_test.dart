@@ -467,7 +467,7 @@ void main() {
     test('maps the new server errors', () {
       expect(AppException.from(const PostgrestException(message: 'max_masters', code: 'P0001')).message, contains('Master 1'));
       expect(AppException.from(const FunctionException(status: 409, details: {'error': 'position_taken'})).message,
-          contains('Trưởng CLB'));
+          contains('1 HLV và 1 trợ giảng'));
       expect(AppException.from(const PostgrestException(message: 'exam_results_closed', code: 'P0001')).message,
           contains('hết thời hạn'));
     });
@@ -1025,6 +1025,94 @@ void main() {
       expect(db('new row violates check constraint "athletes_official_fields_valid"').message, contains('5 tệp'));
       final fn = AppException.from(const FunctionException(status: 403, details: {'error': 'not_allowed'}));
       expect(fn.message, contains('thư ký của giải'));
+    });
+  });
+
+  group('club accounts\' own profiles and personal Trưởng CLB codes', () {
+    test('a profile reads and writes the board fields and the four papers', () {
+      final p = AccountProfile.fromJson({
+        'user_id': 'u1',
+        'full_name': 'Lê Văn Trưởng',
+        'birth_year': 1978,
+        'phone': ' 0912 345 678 ',
+        'residence': 'Phường Lâm Viên - Đà Lạt',
+        'religion': '',
+        'qualification_paths': ['profiles/u1/q1.pdf'],
+        'id_front_path': 'profiles/u1/a.jpg',
+        'id_back_path': 'profiles/u1/b.jpg',
+        'application_path': 'profiles/u1/don.pdf',
+        'decision_path': 'profiles/u1/qd.pdf',
+        'status': 'pending',
+      });
+      expect(p.phone, '0912 345 678');
+      expect(p.religion, isNull);
+      expect(p.papersComplete, isTrue);
+      expect(p.files[ProfileFile.decision], 'profiles/u1/qd.pdf');
+      expect(p.filePaths, hasLength(5));
+      final json = p.toJson();
+      expect(json.containsKey('status'), isFalse); // the server decides it
+      expect(json['decision_path'], 'profiles/u1/qd.pdf');
+      expect(json['religion'], isNull);
+      final moved = p.withFiles(portraitPath: 'profiles/u1/p.jpg', files: const {}, qualificationPaths: const []);
+      expect(moved.papersComplete, isFalse);
+      expect(moved.status, ProfileStatus.pending);
+      expect(p.reviewed(ProfileStatus.approved).approved, isTrue);
+      expect(isProfileDocumentPath('profiles/u1/qd.pdf'), isTrue);
+      expect(isProfileDocumentPath('heads/u1/qd.jpg'), isFalse); // older decisions: athlete-files photos
+    });
+
+    test('where a profile stands, for a Trưởng CLB and for HLV / trợ giảng', () {
+      const p = AccountProfile(userId: 'u1', fullName: 'A');
+      expect(ProfileState.of(null, head: true), ProfileState.missing);
+      expect(ProfileState.of(p, head: false), ProfileState.filled);
+      expect(ProfileState.of(p, head: true), ProfileState.pending);
+      expect(ProfileState.of(p.reviewed(ProfileStatus.rejected), head: true), ProfileState.rejected);
+      expect(ProfileState.of(p.reviewed(ProfileStatus.approved), head: true).open, isFalse);
+      final person = ClubPerson.fromJson({
+        'user_id': 'u2',
+        'email': 'tg.a@$kUsernameDomain',
+        'full_name': 'Tên tài khoản',
+        'club_id': 'c1',
+        'active': true,
+        'scope': 'full',
+        'position': 'tro_giang',
+        'profile': {'full_name': 'Trần Trợ Giảng', 'phone': '0911'},
+      });
+      expect(person.name, 'Trần Trợ Giảng'); // the profile's name first
+      expect(person.profile?.userId, 'u2');
+      expect(person.isHead, isFalse);
+      expect(person.profileState, ProfileState.filled);
+    });
+
+    test('codes and founding decisions', () {
+      final now = DateTime(2026, 12, 13);
+      final i = HeadInvite.fromJson({'id': 'i1', 'full_name': 'A', 'code': 'TRABCDEFGH', 'expires_at': '2026-12-01T00:00:00Z'});
+      expect(i.used, isFalse);
+      expect(i.expiredAt(now), isTrue);
+      final used = HeadInvite.fromJson({
+        'id': 'i2',
+        'full_name': 'B',
+        'code': 'TRABCDEFGJ',
+        'expires_at': '2026-12-01T00:00:00Z',
+        'used_at': '2026-11-30T00:00:00Z',
+      });
+      expect(used.expiredAt(now), isFalse); // a used code is not "expired"
+      final h = HeadClub.fromJson({'id': 'h1', 'club_id': 'c1', 'club_name': 'X', 'status': 'approved', 'decision_path': 'profiles/u/qd.pdf'});
+      expect(h.decisionConfirmed, isFalse);
+      expect(h.decisionLabel, contains('chờ xác nhận'));
+      final ok = HeadClub.fromJson({...{'id': 'h1', 'club_name': 'X'}, 'decision_path': 'p', 'decision_confirmed_at': '2026-12-13T00:00:00Z'});
+      expect(ok.decisionLabel, contains('đã xác nhận'));
+      expect(const HeadClub(id: 'h', clubName: 'X').decisionLabel, 'Chưa nộp quyết định thành lập');
+    });
+
+    test('the new server errors read as Vietnamese', () {
+      String msg(String m) => AppException.from(PostgrestException(message: m, code: 'P0001')).message;
+      String fn(String e) => AppException.from(FunctionException(status: 400, details: {'error': e})).message;
+      expect(msg('profile_not_approved'), contains('xác thực'));
+      expect(msg('profile_incomplete'), contains('CCCD'));
+      expect(msg('invite_used'), contains('đã được dùng'));
+      expect(fn('club_code_retired'), contains('mã riêng'));
+      expect(fn('not_club_staff'), isNot(contains('Đã có lỗi')));
     });
   });
 }

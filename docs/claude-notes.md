@@ -6,6 +6,10 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
 - Reply in Vietnamese. The user lets Claude decide page content on the existing template.
 - UI must work on phone (390), tablet (~800) and desktop (1440); check all three before shipping UI changes.
+- Before shipping a UI change, give the user a local preview to try ("nhớ tạo local cho tôi xem trước").
+  - The preview is an entry `presentation/test/preview_<topic>.dart` with made-up data on `FakeRepository`. It sits next to the fake because a web entry cannot import files outside its folder, and `flutter test` skips it (no `_test` suffix).
+  - Serve it with `cd presentation && flutter run -d web-server --web-port <port> -t test/preview_<topic>.dart` and send the user the address and the demo logins. Port 5600 belongs to the other session.
+  - Stopping the background task leaves the `flutter_tools` process holding the port: stop that process too.
 - When a usage limit stops the work, pick it up as soon as the session goes on after the reset, without asking again for what was already decided. Steps that need the user's go-ahead (applying migrations, other DDL) still wait for it.
 - Product decisions:
   - visitors land on Trang chủ; login is asked only where profiles or data are viewed;
@@ -256,9 +260,23 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
 - Brief "điều chỉnh lần 5", part 3 (item 4 unit names per tournament, item 5 club officials' profile and export, the accounts of item 6) is written and tested on branch `round-5-part-3`. It waits for the user's go-ahead to apply `supabase/migrations/20261212090000_brief_round_five.sql`.
   - Then: verify read-only per account, deploy `manage-staff` v5 from the branch, merge into `main`, push, and write its History entry.
   - Don't push that client to `main` before the migration: saving a member profile would send columns `athletes` doesn't have yet.
+- Trưởng CLB redesign of the admin tab "CLB & tài khoản" (the user's request of 2026-12-13), on branch `club-heads`, which starts from `round-5-part-3`.
+  - The user's choices:
+    - club codes go away;
+    - existing Trưởng CLB accounts stay, but must fill their profile at the next sign-in, and their club keeps working meanwhile;
+    - HLV and trợ giảng fill a profile like the board's, usable at once, with no CCCD and no review;
+    - the merged view is a sub-tab of "CLB & tài khoản".
+  - How it works:
+    - The federation adds a Trưởng CLB by name and issues a personal code, used once to create the account.
+    - The account fills its own profile (board fields, CCCD front and back, application, founding decision). Master or kế toán verify it; then the head adds clubs, and each club's founding decision is checked.
+    - The head creates 1 HLV and 1 trợ giảng account per club (Edge Function `club-staff`).
+  - Files: migration `20261213090000_club_heads_v2.sql` (not applied; it has `drop function`, so it goes through the SQL Editor), `register-coach` v7 and the new `club-staff` (not deployed).
+  - Preview: `presentation/test/preview_club_heads.dart` on port 5601. Logins `ketoan`, `truong.clb`, `truong.cho`, `truong.moi`, `tg.moi`, and the unused code `TRMAU2026`, all with the fake's password.
+  - Waits for the user's OK on the preview, then their go-ahead for the migration. Merge `round-5-part-3` first: its migration comes before this one.
 
 ## Open items (user side)
 - Upload the two guide videos (kept on the Windows machine under `Videos\Huong dan karatelamdong`) in "Tổng quan" → video hướng dẫn, as a master.
+  - Once `club-heads` ships, lesson 1 shows a sign-up that no longer exists (club code). Don't upload it; it must be recorded again (it is `skip: true` in `tour_test.dart`).
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
 - **Masters:** at most 2 are allowed. As of 2026-12-09 there are 2: the user's real master and a QA test master (domain `lien-doan.test`). Replace the QA one when the second real master is created. Both are legacy masters with no `master_slot`.
 - **Supabase Auth:**

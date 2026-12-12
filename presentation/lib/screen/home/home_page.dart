@@ -277,7 +277,7 @@ class ContactFederationButton extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.support_agent_rounded, size: 20, color: UIColor.white),
             const SizedBox(width: 8),
-            Text(phone ? 'Liên hệ nhận mã' : 'Liên hệ nhận mã đăng ký HLV', style: AppTextStyle.button),
+            Text(phone ? 'Liên hệ nhận mã' : 'Liên hệ nhận mã Trưởng CLB', style: AppTextStyle.button),
           ]),
         ),
       ),
@@ -316,12 +316,12 @@ Future<void> showContactFederationDialog(BuildContext context) => showDialog(
             );
         return AppDialog(
           title: 'Liên hệ liên đoàn',
-          subtitle: 'Nhận mã đăng ký tài khoản Trưởng CLB / HLV / Trợ giảng',
+          subtitle: 'Nhận mã đăng ký tài khoản Trưởng CLB',
           maxWidth: 480,
           body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Text(
-              'Câu lạc bộ liên hệ quản trị viên liên đoàn (Fanpage hoặc Zalo) để được cấp mã. '
-              'Mỗi mã câu lạc bộ tạo được 3 tài khoản: Trưởng CLB, HLV và Trợ giảng.',
+              'Trưởng CLB liên hệ quản trị viên liên đoàn (Fanpage hoặc Zalo) để được cấp mã riêng, dùng một lần để tạo tài khoản. '
+              'Tài khoản HLV và trợ giảng của từng câu lạc bộ do Trưởng CLB tạo.',
               style: AppTextStyle.body,
             ),
             const SizedBox(height: 14),
@@ -516,7 +516,7 @@ class _CoachGuide extends StatelessWidget {
   const _CoachGuide();
 
   static const _steps = [
-    (Icons.person_add_alt_1_outlined, 'Đăng ký tài khoản', 'Dùng mã câu lạc bộ do liên đoàn cấp: Trưởng CLB, HLV và Trợ giảng.'),
+    (Icons.person_add_alt_1_outlined, 'Đăng ký tài khoản', 'Trưởng CLB dùng mã riêng do liên đoàn cấp; HLV và trợ giảng nhận tài khoản từ Trưởng CLB.'),
     (Icons.photo_camera_front_outlined, 'Nhập hồ sơ thành viên', 'Chụp ảnh chân dung, chọn chức vụ, cấp đai và tải giấy chứng nhận.'),
     (Icons.assignment_turned_in_outlined, 'Đăng ký thi đai, giải đấu', 'Mở kỳ thi, lập danh sách, gửi đơn có chữ ký; đăng ký VĐV và HLV.'),
     (Icons.mark_email_read_outlined, 'Nhận quyết định', 'Nhận quyết định thăng đai và văn bản của liên đoàn ngay trên trang.'),

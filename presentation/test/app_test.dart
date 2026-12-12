@@ -10,10 +10,12 @@ import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthl
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/screen/overview/board_export.dart';
+import 'package:presentation/screen/profile/own_profile.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/club_people_export.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/widgets/club_logo.dart';
 import 'package:presentation/widgets/color_picker.dart';
@@ -157,14 +159,16 @@ void main() {
     expect(find.text('Nguyễn Văn An'), findsNothing);
   });
 
-  testWidgets('a coach signs up from the home page with the club code', (tester) async {
-    final repo = FakeRepository();
+  testWidgets('a Trưởng CLB signs up with a personal code and lands on the profile page', (tester) async {
+    final repo = FakeRepository()..requireProfiles = true;
+    repo.headInviteList.add(HeadInvite(id: 'i1', fullName: 'Lê Thị Mới', code: 'TRMOI2026', expiresAt: DateTime(2099)));
     final state = await _pump(tester, repo);
     await tester.tap(find.widgetWithText(AppButton, 'Đăng ký tài khoản').first);
     await tester.pumpAndSettle();
     expect(find.text('Đăng ký tài khoản câu lạc bộ'), findsOneWidget);
+    expect(find.text('Chức vụ trong câu lạc bộ *'), findsNothing); // HLV and trợ giảng accounts come from the Trưởng CLB
 
-    // name, phone, username, contact email, password, repeat, club code
+    // name, phone, username, contact email, password, repeat, code
     final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextFormField));
     await tester.enterText(fields.at(0), 'Lê Thị Mới');
     await tester.enterText(fields.at(1), '0909123456');
@@ -172,36 +176,67 @@ void main() {
     await tester.enterText(fields.at(3), 'moi@example.com');
     await tester.enterText(fields.at(4), FakeRepository.password);
     await tester.enterText(fields.at(5), FakeRepository.password);
-    await tester.enterText(fields.at(6), FakeRepository.validCode);
+    await tester.enterText(fields.at(6), 'WRONG-CODE');
     await tester.tap(_button('Tạo tài khoản'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Tên tài khoản gồm 3–32 ký tự'), findsOneWidget);
 
-    await tester.enterText(fields.at(2), 'hlv.moi');
+    await tester.enterText(fields.at(2), 'truong.moi');
     await tester.enterText(fields.at(5), 'khac-mat-khau');
     await tester.tap(_button('Tạo tài khoản'));
     await tester.pumpAndSettle();
     expect(find.text('Mật khẩu nhập lại không khớp.'), findsOneWidget);
 
     await tester.enterText(fields.at(5), FakeRepository.password);
-    await tester.enterText(fields.at(6), 'WRONG-CODE');
     await tester.tap(_button('Tạo tài khoản'));
     await tester.pumpAndSettle();
-    expect(find.text('Mã câu lạc bộ không đúng hoặc đã hết hạn.'), findsOneWidget);
-
+    expect(find.text('Mã không đúng hoặc đã hết hạn.'), findsOneWidget);
+    // the old club codes no longer make accounts
     await tester.enterText(fields.at(6), FakeRepository.validCode);
     await tester.tap(_button('Tạo tài khoản'));
     await tester.pumpAndSettle();
-    expect(state.isCoach, isTrue);
-    expect(state.session.club?.clubId, 'c1');
-    expect(state.session.email, 'hlv.moi@$kUsernameDomain');
-    expect(repo.contactEmails['hlv.moi@$kUsernameDomain'], 'moi@example.com');
-    expect(find.textContaining('Lê Thị Mới'), findsWidgets);
+    expect(find.textContaining('Mã câu lạc bộ không còn dùng để tạo tài khoản'), findsOneWidget);
 
-    // Next time the account signs in with the username alone.
+    await tester.enterText(fields.at(6), 'trmoi2026'); // letter case does not matter
+    await tester.tap(_button('Tạo tài khoản'));
+    await tester.pumpAndSettle();
+    expect(state.isClubless, isTrue);
+    expect(state.profileGate, isTrue);
+    expect(state.session.email, 'truong.moi@$kUsernameDomain');
+    expect(repo.headInviteList.single.used, isTrue);
+    expect(repo.contactEmails['truong.moi@$kUsernameDomain'], 'moi@example.com');
+
+    // every page gives way to the profile page until a club is verified
+    expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Hồ sơ của tôi')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Giải đấu')), findsNothing);
+    expect(find.textContaining('Liên đoàn cần hồ sơ Trưởng CLB của bạn'), findsOneWidget);
+    expect(find.text('Sau khi hồ sơ được xác thực, bạn thêm câu lạc bộ của mình tại đây.'), findsOneWidget);
+    expect(find.text('Giấy tờ gửi liên đoàn'), findsOneWidget);
+    await tester.ensureVisible(_button('Gửi hồ sơ'));
+    await tester.tap(_button('Gửi hồ sơ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng thêm ảnh chân dung.'), findsOneWidget);
+    expect(find.text('Vui lòng nhập năm sinh (VD: 1985).'), findsOneWidget);
+
+    // The files come from the camera or the device: send them the way the form does.
+    PickedFile file(String name) => PickedFile(Uint8List(4), name, 'image/jpeg');
+    await state.saveMyProfile(
+      const AccountProfile(userId: '', fullName: 'Lê Thị Mới', birthYear: 1980, phone: '0909123456'),
+      portrait: PickedImage(Uint8List(4), 'image/jpeg'),
+      papers: {for (final f in ProfileFile.values) f: file('${f.name}.jpg')},
+    );
+    await tester.pumpAndSettle();
+    expect(state.myProfile?.status, ProfileStatus.pending);
+    expect(repo.uploadedProfileFiles, hasLength(5));
+    expect(find.textContaining('Hồ sơ đang chờ Master hoặc Kế toán liên đoàn xác thực'), findsOneWidget);
+    expect(state.profileGate, isTrue); // still no club
+
+    // Next time the account signs in with the username alone and comes back here.
     await state.signOut();
-    await state.signIn('hlv.moi', FakeRepository.password);
-    expect(state.isCoach, isTrue);
+    await state.signIn('truong.moi', FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(state.isClubless, isTrue);
+    expect(find.textContaining('Hồ sơ đang chờ Master hoặc Kế toán liên đoàn xác thực'), findsOneWidget);
   });
 
   testWidgets('tournaments are public; registration needs a login and locks after the deadline', (tester) async {
@@ -1118,85 +1153,119 @@ void main() {
     expect(find.text('NGUYỄN VĂN AN'), findsOneWidget);
   });
 
-  testWidgets('"CLB & tài khoản": one list at a time, search and filters, codes in a dialog, the rest under ⋯', (tester) async {
+  testWidgets('"CLB & tài khoản": Trưởng CLB with codes and clubs, club accounts, tournament accounts', (tester) async {
     final repo = FakeRepository();
+    repo.addClubHead('truong.clb', 'c1', 'Lê Văn Trưởng');
+    final head = loginToEmail('truong.clb');
+    repo.headLinks.add(HeadClub(id: 'h-pending', userId: head, clubName: 'Võ đường Sơn Trà', decisionPath: 'profiles/u-$head/qd.pdf'));
+    repo.tournamentAccountList.add(const Coach(
+      userId: 'u-giai',
+      email: 'giai@example.com',
+      fullName: 'Hoàng Văn Khách',
+      clubId: 'c2',
+      active: true,
+      fullAccess: false,
+      tournamentId: 't1',
+    ));
     final state = await _pump(tester, repo);
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await _openNav(tester, 'Quản trị viên');
-    Finder row(String id) => find.byKey(ValueKey('club-row:$id'));
-    Finder search(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
 
-    // the clubs first; the accounts wait behind the switch
-    expect(find.text('Câu lạc bộ & mã đăng ký'), findsOneWidget);
-    expect(find.text('Tài khoản câu lạc bộ'), findsNothing);
-    expect(row('c1'), findsOneWidget);
-    expect(row('c2'), findsOneWidget);
-    expect(find.text('Mã sắp hết hạn (0)'), findsNothing); // a filter with nothing to show is left out
+    // the personal Trưởng CLB codes on top
+    expect(find.text('Mã Trưởng CLB (0 chưa dùng)'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('head-invite-create')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(AppDialog), matching: find.byType(TextField)).first, 'Nguyễn Văn Mới');
+    await tester.tap(_button('Cấp mã'));
+    await tester.pumpAndSettle();
+    final invite = repo.headInviteList.single;
+    expect(invite.fullName, 'Nguyễn Văn Mới');
+    expect(find.text(invite.code), findsWidgets); // shown to be sent to the person
+    await tester.tap(_button('Xong'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mã Trưởng CLB (1 chưa dùng)'), findsOneWidget);
 
-    // Karate Center has no club code and no address or phone yet
-    await tester.tap(find.text('Chưa có mã CLB (1)'));
+    // a tap on a Trưởng CLB shows the details and the clubs
+    expect(find.text('Trưởng CLB & câu lạc bộ (1)'), findsOneWidget);
+    final tile = find.byKey(ValueKey('head-tile:u-$head'));
+    await tester.ensureVisible(tile);
+    await tester.tap(find.descendant(of: tile, matching: find.text('Lê Văn Trưởng')));
     await tester.pumpAndSettle();
-    expect(row('c1'), findsNothing);
-    expect(row('c2'), findsOneWidget);
-    await tester.tap(find.text('Chưa có liên hệ (1)'));
+    expect(find.byKey(ValueKey('head-detail:u-$head')), findsOneWidget);
+    expect(find.text('Câu lạc bộ (2)'), findsOneWidget);
+
+    // a tap on a club shows its founding decision, its HLV and trợ giảng
+    final club = find.byKey(ValueKey('club-tile:${repo.headLinks.first.id}'));
+    await tester.ensureVisible(club);
+    await tester.tap(find.descendant(of: club, matching: find.text('Quang Trung Karate')));
     await tester.pumpAndSettle();
-    expect(row('c2'), findsOneWidget);
-    await tester.tap(find.text('Tất cả (2)'));
+    expect(find.text('Chưa nộp quyết định thành lập'), findsOneWidget);
+    expect(find.text('Trợ giảng: chưa có tài khoản'), findsOneWidget);
+    final coach = find.byKey(const ValueKey('club-staff:u-${FakeRepository.coachEmail}'));
+    await tester.ensureVisible(coach);
+    await tester.tap(coach);
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is AppDialog && w.title == 'Phạm Huấn Luyện'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng').last);
     await tester.pumpAndSettle();
 
-    // search by name (accents ignored) or by code
-    await tester.enterText(search('Tìm tên câu lạc bộ hoặc mã'), 'quang trung');
+    // the club waiting for review, with the buttons of those who review
+    final pending = find.byKey(const ValueKey('club-tile:h-pending'));
+    await tester.ensureVisible(pending);
+    await tester.tap(find.descendant(of: pending, matching: find.text('Võ đường Sơn Trà')));
     await tester.pumpAndSettle();
-    expect(row('c1'), findsOneWidget);
-    expect(row('c2'), findsNothing);
-    await tester.enterText(search('Tìm tên câu lạc bộ hoặc mã'), FakeRepository.validCode.toLowerCase());
-    await tester.pumpAndSettle();
-    expect(row('c1'), findsOneWidget);
-    await tester.enterText(search('Tìm tên câu lạc bộ hoặc mã'), '');
-    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppOutlineButton, 'Xác thực câu lạc bộ'), findsOneWidget);
 
-    // the club code is set in a dialog for that club
-    await tester.tap(find.descendant(of: row('c2'), matching: find.widgetWithText(AppOutlineButton, 'Mã CLB')));
+    // clubs without a Trưởng CLB, with the masters' club actions
+    expect(find.text('Câu lạc bộ chưa có Trưởng CLB (1)'), findsOneWidget);
+    final c2 = find.byKey(const ValueKey('club-tile:c2'));
+    await tester.ensureVisible(c2);
+    await tester.tap(find.descendant(of: c2, matching: find.text('Karate Center')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byType(AppDialog), matching: find.text('Karate Center')), findsOneWidget);
-    final code = find.descendant(of: find.byType(AppDialog), matching: find.byType(TextField)).first;
-    expect(tester.widget<TextField>(code).controller!.text, hasLength(10)); // a random code to start from
-    await tester.enterText(code, 'abc');
-    await tester.tap(_button('Lưu mã'));
+    await tester.ensureVisible(find.byKey(const ValueKey('club-menu:c2')));
+    await tester.tap(find.byKey(const ValueKey('club-menu:c2')));
     await tester.pumpAndSettle();
-    expect(find.text('Mã xác nhận cần ít nhất 6 ký tự.'), findsOneWidget);
-    await tester.enterText(code, 'KARATE2099');
-    await tester.tap(_button('Lưu mã'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AppDialog), findsNothing);
-    expect(find.text('Đã cập nhật mã câu lạc bộ cho Karate Center.'), findsOneWidget);
-
-    // rarer actions sit under ⋯
-    await tester.tap(find.byKey(const ValueKey('club-menu:c1')));
-    await tester.pumpAndSettle();
-    for (final item in ['Liên hệ', 'Đổi tên', 'Thu hồi mã CLB', 'Xóa câu lạc bộ']) {
+    for (final item in ['Đổi tên', 'Xóa câu lạc bộ']) {
       expect(find.text(item), findsWidgets);
     }
-    expect(find.text('Thu hồi mã giải'), findsNothing); // no tournament code to revoke
+    expect(find.text('Thu hồi mã CLB'), findsNothing); // club codes are retired
     await tester.tap(find.text('Đổi tên').last);
     await tester.pumpAndSettle();
     expect(find.text('Sửa tên câu lạc bộ'), findsOneWidget);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy'));
     await tester.pumpAndSettle();
 
-    // a new club from a dialog
-    await tester.tap(_button('Thêm câu lạc bộ'));
+    // overview and detailed exports with chosen columns
+    await tester.ensureVisible(find.byKey(const ValueKey('heads-export')));
+    await tester.tap(find.byKey(const ValueKey('heads-export')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.descendant(of: find.byType(AppDialog), matching: find.byType(TextField)), 'Karate Lâm Hà');
-    await tester.tap(_button('Thêm'));
+    expect(find.text('Xuất danh sách Trưởng CLB'), findsOneWidget);
+    expect(find.byKey(const ValueKey('heads-export-buttons')), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng').last);
     await tester.pumpAndSettle();
-    expect(repo.clubList.last.name, 'Karate Lâm Hà');
+    final overview = headsOverviewExport(state, fields: {PeopleExportField.phone});
+    expect(overview.columns.map((c) => c.title), ['STT', 'Họ và tên', 'Điện thoại', 'Số CLB', 'Câu lạc bộ']);
+    expect(overview.rows.single[1], 'Lê Văn Trưởng');
+    expect(overview.rows.single[3], 1);
+    final detail = headsDetailExport(state, fields: const {});
+    expect(detail.rows.map((r) => (r[0], r[2], r[3], r[4])), [
+      (1, 'Quang Trung Karate · QĐ chưa xác nhận', 'Trưởng CLB', 'Lê Văn Trưởng'),
+      (1, 'Quang Trung Karate · QĐ chưa xác nhận', 'Huấn luyện viên', 'Phạm Huấn Luyện'),
+      (1, 'Quang Trung Karate · QĐ chưa xác nhận', 'Trợ giảng', 'Chưa có tài khoản'),
+      (1, 'Võ đường Sơn Trà (chờ xác thực)', 'Trưởng CLB', 'Lê Văn Trưởng'),
+      (2, 'Karate Center', '', 'Chưa có tài khoản'),
+    ]);
+    expect(detail.mergeColumns, {0, 1, 2});
 
-    // the accounts on their own
+    // the club accounts and the tournament accounts each on their own
     await tester.tap(find.byKey(const ValueKey('clubs-view:accounts')));
     await tester.pumpAndSettle();
     expect(find.text('Tài khoản câu lạc bộ'), findsOneWidget);
-    expect(find.text('Câu lạc bộ & mã đăng ký'), findsNothing);
+    expect(find.text('Hoàng Văn Khách'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('clubs-view:tournament')));
+    await tester.pumpAndSettle();
+    expect(find.text('Giải vô địch các CLB năm 2099 (1)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('tournament-account:u-giai')), findsOneWidget);
   });
 
   testWidgets('the president views every admin tab but changes nothing', (tester) async {
@@ -1287,8 +1356,10 @@ void main() {
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.byKey(const ValueKey('clubs-view:tournament')));
+    await tester.pumpAndSettle();
+    expect(find.text('Giải vô địch các CLB năm 2099 (1)'), findsOneWidget);
     expect(find.text('Đơn vị ngoài LĐ'), findsOneWidget);
-    expect(find.textContaining('1 tài khoản giải đấu · Giải vô địch các CLB năm 2099'), findsOneWidget);
   });
 
   testWidgets('the category, chosen last, lists only what fits the athlete\'s gender and age', (tester) async {
@@ -1971,62 +2042,99 @@ void main() {
     expect(repo.tournamentList.singleWhere((t) => t.id == 't1').feeIndividual1, 200000);
   });
 
-  testWidgets('a Trưởng CLB signs up with the decision of each club; extra clubs wait for review', (tester) async {
-    final repo = FakeRepository();
+  testWidgets('the accountant verifies a Trưởng CLB profile; the first club then opens the club pages', (tester) async {
+    final repo = FakeRepository()..requireProfiles = true;
+    repo.users[loginToEmail('ketoan')] = (StaffRole.accountant, null, null);
+    final head = loginToEmail('truong.moi');
+    repo.users[head] = (null, null, 'Lê Văn Trưởng');
+    repo.positions[head] = MemberPosition.clubHead;
     final state = await _pump(tester, repo);
-    await tester.tap(find.widgetWithText(AppButton, 'Đăng ký tài khoản').first);
+    await state.signIn('truong.moi', FakeRepository.password);
     await tester.pumpAndSettle();
-    final dialog = find.byType(Dialog);
-    expect(find.descendant(of: dialog, matching: find.text('Câu lạc bộ do bạn làm Trưởng CLB')), findsNothing);
-
-    await tester.tap(find.descendant(of: dialog, matching: find.text('Huấn luyện viên')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Trưởng CLB').last);
-    await tester.pumpAndSettle();
-    expect(find.descendant(of: dialog, matching: find.text('Câu lạc bộ do bạn làm Trưởng CLB')), findsOneWidget);
-    expect(find.text('Quyết định thành lập CLB theo mã *'), findsOneWidget);
-
-    // name, phone, username, contact email, password, repeat, club code
-    final fields = find.descendant(of: dialog, matching: find.byType(TextFormField));
-    await tester.enterText(fields.at(0), 'Lê Văn Trưởng');
-    await tester.enterText(fields.at(1), '0912 345 678');
-    await tester.enterText(fields.at(2), 'truong.moi');
-    await tester.enterText(fields.at(4), FakeRepository.password);
-    await tester.enterText(fields.at(5), FakeRepository.password);
-    await tester.enterText(fields.at(6), FakeRepository.validCode);
-    await tester.ensureVisible(_button('Tạo tài khoản'));
-    await tester.tap(_button('Tạo tài khoản'));
-    await tester.pumpAndSettle();
-    expect(find.text('Vui lòng tải ảnh quyết định thành lập của câu lạc bộ theo mã.'), findsOneWidget);
-    expect(state.session.role, SessionRole.none);
-
-    await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Thêm câu lạc bộ'));
-    await tester.tap(find.widgetWithText(AppOutlineButton, 'Thêm câu lạc bộ'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tên câu lạc bộ 2 *'), findsOneWidget);
-    expect(find.text('Quyết định thành lập CLB 2 *'), findsOneWidget);
-    await tester.tap(find.byTooltip('Bỏ câu lạc bộ này'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tên câu lạc bộ 2 *'), findsNothing);
-
-    // The photos come from the camera or the gallery: send them the way the form does.
-    final photo = PickedImage(Uint8List(4), 'image/jpeg');
-    await state.registerCoach(
-      username: 'truong.moi',
-      password: FakeRepository.password,
-      fullName: 'Lê Văn Trưởng',
-      clubCode: FakeRepository.validCode,
-      position: MemberPosition.clubHead,
+    expect(state.isClubless, isTrue);
+    PickedFile file(String name) => PickedFile(Uint8List(4), name, name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+    await state.saveMyProfile(
+      const AccountProfile(userId: '', fullName: 'Lê Văn Trưởng', birthYear: 1978, phone: '0912345678'),
+      portrait: PickedImage(Uint8List(4), 'image/jpeg'),
+      papers: {
+        ProfileFile.idFront: file('truoc.jpg'),
+        ProfileFile.idBack: file('sau.jpg'),
+        ProfileFile.application: file('don.pdf'),
+        ProfileFile.decision: file('qd.pdf'),
+      },
     );
+    final decision = state.myProfile!.files[ProfileFile.decision]!;
+    // clubs come after the profile is verified
+    await expectLater(state.addHeadClub('CLB Karate Đà Lạt', existingPath: decision), throwsA(isA<AppException>()));
+
+    // The accountant verifies the profile in "Xác thực Trưởng CLB".
+    await state.signIn('ketoan', FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Xác thực Trưởng CLB')).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ Trưởng CLB chờ xác thực (1)'), findsOneWidget);
+    expect(find.text('Quyết định thành lập CLB'), findsWidgets); // the papers side by side
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Xác thực hồ sơ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(AppDialog), matching: _button('Xác thực')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ Trưởng CLB chờ xác thực (0)'), findsOneWidget);
+    expect(repo.profiles['u-$head']!.status, ProfileStatus.approved);
+
+    // The Trưởng CLB adds the first club with the decision sent in the profile.
+    await state.signIn('truong.moi', FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Hồ sơ đã được liên đoàn xác thực'), findsOneWidget);
+    expect(find.text('Thêm câu lạc bộ thứ nhất'), findsOneWidget);
+    expect(find.text('Dùng quyết định thành lập đã gửi trong hồ sơ'), findsOneWidget);
+    final name = find.descendant(of: find.widgetWithText(AppTextField, 'Tên câu lạc bộ *'), matching: find.byType(TextFormField));
+    await tester.ensureVisible(name);
+    await tester.enterText(name, 'CLB Karate Đà Lạt');
+    await tester.tap(_button('Gửi xác thực'));
+    await tester.pumpAndSettle();
+    expect(state.headClubs.single.pending, isTrue);
+    expect(state.headClubs.single.decisionPath, decision);
+    expect(repo.uploadedProfileFiles, hasLength(5)); // no new upload for the first club
+    expect(find.text('Chờ xác thực'), findsOneWidget);
+
+    // The accountant approves the club, which confirms its founding decision.
+    await state.signIn('ketoan', FakeRepository.password);
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Xác thực Trưởng CLB')).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Câu lạc bộ chờ xác thực (1)'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Xác thực'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tên câu lạc bộ mới *'), findsOneWidget); // no club with that name yet
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: _button('Xác thực')));
+    await tester.pumpAndSettle();
+    expect(find.text('Câu lạc bộ chờ xác thực (0)'), findsOneWidget);
+    expect(find.text('Quyết định thành lập chờ xác nhận (0)'), findsOneWidget);
+
+    // Back as the Trưởng CLB: the account works on its first club and every club page opens.
+    await state.signIn('truong.moi', FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(state.isClubless, isFalse);
     expect(state.isClubHead, isTrue);
-    final problem = await state.submitHeadClubs(decision: photo, others: [('CLB Karate Đà Lạt', photo)]);
-    expect(problem, isNull);
-    expect(state.headClubs.map((h) => (h.clubName, h.status, h.isCurrent)), [
-      ('Quang Trung Karate', HeadClubStatus.approved, true),
-      ('CLB Karate Đà Lạt', HeadClubStatus.pending, false),
-    ]);
-    expect(state.headClubs.first.decisionPath, isNotNull);
-    expect(repo.uploadedHeadFiles, hasLength(2));
+    expect(state.profileGate, isFalse);
+    expect(state.session.club?.clubName, 'CLB Karate Đà Lạt');
+    expect(state.headClubs.single.decisionConfirmed, isTrue);
+    expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Hồ sơ thành viên')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Hồ sơ của tôi')), findsOneWidget);
+
+    // Changing the name sends the profile back for review; the club keeps working.
+    await state.saveMyProfile(state.myProfile!.withFiles(
+      portraitPath: state.myProfile!.portraitPath,
+      files: state.myProfile!.files,
+      qualificationPaths: const [],
+    ));
+    expect(state.myProfile!.status, ProfileStatus.approved); // nothing changed
+    final renamed = AccountProfile.fromJson({...state.myProfile!.toJson(), 'user_id': 'u-$head', 'full_name': 'Lê Văn Trưởng Mới'});
+    await state.saveMyProfile(renamed);
+    expect(state.myProfile!.status, ProfileStatus.pending);
+    expect(state.profileGate, isFalse);
   });
 
   testWidgets('the accountant approves a typed-in club; the Trưởng CLB switches to it', (tester) async {
@@ -2044,7 +2152,7 @@ void main() {
     await state.signIn('truong.clb', FakeRepository.password);
     await tester.pumpAndSettle();
     expect(state.isClubHead, isTrue);
-    await state.addHeadClub('CLB Karate Đà Lạt', PickedImage(Uint8List(4), 'image/jpeg'));
+    await state.addHeadClub('CLB Karate Đà Lạt', file: PickedFile(Uint8List(4), 'qd.jpg', 'image/jpeg'));
     await tester.tap(find.descendant(of: find.byType(Sidebar), matching: find.text('Câu lạc bộ của tôi')));
     await tester.pumpAndSettle();
     expect(find.text('CLB Karate Đà Lạt'), findsOneWidget);
@@ -2061,16 +2169,15 @@ void main() {
     expect(state.canReviewHeadClubs, isTrue);
     await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Xác thực Trưởng CLB')).first);
     await tester.pumpAndSettle();
-    expect(find.text('Chờ xác thực (1)'), findsOneWidget);
-    expect(find.text('CLB Karate Đà Lạt'), findsNWidgets(2)); // pending card + the account's clubs
+    expect(find.text('Câu lạc bộ chờ xác thực (1)'), findsOneWidget);
+    expect(find.text('CLB Karate Đà Lạt'), findsOneWidget);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Xác thực'));
     await tester.pumpAndSettle();
     expect(find.text('Tên câu lạc bộ mới *'), findsOneWidget); // no club with that name yet
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: _button('Xác thực')));
     await tester.pumpAndSettle();
-    expect(find.text('Chờ xác thực (0)'), findsOneWidget);
+    expect(find.text('Câu lạc bộ chờ xác thực (0)'), findsOneWidget);
     expect(repo.clubList.any((c) => c.name == 'CLB Karate Đà Lạt'), isTrue);
-    expect(find.text('Trưởng CLB nhiều câu lạc bộ'), findsOneWidget);
 
     await state.signIn(FakeRepository.presidentLogin, FakeRepository.password);
     await tester.pumpAndSettle();
@@ -2108,123 +2215,96 @@ void main() {
     expect(find.text('Quang Trung Karate'), findsWidgets);
   });
 
-  testWidgets('the Trưởng CLB roster keeps CCCD, application and founding decision for kế toán and above', (tester) async {
+  testWidgets('a Trưởng CLB makes the HLV and trợ giảng accounts, who fill their profile first', (tester) async {
     final repo = FakeRepository();
-    repo.addClubHead('truongclb', 'c1', 'Lê Trưởng');
-    repo.athleteList.add(const Athlete(
-      id: 'a9',
-      clubId: 'c2',
-      fullName: 'Võ Trưởng Hồ Sơ',
-      birthYear: 1980,
-      position: MemberPosition.clubHead,
-      clubDecisionPath: 'c2/qd.jpg',
-    ));
-    // the same Trưởng CLB account also heads a second club
-    repo.clubList.add(const Club(id: 'c3', name: 'Võ đường Sơn Trà'));
-    repo.headLinks.add(HeadClub(
-      id: 'h-c3',
-      userId: loginToEmail('truongclb'),
-      clubId: 'c3',
-      clubName: 'Võ đường Sơn Trà',
-      status: HeadClubStatus.approved,
-    ));
+    repo.addClubHead('truong.clb', 'c1', 'Lê Văn Trưởng');
     final state = await _pump(tester, repo);
-    // The general secretary sees only the roster on "CLB & tài khoản".
+
+    // The general secretary sees only "Trưởng CLB & CLB", read-only and without the codes.
     await state.signIn(FakeRepository.viewerEmail, FakeRepository.password);
     await tester.pumpAndSettle();
-    expect(state.canEditHeadRecords, isTrue);
+    expect(state.canViewClubPeople, isTrue);
+    expect(state.canReviewHeadClubs, isFalse);
     await _openNav(tester, 'Quản trị viên');
     await tester.tap(find.text('CLB & tài khoản'));
     await tester.pumpAndSettle();
-    expect(find.text('Danh sách Trưởng CLB (3)'), findsOneWidget);
-    expect(find.text('Câu lạc bộ & mã đăng ký'), findsNothing);
-    expect(find.text('Trưởng CLB: Lê Trưởng'), findsNWidgets(2));
-    expect(find.text('Trưởng CLB: Võ Trưởng Hồ Sơ'), findsOneWidget);
-    expect(find.text('Giấy tờ 0/4'), findsNWidgets(3));
+    expect(find.text('Trưởng CLB & câu lạc bộ (1)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('clubs-view:accounts')), findsNothing);
+    expect(find.textContaining('Mã Trưởng CLB ('), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('head-record:c2')));
+    // The Trưởng CLB creates the trợ giảng account of the club.
+    await state.signIn('truong.clb', FakeRepository.password);
     await tester.pumpAndSettle();
-    expect(find.text('Hồ sơ Võ Trưởng Hồ Sơ'), findsOneWidget); // the decision photo the profile holds, to compare
-    expect(find.textContaining('CCCD lưu riêng cho câu lạc bộ này'), findsOneWidget); // no head account
-    await _closeDialog(tester);
-    await tester.tap(find.byKey(const ValueKey('head-record:c1')));
+    await tester.tap(find.descendant(of: find.byType(Sidebar), matching: find.text('Câu lạc bộ của tôi')));
     await tester.pumpAndSettle();
-    expect(find.text('Trưởng CLB chưa gửi ảnh quyết định thành lập.'), findsOneWidget);
-    for (final f in HeadRecordFile.values) {
-      expect(find.byKey(ValueKey('head-record-slot:${f.name}')), findsOneWidget);
-    }
-    await tester.enterText(
-      find.descendant(of: find.byKey(const ValueKey('head-record-name')), matching: find.byType(TextFormField)),
-      'Lê Văn Trưởng',
+    expect(find.text('HLV: Phạm Huấn Luyện'), findsOneWidget); // the coach account of c1
+    expect(find.text('Trợ giảng: chưa có tài khoản'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Tạo tài khoản Trợ giảng'));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(of: find.byType(AppDialog).last, matching: find.byType(TextFormField));
+    await tester.enterText(fields.at(0), 'Trần Trợ Giảng');
+    await tester.enterText(fields.at(1), '0911222333');
+    await tester.enterText(fields.at(2), 'Có Dấu');
+    await tester.enterText(fields.at(3), 'matkhau123');
+    await tester.tap(_button('Tạo tài khoản'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Tên đăng nhập gồm 3–32 ký tự'), findsOneWidget);
+    await tester.enterText(fields.at(2), 'tg.quangtrung');
+    await tester.tap(_button('Tạo tài khoản'));
+    await tester.pumpAndSettle();
+    final tg = loginToEmail('tg.quangtrung');
+    expect(repo.users[tg]?.$2, 'c1');
+    expect(repo.positions[tg], MemberPosition.assistant);
+    expect(find.text('Trợ giảng: Trần Trợ Giảng'), findsOneWidget);
+    // one HLV and one trợ giảng per club
+    await expectLater(
+      state.createClubStaff(
+        clubId: 'c1',
+        position: MemberPosition.assistant,
+        username: 'tg.hai',
+        password: 'matkhau123',
+        fullName: 'Người Thứ Hai',
+        phone: '0911222334',
+      ),
+      throwsA(isA<AppException>()),
     );
-    await tester.tap(find.byKey(const ValueKey('head-record-save')));
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng').last);
     await tester.pumpAndSettle();
-    expect(repo.headRecords['c1']!.$1, 'Lê Văn Trưởng');
 
-    // Papers: new files replace old ones, which are deleted (the file picker does not run in tests).
-    PickedFile file(String name) => PickedFile(Uint8List(4), name, 'image/jpeg');
-    await state.saveHeadRecord(
-      state.headRoster.firstWhere((e) => e.clubId == 'c1'),
-      headName: 'Lê Văn Trưởng',
-      keep: const {},
-      add: {for (final f in HeadRecordFile.values) f: file('${f.name}.jpg')},
-    );
+    // The trợ giảng signs in: the profile page comes first, without papers and without review.
+    repo.requireProfiles = true;
+    await state.signIn('tg.quangtrung', FakeRepository.password);
     await tester.pumpAndSettle();
-    expect(find.text('Đủ 4/4 giấy tờ'), findsOneWidget);
-    final full = state.headRoster.firstWhere((e) => e.clubId == 'c1');
-    // The CCCD is kept once on the head's account: the second club has it too, not its own papers.
-    final second = state.headRoster.firstWhere((e) => e.clubId == 'c3');
-    expect(second.files[HeadRecordFile.idFront], full.files[HeadRecordFile.idFront]);
-    expect(second.files[HeadRecordFile.idBack], full.files[HeadRecordFile.idBack]);
-    expect(second.files[HeadRecordFile.application], isNull);
-    expect(find.text('Giấy tờ 2/4'), findsOneWidget);
-    expect(repo.headIdCards.length, 1);
-    await tester.tap(find.byKey(const ValueKey('head-record:c3')));
+    expect(state.profileGate, isTrue);
+    expect(find.text('Giấy tờ gửi liên đoàn'), findsNothing);
+    final form = find.descendant(of: find.byType(OwnProfileForm), matching: find.byType(TextFormField));
+    expect(tester.widget<TextFormField>(form.at(0)).controller!.text, 'Trần Trợ Giảng');
+    await tester.enterText(form.at(1), '1995');
+    await tester.enterText(form.at(2), '0911222333');
+    await tester.ensureVisible(_button('Lưu hồ sơ'));
+    await tester.tap(_button('Lưu hồ sơ'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('dùng chung cho 2 câu lạc bộ: Quang Trung Karate, Võ đường Sơn Trà'), findsOneWidget);
-    expect(find.textContaining('dùng chung 2 CLB'), findsNWidgets(2)); // both CCCD slots
-    await _closeDialog(tester);
-    await state.saveHeadRecord(
-      full,
-      headName: full.recordHeadName,
-      keep: {...full.files}..remove(HeadRecordFile.idBack),
-      add: {HeadRecordFile.idFront: file('front2.jpg')},
-    );
-    await tester.pumpAndSettle();
-    expect(repo.removedDocumentFiles, containsAll([full.files[HeadRecordFile.idFront], full.files[HeadRecordFile.idBack]]));
-    final now = state.headRoster.firstWhere((e) => e.clubId == 'c1');
-    expect(now.files.length, 3);
-    expect(now.files[HeadRecordFile.idFront], endsWith('front2.jpg'));
-    expect(find.text('Thiếu: CCCD mặt sau'), findsOneWidget);
-    // changed once, for both clubs
-    expect(state.headRoster.firstWhere((e) => e.clubId == 'c3').files[HeadRecordFile.idFront], endsWith('front2.jpg'));
+    expect(state.myProfile?.status, isNull);
+    expect(state.profileGate, isFalse);
+    expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Hồ sơ thành viên')), findsOneWidget);
 
-    // The president only views; the board (BCH) and club accounts never get the roster.
-    await state.signOut();
-    await state.signIn(FakeRepository.presidentLogin, FakeRepository.password);
+    // The Trưởng CLB sees that profile, gives a new password and removes the account.
+    await state.signIn('truong.clb', FakeRepository.password);
     await tester.pumpAndSettle();
-    expect(state.canViewHeadRecords && !state.canEditHeadRecords, isTrue);
-    await _openNav(tester, 'Quản trị viên');
-    await tester.tap(find.text('CLB & tài khoản'));
-    await tester.pumpAndSettle();
-    // the president sees clubs and accounts too, so the roster sits behind its own switch
-    expect(find.text('Danh sách Trưởng CLB (3)'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('clubs-view:heads')));
-    await tester.pumpAndSettle();
-    expect(find.text('Danh sách Trưởng CLB (3)'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const ValueKey('head-record:c1')));
-    await tester.tap(find.byKey(const ValueKey('head-record:c1')));
-    await tester.pumpAndSettle();
-    expect(find.text('Họ tên theo giấy tờ: Lê Văn Trưởng'), findsOneWidget);
-    expect(find.byKey(const ValueKey('head-record-save')), findsNothing);
-    expect(find.text('Tải lên'), findsNothing);
-    await _closeDialog(tester);
-    for (final login in [FakeRepository.boardLogin, 'truongclb']) {
-      await state.signOut();
+    final person = state.myClubStaff.firstWhere((p) => p.position == MemberPosition.assistant);
+    expect(person.profile?.birthYear, 1995);
+    await state.resetClubStaffPassword(person.userId, 'moi-mat-khau');
+    expect(repo.staffPasswords[tg], 'moi-mat-khau');
+    await state.removeClubStaff(person.userId);
+    expect(repo.users.containsKey(tg), isFalse);
+    expect(state.myClubStaff.where((p) => p.position == MemberPosition.assistant), isEmpty);
+
+    // The board (BCH) and club accounts never get the list.
+    for (final login in [FakeRepository.boardLogin, 'truong.clb']) {
       await state.signIn(login, FakeRepository.password);
       await tester.pumpAndSettle();
-      expect(state.canViewHeadRecords, isFalse);
-      expect(state.headRoster, isEmpty);
+      expect(state.canViewClubPeople, isFalse);
+      expect(state.clubPeople, isEmpty);
     }
   });
 
