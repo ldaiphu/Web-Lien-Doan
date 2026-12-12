@@ -36,8 +36,7 @@ class _GuideVideosSectionState extends State<GuideVideosSection> {
         }
       });
     }
-    final videos = [...state.guideVideos]
-      ..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.title, b.title));
+    final videos = state.guideVideosAt(GuideVideoPlacement.overview);
     final manage = state.canManageGuideVideos;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppSectionHeader(
@@ -63,12 +62,7 @@ class _GuideVideosSectionState extends State<GuideVideosSection> {
           ),
         )
       else
-        AppPanel(
-          padding: EdgeInsets.zero,
-          child: Column(children: [
-            for (final (i, v) in videos.indexed) _VideoRow(video: v, first: i == 0, manage: manage),
-          ]),
-        ),
+        AppPanel(padding: EdgeInsets.zero, child: GuideVideoRows(videos: videos, manage: manage)),
     ]);
   }
 }
@@ -81,6 +75,19 @@ String _sourceOf(GuideVideo v) {
   if (GuideVideo.driveFileId(url) != null) return 'Google Drive';
   final host = Uri.tryParse(url)?.host ?? '';
   return host.isEmpty ? 'Liên kết' : host.replaceFirst(RegExp(r'^www\.'), '');
+}
+
+/// Guide videos one row each: a click plays the video; masters also edit and delete.
+class GuideVideoRows extends StatelessWidget {
+  final List<GuideVideo> videos;
+  final bool manage;
+
+  const GuideVideoRows({super.key, required this.videos, required this.manage});
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (final (i, v) in videos.indexed) _VideoRow(video: v, first: i == 0, manage: manage),
+      ]);
 }
 
 class _VideoRow extends StatelessWidget {
@@ -137,6 +144,54 @@ class _VideoRow extends StatelessWidget {
   }
 }
 
+// ------------------------------------------------------------------ units outside the federation
+
+/// "Video hướng dẫn tạo tài khoản cho đơn vị ngoài" on "Giải đấu": how a unit outside the federation
+/// (no club code) creates its account for one tournament. A single video plays at once; masters
+/// always get the list, where they add, edit and delete them.
+Future<void> showGuestGuideVideos(BuildContext context) {
+  final state = AppScope.read(context);
+  final videos = state.guideVideosAt(GuideVideoPlacement.tournamentGuest);
+  if (videos.length == 1 && !state.canManageGuideVideos) return showGuideVideo(context, videos.single);
+  return showDialog(context: context, builder: (_) => const _GuestVideosDialog());
+}
+
+class _GuestVideosDialog extends StatelessWidget {
+  const _GuestVideosDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final videos = state.guideVideosAt(GuideVideoPlacement.tournamentGuest);
+    final manage = state.canManageGuideVideos;
+    return AppDialog(
+      title: 'Video hướng dẫn tạo tài khoản cho đơn vị ngoài',
+      subtitle: 'Đơn vị ngoài liên đoàn (không có mã CLB) tự tạo tài khoản để đăng ký thi đấu một giải.',
+      maxWidth: 720,
+      body: videos.isEmpty
+          ? AppEmptyState(
+              icon: Icons.ondemand_video_outlined,
+              title: 'Đang cập nhật',
+              message: manage ? 'Bấm "Thêm video" để tải video lên hoặc dán đường dẫn.' : 'Liên đoàn sẽ đăng video hướng dẫn tại đây.',
+            )
+          : DecoratedBox(
+              decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(10)),
+              child: GuideVideoRows(videos: videos, manage: manage),
+            ),
+      actions: [
+        if (manage)
+          AppOutlineButton(
+            key: const ValueKey('guest-video-add'),
+            label: 'Thêm video',
+            icon: Icons.video_call_outlined,
+            onPressed: () => showGuideVideoDialog(context, null, placement: GuideVideoPlacement.tournamentGuest),
+          ),
+        AppButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
+      ],
+    );
+  }
+}
+
 // ------------------------------------------------------------------ player
 
 /// Plays [v]: an uploaded file or a YouTube / Google Drive link in a dialog; any other link opens in
@@ -182,13 +237,15 @@ class _PlayerDialog extends StatelessWidget {
 
 // ------------------------------------------------------------------ add / edit
 
-Future<void> showGuideVideoDialog(BuildContext context, GuideVideo? video) =>
-    showDialog(context: context, builder: (_) => _GuideVideoDialog(video: video));
+/// Adds a video at [placement], or edits [video] (which keeps its own placement).
+Future<void> showGuideVideoDialog(BuildContext context, GuideVideo? video, {GuideVideoPlacement placement = GuideVideoPlacement.overview}) =>
+    showDialog(context: context, builder: (_) => _GuideVideoDialog(video: video, placement: video?.placement ?? placement));
 
 class _GuideVideoDialog extends StatefulWidget {
   final GuideVideo? video;
+  final GuideVideoPlacement placement;
 
-  const _GuideVideoDialog({required this.video});
+  const _GuideVideoDialog({required this.video, required this.placement});
 
   @override
   State<_GuideVideoDialog> createState() => _GuideVideoDialogState();
@@ -199,7 +256,8 @@ class _GuideVideoDialogState extends State<_GuideVideoDialog> {
   late final _title = TextEditingController(text: widget.video?.title);
   late final _note = TextEditingController(text: widget.video?.note);
   late final _link = TextEditingController(text: widget.video?.videoUrl);
-  late final _order = TextEditingController(text: '${widget.video?.sortOrder ?? (AppScope.read(context).guideVideos.length + 1)}');
+  late final _order =
+      TextEditingController(text: '${widget.video?.sortOrder ?? (AppScope.read(context).guideVideosAt(widget.placement).length + 1)}');
 
   /// Upload a file (true) or paste a link (false).
   late bool _useFile = widget.video?.videoUrl == null;
@@ -265,6 +323,7 @@ class _GuideVideoDialogState extends State<_GuideVideoDialog> {
       fileName: old?.fileName,
       videoUrl: old?.videoUrl,
       sortOrder: int.tryParse(_order.text.trim()) ?? 0,
+      placement: widget.placement,
     );
     setState(() {
       _saving = true;
@@ -301,7 +360,11 @@ class _GuideVideoDialogState extends State<_GuideVideoDialog> {
     final current = _file?.name ?? widget.video?.fileName;
     return AppDialog(
       title: widget.video == null ? 'Thêm video hướng dẫn' : 'Sửa video hướng dẫn',
-      subtitle: 'Video công khai trên trang Tổng quan, mục "Video hướng dẫn sử dụng website".',
+      subtitle: switch (widget.placement) {
+        GuideVideoPlacement.overview => 'Video công khai trên trang Tổng quan, mục "Video hướng dẫn sử dụng website".',
+        GuideVideoPlacement.tournamentGuest =>
+          'Video công khai trên trang Giải đấu, nút "Video hướng dẫn tạo tài khoản cho đơn vị ngoài".',
+      },
       body: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

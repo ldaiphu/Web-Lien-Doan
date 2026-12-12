@@ -79,9 +79,30 @@ Future<void> _accountAction(WidgetTester tester, String userId, String action) a
   await tester.pumpAndSettle();
 }
 
-/// The registration form's category picker, its last field.
-Finder get _categoryField =>
-    find.ancestor(of: find.text('Nội dung đăng ký thi đấu *'), matching: find.byType(AppDropdown<String>));
+/// The registration form's category chips, its last field.
+Finder get _categoryField => find.byKey(const ValueKey('reg-categories'));
+
+Iterable<FilterChip> _categoryChips(WidgetTester tester) =>
+    tester.widgetList<FilterChip>(find.descendant(of: _categoryField, matching: find.byType(FilterChip)));
+
+/// The categories the chip picker offers, by label.
+List<String> _categoryChoices(WidgetTester tester) => [for (final c in _categoryChips(tester)) (c.label as Text).data!];
+
+/// The ticked categories, by label.
+List<String> _tickedCategories(WidgetTester tester) => [
+      for (final c in _categoryChips(tester))
+        if (c.selected) (c.label as Text).data!,
+    ];
+
+/// Ticks the category chip labelled [label]; one already ticked stays so.
+Future<void> _tickCategory(WidgetTester tester, String label) async {
+  final chip = find.descendant(of: _categoryField, matching: find.widgetWithText(FilterChip, label));
+  if (tester.widget<FilterChip>(chip).selected) return;
+  await tester.ensureVisible(chip);
+  await tester.pumpAndSettle();
+  await tester.tap(chip);
+  await tester.pumpAndSettle();
+}
 
 /// The registration form's profile picker.
 Finder get _profileField => find.byType(AppDropdown<String?>).last;
@@ -1313,23 +1334,23 @@ void main() {
     // the category is the last field, below the portrait; every profile is offered
     expect(tester.getTopLeft(_categoryField).dy, greaterThan(tester.getTopLeft(find.text('Ảnh chân dung khổ 3×4')).dy));
     expect(_itemsOf<String?>(tester, _profileField), hasLength(5)); // "Không chọn" + the club's 4 profiles
-    expect(_itemsOf<String>(tester, _categoryField), ['Kata cá nhân nam · Thiếu niên (12–14 tuổi)', 'Kumite cá nhân nữ']);
+    expect(_categoryChoices(tester), ['Kata cá nhân nam · Thiếu niên (12–14 tuổi)', 'Kumite cá nhân nữ']);
 
     await _pick(tester, _profileField, 'Đỗ Thiếu Niên · 2086');
-    expect(_itemsOf<String>(tester, _categoryField), ['Kata cá nhân nam · Thiếu niên (12–14 tuổi)']);
+    expect(_categoryChoices(tester), ['Kata cá nhân nam · Thiếu niên (12–14 tuổi)']);
     expect(find.text('Chỉ hiện 1/2 nội dung hợp với nam, sinh năm 2086 (13 tuổi).'), findsOneWidget);
 
     await _pick(tester, _profileField, 'Vũ Trưởng Thành · 2079');
-    expect(_itemsOf<String>(tester, _categoryField), isEmpty);
-    expect(find.text('Không có nội dung phù hợp'), findsOneWidget);
+    expect(_categoryChoices(tester), isEmpty);
+    expect(find.text('Không có nội dung phù hợp.'), findsOneWidget);
 
     // a category already chosen is dropped when the person no longer fits it
     await _pick(tester, _profileField, 'Đỗ Thiếu Niên · 2086');
-    await _pick(tester, _categoryField, 'Kata cá nhân nam · Thiếu niên (12–14 tuổi)');
-    expect(tester.widget<AppDropdown<String>>(_categoryField).value, 'Kata cá nhân nam');
+    await _tickCategory(tester, 'Kata cá nhân nam · Thiếu niên (12–14 tuổi)');
+    expect(_tickedCategories(tester), ['Kata cá nhân nam · Thiếu niên (12–14 tuổi)']);
     await _pick(tester, find.ancestor(of: find.text('Giới tính *'), matching: find.byType(AppDropdown<String>)), 'Nữ');
-    expect(tester.widget<AppDropdown<String>>(_categoryField).value, isNull);
-    expect(_itemsOf<String>(tester, _categoryField), ['Kumite cá nhân nữ']);
+    expect(_tickedCategories(tester), isEmpty);
+    expect(_categoryChoices(tester), ['Kumite cá nhân nữ']);
   });
 
   testWidgets('athletes of the next younger age group may register one group up', (tester) async {
@@ -1354,23 +1375,23 @@ void main() {
     await _openNav(tester, 'Giải đấu');
 
     await _pick(tester, _profileField, 'Đỗ Thiếu Niên · 2086');
-    expect(_itemsOf<String>(tester, _categoryField),
+    expect(_categoryChoices(tester),
         ['Kata thiếu niên · Thiếu niên (12–14 tuổi)', 'Kata trẻ · Trẻ (15–17 tuổi) · vượt tuổi']);
     await _pick(tester, _profileField, 'Lê Văn Trẻ · 2083');
-    expect(_itemsOf<String>(tester, _categoryField), ['Kata trẻ · Trẻ (15–17 tuổi)']);
+    expect(_categoryChoices(tester), ['Kata trẻ · Trẻ (15–17 tuổi)']);
 
     // two groups up: nothing is offered, and the category already chosen is dropped
-    await _pick(tester, _categoryField, 'Kata trẻ · Trẻ (15–17 tuổi)');
+    await _tickCategory(tester, 'Kata trẻ · Trẻ (15–17 tuổi)');
     await tester.enterText(find.descendant(of: find.widgetWithText(AppTextField, 'Năm sinh *'), matching: find.byType(TextFormField)), '2089');
     await tester.pumpAndSettle();
-    expect(tester.widget<AppDropdown<String>>(_categoryField).value, isNull);
-    expect(_itemsOf<String>(tester, _categoryField), isEmpty);
+    expect(_tickedCategories(tester), isEmpty);
+    expect(_categoryChoices(tester), isEmpty);
     expect(find.text('Chỉ hiện 0/2 nội dung hợp với nam, sinh năm 2089 (10 tuổi).'), findsOneWidget);
 
     // one group up can be chosen
     await _pick(tester, _profileField, 'Đỗ Thiếu Niên · 2086');
-    await _pick(tester, _categoryField, 'Kata trẻ · Trẻ (15–17 tuổi) · vượt tuổi');
-    expect(tester.widget<AppDropdown<String>>(_categoryField).value, 'Kata trẻ');
+    await _tickCategory(tester, 'Kata trẻ · Trẻ (15–17 tuổi) · vượt tuổi');
+    expect(_tickedCategories(tester), ['Kata trẻ · Trẻ (15–17 tuổi) · vượt tuổi']);
   });
 
   testWidgets('a men\'s or women\'s category is offered only for that gender and fills in a missing one', (tester) async {
@@ -1391,22 +1412,22 @@ void main() {
     final genderField = find.ancestor(of: find.text('Giới tính *'), matching: find.byType(AppDropdown<String>));
 
     // the label adds the gender the name does not say; "Kumite cá nhân nam" already says it
-    expect(_itemsOf<String>(tester, _categoryField), ['Kata cá nhân · Nữ', 'Kumite cá nhân nam']);
+    expect(_categoryChoices(tester), ['Kata cá nhân · Nữ', 'Kumite cá nhân nam']);
     await _pick(tester, _profileField, 'Trần Thị Bình · 2012');
-    expect(_itemsOf<String>(tester, _categoryField), ['Kata cá nhân · Nữ']);
+    expect(_categoryChoices(tester), ['Kata cá nhân · Nữ']);
     await _pick(tester, _profileField, 'Nguyễn Văn An · 2010');
-    expect(_itemsOf<String>(tester, _categoryField), ['Kumite cá nhân nam']);
+    expect(_categoryChoices(tester), ['Kumite cá nhân nam']);
 
     // a profile without a gender sees both, and the category fills the gender in
     await _pick(tester, _profileField, 'Mai Chưa Rõ · 2011');
-    expect(_itemsOf<String>(tester, _categoryField), hasLength(2));
-    await _pick(tester, _categoryField, 'Kata cá nhân · Nữ');
+    expect(_categoryChoices(tester), hasLength(2));
+    await _tickCategory(tester, 'Kata cá nhân · Nữ');
     expect(tester.widget<AppDropdown<String>>(genderField).value, 'Nữ');
 
     // switching to a man drops the women's category
     await _pick(tester, genderField, 'Nam');
-    expect(tester.widget<AppDropdown<String>>(_categoryField).value, isNull);
-    expect(_itemsOf<String>(tester, _categoryField), ['Kumite cá nhân nam']);
+    expect(_tickedCategories(tester), isEmpty);
+    expect(_categoryChoices(tester), ['Kumite cá nhân nam']);
   });
 
   testWidgets('an unused account sees a countdown in its last minute, then is signed out', (tester) async {
@@ -1458,7 +1479,7 @@ void main() {
     final genderField = find.ancestor(of: find.text('Giới tính *'), matching: find.byType(AppDropdown<String>));
     final submit = find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined);
     Future<void> register() async {
-      await _pick(tester, _categoryField, 'Kata cá nhân nam');
+      await _tickCategory(tester, 'Kata cá nhân nam');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -1514,11 +1535,13 @@ void main() {
     await _pick(tester, _profileField, 'Lê Văn Cường · 2009 · mượn từ Karate Center');
     expect(tester.widget<TextFormField>(field('Họ và tên *')).controller!.text, 'Lê Văn Cường');
     await register();
-    expect(find.text('Đã lưu đăng ký vận động viên.'), findsOneWidget);
+    expect(find.text('Đã đăng ký Lê Văn Cường – Kata cá nhân nam.'), findsOneWidget);
     final entry = repo.registrationList.single;
     expect((entry.clubId, entry.athleteId), ('c1', 'a3'));
 
     // a loan in use cannot be withdrawn
+    await tester.pump(const Duration(seconds: 5)); // the earlier snackbars go, so the refusal shows at once
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Hủy phiếu'));
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy phiếu'));
     await tester.pumpAndSettle();
@@ -1671,6 +1694,108 @@ void main() {
     await state.deleteGuideVideo(repo.guideVideoList.first);
     await tester.pumpAndSettle();
     expect(find.text('Đăng ký tài khoản CLB'), findsNothing);
+  });
+
+  testWidgets('"Giải đấu" has its own guide videos for units outside the federation; masters add them there', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    final button = find.byKey(const ValueKey('tournament-guest-videos'));
+    // nothing uploaded yet: visitors see no button, a master does
+    await _openNav(tester, 'Giải đấu');
+    expect(button, findsNothing);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    state.go(AppPage.tournaments);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Đang cập nhật'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('guest-video-add')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('nút "Video hướng dẫn tạo tài khoản cho đơn vị ngoài"'), findsOneWidget);
+    await tester.enterText(
+      find.descendant(of: find.widgetWithText(AppTextField, 'Tên video *'), matching: find.byType(TextFormField)),
+      'Tạo tài khoản đơn vị ngoài',
+    );
+    await tester.tap(find.byKey(const ValueKey('guide-video-source:link')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: find.byKey(const ValueKey('guide-video-link')), matching: find.byType(TextFormField)),
+      'https://youtu.be/dQw4w9WgXcQ',
+    );
+    await tester.tap(find.byKey(const ValueKey('guide-video-save')));
+    await tester.pumpAndSettle();
+    expect(repo.guideVideoList.single.placement, GuideVideoPlacement.tournamentGuest);
+    expect(find.text('Tạo tài khoản đơn vị ngoài'), findsOneWidget); // listed in the open dialog
+    await _closeDialog(tester);
+
+    // "Tổng quan" keeps only its own videos
+    state.go(AppPage.overview);
+    await tester.pumpAndSettle();
+    expect(find.text('Tạo tài khoản đơn vị ngoài'), findsNothing);
+
+    // a visitor gets the button, and the only video plays at once
+    await state.signOut();
+    await tester.pumpAndSettle();
+    await _openNav(tester, 'Giải đấu');
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is AppDialog && w.title == 'Tạo tài khoản đơn vị ngoài'), findsOneWidget);
+    expect(find.text('https://www.youtube.com/embed/dQw4w9WgXcQ'), findsOneWidget);
+  });
+
+  testWidgets('one athlete is entered in several individual categories at once; a team category stands alone', (tester) async {
+    final repo = FakeRepository();
+    repo.tournamentList[0] = Tournament(
+      id: 't1',
+      name: 'Giải vô địch các CLB năm 2099',
+      startDate: DateTime(2099, 3, 12),
+      days: 2,
+      categories: const ['Kata cá nhân nam', 'Kumite cá nhân nam', 'Kata đồng đội'],
+      categoryKinds: const {'Kata đồng đội': CategoryKind.team4},
+    );
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    final submit = find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined);
+    Future<void> register() async {
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+    }
+
+    // nothing ticked is refused
+    await _pick(tester, _profileField, 'Nguyễn Văn An · 2010');
+    await register();
+    expect(find.text('Vui lòng chọn ít nhất một nội dung.'), findsOneWidget);
+
+    // two individual categories: two entries with the same details
+    await _tickCategory(tester, 'Kata cá nhân nam');
+    expect(find.text('Vui lòng chọn ít nhất một nội dung.'), findsNothing);
+    await _tickCategory(tester, 'Kumite cá nhân nam');
+    expect(find.textContaining('Đã chọn 2 nội dung'), findsOneWidget);
+    await register();
+    expect(find.text('Đã đăng ký Nguyễn Văn An vào 2 nội dung: Kata cá nhân nam; Kumite cá nhân nam.'), findsOneWidget);
+    expect([for (final r in repo.registrationList) (r.fullName, r.athleteId, r.category)], [
+      ('Nguyễn Văn An', 'a1', 'Kata cá nhân nam'),
+      ('Nguyễn Văn An', 'a1', 'Kumite cá nhân nam'),
+    ]);
+    expect(_tickedCategories(tester), isEmpty);
+
+    // categories he is already in are skipped, and refused when nothing new is left
+    await _pick(tester, _profileField, 'Nguyễn Văn An · 2010');
+    await _tickCategory(tester, 'Kata cá nhân nam');
+    await register();
+    expect(find.text('Nguyễn Văn An đã được đăng ký nội dung này trong giải.'), findsOneWidget);
+    expect(repo.registrationList, hasLength(2));
+
+    // a team category is picked alone and opens the team form; an individual one closes it again
+    await _tickCategory(tester, 'Kata đồng đội · đồng đội tối đa 4');
+    expect(_tickedCategories(tester), ['Kata đồng đội · đồng đội tối đa 4']);
+    expect(find.text('Đăng ký nội dung đồng đội'), findsOneWidget);
+    await _tickCategory(tester, 'Kumite cá nhân nam');
+    expect(_tickedCategories(tester), ['Kumite cá nhân nam']);
+    expect(find.text('Đăng ký vận động viên'), findsOneWidget);
   });
 
   testWidgets('board profiles: photo, birth year and workplace for all, phone from Trưởng CLB, the rest for keepers', (tester) async {

@@ -614,6 +614,7 @@ class FakeRepository implements LienDoanRepository {
       videoUrl: j['video_url'] as String?,
       sortOrder: video.sortOrder,
       createdAt: DateTime(2026, 12, 9),
+      placement: video.placement,
     );
     if ((saved.videoPath == null) == (saved.videoUrl == null)) throw const AppException('guide_videos_one_source');
     guideVideoList
