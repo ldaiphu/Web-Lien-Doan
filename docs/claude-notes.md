@@ -275,8 +275,8 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
   - Waits for the user's OK on the preview, then their go-ahead for the migration. Merge `round-5-part-3` first: its migration comes before this one.
 
 ## Open items (user side)
-- Upload the two guide videos (kept on the Windows machine under `Videos\Huong dan karatelamdong`) in "Tổng quan" → video hướng dẫn, as a master.
-  - Once `club-heads` ships, lesson 1 shows a sign-up that no longer exists (club code). Don't upload it; it must be recorded again (it is `skip: true` in `tour_test.dart`).
+- Guide videos: none is on the site. On 2026-12-13 the user had the two lessons of 2026-12-12 deleted ("xóa video hướng dẫn đi, sẽ dựng cái mới sau"): both showed the club-code sign-up or the sign-in before the profile gate. They are in the Windows Recycle Bin.
+  - New ones come later, with the tools in `presentation/tool/guide_video/` (lesson 1 there is `skip: true` until it is rewritten for personal Trưởng CLB codes).
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
 - **Masters:** at most 2 are allowed. As of 2026-12-09 there are 2: the user's real master and a QA test master (domain `lien-doan.test`). Replace the QA one when the second real master is created. Both are legacy masters with no `master_slot`.
 - **Supabase Auth:**
