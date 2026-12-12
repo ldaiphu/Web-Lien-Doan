@@ -124,6 +124,10 @@ class AppTextStyle {
   static TextStyle get clubBarName => _base(16.25, FontWeight.w700, UIColor.ink, height: 1.35);
   static TextStyle get clubBarSub => _base(13.75, FontWeight.w400, UIColor.textMuted, height: 1.45);
 
+  /// The home slogan in Be Vietnam Pro (one of the faces masters pick).
+  static TextStyle sloganText(double size, Color color, {double height = 1.2}) =>
+      _base(size, FontWeight.w800, color, height: height, spacing: size * 0.01);
+
   /// Federation name centred at the top of the home page.
   static TextStyle get heroTitle => display(40, UIColor.white, height: 1.25, spacing: 2.4).copyWith(
         shadows: const [Shadow(color: UIColor.homeShade, blurRadius: 14, offset: Offset(0, 2))],

@@ -2,16 +2,16 @@ import 'dart:async';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/home/hero_media.dart';
+import 'package:presentation/screen/home/home_hero_tools.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
+import 'package:presentation/screen/home/slogan_view.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
-
-/// Federation slogan (large, next to the home page photo).
-const String kSlogan = 'Tinh thần võ đạo – kết nối câu lạc bộ';
 
 /// Landing page: hero, rotating quick news, news feed, upcoming events and a coach guide,
 /// with the "contact the federation" button in the lower right corner.
@@ -69,7 +69,7 @@ class HomePage extends StatelessWidget {
                   const _CoachGuide(),
                   const SizedBox(height: 28),
                   Text(
-                    '© ${DateTime.now().year} Liên đoàn Karate tỉnh Lâm Đồng · $kSlogan',
+                    '© ${DateTime.now().year} Liên đoàn Karate tỉnh Lâm Đồng · ${state.federation.slogan.text}',
                     textAlign: TextAlign.center,
                     style: dark ? AppTextStyle.small.copyWith(color: UIColor.onDarkMuted) : AppTextStyle.small,
                   ),
@@ -83,40 +83,33 @@ class HomePage extends StatelessWidget {
   }
 }
 
-/// Black-belt band with the federation name, the slogan, quick links and the news ticker, and the
-/// Karate photo (the federation's own upload, else the built-in artwork) in its own frame: next to
-/// the text on wide screens, above it on narrow ones. Nothing is drawn over the photo, which keeps
-/// its proportions (cropped only when it is very tall).
+/// Black-belt band with the federation name, the slogan, quick links and the news ticker, the home
+/// photos (sliding one after the other) and the masters' short portrait clip left of them. Masters
+/// choose where the slogan sits: beside the photos (left or right) on wide screens, above or below
+/// them. Nothing is drawn over the photos, which keep their proportions.
 class _Hero extends StatelessWidget {
   const _Hero();
-
-  static const asset = 'assets/images/home_hero.jpg';
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final phone = isPhone(context);
     final pad = contentPadding(context);
-    final hero = state.federation.heroPath;
-    // Until the photo arrives, a dark frame of the usual shape keeps the layout from jumping.
-    Widget loading(BuildContext context, Widget child, int? frame, bool sync) =>
-        sync || frame != null ? child : const AspectRatio(aspectRatio: 1.6, child: ColoredBox(color: UIColor.homeBlackSoft));
-    final fallback = Image.asset(asset, width: double.infinity, fit: BoxFit.cover, alignment: const Alignment(-0.55, 0), frameBuilder: loading);
-    final image = hero == null
-        ? fallback
-        : Image.network(
-            state.publicImageUrl(hero),
-            width: double.infinity,
-            fit: BoxFit.cover,
-            // group photos: keep the heads and the banner when the frame cuts the height
-            alignment: const Alignment(0, -0.3),
-            frameBuilder: loading,
-            errorBuilder: (_, _, _) => fallback,
-          );
+    final slogan = state.federation.slogan;
 
     // black belt unless a master chose another colour; on a light one the name and slogan turn dark
     final band = state.federationColor(FederationColor.homeBand);
     final dark = UIColor.isDark(band);
+    final cross = switch (slogan.align) {
+      SloganAlign.start => CrossAxisAlignment.start,
+      SloganAlign.center => CrossAxisAlignment.center,
+      SloganAlign.end => CrossAxisAlignment.end,
+    };
+    final wrapAlign = switch (slogan.align) {
+      SloganAlign.start => WrapAlignment.start,
+      SloganAlign.center => WrapAlignment.center,
+      SloganAlign.end => WrapAlignment.end,
+    };
     return ColoredBox(
       color: band,
       child: Padding(
@@ -127,15 +120,17 @@ class _Hero extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
             child: LayoutBuilder(builder: (context, c) {
               final split = c.maxWidth >= 980;
-              final textWidth = split ? (c.maxWidth - 40) * 4 / 11 : c.maxWidth;
-              final photo = ClipRRect(
-                borderRadius: BorderRadius.circular(phone ? 12 : 16),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: split ? 600 : (phone ? 380 : 460)),
-                  child: image,
-                ),
-              );
-              final buttons = Wrap(spacing: 10, runSpacing: 10, children: [
+              final beside = split && slogan.position.beside;
+              final clip = state.federation.homeClipPath != null;
+              // beside the photos the slogan takes 4/11 of the width (3/11 when a clip is there too)
+              final textFlex = clip ? 3 : 4;
+              final textWidth = beside ? (c.maxWidth - 40) * textFlex / 11 : c.maxWidth;
+              final auto = (textWidth / 8.8).clamp(phone ? 30.0 : 34.0, 64.0);
+              // a size masters chose holds on wide screens and shrinks with narrower ones
+              final chosen = slogan.size?.toDouble();
+              final size = chosen == null ? auto : (split ? chosen : (chosen * c.maxWidth / 980).clamp(22.0, chosen));
+              final media = HeroMedia(maxHeight: split ? 600 : (phone ? 380 : 460));
+              final buttons = Wrap(spacing: 10, runSpacing: 10, alignment: wrapAlign, children: [
                 AppButton(label: 'Lịch giải đấu', icon: Icons.emoji_events_outlined, onPressed: () => state.go(AppPage.tournaments)),
                 AppOutlineButton(label: 'Thi thăng đai', icon: Icons.workspace_premium_outlined, onPressed: () => state.go(AppPage.exams)),
                 AppOutlineButton(label: 'Tìm câu lạc bộ', icon: Icons.contact_phone_outlined, onPressed: () => state.go(AppPage.contact)),
@@ -146,35 +141,42 @@ class _Hero extends StatelessWidget {
                     onPressed: () => showAccessDialog(context, register: true),
                   ),
               ]);
-              final text = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                _Slogan(size: (textWidth / 8.8).clamp(phone ? 30.0 : 34.0, 64.0), onDark: dark),
+              final text = Column(crossAxisAlignment: cross, mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: Column(crossAxisAlignment: cross, children: [
+                    SloganView(key: const ValueKey('home-slogan'), slogan: slogan, size: size, onDark: dark),
+                  ]),
+                ),
                 SizedBox(height: phone ? 20 : 28),
                 buttons,
               ]);
-              // masters change the photo and the band colour from just below the photo
-              final masterTools = Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: const [
-                BackgroundImageButton(which: FederationImage.hero, label: 'Đổi ảnh nền'),
-                FederationColorButton(which: FederationColor.homeBand),
-              ]);
+              // masters change the slogan, the photos, the clip and the band colour from below the photos
+              final tools = state.isMaster
+                  ? [SizedBox(height: phone ? 10 : 12), const Align(alignment: Alignment.centerRight, child: HomeMasterTools())]
+                  : const <Widget>[];
+              final gap = SizedBox(height: phone ? 20 : 26);
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _FederationTitle(onDark: dark),
                 SizedBox(height: phone ? 18 : 28),
-                if (split)
-                  Row(children: [
-                    Expanded(flex: 4, child: text),
-                    const SizedBox(width: 40),
-                    Expanded(
-                      flex: 7,
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        photo,
-                        if (state.isMaster) ...[const SizedBox(height: 10), masterTools],
-                      ]),
-                    ),
-                  ])
-                else ...[
-                  photo,
-                  if (state.isMaster) ...[const SizedBox(height: 10), Align(alignment: Alignment.centerRight, child: masterTools)],
-                  SizedBox(height: phone ? 20 : 26),
+                if (beside)
+                  Row(
+                    children: [
+                      if (slogan.position == SloganPosition.left) ...[Expanded(flex: textFlex, child: text), const SizedBox(width: 40)],
+                      Expanded(flex: 11 - textFlex, child: Column(children: [media, ...tools])),
+                      if (slogan.position == SloganPosition.right) ...[const SizedBox(width: 40), Expanded(flex: textFlex, child: text)],
+                    ],
+                  )
+                else if (slogan.position == SloganPosition.above) ...[
+                  text,
+                  gap,
+                  media,
+                  ...tools,
+                ] else ...[
+                  // below the photos, and on narrow screens whatever the masters chose for wide ones
+                  media,
+                  ...tools,
+                  gap,
                   text,
                 ],
                 SizedBox(height: phone ? 22 : 30),
@@ -213,47 +215,6 @@ class _FederationTitle extends StatelessWidget {
         ),
       ),
     ]);
-  }
-}
-
-/// The slogan in large display type: "TINH THẦN VÕ ĐẠO" in white, then "KẾT NỐI CÂU LẠC BỘ"
-/// in white on a slanted red band, like a belt. Left-aligned, [size] fitted to its column.
-class _Slogan extends StatelessWidget {
-  final double size;
-
-  /// The first line is white on a dark band, black on a light one (the red band keeps white).
-  final bool onDark;
-
-  const _Slogan({required this.size, required this.onDark});
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = kSlogan.toUpperCase().split(' – ');
-    final style = AppTextStyle.heroSlogan.copyWith(fontSize: size);
-    final first = onDark ? style : style.copyWith(color: UIColor.boardBlack, shadows: const []);
-    // The band leans like a brush stroke; the text inside stays upright.
-    final band = Transform(
-      transform: Matrix4.skewX(-0.2),
-      alignment: Alignment.center,
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: size * 0.3, vertical: size * 0.04),
-        color: UIColor.homeRed,
-        child: Transform(
-          transform: Matrix4.skewX(0.2),
-          alignment: Alignment.center,
-          child: Text(lines.last, style: style.copyWith(shadows: const [])),
-        ),
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(lines.first, style: first),
-        // the slant pushes the band's lower left corner out: keep it inside the column
-        if (lines.length > 1) ...[SizedBox(height: size * 0.12), Padding(padding: EdgeInsets.only(left: size * 0.14), child: band)],
-      ],
-    );
   }
 }
 

@@ -42,6 +42,30 @@ Widget webVideo(String url) => HtmlElementView.fromTagName(
       },
     );
 
+Widget webClip(String url) => HtmlElementView.fromTagName(
+      key: ValueKey('clip:$url'),
+      tagName: 'video',
+      onElementCreated: (e) {
+        final video = e as web.HTMLVideoElement;
+        // browsers only start a video by themselves when it is muted; the controls can turn the sound on
+        video
+          ..muted = true
+          ..defaultMuted = true
+          ..autoplay = true
+          ..loop = true
+          ..controls = true
+          ..preload = 'auto'
+          ..setAttribute('playsinline', '')
+          ..setAttribute('muted', '')
+          ..src = url;
+        video.style
+          ..width = '100%'
+          ..height = '100%'
+          ..objectFit = 'cover'
+          ..backgroundColor = '#000000';
+      },
+    );
+
 String blobUrl(Uint8List bytes, String mimeType) =>
     web.URL.createObjectURL(web.Blob([bytes.toJS].toJS, web.BlobPropertyBag(type: mimeType)));
 

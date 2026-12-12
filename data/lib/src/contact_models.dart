@@ -277,6 +277,7 @@ enum FederationColor {
 enum SloganFont {
   anton('anton', 'Anton (mặc định)'),
   beVietnam('be_vietnam', 'Be Vietnam Pro'),
+  paytone('paytone', 'Paytone One'),
   oswald('oswald', 'Oswald'),
   bungee('bungee', 'Bungee'),
   playfair('playfair', 'Playfair Display'),

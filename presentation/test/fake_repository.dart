@@ -658,6 +658,50 @@ class FakeRepository implements LienDoanRepository {
     ];
   }
 
+  /// search_tournament_athletes: athletes entered in any tournament, one per profile (else name and
+  /// birth year), with the results entered for them.
+  @override
+  Future<List<TournamentAthlete>> searchTournamentAthletes(String query) async {
+    final q = foldVietnamese(query.trim());
+    if (q.length < 2) return const [];
+    String unit(Registration r) => clubList.firstWhere((c) => c.id == r.clubId, orElse: () => Club(id: r.clubId, name: '')).name;
+    final people = <String, List<Registration>>{};
+    for (final r in registrationList.where((r) => !r.isCoach)) {
+      people.putIfAbsent(r.athleteId ?? '${foldVietnamese(r.fullName)}:${r.birthYear}', () => []).add(r);
+    }
+    return [
+      for (final MapEntry(:key, value: regs) in people.entries)
+        if (regs.any((r) => foldVietnamese(r.fullName).contains(q) || foldVietnamese(unit(r)).contains(q)))
+          TournamentAthlete(
+            key: key,
+            fullName: regs.last.fullName,
+            birthYear: regs.last.birthYear,
+            gender: regs.last.gender,
+            unitName: unit(regs.last),
+            portraitPath: regs.map((r) => r.portraitPath).nonNulls.lastOrNull,
+            tournaments: [
+              for (final t in tournamentList)
+                if (regs.any((r) => r.tournamentId == t.id))
+                  TournamentEntrySummary(
+                    name: t.name,
+                    startDate: t.startDate,
+                    unitName: unit(regs.firstWhere((r) => r.tournamentId == t.id)),
+                    categories: {for (final r in regs) if (r.tournamentId == t.id) r.category}.toList(),
+                  ),
+            ],
+            results: [
+              for (final x in resultList)
+                if (regs.any((r) => r.id == x.registrationId))
+                  PublishedResult(
+                    eventName: tournamentList.firstWhere((t) => t.id == x.tournamentId).name,
+                    detail: '${x.medal.label} – ${x.category}',
+                    code: 'QR-${x.id}',
+                  ),
+            ],
+          ),
+    ];
+  }
+
   // ---------------------------------------------------------------- athlete loans
 
   final loanList = <AthleteLoan>[];
@@ -979,6 +1023,10 @@ class FakeRepository implements LienDoanRepository {
       logoPath: federationImages[FederationImage.logo],
       boardBgPath: federationImages[FederationImage.boardBackground],
       zaloBusiness: federation.zaloBusiness,
+      heroPaths: which == FederationImage.hero ? [?path] : federation.heroPaths,
+      heroAutoplay: federation.heroAutoplay,
+      homeClipPath: federation.homeClipPath,
+      slogan: federation.slogan,
       colors: federation.colors,
     );
   }
@@ -997,6 +1045,10 @@ class FakeRepository implements LienDoanRepository {
       boardBgPath: federation.boardBgPath,
       zaloBusiness: number,
       colors: federation.colors,
+      heroPaths: federation.heroPaths,
+      heroAutoplay: federation.heroAutoplay,
+      homeClipPath: federation.homeClipPath,
+      slogan: federation.slogan,
     );
   }
 
@@ -1008,6 +1060,27 @@ class FakeRepository implements LienDoanRepository {
       throw const AppException('Mã màu chưa đúng: dùng dạng #RRGGBB, ví dụ #1D3A40.');
     }
     federation = federation.withColor(which, hex);
+  }
+
+  @override
+  Future<void> saveHomeSlogan(HomeSlogan? slogan) async {
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    federation = federation.copyWith(slogan: slogan ?? HomeSlogan.standard);
+  }
+
+  @override
+  Future<void> saveHeroPhotos(List<String> paths, {required bool autoplay}) async {
+    // federation_info_admin_update (is_admin) and federation_info_hero_paths_valid
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (paths.length > kMaxHeroPhotos) throw const AppException('Trang chủ có tối đa $kMaxHeroPhotos ảnh.');
+    federation = federation.copyWith(heroPaths: paths, heroAutoplay: autoplay);
+    heroPath = paths.firstOrNull;
+  }
+
+  @override
+  Future<void> saveHomeClip(String? path) async {
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    federation = federation.copyWith(homeClipPath: () => path);
   }
 
   // ---------------------------------------------------------------- Trưởng CLB of several clubs

@@ -858,6 +858,7 @@ class AppState extends ChangeNotifier {
   /// a new [PickedImage] or null (empty slot); null keeps the saved ones.
   /// `athlete.certificatePortrait` gives each slot's frame (true = A4 portrait).
   /// [clubDecision] is the federation's decision founding the club (Trưởng CLB only).
+  /// [federationCert] is the photo of the federation certificate ([removeFederationCert] drops it).
   Future<void> saveAthlete(
     Athlete athlete, {
     PickedImage? portrait,
@@ -865,6 +866,8 @@ class AppState extends ChangeNotifier {
     List<Object?>? certificates,
     PickedImage? clubDecision,
     bool removeClubDecision = false,
+    PickedImage? federationCert,
+    bool removeFederationCert = false,
     List<PickedFile> addFiles = const [],
   }) async {
     final old = athleteById(athlete.id);
@@ -896,6 +899,9 @@ class AppState extends ChangeNotifier {
           : clubDecision != null
               ? (uploaded..add(await _upload(athlete.clubId, clubDecision))).last
               : (removeClubDecision ? null : old?.clubDecisionPath);
+      final certPath = federationCert != null
+          ? (uploaded..add(await _upload(athlete.clubId, federationCert))).last
+          : (removeFederationCert ? null : old?.federationCertPath);
       for (final f in addFiles) {
         uploadedFiles.add(await repo.uploadOfficialFile(athlete.clubId, f));
       }
@@ -924,6 +930,9 @@ class AppState extends ChangeNotifier {
         workplace: athlete.workplace,
         qualification: athlete.qualification,
         qualificationPaths: [...athlete.qualificationPaths, ...uploadedFiles].take(5).toList(),
+        federationCertNo: athlete.federationCertNo,
+        federationCertDate: athlete.federationCertDate,
+        federationCertPath: certPath,
       );
       await repo.saveAthlete(saved);
       await repo.removeDocumentFiles([...?old?.qualificationPaths.where((p) => !saved.qualificationPaths.contains(p))]);
@@ -931,6 +940,7 @@ class AppState extends ChangeNotifier {
         if (old?.portraitPath != null && old!.portraitPath != portraitPath) old.portraitPath!,
         ...?old?.certificatePaths.where((p) => !saved.certificatePaths.contains(p)),
         if (old?.clubDecisionPath != null && old!.clubDecisionPath != decisionPath) old.clubDecisionPath!,
+        if (old?.federationCertPath != null && old!.federationCertPath != certPath) old.federationCertPath!,
       ].where((p) => !registrations.any((r) => r.portraitPath == p) && !results.any((r) => r.portraitPath == p)).toList();
       if (stale.isNotEmpty) await repo.removeImages(stale);
     } catch (e) {
@@ -955,6 +965,13 @@ class AppState extends ChangeNotifier {
     return found;
   }
 
+  /// Everyone who competed in the federation's tournaments matching [query], with their published results.
+  Future<List<TournamentAthlete>> searchTournamentAthletes(String query) async {
+    final found = await repo.searchTournamentAthletes(query);
+    await loadImageUrls([for (final a in found) ?a.portraitPath]);
+    return found;
+  }
+
   // ------------------------------------------------------------ registrations
 
   Future<void> saveRegistration(Registration r, {PickedImage? portrait}) =>
@@ -963,11 +980,14 @@ class AppState extends ChangeNotifier {
   /// Saves several registrations (e.g. every member of a team) and reloads once.
   /// Stops at the first failure; the ones saved before it stay.
   Future<void> saveRegistrations(List<(Registration, PickedImage?)> items) async {
+    // one person entered in several categories at once: the same photo is uploaded once
+    final uploads = <PickedImage, String>{};
+    final used = <String>{};
     try {
       for (final (r, portrait) in items) {
         String? uploaded;
         try {
-          if (portrait != null) uploaded = await _upload(r.clubId, portrait);
+          if (portrait != null) uploaded = uploads[portrait] ??= await _upload(r.clubId, portrait);
           await repo.saveRegistration(Registration(
             id: r.id,
             tournamentId: r.tournamentId,
@@ -981,8 +1001,10 @@ class AppState extends ChangeNotifier {
             isCoach: r.isCoach,
             teamNo: r.teamNo,
           ));
+          if (uploaded != null) used.add(uploaded);
         } catch (e) {
-          if (uploaded != null) await repo.removeImages([uploaded]);
+          // a photo an entry saved before already shows stays
+          if (uploaded != null && !used.contains(uploaded)) await repo.removeImages([uploaded]);
           rethrow;
         }
       }
@@ -1361,9 +1383,9 @@ class AppState extends ChangeNotifier {
     var video = v;
     if (file != null) {
       final path = await repo.uploadGuideVideo(file);
-      video = GuideVideo(id: v.id, title: v.title, note: v.note, videoPath: path, fileName: file.name, sortOrder: v.sortOrder);
+      video = GuideVideo(id: v.id, title: v.title, note: v.note, videoPath: path, fileName: file.name, sortOrder: v.sortOrder, placement: v.placement);
     } else if (link != null) {
-      video = GuideVideo(id: v.id, title: v.title, note: v.note, videoUrl: link.trim(), sortOrder: v.sortOrder);
+      video = GuideVideo(id: v.id, title: v.title, note: v.note, videoUrl: link.trim(), sortOrder: v.sortOrder, placement: v.placement);
     }
     try {
       await _run(() => repo.saveGuideVideo(video));
@@ -1378,6 +1400,60 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteGuideVideo(GuideVideo v) => _run(() => repo.deleteGuideVideo(v));
   String guideVideoUrl(GuideVideo v) => v.videoPath == null ? (v.videoUrl ?? '') : repo.guideVideoUrl(v.videoPath!);
+
+  /// Guide videos listed at [placement], in their order.
+  List<GuideVideo> guideVideosAt(GuideVideoPlacement placement) => [
+        for (final v in guideVideos)
+          if (v.placement == placement) v,
+      ]..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.title, b.title));
+
+  // ------------------------------------------------------------ home page (masters)
+
+  /// The home slogan as masters set it; null goes back to the built-in one.
+  Future<void> saveHomeSlogan(HomeSlogan? slogan) => _run(() => repo.saveHomeSlogan(slogan));
+
+  /// Saves the home photos as arranged: [items] in order, each a saved path (`String`) or a new
+  /// [PickedImage] (uploaded to public-media `hero/`), and the autoplay switch. Photos taken out of
+  /// the list are deleted afterwards; new uploads are deleted again when the save is refused.
+  Future<void> saveHeroPhotos(List<Object> items, {required bool autoplay}) async {
+    final before = federation.heroImages;
+    final added = <String>[];
+    final paths = <String>[];
+    try {
+      for (final item in items) {
+        if (item is String) {
+          paths.add(item);
+        } else if (item is PickedImage) {
+          final path = await repo.uploadPublicImage(item.bytes, item.mimeType, folder: 'hero');
+          added.add(path);
+          paths.add(path);
+        }
+      }
+      await _run(() => repo.saveHeroPhotos(paths, autoplay: autoplay));
+    } catch (_) {
+      await repo.removePublicImages(added);
+      rethrow;
+    }
+    final removed = before.where((p) => !paths.contains(p)).toList();
+    if (removed.isNotEmpty) await repo.removePublicImages(removed);
+  }
+
+  /// Uploads [file] as the portrait clip left of the home photos (null removes it); the previous
+  /// file is deleted.
+  Future<void> saveHomeClip(PickedFile? file) async {
+    final old = federation.homeClipPath;
+    final path = file == null ? null : await repo.uploadGuideVideo(file);
+    try {
+      await _run(() => repo.saveHomeClip(path));
+    } catch (_) {
+      if (path != null) await repo.removeGuideVideoFiles([path]);
+      rethrow;
+    }
+    if (old != null && old != path) await repo.removeGuideVideoFiles([old]);
+  }
+
+  /// Public address of the home clip, null when there is none.
+  String? get homeClipUrl => federation.homeClipPath == null ? null : repo.guideVideoUrl(federation.homeClipPath!);
 
   Future<void> deleteBoardMember(String id) => _run(() => repo.deleteBoardMember(id));
 
