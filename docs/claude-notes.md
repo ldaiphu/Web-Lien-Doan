@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-12. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-13. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -252,12 +252,21 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
   - `build_video.ps1 -Dir <folder>\<lesson> -Out <file.mp4>` turns a folder into an MP4 and an editable .pptx through PowerPoint (COM, Windows only). Each slide gets a caption band, a step number, a red box and a pointer that moves to it. Captions only, no voice: the machine has English TTS voices only. The user can record a narration in the .pptx and export again.
   - Result: lesson 1 is 2:10 (20 MB), lesson 2 is 2:29 (24 MB), both under the 50 MB limit of "Video hướng dẫn".
 
-## In progress
-- Brief "điều chỉnh lần 5", part 3 (item 4 unit names per tournament, item 5 club officials' profile and export, the accounts of item 6) is written and tested on branch `round-5-part-3`. It waits for the user's go-ahead to apply `supabase/migrations/20261212090000_brief_round_five.sql`.
-  - Then: verify read-only per account, deploy `manage-staff` v5 from the branch, merge into `main`, push, and write its History entry.
-  - Don't push that client to `main` before the migration: saving a member profile would send columns `athletes` doesn't have yet.
-- Brief of 2026-12-12 ("round 6", pasted in the chat; the user asked for a local preview first: "nhớ tạo local tôi xem trước") is on branch `round-6`, based on `round-5-part-3`. Its migration `supabase/migrations/20261212150000_brief_round_six.sql` must be applied after the round-5 one and waits for the user's go-ahead. Merge `round-6` only after `round-5-part-3`, once the user approved the preview.
-  - Preview on demo data, no Supabase: `cd presentation && flutter run -d chrome --web-port 5600 -t test/preview_round6.dart`. It runs on `test/fake_repository.dart`; pictures and clips picked there are blob URLs in that tab. The demo sign-ins are printed at the bottom left.
+- 2026-12-13: brief "điều chỉnh lần 5", part 3 (migration `20261212090000_brief_round_five.sql`, `manage-staff` v5).
+  - Item 4: a club gives one unit name per tournament ("Đổi tên đơn vị" on "Giải đấu", `screen/tournaments/unit_name.dart`; empty = the club's name).
+    - Table `tournament_units`, written only by `set_tournament_unit_name`: the club while its registrations are open, or whoever manages the tournament.
+    - Cards, exports, results, certificates and the podium screen of that tournament print it. `tournament_unit_name()` feeds `fill_tournament_result` and `verify_card`.
+  - Item 5: officials (every position but võ sinh) get the board's personal fields: ethnicity, religion, hometown, residence, education, occupation, workplace, qualification, and up to 5 files in `documents/officials/<club>/`. They are read and written like the rest of the profile.
+    - "Xuất danh sách cán bộ" (`widgets/officials_export_dialog.dart`) on "Hồ sơ thành viên" and in "CLB & tài khoản" picks positions and columns; the personal columns start unpicked.
+  - Item 6: tournament-only accounts are listed in "Giải đấu" under "Danh sách tổng đăng ký" (`screen/admin/tournament_accounts.dart`). "CLB & tài khoản" leaves them out (`list_member_accounts` returns `tournament_id`).
+    - Masters and the tournament's thư ký giải lock, remove and reset them (`can_manage_tournament_account`); the chủ tịch only views.
+    - `manage-staff` v5 lets a non-master `reset_password` only when that RPC, asked as the caller, says yes.
+- 2026-12-13: brief of 2026-12-12 ("round 6", pasted in the chat; migration `20261212150000_brief_round_six.sql`).
+  - The user asked to see it first ("nhớ tạo local tôi xem trước"). After the preview they asked for one change, the order of the exam papers below, then approved it ("còn lại đã ổn", "oke").
+  - The preview stays for later rounds: `cd presentation && flutter run -d chrome --web-port 5600 -t test/preview_round6.dart`.
+    - It runs on `test/fake_repository.dart` with demo data, without Supabase. The demo sign-ins are printed at the bottom left.
+    - Pictures, clips and documents picked there are blob URLs in that tab.
+    - The entry sits in `test/`: Flutter web roots `org-dartlang-app:///` at the entry's folder, so an entry under `tool/` cannot import `test/fake_repository.dart`.
   - Home (masters): "Sửa slogan" sets both lines, the font (Anton, Be Vietnam Pro and Paytone One are bundled; Oswald, Bungee, Playfair Display, Dancing Script and Pacifico are under `ui_kit/assets/fonts/slogan/` and load on first use, `SloganFace`), the size (auto or fixed), the position next to the photo, the alignment and the entrance effect (`SloganEffect`, `screen/home/slogan_view.dart`; reduced motion turns it off). This is `federation_info.slogan` jsonb.
   - Home photos: up to 10 (`federation_info.hero_paths`, `kMaxHeroPhotos`). They swipe sideways, and autoplay every 5 s (`hero_autoplay`) pauses on hover. A photo is never cropped (contain). A 9:16 clip (`home_clip_path`, stored in the `guide-videos` bucket) plays muted and looped to the left of the photos, or below them on narrow screens.
   - "Tra cứu thành viên" also lists people who competed in the federation's tournaments: RPC `search_tournament_athletes` (security definer, public), grouped by profile or by name and birth year. It shows the portrait, birth year, unit, tournaments with categories, and the medals from non-revoked tournament certificates, with their QR page.
@@ -275,6 +284,9 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
   - Attendance: present "v" on green, excused "x" on blue, absent without leave "o" on red, off days grey (`UIColor.attend*`, `attendanceLook`).
     - A click on a student's name opens their month, with "Xuất ảnh" (a PNG through `RepaintBoundary`).
     - Ticks before the names limit the Excel / Word / PDF export to the students chosen.
+
+## In progress
+- Nothing on `main`.
 
 ## Open items (user side)
 - Upload the two guide videos (kept on the Windows machine under `Videos\Huong dan karatelamdong`) in "Tổng quan" → video hướng dẫn, as a master.
