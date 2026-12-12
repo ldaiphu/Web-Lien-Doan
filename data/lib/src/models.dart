@@ -117,6 +117,11 @@ class Athlete {
   final String? qualification;
   final List<String> qualificationPaths;
 
+  /// Giấy chứng nhận Liên đoàn: number, date of issue and a photo (athlete-files, club folder).
+  final String? federationCertNo;
+  final DateTime? federationCertDate;
+  final String? federationCertPath;
+
   const Athlete({
     this.id,
     required this.clubId,
@@ -142,6 +147,9 @@ class Athlete {
     this.workplace,
     this.qualification,
     this.qualificationPaths = const [],
+    this.federationCertNo,
+    this.federationCertDate,
+    this.federationCertPath,
   });
 
   factory Athlete.fromJson(Map<String, dynamic> j) {
@@ -173,6 +181,9 @@ class Athlete {
       workplace: _blankToNull(j['workplace'] as String?),
       qualification: _blankToNull(j['qualification'] as String?),
       qualificationPaths: ((j['qualification_paths'] as List?) ?? const []).cast<String>(),
+      federationCertNo: _blankToNull(j['federation_cert_no'] as String?),
+      federationCertDate: _date(j['federation_cert_date']),
+      federationCertPath: j['federation_cert_path'] as String?,
     );
   }
 
@@ -202,6 +213,9 @@ class Athlete {
         'workplace': _blankToNull(workplace),
         'qualification': _blankToNull(qualification),
         'qualification_paths': qualificationPaths.take(5).toList(),
+        'federation_cert_no': _blankToNull(federationCertNo),
+        'federation_cert_date': federationCertDate == null ? null : toSqlDate(federationCertDate!),
+        'federation_cert_path': federationCertPath,
       };
 
   Athlete copyWith({
@@ -211,8 +225,10 @@ class Athlete {
     List<bool>? certificatePortrait,
     String? clubDecisionPath,
     List<String>? qualificationPaths,
+    String? federationCertPath,
     bool clearPortrait = false,
     bool clearClubDecision = false,
+    bool clearFederationCert = false,
   }) =>
       Athlete(
         id: id,
@@ -239,7 +255,13 @@ class Athlete {
         workplace: workplace,
         qualification: qualification,
         qualificationPaths: qualificationPaths ?? this.qualificationPaths,
+        federationCertNo: federationCertNo,
+        federationCertDate: federationCertDate,
+        federationCertPath: clearFederationCert ? null : (federationCertPath ?? this.federationCertPath),
       );
+
+  /// Has a federation certificate (number or photo).
+  bool get hasFederationCert => federationCertPath != null || (federationCertNo?.trim().isNotEmpty ?? false);
 
   /// Certificate scan [i] goes in a portrait A4 frame.
   bool isPortraitCertificate(int i) => i < certificatePortrait.length && certificatePortrait[i];
@@ -249,16 +271,19 @@ class Athlete {
       position == MemberPosition.other ? (_blankToNull(positionOther) ?? MemberPosition.other.label) : position.label;
 
   /// Every image of the profile (portrait, certificates, club decision).
-  List<String> get imagePaths => [?portraitPath, ...certificatePaths, ?clubDecisionPath];
+  List<String> get imagePaths => [?portraitPath, ...certificatePaths, ?clubDecisionPath, ?federationCertPath];
 
   /// Has a belt certificate (number or scanned image).
   bool get isCertified => certificatePaths.isNotEmpty || (beltCertificateNo?.trim().isNotEmpty ?? false);
 }
 
-/// List order on the member page: trưởng CLB, HLV, trợ giảng, võ sinh, khác; then by [compareNames].
+/// List order on the member page: trưởng CLB, HLV, trợ giảng, võ sinh, khác; within each, the
+/// highest current belt first (no belt last); then by [compareNames].
 int compareMembers(Athlete a, Athlete b, int Function(String, String) compareNames) {
   final p = a.position.index.compareTo(b.position.index);
-  return p != 0 ? p : compareNames(a.fullName, b.fullName);
+  if (p != 0) return p;
+  final belt = beltIndex(b.beltRank).compareTo(beltIndex(a.beltRank));
+  return belt != 0 ? belt : compareNames(a.fullName, b.fullName);
 }
 
 /// Individual category, or a team of at most 4 or 7 people.
@@ -546,14 +571,16 @@ class Tournament {
 
   /// The next younger age group among this tournament's categories, below [category]'s (null when
   /// there is none, or when the tournament does not allow moving up). Of two groups ending at the
-  /// same age, the wider one.
+  /// same age, the wider one. A group that starts lower may end on this one's first age: "11–15"
+  /// is the group under "trên 15" when that one is entered as from 15, so a 10-year-old (two groups
+  /// down) does not get in.
   AgeGroup? lowerAgeGroup(String category) {
     final min = categoryAges[category]?.minAge;
     if (min == null || !allowAgeUp) return null;
     AgeGroup? lower;
     for (final g in categoryAges.values) {
       final max = g.maxAge;
-      if (max == null || max >= min) continue;
+      if (max == null || max > min || (g.minAge ?? -1) >= min) continue;
       if (lower == null || max > lower.maxAge! || (max == lower.maxAge! && (g.minAge ?? -1) < (lower.minAge ?? -1))) lower = g;
     }
     return lower;

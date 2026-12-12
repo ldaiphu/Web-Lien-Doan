@@ -117,14 +117,14 @@ class _DocumentsPageState extends State<DocumentsPage> {
     final staff = state.isStaff;
     final kinds = staff
         ? [
-            if (state.canManageExams) DocumentKind.examDecision,
+            if (state.canManageExams) ...[DocumentKind.examPlan, DocumentKind.examDecision],
             if (state.canManageTournaments) DocumentKind.tournamentList,
             if (state.isMaster) DocumentKind.other,
           ]
         : const [DocumentKind.examApplication, DocumentKind.tournamentList, DocumentKind.other];
     final kind = kinds.contains(_kind) ? _kind! : kinds.first;
     final clubId = state.activeClubId;
-    final linkExam = kind == DocumentKind.examApplication || kind == DocumentKind.examDecision;
+    final linkExam = kind == DocumentKind.examApplication || kind == DocumentKind.examPlan || kind == DocumentKind.examDecision;
     final linkTournament = kind == DocumentKind.tournamentList;
     final title = _title.text.trim().isEmpty ? kind.label : _title.text.trim();
     final canSend = staff || clubId != null;

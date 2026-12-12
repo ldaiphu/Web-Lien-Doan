@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/tuition_sheet.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
@@ -249,6 +252,27 @@ class LegendItem extends StatelessWidget {
       ]);
 }
 
+/// How one student's day reads on the attendance sheet: present "v" on green, excused "x" on blue,
+/// absent without leave "o" on red, club off days grey. Days before the student started stay plain.
+({String text, Color fill, Color ink}) attendanceLook(ClubBook book, String id, DateTime d) {
+  if (book.isOff(d)) return (text: '', fill: UIColor.attendOff, ink: UIColor.textFaint);
+  return switch (book.markOf(id, d)) {
+    AttendanceMark.present => (text: 'v', fill: UIColor.attendPresent, ink: UIColor.white),
+    AttendanceMark.excused => (text: 'x', fill: UIColor.attendExcused, ink: UIColor.white),
+    null when book.counts(id, d) => (text: 'o', fill: UIColor.attendAbsent, ink: UIColor.white),
+    null when !book.canMarkFor(id, d) => (text: '', fill: UIColor.surfaceSoft, ink: UIColor.textFaint),
+    null => (text: '', fill: UIColor.white, ink: UIColor.text),
+  };
+}
+
+/// The attendance legend: the same fills and letters as the sheet.
+const List<Widget> kAttendanceLegend = [
+  LegendItem(mark: 'v', background: UIColor.attendPresent, color: UIColor.white, label: 'Có mặt'),
+  LegendItem(mark: 'x', background: UIColor.attendExcused, color: UIColor.white, label: 'Vắng có phép'),
+  LegendItem(mark: 'o', background: UIColor.attendAbsent, color: UIColor.white, label: 'Vắng không phép'),
+  LegendItem(mark: '', background: UIColor.attendOff, label: 'Câu lạc bộ nghỉ'),
+];
+
 /// Width of one day of the attendance sheet.
 const double _cellW = 38;
 
@@ -267,6 +291,9 @@ class AttendanceSheet extends StatefulWidget {
 class _AttendanceSheetState extends State<AttendanceSheet> {
   late DateTime _month = widget.book.currentMonth;
   final _extra = <DateTime>{};
+
+  /// Students ticked for the export; none ticked exports everyone.
+  final _picked = <String>{};
   final _scroll = ScrollController();
 
   ClubBook get _book => widget.book;
@@ -381,23 +408,19 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
                 Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   AppOutlineButton(label: 'Thêm buổi tập', icon: Icons.add_rounded, compact: true, onPressed: _addDay),
                   ExportButtons(
-                    table: () => attendanceExport(state, _book, _month),
+                    table: () => attendanceExport(state, _book, _month, only: _picked.isEmpty ? null : _picked),
                     fileName: exportFileName(['diem danh', state.clubName(_book.clubId), 'thang ${_month.month} ${_month.year}']),
                   ),
                 ]),
               ],
             ),
             const SizedBox(height: 14),
-            Wrap(spacing: 16, runSpacing: 8, children: const [
-              LegendItem(mark: 'v', background: UIColor.successSoft, color: UIColor.success, label: 'Có mặt'),
-              LegendItem(mark: 'x', background: UIColor.deadlineBg, color: UIColor.warning, label: 'Vắng có phép'),
-              LegendItem(mark: '', background: UIColor.redSoft, label: 'Để trống: vắng không phép'),
-              LegendItem(mark: '', background: UIColor.iconBg, label: 'Câu lạc bộ nghỉ'),
-            ]),
+            Wrap(spacing: 16, runSpacing: 8, children: kAttendanceLegend),
             const SizedBox(height: 8),
             Text(
-              'Chạm vào ô để đổi lần lượt: có mặt (v), vắng có phép (x), để trống. '
+              'Chạm vào ô để đổi lần lượt: có mặt (v), vắng có phép (x), vắng không phép (o). '
               'Chạm vào ngày để điểm danh cả lớp có mặt hoặc đánh dấu câu lạc bộ nghỉ. '
+              'Bấm vào tên võ sinh để xem hoặc xuất ảnh điểm danh của võ sinh đó; tick ô trước tên để chỉ xuất file những võ sinh đã chọn. '
               'Các buổi trước lần điểm danh đầu tiên của võ sinh không được tính.',
               style: AppTextStyle.small,
             ),
@@ -411,6 +434,18 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
             ],
           ]),
         ),
+        if (_picked.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+            child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(
+                'Đã chọn ${_picked.length}/${students.length} võ sinh: tệp tải về chỉ gồm những võ sinh này.',
+                key: const ValueKey('attendance-picked'),
+                style: AppTextStyle.small.copyWith(color: UIColor.redText, fontWeight: FontWeight.w700),
+              ),
+              AppOutlineButton(label: 'Bỏ chọn', compact: true, onPressed: () => setState(_picked.clear)),
+            ]),
+          ),
         const Divider(height: 1, color: UIColor.line),
         if (students.isEmpty)
           const AppEmptyState(
@@ -443,7 +478,7 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
 
   Widget _grid(BuildContext context, List<Athlete> students, List<DateTime> days) {
     final phone = isPhone(context);
-    final nameW = phone ? 128.0 : 210.0;
+    final nameW = phone ? 150.0 : 230.0;
     const rowH = 42.0, headH = 50.0, cellW = _cellW, sumW = 64.0;
     const line = BorderSide(color: UIColor.lineSoft);
     final today = _book.today;
@@ -481,29 +516,14 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
 
     Widget cell(Athlete a, DateTime d) {
       final id = a.id!;
-      final mark = _book.markOf(id, d);
       final open = _book.canMarkFor(id, d);
-      var background = UIColor.white;
-      Color? color;
-      if (_book.isOff(d)) {
-        background = UIColor.iconBg;
-      } else if (mark == AttendanceMark.present) {
-        background = UIColor.successSoft;
-        color = UIColor.success;
-      } else if (mark == AttendanceMark.excused) {
-        background = UIColor.deadlineBg;
-        color = UIColor.warning;
-      } else if (_book.counts(id, d)) {
-        background = UIColor.redSoft;
-      } else if (!open) {
-        background = UIColor.surfaceSoft;
-      }
+      final look = attendanceLook(_book, id, d);
       final box = Container(
         width: cellW,
         height: rowH,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: background, border: const Border(left: line, bottom: line)),
-        child: Text(mark?.code ?? '', style: AppTextStyle.bodyStrong.copyWith(color: color, fontSize: 15, height: 1)),
+        decoration: BoxDecoration(color: look.fill, border: const Border(left: BorderSide(color: UIColor.white), bottom: BorderSide(color: UIColor.white))),
+        child: Text(look.text, style: AppTextStyle.bodyStrong.copyWith(color: look.ink, fontSize: 16, height: 1)),
       );
       if (!open) return box;
       return Tooltip(
@@ -530,21 +550,65 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
           child: Text('$n', style: AppTextStyle.bodyStrong.copyWith(color: n == 0 ? UIColor.textFaint : color)),
         );
 
+    Widget tick(bool? value, ValueChanged<bool?> onChanged, {Key? key, String? tooltip}) => Tooltip(
+          message: tooltip ?? '',
+          child: Checkbox(
+            key: key,
+            value: value,
+            tristate: value == null,
+            onChanged: onChanged,
+            activeColor: UIColor.red,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        );
+    final ids = [for (final a in students) a.id!];
+    final allPicked = ids.isNotEmpty && ids.every(_picked.contains);
     final names = Column(children: [
       Container(
         height: headH,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.only(left: 4, right: 12),
         alignment: Alignment.centerLeft,
         decoration: const BoxDecoration(color: UIColor.surfaceSoft, border: Border(bottom: BorderSide(color: UIColor.line))),
-        child: Text('VÕ SINH (${students.length})', style: AppTextStyle.th),
+        child: Row(children: [
+          tick(
+            allPicked ? true : (_picked.isEmpty ? false : null),
+            (_) => setState(() => allPicked ? _picked.clear() : _picked.addAll(ids)),
+            key: const ValueKey('attendance-pick-all'),
+            tooltip: allPicked ? 'Bỏ chọn tất cả' : 'Chọn tất cả để xuất file',
+          ),
+          Expanded(child: Text('VÕ SINH (${students.length})', style: AppTextStyle.th, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ]),
       ),
       for (final a in students)
         Container(
           height: rowH,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.only(left: 4, right: 8),
           alignment: Alignment.centerLeft,
           decoration: const BoxDecoration(border: Border(bottom: line)),
-          child: Text(a.fullName, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyle.bodyStrong),
+          child: Row(children: [
+            tick(
+              _picked.contains(a.id),
+              (v) => setState(() => v == true ? _picked.add(a.id!) : _picked.remove(a.id)),
+              key: ValueKey('attendance-pick:${a.id}'),
+            ),
+            Expanded(
+              child: InkWell(
+                key: ValueKey('attendance-name:${a.id}'),
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => showStudentAttendance(context, _book, a, _month),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                  child: Text(
+                    a.fullName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.bodyStrong.copyWith(decoration: TextDecoration.underline, decorationColor: UIColor.line),
+                  ),
+                ),
+              ),
+            ),
+          ]),
         ),
     ]);
 
@@ -586,5 +650,142 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
         ),
       ]);
     });
+  }
+}
+
+/// One student's attendance for a month, opened from their name on the sheet: the training days
+/// with the same letters and fills, the month's counts, and "Xuất ảnh" for a PNG to send.
+Future<void> showStudentAttendance(BuildContext context, ClubBook book, Athlete a, DateTime month) =>
+    showDialog(context: context, builder: (_) => _StudentAttendanceDialog(book: book, athlete: a, month: month));
+
+class _StudentAttendanceDialog extends StatefulWidget {
+  final ClubBook book;
+  final Athlete athlete;
+  final DateTime month;
+
+  const _StudentAttendanceDialog({required this.book, required this.athlete, required this.month});
+
+  @override
+  State<_StudentAttendanceDialog> createState() => _StudentAttendanceDialogState();
+}
+
+class _StudentAttendanceDialogState extends State<_StudentAttendanceDialog> {
+  late DateTime _month = widget.month;
+  final _shot = GlobalKey();
+  bool _saving = false;
+
+  ClubBook get _book => widget.book;
+
+  /// Renders the card (everything but the month switch and the buttons) to a PNG and downloads it.
+  Future<void> _saveImage() async {
+    final boundary = _shot.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary) return;
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final image = await boundary.toImage(pixelRatio: 2.5);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (data == null) throw const AppException('Không tạo được ảnh.');
+      final name = exportFileName(['diem danh', widget.athlete.fullName, 'thang ${_month.month} ${_month.year}']);
+      downloadBytes(data.buffer.asUint8List(), '$name.png', 'image/png');
+      messenger.showSnackBar(SnackBar(content: Text('Đã tải ảnh $name.png')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(AppException.from(e).message)));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final a = widget.athlete;
+    final id = a.id!;
+    final days = _book.sheetDays(_month);
+    final sum = _book.summary(id, _month);
+    final canNext = _month.isBefore(_book.currentMonth);
+
+    Widget day(DateTime d) {
+      final look = attendanceLook(_book, id, d);
+      return SizedBox(
+        width: 46,
+        child: Column(children: [
+          Text(weekdayShort(d.weekday), style: AppTextStyle.small.copyWith(height: 1.2)),
+          Text(d.day.toString().padLeft(2, '0'), style: AppTextStyle.label.copyWith(height: 1.3)),
+          const SizedBox(height: 3),
+          Container(
+            key: ValueKey('student-day:${toSqlDate(d)}'),
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: look.fill, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(6)),
+            child: Text(look.text, style: AppTextStyle.bodyStrong.copyWith(color: look.ink, fontSize: 16, height: 1)),
+          ),
+        ]),
+      );
+    }
+
+    Widget count(String label, int n, Color color) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: UIColor.white, border: Border.all(color: color), borderRadius: BorderRadius.circular(8)),
+          child: Text('$label: $n', style: AppTextStyle.label.copyWith(color: color)),
+        );
+
+    final card = RepaintBoundary(
+      key: _shot,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: UIColor.white, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(12)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('${state.clubName(_book.clubId)} · Điểm danh tháng ${monthLabel(_month)}', style: AppTextStyle.small),
+          const SizedBox(height: 4),
+          Text(a.fullName, style: AppTextStyle.h2),
+          Text(['Năm sinh ${a.birthYear}', ?a.beltRank].join(' · '), style: AppTextStyle.muted),
+          const SizedBox(height: 14),
+          if (days.isEmpty)
+            Text('Tháng này chưa có buổi tập.', style: AppTextStyle.muted)
+          else
+            Wrap(spacing: 6, runSpacing: 10, children: [for (final d in days) day(d)]),
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            count('Số buổi', sum.sessions, UIColor.ink),
+            count('Có mặt', sum.present, UIColor.attendPresent),
+            count('Vắng có phép', sum.excused, UIColor.attendExcused),
+            count('Vắng không phép', sum.unexcused, UIColor.attendAbsent),
+          ]),
+          const SizedBox(height: 12),
+          const Wrap(spacing: 14, runSpacing: 6, children: kAttendanceLegend),
+          const SizedBox(height: 8),
+          Text('Cập nhật ngày ${formatDate(_book.today)}', style: AppTextStyle.small),
+        ]),
+      ),
+    );
+
+    return AppDialog(
+      title: 'Điểm danh võ sinh',
+      maxWidth: 640,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: MonthStepper(
+            label: 'Tháng ${monthLabel(_month)}',
+            onPrevious: () => setState(() => _month = addMonths(_month, -1)),
+            onNext: canNext ? () => setState(() => _month = addMonths(_month, 1)) : null,
+          ),
+        ),
+        const SizedBox(height: 12),
+        card,
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
+        AppButton(
+          key: const ValueKey('student-attendance-image'),
+          label: 'Xuất ảnh',
+          icon: Icons.image_outlined,
+          loading: _saving,
+          onPressed: _saveImage,
+        ),
+      ],
+    );
   }
 }

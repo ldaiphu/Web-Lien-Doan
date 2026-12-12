@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-12. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-13. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -256,11 +256,41 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
   - `build_video.ps1 -Dir <folder>\<lesson> -Out <file.mp4>` turns a folder into an MP4 and an editable .pptx through PowerPoint (COM, Windows only). Each slide gets a caption band, a step number, a red box and a pointer that moves to it. Captions only, no voice: the machine has English TTS voices only. The user can record a narration in the .pptx and export again.
   - Result: lesson 1 is 2:10 (20 MB), lesson 2 is 2:29 (24 MB), both under the 50 MB limit of "Video hướng dẫn".
 
+- 2026-12-13: brief "điều chỉnh lần 5", part 3 (migration `20261212090000_brief_round_five.sql`, `manage-staff` v5).
+  - Item 4: a club gives one unit name per tournament ("Đổi tên đơn vị" on "Giải đấu", `screen/tournaments/unit_name.dart`; empty = the club's name).
+    - Table `tournament_units`, written only by `set_tournament_unit_name`: the club while its registrations are open, or whoever manages the tournament.
+    - Cards, exports, results, certificates and the podium screen of that tournament print it. `tournament_unit_name()` feeds `fill_tournament_result` and `verify_card`.
+  - Item 5: officials (every position but võ sinh) get the board's personal fields: ethnicity, religion, hometown, residence, education, occupation, workplace, qualification, and up to 5 files in `documents/officials/<club>/`. They are read and written like the rest of the profile.
+    - "Xuất danh sách cán bộ" (`widgets/officials_export_dialog.dart`) on "Hồ sơ thành viên" and in "CLB & tài khoản" picks positions and columns; the personal columns start unpicked.
+  - Item 6: tournament-only accounts are listed in "Giải đấu" under "Danh sách tổng đăng ký" (`screen/admin/tournament_accounts.dart`). "CLB & tài khoản" leaves them out (`list_member_accounts` returns `tournament_id`).
+    - Masters and the tournament's thư ký giải lock, remove and reset them (`can_manage_tournament_account`); the chủ tịch only views.
+    - `manage-staff` v5 lets a non-master `reset_password` only when that RPC, asked as the caller, says yes.
+- 2026-12-13: brief of 2026-12-12 ("round 6", pasted in the chat; migration `20261212150000_brief_round_six.sql`).
+  - The user asked to see it first ("nhớ tạo local tôi xem trước"). After the preview they asked for one change, the order of the exam papers below, then approved it ("còn lại đã ổn", "oke").
+  - The preview stays for later rounds: `cd presentation && flutter run -d chrome --web-port 5600 -t test/preview_round6.dart`.
+    - It runs on `test/fake_repository.dart` with demo data, without Supabase. The demo sign-ins are printed at the bottom left.
+    - Pictures, clips and documents picked there are blob URLs in that tab.
+    - The entry sits in `test/`: Flutter web roots `org-dartlang-app:///` at the entry's folder, so an entry under `tool/` cannot import `test/fake_repository.dart`.
+  - Home (masters): "Sửa slogan" sets both lines, the font (Anton, Be Vietnam Pro and Paytone One are bundled; Oswald, Bungee, Playfair Display, Dancing Script and Pacifico are under `ui_kit/assets/fonts/slogan/` and load on first use, `SloganFace`), the size (auto or fixed), the position next to the photo, the alignment and the entrance effect (`SloganEffect`, `screen/home/slogan_view.dart`; reduced motion turns it off). This is `federation_info.slogan` jsonb.
+  - Home photos: up to 10 (`federation_info.hero_paths`, `kMaxHeroPhotos`). They swipe sideways, and autoplay every 5 s (`hero_autoplay`) pauses on hover. A photo is never cropped (contain). A 9:16 clip (`home_clip_path`, stored in the `guide-videos` bucket) plays muted and looped to the left of the photos, or below them on narrow screens.
+  - "Tra cứu thành viên" also lists people who competed in the federation's tournaments: RPC `search_tournament_athletes` (security definer, public), grouped by profile or by name and birth year. It shows the portrait, birth year, unit, tournaments with categories, and the medals from non-revoked tournament certificates, with their QR page.
+  - Registration: a new athlete entry ticks several individual categories at once. Each becomes its own registration with the same portrait, uploaded once, and categories already entered are skipped. A team category is picked alone and opens the team form. Editing keeps the dropdown.
+    - `lowerAgeGroup` no longer lets a group whose minimum is the top of the next group skip it. On the live tournament, "Trên 15" took "Đến 10" as its lower group, so every age under 15 could move up two groups.
+  - "Giải đấu" has a "Video hướng dẫn tạo tài khoản cho đơn vị ngoài" button: `guide_videos.placement = 'tournament_guest'`, and masters add the videos there.
+  - Exams: under "Danh sách dự thi" the papers come in the order the user gave after the preview, numbered (two per row from 900 px, `_ExamSteps`):
+    1. "Đơn đăng ký thi thăng đai", sent by the club;
+    2. "Quyết định tổ chức kỳ thi", from the kế toán (new kind `exam_plan`, `DocumentKind.examPlan`; the migration widens `documents_kind_check` and `can_staff_document`);
+    3. "Kết quả thi đai", the file the club sends from the exam venue for the kế toán to mark;
+    4. "Quyết định công nhận kết quả thi" (kind `exam_decision`), from the kế toán.
+    - Both decisions are sent by the kế toán and masters (`canManageExams`), through the same `_FederationDecisionPanel`.
+    - Clubs and visitors see the results only once the exam is completed (published); before that every entry reads "Chờ kết quả". This is checked client side only: `belt_exam_entries.result` stays readable.
+  - Member profiles: "Giấy chứng nhận Liên đoàn" (`athletes.federation_cert_no`, `federation_cert_date`, `federation_cert_path`), apart from the belt certificates. Lists sort officials first, then by current belt, highest first.
+  - Attendance: present "v" on green, excused "x" on blue, absent without leave "o" on red, off days grey (`UIColor.attend*`, `attendanceLook`).
+    - A click on a student's name opens their month, with "Xuất ảnh" (a PNG through `RepaintBoundary`).
+    - Ticks before the names limit the Excel / Word / PDF export to the students chosen.
+
 ## In progress
-- Brief "điều chỉnh lần 5", part 3 (item 4 unit names per tournament, item 5 club officials' profile and export, the accounts of item 6) is written and tested on branch `round-5-part-3`. It waits for the user's go-ahead to apply `supabase/migrations/20261212090000_brief_round_five.sql`.
-  - Then: verify read-only per account, deploy `manage-staff` v5 from the branch, merge into `main`, push, and write its History entry.
-  - Don't push that client to `main` before the migration: saving a member profile would send columns `athletes` doesn't have yet.
-- Trưởng CLB redesign of the admin tab "CLB & tài khoản" (the user's request of 2026-12-13), on branch `club-heads`, which starts from `round-5-part-3`.
+- Trưởng CLB redesign of the admin tab "CLB & tài khoản" (the user's request of 2026-12-13), on branch `club-heads`, which now holds `round-6` (and with it `round-5-part-3`).
   - The user's choices:
     - club codes go away;
     - existing Trưởng CLB accounts stay, but must fill their profile at the next sign-in, and their club keeps working meanwhile;
@@ -270,9 +300,9 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
     - The federation adds a Trưởng CLB by name and issues a personal code, used once to create the account.
     - The account fills its own profile (board fields, CCCD front and back, application, founding decision). Master or kế toán verify it; then the head adds clubs, and each club's founding decision is checked.
     - The head creates 1 HLV and 1 trợ giảng account per club (Edge Function `club-staff`).
-  - Files: migration `20261213090000_club_heads_v2.sql` (not applied; it has `drop function`, so it goes through the SQL Editor), `register-coach` v7 and the new `club-staff` (not deployed).
-  - Preview: `presentation/test/preview_club_heads.dart` on port 5601. Logins `ketoan`, `truong.clb`, `truong.cho`, `truong.moi`, `tg.moi`, and the unused code `TRMAU2026`, all with the fake's password.
-  - Waits for the user's OK on the preview, then their go-ahead for the migration. Merge `round-5-part-3` first: its migration comes before this one.
+  - Files: migration `20261213090000_club_heads_v2.sql`, `register-coach` v7 and the new `club-staff`.
+  - Preview: `presentation/test/preview_club_heads.dart` on port 5601 (its demo sign-ins are in the file).
+  - The user said to go ahead ("làm thay tôi", "gộp phiên và làm đi"). The round 5, round 6 and club-heads migrations go live together, then `manage-staff` v5, `register-coach` v7 and `club-staff`, then the merge into `main`.
 
 ## Open items (user side)
 - Guide videos: none is on the site. On 2026-12-13 the user had the two lessons of 2026-12-12 deleted ("xóa video hướng dẫn đi, sẽ dựng cái mới sau"): both showed the club-code sign-up or the sign-in before the profile gate. They are in the Windows Recycle Bin.

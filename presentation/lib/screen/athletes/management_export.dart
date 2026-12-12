@@ -3,8 +3,9 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 
 /// Monthly attendance summary of a club's students ("Tải bảng tổng hợp").
-ExportTable attendanceExport(AppState s, ClubBook book, DateTime month) {
-  final students = s.studentsOf(book.clubId);
+/// [only]: the students ticked on the sheet (null = all of them).
+ExportTable attendanceExport(AppState s, ClubBook book, DateTime month, {Set<String>? only}) {
+  final students = [for (final a in s.studentsOf(book.clubId)) if (only == null || only.contains(a.id)) a];
   final days = [for (final d in book.sheetDays(month)) if (!d.isAfter(book.today) && !book.isOff(d)) d];
   final rows = <List<Object?>>[];
   var present = 0, excused = 0, unexcused = 0;

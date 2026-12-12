@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/overview/guide_videos_section.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
@@ -34,6 +35,9 @@ class _TournamentsPageState extends State<TournamentsPage> {
   String? _athleteId;
   String? _gender;
   String? _category;
+
+  /// New athlete entries: the individual categories ticked, each saved as its own registration.
+  final Set<String> _picked = {};
 
   /// Registering an official (trưởng đoàn, HLV, săn sóc viên) instead of an athlete.
   bool _coach = false;
@@ -79,6 +83,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
       _athleteId = null;
       _gender = null;
       _category = null;
+      _picked.clear();
       _role = null;
       _photo = null;
       _existingPhoto = null;
@@ -91,6 +96,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
     setState(() {
       _tournamentId = id;
       _category = null;
+      _picked.clear();
       _clearTeam();
     });
     Scrollable.ensureVisible(_formAnchor.currentContext!, duration: const Duration(milliseconds: 300));
@@ -114,6 +120,13 @@ class _TournamentsPageState extends State<TournamentsPage> {
 
   /// New registrations in a team category pick several people at once.
   bool _teamMode(Tournament? t) => !_coach && _editingId == null && t != null && _category != null && t.isTeam(_category!);
+
+  /// New athlete entries tick their categories (several individual ones at once, or one team
+  /// category); editing an entry keeps the single-category dropdown.
+  bool get _multiPick => !_coach && _editingId == null;
+
+  /// Categories the form is about: the ticked ones for a new entry, else the single one.
+  Iterable<String> get _chosen => _category != null ? [_category!] : _picked;
 
   /// A profile the club may enter: one of its own, or one lent by another club for the chosen
   /// tournament (an approved loan).
@@ -146,10 +159,12 @@ class _TournamentsPageState extends State<TournamentsPage> {
   /// The person's gender or birth year changed: a chosen category that no longer fits them is
   /// cleared, since the category list at the bottom only offers the ones that do.
   void _dropUnfitCategory(Tournament? t) {
-    final c = _category;
-    if (_coach || t == null || c == null || _teamMode(t)) return;
+    if (_coach || t == null || _teamMode(t)) return;
     final year = _birthYear;
-    if (!t.fitsGender(c, _gender) || (year != null && !t.fitsAge(c, year))) {
+    bool unfit(String c) => !t.fitsGender(c, _gender) || (year != null && !t.fitsAge(c, year));
+    _picked.removeWhere(unfit);
+    final c = _category;
+    if (c != null && unfit(c)) {
       _category = null;
       _teamNo = null;
     }
@@ -222,6 +237,10 @@ class _TournamentsPageState extends State<TournamentsPage> {
       if (built == null) return;
       items = built;
       done = 'Đã đăng ký ${items.length} người vào Đội ${_team(state, t, clubId)} – ${t.categoryLabel(_category!)}.';
+    } else if (_multiPick) {
+      final built = _individualItems(state, t, clubId);
+      if (built == null) return;
+      (items, done) = built;
     } else {
       final team = !_coach && t.isTeam(_category!) ? _team(state, t, clubId) : null;
       if (team != null) {
@@ -271,6 +290,59 @@ class _TournamentsPageState extends State<TournamentsPage> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// One registration per ticked individual category, all with the same details and portrait (the
+  /// portrait is uploaded once). Categories the person is already entered in are skipped, as the
+  /// database would refuse them. Null (with a message) when nothing is left to save.
+  (List<(Registration, PickedImage?)>, String)? _individualItems(AppState state, Tournament t, String clubId) {
+    final name = _name.text.trim();
+    final year = int.parse(_year.text.trim());
+    // registrations_unique_entry: same tournament, club, name (case aside), birth year and category
+    bool samePerson(Registration r) =>
+        (_athleteId != null && r.athleteId == _athleteId) ||
+        (r.birthYear == year && r.fullName.trim().toLowerCase() == name.toLowerCase());
+    final entered = {
+      for (final r in state.registrations)
+        if (r.tournamentId == t.id && r.clubId == clubId && !r.isCoach && samePerson(r)) r.category,
+    };
+    final chosen = [for (final c in t.categories) if (_picked.contains(c)) c];
+    for (final c in chosen) {
+      if (!t.fitsAge(c, year)) {
+        _fail('Năm sinh $year (${t.ageOf(year)} tuổi) không hợp lứa tuổi của nội dung ${t.categoryLabel(c)}: ${t.ageRule(c) ?? ''}.');
+        return null;
+      }
+      if (!t.fitsGender(c, _gender)) {
+        _fail('Nội dung ${t.categoryLabel(c)} chỉ dành cho ${t.categoryGenders[c]}.');
+        return null;
+      }
+    }
+    final fresh = [for (final c in chosen) if (!entered.contains(c)) c];
+    if (fresh.isEmpty) {
+      _fail('$name đã được đăng ký ${chosen.length == 1 ? 'nội dung này' : 'các nội dung này'} trong giải.');
+      return null;
+    }
+    final items = [
+      for (final c in fresh)
+        (
+          Registration(
+            tournamentId: t.id,
+            clubId: clubId,
+            athleteId: _athleteId,
+            fullName: name,
+            birthYear: year,
+            gender: _gender!,
+            category: c,
+            portraitPath: _existingPhoto,
+          ),
+          _photo,
+        ),
+    ];
+    final skipped = chosen.length - fresh.length;
+    final done = fresh.length == 1
+        ? 'Đã đăng ký $name – ${t.categoryLabel(fresh.single)}.'
+        : 'Đã đăng ký $name vào ${fresh.length} nội dung: ${fresh.map(t.categoryLabel).join('; ')}.';
+    return (items, skipped == 0 ? done : '$done Bỏ qua $skipped nội dung đã đăng ký trước đó.');
   }
 
   /// Registrations for the people chosen for a team, or null (with a message) when invalid.
@@ -390,6 +462,19 @@ class _TournamentsPageState extends State<TournamentsPage> {
         subtitle: 'Lịch thi đấu theo quyết định của liên đoàn. Câu lạc bộ đăng ký vận động viên và cán bộ đơn vị '
             '(trưởng đoàn, huấn luyện viên, săn sóc viên) trước hạn chót; hết hạn trang tự khóa.',
       ),
+      // shown once there is a video, and always to masters, who upload them
+      if (state.canManageGuideVideos || state.guideVideosAt(GuideVideoPlacement.tournamentGuest).isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppButton(
+            key: const ValueKey('tournament-guest-videos'),
+            label: 'Video hướng dẫn tạo tài khoản cho đơn vị ngoài',
+            icon: Icons.ondemand_video_outlined,
+            onPressed: () => showGuestGuideVideos(context),
+          ),
+        ),
+      ],
       const SizedBox(height: 22),
       if (state.tournaments.isEmpty)
         const AppPanel(
@@ -446,8 +531,10 @@ class _TournamentsPageState extends State<TournamentsPage> {
                   : team
                       ? 'Chọn nhiều hồ sơ có sẵn và / hoặc nhập thêm người mới; mỗi đội tối đa '
                           '${selected!.kindOf(_category!).maxPeople} người.'
-                      : 'Chọn hồ sơ có sẵn hoặc nhập tay, rồi chọn nội dung ở cuối: chỉ hiện các nội dung hợp giới tính và lứa tuổi. '
-                          'Một vận động viên có thể đăng ký nhiều nội dung trong cùng giải.',
+                      : _editingId != null
+                          ? 'Sửa thông tin hoặc đổi nội dung của lượt đăng ký này: chỉ hiện các nội dung hợp giới tính và lứa tuổi.'
+                          : 'Chọn hồ sơ có sẵn hoặc nhập tay, rồi chọn các nội dung ở cuối: chọn được nhiều nội dung cá nhân một lần, '
+                              'chỉ hiện các nội dung hợp giới tính và lứa tuổi (vượt tối đa 1 nhóm tuổi).',
               style: AppTextStyle.muted,
             ),
             if (_editingId == null && canChange) ...[
@@ -487,6 +574,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
               onChanged: (v) => setState(() {
                 _tournamentId = v;
                 _category = null;
+                _picked.clear();
                 _clearTeam();
               }),
             ),
@@ -613,6 +701,114 @@ class _TournamentsPageState extends State<TournamentsPage> {
     ]);
   }
 
+  /// New athlete entries: the categories as chips, several ticked at once. Individual ones add up,
+  /// each saved as its own registration; a team category is picked alone and opens the team form.
+  /// Like the dropdown, only the categories open to the gender and birth year above are listed.
+  Widget _categoryChips(Tournament? tournament, {required bool team}) {
+    final gender = team ? null : _gender;
+    final year = team ? null : _birthYear;
+    final all = tournament?.categories ?? const <String>[];
+    bool fits(String c) => tournament!.fitsGender(c, gender) && (year == null || tournament.fitsAge(c, year));
+    final shown = [for (final c in all) if (c == _category || _picked.contains(c) || fits(c)) c];
+    final singles = [for (final c in shown) if (!tournament!.isTeam(c)) c];
+    final teams = [for (final c in shown) if (tournament!.isTeam(c)) c];
+    final who = [
+      if (gender != null) gender.toLowerCase(),
+      if (year != null && tournament != null) 'sinh năm $year (${tournament.ageOf(year)} tuổi)',
+    ].join(', ');
+    return FormField<void>(
+      key: const ValueKey('reg-categories'),
+      validator: (_) => _chosen.isEmpty ? 'Vui lòng chọn ít nhất một nội dung.' : null,
+      builder: (field) {
+        Widget chip(String c, double maxWidth) {
+          final on = tournament!.isTeam(c) ? _category == c : _picked.contains(c);
+          return ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            child: FilterChip(
+              key: ValueKey('reg-category:$c'),
+              label: Text(
+                '${tournament.categoryLabel(c)}${year != null && tournament.movesUp(c, year) ? ' · vượt tuổi' : ''}',
+                style: AppTextStyle.label,
+                overflow: TextOverflow.ellipsis,
+              ),
+              selected: on,
+              selectedColor: UIColor.redSoft,
+              checkmarkColor: UIColor.red,
+              backgroundColor: UIColor.white,
+              side: BorderSide(color: on ? UIColor.red : UIColor.fieldLine),
+              onSelected: (v) {
+                setState(() => _tick(tournament, c, v));
+                if (field.hasError) field.validate();
+              },
+            ),
+          );
+        }
+
+        return AppField(
+          label: 'Nội dung đăng ký thi đấu *',
+          child: LayoutBuilder(
+            builder: (context, box) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (tournament == null)
+                Text('Chọn giải đấu trước.', style: AppTextStyle.muted)
+              else if (shown.isEmpty)
+                Text(all.isEmpty ? 'Giải chưa có nội dung thi đấu.' : 'Không có nội dung phù hợp.', style: AppTextStyle.muted)
+              else ...[
+                if (singles.isNotEmpty) ...[
+                  Text('Cá nhân · chọn được nhiều nội dung', style: AppTextStyle.small),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [for (final c in singles) chip(c, box.maxWidth)]),
+                ],
+                if (teams.isNotEmpty) ...[
+                  if (singles.isNotEmpty) const SizedBox(height: 14),
+                  Text('Đồng đội · chọn một nội dung để lập đội', style: AppTextStyle.small),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [for (final c in teams) chip(c, box.maxWidth)]),
+                ],
+              ],
+              if (_picked.length > 1) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Đã chọn ${_picked.length} nội dung: mỗi nội dung là một lượt đăng ký, dùng chung thông tin và ảnh chân dung.',
+                  style: AppTextStyle.small,
+                ),
+              ],
+              if (who.isNotEmpty && shown.length < all.length) ...[
+                const SizedBox(height: 6),
+                Text('Chỉ hiện ${shown.length}/${all.length} nội dung hợp với $who.', style: AppTextStyle.small),
+              ],
+              if (field.hasError) ...[
+                const SizedBox(height: 6),
+                Text(field.errorText!, style: AppTextStyle.small.copyWith(color: UIColor.redText)),
+              ],
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Ticks or unticks [c] in the chip picker: individual categories add up, a team category is
+  /// alone (it turns the form into the team form), and picking one kind clears the other.
+  void _tick(Tournament t, String c, bool on) {
+    if (t.isTeam(c)) {
+      _picked.clear();
+      _clearTeam();
+      _category = on ? c : null;
+      return;
+    }
+    if (_category != null) {
+      _category = null;
+      _clearTeam();
+    }
+    on ? _picked.add(c) : _picked.remove(c);
+    // a men's or women's category fills in a missing gender; picks that no longer fit drop out
+    final g = t.categoryGenders[c];
+    if (on && g != null && _gender == null) {
+      _gender = g;
+      _dropUnfitCategory(t);
+    }
+  }
+
   Widget _teamField(AppState state, Tournament t, String clubId) {
     final max = t.kindOf(_category!).maxPeople;
     final teams = state.clubTeams(t.id, clubId, _category!);
@@ -711,9 +907,8 @@ class _TournamentsPageState extends State<TournamentsPage> {
               items: [for (final g in kGenders) (g, g)],
               validator: (v) {
                 if (v == null) return 'Vui lòng chọn giới tính.';
-                if (!_coach && tournament != null && _category != null && !tournament.fitsGender(_category!, v)) {
-                  return 'Nội dung này chỉ dành cho ${tournament.categoryGenders[_category]}.';
-                }
+                final unfit = _coach || tournament == null ? null : _chosen.where((c) => !tournament.fitsGender(c, v)).firstOrNull;
+                if (unfit != null) return 'Nội dung này chỉ dành cho ${tournament!.categoryGenders[unfit]}.';
                 return null;
               },
               onChanged: (v) => setState(() {
@@ -739,7 +934,10 @@ class _TournamentsPageState extends State<TournamentsPage> {
           ),
         ],
         // last, since the categories offered depend on the gender and birth year above
-        if (!_coach) ...[const SizedBox(height: 18), _categoryField(tournament, team: team)],
+        if (!_coach) ...[
+          const SizedBox(height: 18),
+          _multiPick ? _categoryChips(tournament, team: team) : _categoryField(tournament, team: team),
+        ],
       ]),
     );
   }
@@ -752,7 +950,7 @@ class _TournamentsPageState extends State<TournamentsPage> {
 
   /// "2014", or "2016 · vượt tuổi" for an athlete entering the chosen category one age group up.
   String _yearLabel(Tournament? t, Athlete a) =>
-      t != null && _category != null && t.movesUp(_category!, a.birthYear) ? '${a.birthYear} · vượt tuổi' : '${a.birthYear}';
+      t != null && _chosen.any((c) => t.movesUp(c, a.birthYear)) ? '${a.birthYear} · vượt tuổi' : '${a.birthYear}';
 
   /// Team category: team number, members already in it, profiles to tick and people to type in.
   Widget _teamSection(AppState state, Tournament t, String clubId, List<Athlete> all) {

@@ -8,6 +8,9 @@ Widget webFrame(String url, {bool player = false}) => Center(child: Text(url));
 /// Plays the video at [url] with the browser's own controls (web only).
 Widget webVideo(String url) => Center(child: Text(url));
 
+/// A short clip that starts by itself, muted and looping, with the browser's controls (web only).
+Widget webClip(String url) => Center(child: Text(url));
+
 /// Object URL for [bytes]; free it with [revokeBlobUrl].
 String blobUrl(Uint8List bytes, String mimeType) => '';
 

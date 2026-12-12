@@ -1,5 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/home/hero_media.dart' show kHomeHeroAsset;
+import 'package:presentation/screen/home/home_hero_tools.dart' show showHeroPhotosDialog;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/files.dart';
@@ -64,10 +66,15 @@ class AppearanceAdmin extends StatelessWidget {
           const BackgroundImageButton(which: FederationImage.logo, label: 'Đổi logo'),
         ),
         item(
-          'Ảnh nền trang chủ',
-          'Ảnh ngang, nên rộng từ 2400 px: dùng ảnh gốc, ảnh gửi qua Zalo bị nén nên hiện mờ.',
-          preview(f.heroPath, fallbackAsset: 'assets/images/home_hero.jpg'),
-          const BackgroundImageButton(which: FederationImage.hero, label: 'Đổi ảnh nền'),
+          f.heroImages.length > 1 ? 'Ảnh trang chủ (${f.heroImages.length} ảnh)' : 'Ảnh trang chủ',
+          'Ảnh ngang, nên rộng từ 2400 px: dùng ảnh gốc, ảnh gửi qua Zalo bị nén nên hiện mờ. Nhiều ảnh thì lướt ngang.',
+          preview(f.heroImages.firstOrNull, fallbackAsset: kHomeHeroAsset),
+          AppOutlineButton(
+            label: 'Sửa ảnh trang chủ',
+            icon: Icons.collections_outlined,
+            compact: true,
+            onPressed: () => showHeroPhotosDialog(context),
+          ),
         ),
         item(
           'Nền Ban chấp hành',

@@ -41,6 +41,14 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   );
   late String? _gender = widget.athlete?.gender;
 
+  // "Giấy chứng nhận Liên đoàn": number, date of issue and a photo of the paper.
+  late final _fedNo = TextEditingController(text: widget.athlete?.federationCertNo);
+  late final _fedDate = TextEditingController(
+    text: widget.athlete?.federationCertDate == null ? '' : formatDate(widget.athlete!.federationCertDate),
+  );
+  PickedImage? _fedPhoto;
+  bool _removeFedPhoto = false;
+
   // Officials only (every position but võ sinh): the board's personal fields.
   late final _ethnicity = TextEditingController(text: widget.athlete?.ethnicity);
   late final _religion = TextEditingController(text: widget.athlete?.religion);
@@ -79,7 +87,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _year, _phone, _positionOther, _certNo, _certDate, _ethnicity, _religion, _education, _occupation, _workplace, _qualification]) {
+    for (final c in [_name, _year, _phone, _positionOther, _certNo, _certDate, _fedNo, _fedDate, _ethnicity, _religion, _education, _occupation, _workplace, _qualification]) {
       c.dispose();
     }
     super.dispose();
@@ -119,6 +127,8 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           beltRank: _belt,
           beltCertificateNo: _certNo.text,
           beltCertificateDate: parseDate(_certDate.text),
+          federationCertNo: _fedNo.text,
+          federationCertDate: parseDate(_fedDate.text),
           position: _position,
           positionOther: _positionOther.text,
           certificatePortrait: _portraitFrames,
@@ -137,6 +147,8 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
         certificates: _certificates,
         clubDecision: _decision,
         removeClubDecision: _removeDecision,
+        federationCert: _fedPhoto,
+        removeFederationCert: _removeFedPhoto,
         addFiles: _position.isOfficial ? _newFiles : const [],
       );
       if (mounted) Navigator.of(context).pop();
@@ -208,6 +220,52 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
       ]),
     );
   }
+
+  /// "Giấy chứng nhận Liên đoàn": the federation's membership certificate (number, date of issue,
+  /// photo), apart from the belt certificates above.
+  Widget _federationCertSection() => Container(
+        key: const ValueKey('federation-cert-section'),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: UIColor.surfaceSoft,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: UIColor.line),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Giấy chứng nhận Liên đoàn', style: AppTextStyle.h3),
+          const SizedBox(height: 4),
+          Text('Giấy chứng nhận do Liên đoàn Karate tỉnh Lâm Đồng cấp. Không bắt buộc.', style: AppTextStyle.muted),
+          const SizedBox(height: 14),
+          FormRow(children: [
+            AppTextField(label: 'Số giấy chứng nhận', controller: _fedNo, maxLength: 100),
+            AppTextField(
+              label: 'Ngày cấp',
+              controller: _fedDate,
+              hint: 'dd/mm/yyyy',
+              validator: (v) => (v == null || v.trim().isEmpty || parseDate(v) != null) ? null : 'Ngày không hợp lệ (dd/mm/yyyy).',
+            ),
+          ]),
+          const SizedBox(height: 14),
+          ImagePickField(
+            label: 'Ảnh giấy chứng nhận',
+            frameText: 'Ảnh giấy\nchứng nhận',
+            width: 170,
+            height: 120,
+            fit: BoxFit.contain,
+            picked: _fedPhoto,
+            existingPath: _removeFedPhoto ? null : widget.athlete?.federationCertPath,
+            onPicked: (img) => setState(() {
+              _fedPhoto = img;
+              _removeFedPhoto = false;
+            }),
+            onRemove: () => setState(() {
+              _fedPhoto = null;
+              _removeFedPhoto = true;
+            }),
+            camera: CameraGuide.document,
+          ),
+        ]),
+      );
 
   /// "Thông tin cán bộ CLB": the board's personal fields, for every position but võ sinh.
   Widget _officialSection(AppState state) => Container(
@@ -408,6 +466,8 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           ]),
           const SizedBox(height: 6),
           Text('Ảnh được lưu trên máy chủ, chỉ câu lạc bộ của bạn và liên đoàn xem được.', style: AppTextStyle.small),
+          const SizedBox(height: 18),
+          _federationCertSection(),
           if (_error != null) ...[const SizedBox(height: 16), AppNotice(_error!, error: true)],
         ]),
       ),
@@ -559,6 +619,45 @@ class _AthleteDetailDialog extends StatelessWidget {
                     ),
                   ),
               ]),
+            ],
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          key: const ValueKey('federation-cert-view'),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: UIColor.surfaceSoft,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: UIColor.line),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Giấy chứng nhận Liên đoàn', style: AppTextStyle.h3),
+            const SizedBox(height: 10),
+            if (!a.hasFederationCert)
+              Text('Chưa có giấy chứng nhận Liên đoàn.', style: AppTextStyle.muted)
+            else ...[
+              FormRow(children: [
+                info(Icons.badge_outlined, 'Số giấy chứng nhận', a.federationCertNo ?? '—'),
+                info(Icons.event_outlined, 'Ngày cấp', a.federationCertDate == null ? '—' : formatDate(a.federationCertDate)),
+              ]),
+              if (a.federationCertPath != null) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: InkWell(
+                    onTap: () => showImageViewer(context, a.federationCertPath!, 'Giấy chứng nhận Liên đoàn'),
+                    child: StorageImage(
+                      path: a.federationCertPath,
+                      width: 170,
+                      height: 120,
+                      fit: BoxFit.contain,
+                      placeholder: 'Giấy chứng nhận',
+                      radius: 6,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ]),
         ),
