@@ -106,20 +106,7 @@ class _ExamsPageState extends State<ExamsPage> {
                         onExam: (id) => setState(() => _examId = id),
                       ),
                       const SizedBox(height: 18),
-                      _DecisionPanel(exam: exam),
-                      const SizedBox(height: 18),
-                      LayoutBuilder(builder: (context, c) {
-                        final application = _ApplicationPanel(exam: exam);
-                        final results = _ResultFilePanel(exam: exam);
-                        if (c.maxWidth < 900) {
-                          return Column(children: [application, const SizedBox(height: 18), results]);
-                        }
-                        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Expanded(child: application),
-                          const SizedBox(width: 18),
-                          Expanded(child: results),
-                        ]);
-                      }),
+                      _ExamSteps(exam: exam),
                     ],
                   ]),
       ),
@@ -652,7 +639,42 @@ class _EntryFormDialogState extends State<_EntryFormDialog> {
       );
 }
 
-/// Export the list, then send the application signed by the coach.
+/// The papers of an exam in the order a club goes through them: 1. the application it sends,
+/// 2. the federation's decision to hold the exam, 3. the result file it sends from the exam venue
+/// for the kế toán to mark, 4. the federation's decision recognising the results.
+/// Two per row on wide screens (1 | 2, 3 | 4), one column otherwise.
+class _ExamSteps extends StatelessWidget {
+  final BeltExam exam;
+
+  const _ExamSteps({required this.exam});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final steps = <Widget>[
+          _ApplicationPanel(exam: exam),
+          _FederationDecisionPanel(exam: exam, kind: DocumentKind.examPlan),
+          _ResultFilePanel(exam: exam),
+          _FederationDecisionPanel(exam: exam, kind: DocumentKind.examDecision),
+        ];
+        if (c.maxWidth < 900) {
+          return Column(children: [
+            for (final (i, s) in steps.indexed) ...[if (i > 0) const SizedBox(height: 18), s],
+          ]);
+        }
+        return Column(children: [
+          for (var i = 0; i < steps.length; i += 2) ...[
+            if (i > 0) const SizedBox(height: 18),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: steps[i]),
+              const SizedBox(width: 18),
+              Expanded(child: steps[i + 1]),
+            ]),
+          ],
+        ]);
+      });
+}
+
+/// Step 1: export the list, then send the application signed by the coach.
 class _ApplicationPanel extends StatelessWidget {
   final BeltExam exam;
 
@@ -672,7 +694,8 @@ class _ApplicationPanel extends StatelessWidget {
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
-          title: 'Đơn đăng ký thi đai',
+          key: const ValueKey('exam-application'),
+          title: '1. Đơn đăng ký thi thăng đai',
           note: state.isClub
               ? 'Xuất danh sách (xem trước, in), ký tên rồi gửi bản chụp hoặc bản quét cho liên đoàn.'
               : 'Đơn kèm danh sách có chữ ký các câu lạc bộ đã gửi.',
@@ -708,45 +731,47 @@ class _ApplicationPanel extends StatelessWidget {
   }
 }
 
-/// "Quyết định công nhận kết quả thi": the federation's decision recognising the results, sent by
-/// the kế toán (or a master) to the club or to every club. Clubs only read it.
-class _DecisionPanel extends StatelessWidget {
+/// Steps 2 and 4: the federation's decisions on an exam, sent by the kế toán (or a master) to the
+/// club or to every club. [DocumentKind.examPlan] "Quyết định tổ chức kỳ thi" before the exam,
+/// [DocumentKind.examDecision] "Quyết định công nhận kết quả thi" after it. Clubs only read them.
+class _FederationDecisionPanel extends StatelessWidget {
   final BeltExam exam;
+  final DocumentKind kind;
 
-  const _DecisionPanel({required this.exam});
+  const _FederationDecisionPanel({required this.exam, required this.kind});
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final clubId = state.activeClubId;
+    final plan = kind == DocumentKind.examPlan;
     final docs = state.documents
-        .where((d) =>
-            d.kind == DocumentKind.examDecision &&
-            d.examId == exam.id &&
-            (clubId == null || d.clubId == clubId || d.clubId == null))
+        .where((d) => d.kind == kind && d.examId == exam.id && (clubId == null || d.clubId == clubId || d.clubId == null))
         .toList();
+    final what = plan ? 'quyết định tổ chức kỳ thi' : 'quyết định công nhận kết quả thi';
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
-          key: const ValueKey('exam-decision'),
-          title: 'Quyết định công nhận kết quả thi',
+          key: ValueKey(plan ? 'exam-plan' : 'exam-decision'),
+          title: plan ? '2. Quyết định tổ chức kỳ thi' : '4. Quyết định công nhận kết quả thi',
           note: state.canManageExams
-              ? 'Gửi file quyết định công nhận cho ${clubId == null ? 'tất cả câu lạc bộ' : state.clubName(clubId)} '
-                  '(đổi ở thanh phía trên).'
-              : 'Kế toán liên đoàn gửi quyết định công nhận kết quả sau kỳ thi; kết quả trên trang này là kết quả liên đoàn công bố.',
+              ? 'Gửi file $what cho ${clubId == null ? 'tất cả câu lạc bộ' : state.clubName(clubId)} (đổi ở thanh phía trên).'
+              : plan
+                  ? 'Kế toán liên đoàn gửi quyết định tổ chức kỳ thi cho câu lạc bộ.'
+                  : 'Kế toán liên đoàn gửi quyết định công nhận kết quả sau khi chấm; kết quả trên trang này là kết quả liên đoàn công bố.',
         ),
         if (state.canManageExams) ...[
           const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerLeft,
             child: UploadDocumentButton(
-              label: 'Gửi quyết định công nhận',
+              label: plan ? 'Gửi quyết định tổ chức' : 'Gửi quyết định công nhận',
               meta: ClubDocument(
                 clubId: clubId,
                 toFederation: false,
-                kind: DocumentKind.examDecision,
+                kind: kind,
                 examId: exam.id,
-                title: 'Quyết định công nhận kết quả thi – ${exam.name}',
+                title: '${plan ? 'Quyết định tổ chức kỳ thi' : 'Quyết định công nhận kết quả thi'} – ${exam.name}',
                 fileName: '',
               ),
             ),
@@ -755,7 +780,7 @@ class _DecisionPanel extends StatelessWidget {
         if (docs.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text('Chưa có quyết định công nhận kết quả cho kỳ thi này.', style: AppTextStyle.muted),
+            child: Text('Chưa có $what.', style: AppTextStyle.muted),
           )
         else
           for (final d in docs) DocumentTile(doc: d),
@@ -764,8 +789,9 @@ class _DecisionPanel extends StatelessWidget {
   }
 }
 
-/// Result file of the exam: the club sends it once the federation confirmed the exam,
-/// until the deadline the federation chose; afterwards the certificates with QR codes.
+/// Step 3: the result file the club fills in at the exam venue, sent for the kế toán to mark.
+/// The club sends it once the federation confirmed the exam, until the deadline the federation
+/// chose; afterwards the certificates with QR codes.
 class _ResultFilePanel extends StatelessWidget {
   final BeltExam exam;
 
@@ -790,7 +816,12 @@ class _ResultFilePanel extends StatelessWidget {
     };
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        AppSectionHeader(title: 'File kết quả thi', note: note),
+        AppSectionHeader(
+          key: const ValueKey('exam-results'),
+          title: '3. Kết quả thi đai',
+          note: '${state.isClub ? 'Gửi file kết quả thi tại nơi thi cho kế toán liên đoàn chấm kết quả.' : 'File kết quả câu lạc bộ gửi từ nơi thi để kế toán chấm kết quả.'}'
+              '\n$note',
+        ),
         const SizedBox(height: 14),
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (state.clubFullAccess && own)

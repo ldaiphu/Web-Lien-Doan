@@ -1,6 +1,7 @@
 // Local preview of brief round 6 on made-up demo data: no Supabase, nothing leaves the browser.
 //   cd presentation && flutter run -d chrome --web-port 5600 -t test/preview_round6.dart
 // Pictures and videos picked in the preview live in this tab only (blob URLs) and are gone on reload.
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -59,6 +60,41 @@ class _PreviewRepository extends FakeRepository {
 
   @override
   String guideVideoUrl(String path) => _urls[path] ?? super.guideVideoUrl(path);
+
+  // Documents sent in the preview are listed and open from this tab, like the real ones.
+  @override
+  Future<void> sendDocument(ClubDocument meta, PickedFile file) async {
+    final path = _keep('documents', file.bytes, file.mimeType, file.name);
+    documentList.insert(0, _document(meta, path, file.name, file.mimeType, file.bytes.length));
+  }
+
+  @override
+  Future<void> deleteDocument(ClubDocument doc) async => documentList.removeWhere((d) => d.id == doc.id);
+
+  @override
+  Future<String?> documentUrl(String path) async => _urls[path];
+
+  ClubDocument _document(ClubDocument meta, String path, String name, String mime, int size) => ClubDocument(
+        id: 'doc${++_n}',
+        clubId: meta.clubId,
+        toFederation: meta.toFederation,
+        kind: meta.kind,
+        examId: meta.examId,
+        tournamentId: meta.tournamentId,
+        title: meta.title,
+        filePath: path,
+        fileName: name,
+        mimeType: mime,
+        sizeBytes: size,
+        createdAt: DateTime.now(),
+      );
+
+  /// A short text file standing in for a decision the kế toán sent.
+  void sendDemoDecision(ClubDocument meta) {
+    final text = utf8.encode('${meta.title}\n\nTệp mẫu của bản xem trước.');
+    final path = _keep('documents', text, 'text/plain;charset=utf-8', 'quyet-dinh-mau.txt');
+    documentList.add(_document(meta, path, 'quyet-dinh-mau.txt', 'text/plain;charset=utf-8', text.length));
+  }
 }
 
 /// Made-up data for the new parts: a VIP Trưởng CLB with a schedule and some attendance, a
@@ -100,6 +136,15 @@ _PreviewRepository _demo() {
       id: 'x1', tournamentId: 't1', category: 'Kata cá nhân nam', place: 1, registrationId: 'r1', clubId: 'g1', fullName: 'Hoàng Văn Mẫu'));
   repo.entryList.add(const BeltExamEntry(
       id: 'n1', examId: 'e1', clubId: 'c1', fullName: 'Trần Thị Bình', birthYear: 2011, targetBelt: 'Đai đỏ', result: ExamResult.passed));
+  // The kế toán already sent the decision to hold the exam; the recognition comes after marking.
+  repo.sendDemoDecision(const ClubDocument(
+    clubId: 'c1',
+    toFederation: false,
+    kind: DocumentKind.examPlan,
+    examId: 'e1',
+    title: 'Quyết định tổ chức kỳ thi – Kỳ thi thăng đai quý I/2099',
+    fileName: '',
+  ));
   return repo;
 }
 

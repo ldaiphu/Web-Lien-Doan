@@ -264,7 +264,13 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
   - Registration: a new athlete entry ticks several individual categories at once. Each becomes its own registration with the same portrait, uploaded once, and categories already entered are skipped. A team category is picked alone and opens the team form. Editing keeps the dropdown.
     - `lowerAgeGroup` no longer lets a group whose minimum is the top of the next group skip it. On the live tournament, "Trên 15" took "Đến 10" as its lower group, so every age under 15 could move up two groups.
   - "Giải đấu" has a "Video hướng dẫn tạo tài khoản cho đơn vị ngoài" button: `guide_videos.placement = 'tournament_guest'`, and masters add the videos there.
-  - Exams: the panel "Quyết định công nhận kết quả thi" (kind `exam_decision`) is sent by the kế toán and masters. Clubs and visitors see the results only once the exam is completed (published); before that every entry reads "Chờ kết quả". This is checked client side only: `belt_exam_entries.result` stays readable.
+  - Exams: under "Danh sách dự thi" the papers come in the order the user gave after the preview, numbered (two per row from 900 px, `_ExamSteps`):
+    1. "Đơn đăng ký thi thăng đai", sent by the club;
+    2. "Quyết định tổ chức kỳ thi", from the kế toán (new kind `exam_plan`, `DocumentKind.examPlan`; the migration widens `documents_kind_check` and `can_staff_document`);
+    3. "Kết quả thi đai", the file the club sends from the exam venue for the kế toán to mark;
+    4. "Quyết định công nhận kết quả thi" (kind `exam_decision`), from the kế toán.
+    - Both decisions are sent by the kế toán and masters (`canManageExams`), through the same `_FederationDecisionPanel`.
+    - Clubs and visitors see the results only once the exam is completed (published); before that every entry reads "Chờ kết quả". This is checked client side only: `belt_exam_entries.result` stays readable.
   - Member profiles: "Giấy chứng nhận Liên đoàn" (`athletes.federation_cert_no`, `federation_cert_date`, `federation_cert_path`), apart from the belt certificates. Lists sort officials first, then by current belt, highest first.
   - Attendance: present "v" on green, excused "x" on blue, absent without leave "o" on red, off days grey (`UIColor.attend*`, `attendanceLook`).
     - A click on a student's name opens their month, with "Xuất ảnh" (a PNG through `RepaintBoundary`).

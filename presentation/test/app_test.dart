@@ -751,7 +751,7 @@ void main() {
     expect(opened.clubId, 'c1');
     expect(opened.status, ExamStatus.proposed);
     expect(find.text('Chờ xác nhận'), findsOneWidget);
-    expect(find.text('Nút "Gửi file kết quả" mở sau khi liên đoàn xác nhận kỳ thi.'), findsOneWidget);
+    expect(find.textContaining('Nút "Gửi file kết quả" mở sau khi liên đoàn xác nhận kỳ thi.'), findsOneWidget);
 
     await state.saveBeltExam(opened.copyWith(status: ExamStatus.confirmed, resultsDue: DateTime(2099, 3, 31, 23, 59)));
     await tester.pumpAndSettle();
@@ -791,6 +791,41 @@ void main() {
     expect(certificates.rows.map((r) => r[5]), unorderedEquals(['Thủ khoa', 'Á khoa']));
   });
 
+  testWidgets('the exam papers come in the club order: application, decision to hold, results, recognition', (tester) async {
+    final repo = FakeRepository()
+      ..documentList.add(const ClubDocument(
+          id: 'd1',
+          clubId: 'c1',
+          toFederation: false,
+          kind: DocumentKind.examPlan,
+          examId: 'e1',
+          title: 'Quyết định tổ chức kỳ thi – Kỳ thi thăng đai quý I/2099',
+          filePath: 'federation/qd.pdf',
+          fileName: 'qd.pdf'));
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Thi thăng đai');
+    final steps = ['exam-application', 'exam-plan', 'exam-results', 'exam-decision'];
+    final at = [for (final k in steps) tester.getTopLeft(find.byKey(ValueKey(k)))];
+    for (var i = 1; i < at.length; i++) {
+      // reading order: lower down, or on the same row further right
+      expect(at[i].dy > at[i - 1].dy + 1 || ((at[i].dy - at[i - 1].dy).abs() <= 1 && at[i].dx > at[i - 1].dx), isTrue,
+          reason: '${steps[i]} comes after ${steps[i - 1]}');
+    }
+    expect(find.text('2. Quyết định tổ chức kỳ thi'), findsOneWidget);
+    expect(find.text('Quyết định tổ chức kỳ thi – Kỳ thi thăng đai quý I/2099'), findsOneWidget);
+    expect(find.textContaining('Gửi file kết quả thi tại nơi thi cho kế toán'), findsOneWidget);
+    expect(_button('Gửi quyết định tổ chức'), findsNothing);
+    expect(state.canDeleteDocument(repo.documentList.single), isFalse);
+
+    // the kế toán side (here a master) sends both decisions
+    await state.signOut();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Thi thăng đai');
+    expect(_button('Gửi quyết định tổ chức'), findsOneWidget);
+    expect(_button('Gửi quyết định công nhận'), findsOneWidget);
+  });
+
   testWidgets('clubs see exam results only once the federation publishes them; the kế toán sends the recognition decision', (tester) async {
     final repo = FakeRepository()
       ..entryList.add(const BeltExamEntry(
@@ -803,7 +838,7 @@ void main() {
     expect(find.text('Chờ kết quả'), findsOneWidget);
     expect(find.text('1 thí sinh'), findsWidgets); // the exam card and the list header
     expect(find.textContaining('1 đạt'), findsNothing);
-    expect(find.text('Quyết định công nhận kết quả thi'), findsOneWidget);
+    expect(find.text('4. Quyết định công nhận kết quả thi'), findsOneWidget);
     expect(_button('Gửi quyết định công nhận'), findsNothing);
 
     // published (the exam is completed): the federation's result shows

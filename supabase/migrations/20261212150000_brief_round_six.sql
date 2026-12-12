@@ -1,5 +1,5 @@
--- Brief of 2026-12-12 (round 6), the parts that need the database. Additive only: new columns, a
--- new check helper and a new RPC; nothing existing changes, so the live client keeps working.
+-- Brief of 2026-12-12 (round 6), the parts that need the database. Additive: new columns, a new
+-- check helper, a new RPC and one more document kind; the live client keeps working.
 -- Apply after 20261212090000_brief_round_five.sql (search_tournament_athletes uses
 -- tournament_unit_name()).
 --   1. Home page: masters edit the slogan (text, font, size, position, effect), show several home
@@ -9,6 +9,8 @@
 --   3. "Giải đấu": a guide video on creating an account for units outside the federation, uploaded
 --      by masters (guide_videos gets a placement).
 --   4. Member profiles: the federation certificate (number, date of issue, photo).
+--   5. "Thi thăng đai": the kế toán sends the club the decision to hold the exam ("Quyết định tổ
+--      chức kỳ thi"), a document kind of its own next to the recognition decision.
 
 -- ================================================================ 1. home page
 
@@ -137,3 +139,23 @@ alter table public.athletes
   add column if not exists federation_cert_path text,
   add constraint athletes_federation_cert_valid check (
     coalesce(length(federation_cert_no), 0) <= 60 and coalesce(length(federation_cert_path), 0) <= 300);
+
+-- ================================================================ 5. decision to hold the exam
+
+-- 'exam_plan': "Quyết định tổ chức kỳ thi", sent by the federation to the club before the exam,
+-- like 'exam_decision' ("Quyết định công nhận kết quả thi") after it. Same rights: staff with
+-- the exams cap write it, view_exams reads it, the club reads what it is sent.
+alter table public.documents drop constraint documents_kind_check;
+alter table public.documents add constraint documents_kind_check
+  check (kind in ('exam_application', 'exam_plan', 'exam_decision', 'tournament_list', 'other'));
+
+-- Live body of 2026-12-13 (pg_get_functiondef), with 'exam_plan' added to the exam kinds.
+create or replace function public.can_staff_document(p_kind text, p_write boolean)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_master()
+      or (not p_write and public.has_cap('view_documents'))
+      or (p_kind in ('exam_application', 'exam_plan', 'exam_decision', 'exam_result')
+          and public.has_cap(case when p_write then 'exams' else 'view_exams' end))
+      or (p_kind = 'tournament_list'
+          and public.has_cap(case when p_write then 'tournaments' else 'view_tournaments' end));
+$$;

@@ -252,7 +252,8 @@ class AppState extends ChangeNotifier {
     if (d.toFederation) return isClub && d.clubId == session.club?.clubId;
     if (!isStaff) return false;
     return switch (d.kind) {
-      DocumentKind.examApplication || DocumentKind.examResult || DocumentKind.examDecision => canManageExams,
+      DocumentKind.examApplication || DocumentKind.examPlan || DocumentKind.examResult || DocumentKind.examDecision =>
+        canManageExams,
       DocumentKind.tournamentList => canManageTournaments,
       DocumentKind.other => false,
     };

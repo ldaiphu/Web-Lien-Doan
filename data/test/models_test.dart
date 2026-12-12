@@ -110,6 +110,11 @@ void main() {
     expect(doc.toFederation, isFalse);
     expect(doc.kind, DocumentKind.examDecision);
     expect(doc.toJson()['direction'], 'to_club');
+    // the decision to hold the exam is a kind of its own (round 6), not an exam result
+    expect(DocumentKind.parse('exam_plan'), DocumentKind.examPlan);
+    const plan = ClubDocument(toFederation: false, kind: DocumentKind.examPlan, examId: 'e1', title: 'QĐ tổ chức', fileName: 'qd.pdf');
+    expect(plan.toJson()['kind'], 'exam_plan');
+    expect(plan.toJson()['is_exam_result'], isFalse);
     final entry = BeltExamEntry(examId: 'e1', clubId: 'c1', fullName: ' An ', birthYear: 2010, targetBelt: 'Đai tím', currentBelt: ' ');
     expect(entry.toJson()['full_name'], 'An');
     expect(entry.toJson()['current_belt'], isNull);

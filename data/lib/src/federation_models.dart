@@ -773,8 +773,9 @@ class Achievement {
 }
 
 enum DocumentKind {
-  examApplication('exam_application', 'Đơn đăng ký thi đai'),
-  examResult('exam_result', 'Kết quả thi thăng đai'),
+  examApplication('exam_application', 'Đơn đăng ký thi thăng đai'),
+  examPlan('exam_plan', 'Quyết định tổ chức kỳ thi'),
+  examResult('exam_result', 'Kết quả thi đai'),
   examDecision('exam_decision', 'Quyết định công nhận kết quả thi'),
   tournamentList('tournament_list', 'Danh sách thi đấu có chữ ký'),
   other('other', 'Văn bản khác');
