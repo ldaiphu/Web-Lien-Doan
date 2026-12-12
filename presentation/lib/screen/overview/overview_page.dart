@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/overview/board_section.dart';
 import 'package:presentation/screen/overview/guide_videos_section.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
@@ -358,8 +359,9 @@ class _LegalDocumentDialogState extends State<_LegalDocumentDialog> {
 
 // ------------------------------------------------------------------ member search
 
-/// "Tra cứu thành viên": results show the photo, name and birth year; a click opens the
-/// public profile (no phone number, no certificate data).
+/// "Tra cứu thành viên": member profiles (photo, name, birth year; a click opens the public profile,
+/// no phone number and no certificate data) and, below them, athletes who competed in the
+/// federation's tournaments (portrait, birth year, unit and the results the federation published).
 class MemberSearchSection extends StatefulWidget {
   const MemberSearchSection({super.key});
 
@@ -370,6 +372,7 @@ class MemberSearchSection extends StatefulWidget {
 class _MemberSearchSectionState extends State<MemberSearchSection> {
   final _query = TextEditingController();
   List<MemberSearchResult>? _found;
+  List<TournamentAthlete> _competitors = const [];
   bool _busy = false;
   String? _error;
 
@@ -389,9 +392,18 @@ class _MemberSearchSectionState extends State<MemberSearchSection> {
       _busy = true;
       _error = null;
     });
+    final state = AppScope.read(context);
     try {
-      final found = await AppScope.read(context).searchMembers(q);
-      if (mounted) setState(() => _found = found);
+      // the tournament search is extra: when it fails, the profiles still show
+      final competitors = state.searchTournamentAthletes(q).catchError((_) => <TournamentAthlete>[]);
+      final found = await state.searchMembers(q);
+      final athletes = await competitors;
+      if (mounted) {
+        setState(() {
+          _found = found;
+          _competitors = athletes;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
     } finally {
@@ -399,14 +411,23 @@ class _MemberSearchSectionState extends State<MemberSearchSection> {
     }
   }
 
+  /// Tiles in 2 to 4 columns.
+  Widget _grid(List<Widget> tiles) => LayoutBuilder(builder: (context, box) {
+        final cols = box.maxWidth >= 900 ? 4 : (box.maxWidth >= 560 ? 3 : 2);
+        final w = (box.maxWidth - (cols - 1) * 10) / cols;
+        return Wrap(spacing: 10, runSpacing: 10, children: [for (final t in tiles) SizedBox(width: w, child: t)]);
+      });
+
   @override
   Widget build(BuildContext context) {
     final phone = isPhone(context);
     final found = _found;
+    final competitors = _competitors;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const AppSectionHeader(
         title: 'Tra cứu thành viên',
-        note: 'Tìm theo họ tên hoặc tên câu lạc bộ (không cần gõ dấu). Bấm vào một người để xem hồ sơ.',
+        note: 'Tìm theo họ tên hoặc tên câu lạc bộ (không cần gõ dấu): hồ sơ thành viên và vận động viên đã thi đấu '
+            'các giải của liên đoàn. Bấm vào một người để xem hồ sơ.',
       ),
       const SizedBox(height: 14),
       AppPanel(
@@ -436,18 +457,29 @@ class _MemberSearchSectionState extends State<MemberSearchSection> {
           ],
           if (found != null) ...[
             const SizedBox(height: 16),
-            if (found.isEmpty)
+            if (found.isEmpty && competitors.isEmpty)
               const AppEmptyState(icon: Icons.person_off_outlined, title: 'Không tìm thấy', message: 'Thử tìm với họ tên đầy đủ hoặc tên câu lạc bộ.')
             else ...[
-              Text('${found.length} kết quả${found.length >= 40 ? ' (hiển thị 40 kết quả đầu)' : ''}', style: AppTextStyle.small),
-              const SizedBox(height: 10),
-              LayoutBuilder(builder: (context, box) {
-                final cols = box.maxWidth >= 900 ? 4 : (box.maxWidth >= 560 ? 3 : 2);
-                final w = (box.maxWidth - (cols - 1) * 10) / cols;
-                return Wrap(spacing: 10, runSpacing: 10, children: [
-                  for (final m in found) SizedBox(width: w, child: _MemberTile(m)),
-                ]);
-              }),
+              Text(
+                'Hồ sơ thành viên: ${found.isEmpty ? 'không có' : '${found.length} kết quả'}'
+                '${found.length >= 40 ? ' (hiển thị 40 kết quả đầu)' : ''}',
+                style: AppTextStyle.label,
+              ),
+              if (found.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _grid([for (final m in found) _MemberTile(m)]),
+              ],
+              const SizedBox(height: 18),
+              Text(
+                'Vận động viên đã thi đấu giải của liên đoàn: ${competitors.isEmpty ? 'không có' : '${competitors.length} kết quả'}'
+                '${competitors.length >= 40 ? ' (hiển thị 40 kết quả đầu)' : ''}',
+                key: const ValueKey('tournament-athletes-found'),
+                style: AppTextStyle.label,
+              ),
+              if (competitors.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _grid([for (final a in competitors) _CompetitorTile(a)]),
+              ],
             ],
           ],
         ]),
@@ -537,6 +569,123 @@ class _MemberProfileDialog extends StatelessWidget {
                 ),
               ]),
             ),
+      ]),
+    );
+  }
+}
+
+/// An athlete who competed in the federation's tournaments: portrait, name, birth year, unit and
+/// the medals the federation published; opens the record.
+class _CompetitorTile extends StatelessWidget {
+  final TournamentAthlete a;
+
+  const _CompetitorTile(this.a);
+
+  @override
+  Widget build(BuildContext context) {
+    final medals = a.results.length;
+    return Material(
+      color: UIColor.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        key: ValueKey('tournament-athlete:${a.key}'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => showDialog(context: context, builder: (_) => _CompetitorDialog(a)),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [
+            StorageImage(path: a.portraitPath, width: 48, height: 64, placeholder: '3×4', radius: 6),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(a.fullName, style: AppTextStyle.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text('Năm sinh ${a.birthYear}', style: AppTextStyle.small),
+                if (a.unitName != null) Text(a.unitName!, style: AppTextStyle.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (medals > 0)
+                  Row(children: [
+                    MedalDot(a.results.first.medal, size: 14),
+                    const SizedBox(width: 3),
+                    Flexible(child: Text('$medals thành tích', style: AppTextStyle.small, overflow: TextOverflow.ellipsis)),
+                  ]),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The record of an athlete from the tournament search: portrait, birth year, unit, the results the
+/// federation published (each with its certificate check page) and the tournaments entered.
+class _CompetitorDialog extends StatelessWidget {
+  final TournamentAthlete a;
+
+  const _CompetitorDialog(this.a);
+
+  @override
+  Widget build(BuildContext context) {
+    final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(a.fullName, style: AppTextStyle.h2),
+      const SizedBox(height: 6),
+      const AppPill('Vận động viên thi đấu giải'),
+      const SizedBox(height: 10),
+      _Line(Icons.cake_outlined, 'Năm sinh ${a.birthYear}${a.gender == null ? '' : ' · ${a.gender}'}'),
+      if (a.unitName != null) ...[const SizedBox(height: 4), _Line(Icons.groups_outlined, a.unitName!)],
+    ]);
+    return AppDialog(
+      title: 'Hồ sơ vận động viên',
+      maxWidth: 600,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        LayoutBuilder(builder: (context, box) {
+          final photo = StorageImage(path: a.portraitPath, width: 120, height: 160, placeholder: 'Ảnh 3×4', radius: 10);
+          if (box.maxWidth < 360) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [photo, const SizedBox(height: 12), info]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [photo, const SizedBox(width: 16), Expanded(child: info)]);
+        }),
+        const SizedBox(height: 16),
+        Text('Thành tích đã được liên đoàn xác nhận', style: AppTextStyle.label),
+        const SizedBox(height: 6),
+        if (a.results.isEmpty)
+          Text('Chưa có thành tích được công bố.', style: AppTextStyle.muted)
+        else
+          for (final r in a.results)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.only(top: 1), child: MedalDot(r.medal)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${r.detail} · ${r.eventName}${r.eventDate == null ? '' : ' (${formatDate(r.eventDate)})'}',
+                    style: AppTextStyle.small,
+                  ),
+                ),
+                if (r.code != null)
+                  AppIconButton(
+                    icon: Icons.verified_outlined,
+                    tooltip: 'Xem giấy chứng nhận',
+                    onPressed: () => openUrl(certificateLink(r.code!)),
+                  ),
+              ]),
+            ),
+        const SizedBox(height: 12),
+        Text('Giải đã tham gia', style: AppTextStyle.label),
+        const SizedBox(height: 6),
+        for (final t in a.tournaments)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${t.name}${t.startDate == null ? '' : ' · ${formatDate(t.startDate)}'}', style: AppTextStyle.bodyStrong),
+              Text(
+                [if (t.unitName != null) t.unitName!, if (t.categories.isNotEmpty) t.categories.join(', ')].join(' · '),
+                style: AppTextStyle.small,
+              ),
+            ]),
+          ),
       ]),
     );
   }

@@ -1259,6 +1259,43 @@ void main() {
     expect(find.byIcon(Icons.call_outlined), findsNothing);
   });
 
+  testWidgets('member search also finds athletes who competed in the tournaments, with their published results', (tester) async {
+    final repo = FakeRepository();
+    // a guest unit's athlete: no member profile, two categories, one gold medal
+    repo.clubList.add(const Club(id: 'g1', name: 'Võ đường Bảo Lộc', guest: true, guestTournamentId: 't1'));
+    repo.registrationList.addAll(const [
+      Registration(id: 'r1', tournamentId: 't1', clubId: 'g1', fullName: 'Hoàng Khách Mời', birthYear: 2011, gender: 'Nam', category: 'Kata cá nhân nam'),
+      Registration(id: 'r2', tournamentId: 't1', clubId: 'g1', fullName: 'Hoàng Khách Mời', birthYear: 2011, gender: 'Nam', category: 'Kumite cá nhân nam'),
+    ]);
+    repo.resultList.add(const TournamentResult(
+      id: 'x1',
+      tournamentId: 't1',
+      category: 'Kata cá nhân nam',
+      place: 1,
+      registrationId: 'r1',
+      clubId: 'g1',
+      fullName: 'Hoàng Khách Mời',
+    ));
+    await _pump(tester, repo);
+    await _openNav(tester, 'Tổng quan');
+    final search = find.widgetWithText(AppTextField, 'Họ tên / câu lạc bộ');
+    await tester.ensureVisible(search);
+    await tester.enterText(find.descendant(of: search, matching: find.byType(TextFormField)), 'khach moi');
+    await tester.tap(_button('Tìm kiếm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ thành viên: không có'), findsOneWidget);
+    expect(find.text('Vận động viên đã thi đấu giải của liên đoàn: 1 kết quả'), findsOneWidget);
+    expect(find.text('Võ đường Bảo Lộc'), findsOneWidget);
+    expect(find.text('1 thành tích'), findsOneWidget);
+
+    await tester.tap(find.text('Hoàng Khách Mời'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hồ sơ vận động viên'), findsOneWidget);
+    expect(find.textContaining('Huy chương Vàng – Kata cá nhân nam · Giải vô địch các CLB năm 2099'), findsOneWidget);
+    expect(find.byTooltip('Xem giấy chứng nhận'), findsOneWidget);
+    expect(find.text('Võ đường Bảo Lộc · Kata cá nhân nam, Kumite cá nhân nam'), findsOneWidget);
+  });
+
   testWidgets('a unit outside the federation signs up for one tournament without a code', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);
