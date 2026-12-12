@@ -6,6 +6,7 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
 - Reply in Vietnamese. The user lets Claude decide page content on the existing template.
 - UI must work on phone (390), tablet (~800) and desktop (1440); check all three before shipping UI changes.
+- When a usage limit stops the work, pick it up as soon as the session goes on after the reset, without asking again for what was already decided. Steps that need the user's go-ahead (applying migrations, other DDL) still wait for it.
 - Product decisions:
   - visitors land on Trang chủ; login is asked only where profiles or data are viewed;
   - member portraits can be taken with the camera.
@@ -250,6 +251,11 @@ Last updated 2026-12-12. These notes travel with the repo, so they hold what the
     - Render from a clean checkout of what is deployed (`git worktree add --detach <tmp> HEAD`), not from a working tree holding another session's unfinished changes.
   - `build_video.ps1 -Dir <folder>\<lesson> -Out <file.mp4>` turns a folder into an MP4 and an editable .pptx through PowerPoint (COM, Windows only). Each slide gets a caption band, a step number, a red box and a pointer that moves to it. Captions only, no voice: the machine has English TTS voices only. The user can record a narration in the .pptx and export again.
   - Result: lesson 1 is 2:10 (20 MB), lesson 2 is 2:29 (24 MB), both under the 50 MB limit of "Video hướng dẫn".
+
+## In progress
+- Brief "điều chỉnh lần 5", part 3 (item 4 unit names per tournament, item 5 club officials' profile and export, the accounts of item 6) is written and tested on branch `round-5-part-3`. It waits for the user's go-ahead to apply `supabase/migrations/20261212090000_brief_round_five.sql`.
+  - Then: verify read-only per account, deploy `manage-staff` v5 from the branch, merge into `main`, push, and write its History entry.
+  - Don't push that client to `main` before the migration: saving a member profile would send columns `athletes` doesn't have yet.
 
 ## Open items (user side)
 - Upload the two guide videos (kept on the Windows machine under `Videos\Huong dan karatelamdong`) in "Tổng quan" → video hướng dẫn, as a master.
