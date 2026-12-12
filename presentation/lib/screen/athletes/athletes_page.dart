@@ -204,8 +204,8 @@ class _AthletesPageState extends State<AthletesPage> {
             Column(children: [for (final a in items) _AthleteTile(athlete: a, showClub: showClub, onDelete: canEdit ? _delete : null)])
           else
             AppTable(
-              minWidth: 980,
-              columnWidths: const {0: FixedColumnWidth(76), 10: FixedColumnWidth(140)},
+              minWidth: 1100,
+              columnWidths: const {0: FixedColumnWidth(76), 11: FixedColumnWidth(140)},
               columns: [
                 'Ảnh',
                 'Họ và tên',
@@ -217,6 +217,7 @@ class _AthletesPageState extends State<AthletesPage> {
                 'Cấp đai',
                 'Ảnh chứng nhận',
                 'Chứng nhận cấp đai',
+                'GCN Liên đoàn',
                 'Thao tác',
               ],
               rows: [
@@ -237,6 +238,7 @@ class _AthletesPageState extends State<AthletesPage> {
                             if (a.certificatePaths.length > 1) Text('  +${a.certificatePaths.length - 1}', style: AppTextStyle.small),
                           ]),
                     Text(_certText(a)),
+                    Text(_federationCertText(a)),
                     _RowActions(athlete: a, onDelete: canEdit ? _delete : null),
                   ],
               ],
@@ -245,6 +247,15 @@ class _AthletesPageState extends State<AthletesPage> {
       ),
     ]);
   }
+}
+
+/// "Giấy chứng nhận Liên đoàn": number and date of issue, or "Có ảnh" with only the photo.
+String _federationCertText(Athlete a) {
+  final parts = [
+    if (a.federationCertNo?.trim().isNotEmpty ?? false) a.federationCertNo!.trim(),
+    if (a.federationCertDate != null) formatDate(a.federationCertDate),
+  ];
+  return parts.isNotEmpty ? parts.join(' · ') : (a.federationCertPath != null ? 'Có ảnh' : '—');
 }
 
 String _certText(Athlete a) {
@@ -307,6 +318,7 @@ class _AthleteTile extends StatelessWidget {
             Wrap(spacing: 6, runSpacing: 6, children: [
               BeltBadge(a.beltRank),
               if (a.isCertified) const AppPill('Có chứng nhận', red: true),
+              if (a.hasFederationCert) const AppPill('GCN Liên đoàn'),
             ]),
           ]),
         ),

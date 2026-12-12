@@ -55,6 +55,12 @@ class UIColor {
   static const pillText = Color(0xFF39845C);
   static const warning = Color(0xFFA86B32);
 
+  // Attendance sheet: strong fills that differ clearly from each other, with white letters.
+  static const attendPresent = Color(0xFF2E9E57);
+  static const attendExcused = Color(0xFF2F69B0);
+  static const attendAbsent = Color(0xFFD52B1E);
+  static const attendOff = Color(0xFFC5CDD0);
+
   // athlete card
   static const cardInk = Color(0xFF153744);
   static const cardBg = Color(0xFFEAF6FB);

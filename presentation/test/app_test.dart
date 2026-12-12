@@ -8,6 +8,7 @@ import 'package:presentation/screen/admin/admin_page.dart';
 import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog;
 import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthleteDetail;
 import 'package:presentation/screen/athletes/management_export.dart';
+import 'package:presentation/screen/athletes/management_page.dart' show attendanceLook;
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/screen/overview/board_export.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
@@ -943,6 +944,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.unitName('t1', 'c1'), 'Quang Trung Karate');
     expect(repo.unitList, isEmpty);
+  });
+
+  testWidgets('a profile keeps the federation certificate: number, date of issue and photo', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Hồ sơ thành viên');
+    await tester.tap(_button('Thêm hồ sơ'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('federation-cert-section')), findsOneWidget);
+    await tester.enterText(find.widgetWithText(AppTextField, 'Họ và tên *'), 'Phan Chứng Nhận');
+    await tester.enterText(find.widgetWithText(AppTextField, 'Năm sinh *'), '2012');
+    await tester.enterText(find.widgetWithText(AppTextField, 'Số giấy chứng nhận'), 'LĐ-0123/2026');
+    await tester.enterText(find.widgetWithText(AppTextField, 'Ngày cấp'), '05/12/2026');
+    await tester.tap(_button('Lưu hồ sơ'));
+    await tester.pumpAndSettle();
+    var saved = repo.athleteList.firstWhere((a) => a.fullName == 'Phan Chứng Nhận');
+    expect([saved.federationCertNo, saved.federationCertDate], ['LĐ-0123/2026', DateTime(2026, 12, 5)]);
+
+    // the photo is uploaded with the profile's images, and removed on request
+    await state.saveAthlete(saved, federationCert: PickedImage(Uint8List(4), 'image/jpeg'));
+    saved = repo.athleteList.firstWhere((a) => a.id == saved.id);
+    expect(saved.federationCertPath, 'c1/x.jpg');
+    await state.saveAthlete(saved, removeFederationCert: true);
+    saved = repo.athleteList.firstWhere((a) => a.id == saved.id);
+    expect(saved.federationCertPath, isNull);
+    expect(saved.federationCertNo, 'LĐ-0123/2026');
+
+    showAthleteDetail(tester.element(find.byType(AppPageHeader).first), saved);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const ValueKey('federation-cert-view')), matching: find.text('LĐ-0123/2026')), findsOneWidget);
   });
 
   testWidgets('club officials keep the board fields and files; the officials export picks those columns', (tester) async {
@@ -2489,6 +2521,27 @@ void main() {
       ['Nguyễn Văn An', 1, 0, 1, 0],
       ['Trần Thị Bình', 1, 1, 0, 0],
     ]);
+    expect(find.descendant(of: find.byKey(ValueKey('attendance:a1:$today')), matching: find.text('x')), findsOneWidget);
+
+    // a student's name opens their month; the ticks limit the export to the students chosen
+    await tester.tap(find.byKey(const ValueKey('attendance-name:a2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Điểm danh võ sinh'), findsOneWidget);
+    expect(find.text('Có mặt: 1'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(ValueKey('student-day:$today')), matching: find.text('v')), findsOneWidget);
+    expect(_button('Xuất ảnh'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('attendance-pick:a2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã chọn 1/2 võ sinh: tệp tải về chỉ gồm những võ sinh này.'), findsOneWidget);
+    expect(attendanceExport(state, book, book.currentMonth, only: {'a2'}).rows.map((r) => r[1]), ['Trần Thị Bình']);
+    await tester.tap(find.byKey(const ValueKey('attendance-pick-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã chọn 2/2 võ sinh: tệp tải về chỉ gồm những võ sinh này.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Bỏ chọn'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('attendance-picked')), findsNothing);
 
     // Tuition: a monthly rate, then a 3-month payment at a discount.
     await tester.tap(find.text('Học phí'));
@@ -2538,5 +2591,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.canOpenManagement, isFalse);
     expect(repo.paymentRows, hasLength(1)); // the data stays
+  });
+
+  test('attendance cells: v on green, x on blue, absent without leave o on red, off days grey', () {
+    // 1 December 2026 is a Tuesday; sessions on Monday, Wednesday and Friday
+    AttendanceEntry mark(String id, int day, AttendanceMark m) => AttendanceEntry(clubId: 'c1', athleteId: id, day: DateTime(2026, 12, day), mark: m);
+    final book = ClubBook(
+      clubId: 'c1',
+      slots: [TrainingSlot(days: const [1, 3, 5], start: 17 * 60 + 30, end: 19 * 60)],
+      marks: [mark('a1', 2, AttendanceMark.present), mark('a1', 4, AttendanceMark.excused)],
+      offDays: [DateTime(2026, 12, 9)],
+      today: DateTime(2026, 12, 11),
+    );
+    String look(String id, int day) {
+      final l = attendanceLook(book, id, DateTime(2026, 12, day));
+      final fill = switch (l.fill) {
+        UIColor.attendPresent => 'green',
+        UIColor.attendExcused => 'blue',
+        UIColor.attendAbsent => 'red',
+        UIColor.attendOff => 'grey',
+        _ => 'plain',
+      };
+      return '${l.text}/$fill';
+    }
+
+    expect([look('a1', 2), look('a1', 4), look('a1', 7), look('a1', 9), look('a1', 11), look('a1', 14)],
+        ['v/green', 'x/blue', 'o/red', '/grey', 'o/red', '/plain']);
+    expect(look('a3', 7), '/plain'); // never marked: not started yet
   });
 }
