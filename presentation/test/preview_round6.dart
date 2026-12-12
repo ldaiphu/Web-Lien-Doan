@@ -1,5 +1,5 @@
 // Local preview of brief round 6 on made-up demo data: no Supabase, nothing leaves the browser.
-//   cd presentation && flutter run -d chrome --web-port 5600 -t tool/preview_round6/main.dart
+//   cd presentation && flutter run -d chrome --web-port 5600 -t test/preview_round6.dart
 // Pictures and videos picked in the preview live in this tab only (blob URLs) and are gone on reload.
 import 'dart:js_interop';
 import 'dart:typed_data';
@@ -11,7 +11,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:ui_kit/ui_kit.dart';
 import 'package:web/web.dart' as web;
 
-import '../../test/fake_repository.dart';
+import 'fake_repository.dart';
 
 /// The test repository, plus files kept as blob URLs so uploaded photos and clips show.
 class _PreviewRepository extends FakeRepository {
