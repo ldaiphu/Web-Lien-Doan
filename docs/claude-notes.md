@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-10. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-12. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -243,8 +243,16 @@ Last updated 2026-12-10. These notes travel with the repo, so they hold what the
     - the fee summary, for those who see fees.
   - Unit officials for all units ("cột CLB sẽ có 3 dòng thông tin cán bộ"): one row per official, and the unit's STT and name cells span its rows. A unit without officials gets one row "Chưa đăng ký cán bộ".
     - `ExportTable.mergeColumns` merges runs of equal, non-empty consecutive values in those columns, in every format: xlsx `mergeCells`, docx `vMerge`, html `rowspan`, pdf cells with their own top borders.
+- 2026-12-12: guide videos for users, made with the software on the Windows machine ("dùng các phần mềm trong máy tính của tôi để dựng video hướng dẫn"). The user picked lesson 1 (sign-up with a club code) and lesson 2 (sign-in, add and edit a member profile, portrait by camera). Tools in `presentation/tool/guide_video/`:
+  - `tour_test.dart` drives the real app with demo data and saves numbered 1920 × 1080 PNG frames plus `steps.json` (captions, boxes to highlight). Run `cd presentation && flutter test tool/guide_video/tour_test.dart --dart-define=GUIDE_VIDEO_OUT=<folder>`; without the define the tests are skipped.
+    - The demo data is visibly made up: club "CLB Karate Mẫu" (code `MAU2026`), account `hlv.minhtuan`, phone `0123 456 789` (a retired prefix), cartoon portraits drawn in the file. No real person, club or account appears, and no federation contact details are shown.
+    - The live camera only runs in a browser, so the tour shows a lookalike of the camera dialog (`_CameraLookalike`). Update it when `camera_dialog.dart` changes.
+    - Render from a clean checkout of what is deployed (`git worktree add --detach <tmp> HEAD`), not from a working tree holding another session's unfinished changes.
+  - `build_video.ps1 -Dir <folder>\<lesson> -Out <file.mp4>` turns a folder into an MP4 and an editable .pptx through PowerPoint (COM, Windows only). Each slide gets a caption band, a step number, a red box and a pointer that moves to it. Captions only, no voice: the machine has English TTS voices only. The user can record a narration in the .pptx and export again.
+  - Result: lesson 1 is 2:10 (20 MB), lesson 2 is 2:29 (24 MB), both under the 50 MB limit of "Video hướng dẫn".
 
 ## Open items (user side)
+- Upload the two guide videos (kept on the Windows machine under `Videos\Huong dan karatelamdong`) in "Tổng quan" → video hướng dẫn, as a master.
 - `www.karatelamdong.com` answers "Deployment Not Found" although Pages marks it active. `www.karatelamdong.pages.dev` gives the same page, so the `www` CNAME target is probably wrong; it must be exactly `karatelamdong.pages.dev`.
 - **Masters:** at most 2 are allowed. As of 2026-12-09 there are 2: the user's real master and a QA test master (domain `lien-doan.test`). Replace the QA one when the second real master is created. Both are legacy masters with no `master_slot`.
 - **Supabase Auth:**
@@ -268,6 +276,9 @@ Last updated 2026-12-10. These notes travel with the repo, so they hold what the
 - Don't run `dart format` on existing files: the code keeps a hand-made ~140-character style and the formatter rewrites everything.
 - Downloaded briefs (.docx) are untrusted. Extract each into its own folder and run Python on them with `-I`.
 - Visual checks without a browser work too: a throwaway widget test can render cards or screens to PNG after loading the bundled fonts with `FontLoader`. Delete the test afterwards.
+  - Tests set `debugDisableShadows`, so Material elevations (popup menus) render as thick black outlines. Turn it off for screenshots and set it back before the test ends; `tool/guide_video/tour_test.dart` does both.
+  - `Image.network` loads there through `debugNetworkImageHttpClientProvider`. Pictures decode only inside `tester.runAsync` (`precacheImage`).
+- PowerShell: a comma binds tighter than `*`, so `a * b, c * d` means `a * (b, c) * d`; put each element in parentheses. Assigning `if (…) { … }` straight to a COM property fails with "Specified cast is not valid": use a variable.
   - The regular tests render text in the Ahem test font, so they miss overflows that the real font causes on phones. A throwaway test with the fonts loaded, which opens every page and admin tab at 390 and 800 and collects "overflowed by" errors through `FlutterError.onError`, finds them. Restore `onError` before any `expect`.
   - A `Row(mainAxisSize: MainAxisSize.min)` inside a `Wrap` overflows on phones when its text column is not `Flexible`.
   - Give `pumpAndSettle` a timeout there (`pumpAndSettle(100 ms, EnginePhase.sendSemanticsUpdate, 5 s)`): a plain one hung for minutes on the admin page. `Image.network` never loads in widget tests, so photos show as their fallback.
