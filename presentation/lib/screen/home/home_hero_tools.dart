@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/home/slogan_view.dart';
@@ -118,7 +120,6 @@ class _SloganDialogState extends State<_SloganDialog> {
     final state = AppScope.of(context);
     final s = _current;
     final band = state.federationColor(FederationColor.homeBand);
-    final previewSize = (s.size ?? 52).toDouble().clamp(20.0, 64.0);
     return AppDialog(
       title: 'Slogan trang chủ',
       subtitle: 'Dòng 1 chữ lớn, dòng 2 trên dải đỏ. Thay đổi hiện ngay ở khung xem trước.',
@@ -130,7 +131,11 @@ class _SloganDialogState extends State<_SloganDialog> {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(color: band, borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SloganView(slogan: s, size: previewSize, onDark: UIColor.isDark(band), replay: _replay),
+            // sized like the home page: auto fits the width, a chosen size shrinks on a narrow preview
+            LayoutBuilder(builder: (context, c) {
+              final size = s.size == null ? c.maxWidth / 8.8 : s.size!.toDouble() * math.min(1.0, c.maxWidth / 680);
+              return SloganView(slogan: s, size: size.clamp(20.0, 64.0), onDark: UIColor.isDark(band), replay: _replay);
+            }),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
