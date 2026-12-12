@@ -242,17 +242,8 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<Athlete> saveAthlete(Athlete athlete) async {
-    final saved = Athlete(
-      id: athlete.id ?? _next('a'),
-      clubId: athlete.clubId,
-      fullName: athlete.fullName.trim(),
-      birthYear: athlete.birthYear,
-      gender: athlete.gender,
-      beltRank: athlete.beltRank,
-      position: athlete.position,
-      positionOther: athlete.positionOther,
-      certificatePaths: athlete.certificatePaths,
-    );
+    // through JSON, like the server: every column the app writes comes back
+    final saved = Athlete.fromJson({...athlete.toJson(), 'id': athlete.id ?? _next('a')});
     athleteList.removeWhere((a) => a.id == saved.id);
     athleteList.add(saved);
     return saved;
@@ -442,6 +433,7 @@ class FakeRepository implements LienDoanRepository {
         for (final MapEntry(key: email, value: (role, club, name)) in users.entries)
           if (role == null)
             Coach(userId: 'u-$email', email: email, fullName: name!, clubId: club!, active: true, position: positions[email] ?? MemberPosition.coach),
+        ...tournamentAccountList,
       ];
   @override
   Future<void> updateCoach(
@@ -454,6 +446,69 @@ class FakeRepository implements LienDoanRepository {
   }) async {}
   @override
   Future<void> removeCoach(String userId) async {}
+
+  /// Tournament-only accounts (scope 'tournament'), bound to a tournament.
+  final tournamentAccountList = <Coach>[];
+
+  @override
+  Future<List<Coach>> tournamentAccounts(String tournamentId) async {
+    if (!_ownsTournament(tournamentId) && session.staffRole != StaffRole.president) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    return [for (final a in tournamentAccountList) if (a.tournamentId == tournamentId) a];
+  }
+
+  Coach _ownedAccount(String userId) {
+    final a = tournamentAccountList.firstWhere((a) => a.userId == userId);
+    if (!_ownsTournament(a.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    return a;
+  }
+
+  @override
+  Future<void> setTournamentAccountActive(String userId, bool active) async {
+    final a = _ownedAccount(userId);
+    tournamentAccountList[tournamentAccountList.indexOf(a)] = Coach(
+      userId: a.userId,
+      email: a.email,
+      fullName: a.fullName,
+      phone: a.phone,
+      clubId: a.clubId,
+      active: active,
+      fullAccess: false,
+      tournamentId: a.tournamentId,
+    );
+  }
+
+  @override
+  Future<void> removeTournamentAccount(String userId) async => tournamentAccountList.remove(_ownedAccount(userId));
+
+  final unitList = <TournamentUnit>[];
+  @override
+  Future<List<TournamentUnit>> tournamentUnits() async => [...unitList];
+
+  @override
+  Future<String> setTournamentUnitName(String tournamentId, String clubId, String? name) async {
+    final t = tournamentList.firstWhere((t) => t.id == tournamentId);
+    if (!_ownsTournament(tournamentId) && !(clubId == _club && t.isOpen)) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    final club = clubList.firstWhere((c) => c.id == clubId).name;
+    final v = (name ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    unitList.removeWhere((u) => u.tournamentId == tournamentId && u.clubId == clubId);
+    if (v.isNotEmpty && v.toLowerCase() != club.toLowerCase()) {
+      unitList.add(TournamentUnit(tournamentId: tournamentId, clubId: clubId, unitName: v));
+      return v;
+    }
+    return club;
+  }
+
+  final officialFiles = <String>[];
+  @override
+  Future<String> uploadOfficialFile(String clubId, PickedFile file) async {
+    final path = 'officials/$clubId/${_next('f')}-${file.name}';
+    officialFiles.add(path);
+    return path;
+  }
 
   final boardList = <BoardMember>[
     const BoardMember(id: 'b1', fullName: 'Nguyễn Chủ Tịch', title: 'Chủ tịch', workplace: 'Sở VHTTDL', phone: '0900 000 001'),

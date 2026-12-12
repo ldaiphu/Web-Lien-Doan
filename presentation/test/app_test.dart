@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/admin_page.dart';
 import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog;
+import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthleteDetail;
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/screen/overview/board_export.dart';
@@ -665,9 +666,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Danh sách cán bộ CLB'), findsOneWidget);
     expect(find.text('3 dòng'), findsOneWidget);
+    // the basic columns start picked, the officials' personal fields (brief "điều chỉnh lần 5") do not
     for (final f in OfficialExportField.values) {
-      expect(tester.widget<FilterChip>(find.byKey(ValueKey('official-field:${f.name}'))).selected, isTrue);
+      expect(tester.widget<FilterChip>(find.byKey(ValueKey('official-field:${f.name}'))).selected, f.byDefault, reason: f.name);
     }
+    expect(OfficialExportField.residence.byDefault, isFalse);
     final phoneChip = find.byKey(const ValueKey('official-field:phone'));
     await tester.ensureVisible(phoneChip);
     await tester.pumpAndSettle();
@@ -845,6 +848,156 @@ void main() {
     expect([for (var r = 0; r < 4; r++) officials.spanAt(r, 1)], [1, 3, 0, 0]);
     // one club's list keeps its plain layout
     expect(tournamentOfficialsExport(state, t, clubId: 'c1').mergeColumns, isEmpty);
+  });
+
+  testWidgets('a club names its unit for one tournament; its lists use that name, other tournaments the club name', (tester) async {
+    final repo = FakeRepository();
+    repo.registrationList.add(const Registration(
+      id: 'r1',
+      tournamentId: 't1',
+      clubId: 'c1',
+      fullName: 'Nguyễn Văn An',
+      birthYear: 2010,
+      gender: 'Nam',
+      category: 'Kata cá nhân nam',
+    ));
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    Text unit() => tester.widget<Text>(find.byKey(const ValueKey('unit-name')));
+    expect(unit().data, 'Quang Trung Karate');
+
+    final edit = find.byKey(const ValueKey('unit-name-edit'));
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('unit-name-field')), '  Đội tuyển   Quang Trung ');
+    await tester.tap(_button('Lưu'));
+    await tester.pumpAndSettle();
+    expect(state.unitName('t1', 'c1'), 'Đội tuyển Quang Trung');
+    expect(unit().data, 'Đội tuyển Quang Trung');
+    expect(find.text('Câu lạc bộ: Quang Trung Karate'), findsOneWidget);
+    final t = state.tournamentById('t1')!;
+    expect(tournamentExport(state, t, clubId: 'c1').issuer.last, 'ĐỘI TUYỂN QUANG TRUNG');
+    // another tournament keeps the club's name, and a locked one can't be renamed by the club
+    expect(state.unitName('t0', 'c1'), 'Quang Trung Karate');
+    expect(state.canRenameUnit(state.tournamentById('t0')!, 'c1'), isFalse);
+    expect(state.canRenameUnit(t, 'c2'), isFalse);
+
+    // back to the club's name
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Dùng tên CLB'));
+    await tester.pumpAndSettle();
+    expect(state.unitName('t1', 'c1'), 'Quang Trung Karate');
+    expect(repo.unitList, isEmpty);
+  });
+
+  testWidgets('club officials keep the board fields and files; the officials export picks those columns', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Hồ sơ thành viên');
+    await tester.tap(_button('Thêm hồ sơ'));
+    await tester.pumpAndSettle();
+    // a võ sinh has none of them
+    expect(find.byKey(const ValueKey('official-section')), findsNothing);
+    await _pick(tester, find.widgetWithText(AppDropdown<MemberPosition>, 'Chức vụ *'), 'Huấn luyện viên');
+    expect(find.byKey(const ValueKey('official-section')), findsOneWidget);
+    await tester.enterText(find.widgetWithText(AppTextField, 'Họ và tên *'), 'Đỗ Huấn Luyện');
+    await tester.enterText(find.widgetWithText(AppTextField, 'Năm sinh *'), '1990');
+    await tester.enterText(find.widgetWithText(AppTextField, 'Dân tộc'), 'Kinh');
+    await tester.enterText(find.widgetWithText(AppTextField, 'Nơi công tác'), 'Trường THPT Đà Lạt');
+    await tester.enterText(find.widgetWithText(AppTextField, 'Trình độ chuyên môn'), 'HLV Karate quốc gia');
+    await tester.tap(_button('Lưu hồ sơ'));
+    await tester.pumpAndSettle();
+    var saved = repo.athleteList.firstWhere((a) => a.fullName == 'Đỗ Huấn Luyện');
+    expect([saved.ethnicity, saved.workplace, saved.qualification], ['Kinh', 'Trường THPT Đà Lạt', 'HLV Karate quốc gia']);
+
+    // the qualification files go to documents/officials/<club>/; one dropped later is deleted
+    await state.saveAthlete(saved, addFiles: [PickedFile(Uint8List(4), 'bang.pdf', 'application/pdf')]);
+    saved = repo.athleteList.firstWhere((a) => a.id == saved.id);
+    expect(saved.qualificationPaths, repo.officialFiles);
+    expect(saved.qualificationPaths.single, startsWith('officials/c1/'));
+    await state.saveAthlete(saved.copyWith(qualificationPaths: const []));
+    expect(repo.removedDocumentFiles, repo.officialFiles);
+
+    // the profile shows them
+    showAthleteDetail(tester.element(find.byType(AppPageHeader).first), state.athleteById(saved.id)!);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('official-info')), findsOneWidget);
+    expect(find.text('Dân tộc: Kinh', findRichText: true), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+
+    // "Xuất danh sách cán bộ": the personal columns start unpicked; "Chọn tất cả các cột" adds them
+    await tester.tap(find.byKey(const ValueKey('officials-export')));
+    await tester.pumpAndSettle();
+    FilterChip chip(String name) => tester.widget<FilterChip>(find.byKey(ValueKey('officials-field:$name')));
+    expect(chip('ethnicity').selected, isFalse);
+    expect(chip('phone').selected, isTrue);
+    expect(find.byKey(const ValueKey('officials-field:club')), findsNothing); // the club's own list
+    expect(find.text('1 cán bộ'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('officials-all-fields')));
+    await tester.pumpAndSettle();
+    expect(chip('ethnicity').selected, isTrue);
+    final table = clubOfficialsExport(
+      state,
+      clubId: 'c1',
+      positions: {MemberPosition.coach},
+      fields: {OfficialExportField.ethnicity, OfficialExportField.workplace, OfficialExportField.qualification},
+    );
+    expect(table.columns.map((c) => c.title), ['STT', 'Họ và tên', 'Dân tộc', 'Nơi công tác', 'Trình độ chuyên môn']);
+    expect(table.rows.firstWhere((r) => r[1] == 'Đỗ Huấn Luyện'), [table.rows.indexWhere((r) => r[1] == 'Đỗ Huấn Luyện') + 1, 'Đỗ Huấn Luyện', 'Kinh', 'Trường THPT Đà Lạt', 'HLV Karate quốc gia']);
+  });
+
+  testWidgets('tournament-only accounts are listed under their tournament: lock and remove them there', (tester) async {
+    final repo = FakeRepository()
+      ..tournamentAccountList.add(const Coach(
+        userId: 'u-t1',
+        email: 'donvi01@karatelamdong.test',
+        fullName: 'Lê Đơn Vị',
+        phone: '0912 000 111',
+        clubId: 'c2',
+        active: true,
+        fullAccess: false,
+        tournamentId: 't1',
+      ));
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    // "CLB & tài khoản" leaves it to the tab "Giải đấu"
+    expect(state.coaches.map((c) => c.userId), contains('u-t1'));
+    expect(state.clubAccounts.map((c) => c.userId), isNot(contains('u-t1')));
+
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tournament-accounts')), findsNothing);
+    await _pick(tester, find.widgetWithText(AppDropdown<String?>, 'Tất cả giải đấu'), 'Giải vô địch các CLB năm 2099');
+    final row = find.byKey(const ValueKey('tournament-account:u-t1'));
+    expect(row, findsOneWidget);
+    expect(find.descendant(of: row, matching: find.text('Lê Đơn Vị')), findsOneWidget);
+
+    final lock = find.byKey(const ValueKey('tournament-account-lock:u-t1'));
+    await tester.ensureVisible(lock);
+    await tester.pumpAndSettle();
+    await tester.tap(lock);
+    await tester.pumpAndSettle();
+    expect(repo.tournamentAccountList.single.active, isFalse);
+    expect(find.descendant(of: row, matching: find.text('Đã khóa')), findsOneWidget);
+
+    final remove = find.byKey(const ValueKey('tournament-account-remove:u-t1'));
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gỡ').last);
+    await tester.pumpAndSettle();
+    expect(repo.tournamentAccountList, isEmpty);
+    expect(state.coaches.map((c) => c.userId), isNot(contains('u-t1')));
+    expect(find.text('Chưa có tài khoản nào đăng ký riêng cho giải này.'), findsOneWidget);
   });
 
   testWidgets('admin renames a tournament category and gives it an age group', (tester) async {

@@ -976,4 +976,55 @@ void main() {
       expect(check('guide_videos_title_valid').message, 'Tên video cần 1–200 ký tự.');
     });
   });
+
+  group('brief "điều chỉnh lần 5": unit names, officials, tournament accounts', () {
+    test('an official profile keeps the board fields through JSON; blanks are dropped', () {
+      final a = Athlete.fromJson({
+        'id': 'a1',
+        'club_id': 'c1',
+        'full_name': 'Đỗ Huấn Luyện',
+        'birth_year': 1990,
+        'position': 'hlv',
+        'residence': 'Phường Xuân Hương - Đà Lạt',
+        'hometown': 'Lâm Đồng',
+        'ethnicity': 'Kinh',
+        'religion': '  ',
+        'education': '12/12',
+        'occupation': 'Giáo viên',
+        'workplace': 'Trường THPT Đà Lạt',
+        'qualification': 'HLV Karate quốc gia',
+        'qualification_paths': ['officials/c1/x.pdf'],
+      });
+      expect(a.position.isOfficial, isTrue);
+      expect(a.religion, isNull);
+      final j = a.toJson();
+      expect([j['residence'], j['ethnicity'], j['workplace'], j['qualification']],
+          ['Phường Xuân Hương - Đà Lạt', 'Kinh', 'Trường THPT Đà Lạt', 'HLV Karate quốc gia']);
+      expect(j['qualification_paths'], ['officials/c1/x.pdf']);
+      expect(a.copyWith(beltRank: 'Đai đen 1 Dan').qualification, 'HLV Karate quốc gia');
+      expect(a.copyWith(qualificationPaths: const []).qualificationPaths, isEmpty);
+      expect(MemberPosition.student.isOfficial, isFalse);
+      expect(MemberPosition.other.isOfficial, isTrue);
+    });
+
+    test('unit names and tournament-only accounts', () {
+      final u = TournamentUnit.fromJson({'tournament_id': 't1', 'club_id': 'c1', 'unit_name': 'Đội tuyển Quang Trung'});
+      expect(u.key, 't1|c1');
+      final bound = Coach.fromJson({'user_id': 'u1', 'full_name': 'A', 'club_id': 'c1', 'scope': 'tournament', 'tournament_id': 't1'});
+      expect(bound.boundToTournament, isTrue);
+      final old = Coach.fromJson({'user_id': 'u2', 'full_name': 'B', 'club_id': 'c1', 'scope': 'tournament'});
+      expect(old.boundToTournament, isFalse);
+      final full = Coach.fromJson({'user_id': 'u3', 'full_name': 'C', 'club_id': 'c1', 'scope': 'full', 'position': 'hlv'});
+      expect(full.boundToTournament, isFalse);
+    });
+
+    test('their errors read as Vietnamese', () {
+      AppException db(String m) => AppException.from(PostgrestException(message: m, code: 'P0001'));
+      expect(db('invalid_unit_name').message, contains('2–120 ký tự'));
+      expect(db('new row violates check constraint "tournament_units_name_valid"').message, contains('tên câu lạc bộ'));
+      expect(db('new row violates check constraint "athletes_official_fields_valid"').message, contains('5 tệp'));
+      final fn = AppException.from(const FunctionException(status: 403, details: {'error': 'not_allowed'}));
+      expect(fn.message, contains('thư ký của giải'));
+    });
+  });
 }

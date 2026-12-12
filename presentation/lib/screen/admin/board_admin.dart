@@ -2,10 +2,8 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/overview/board_export.dart';
 import 'package:presentation/state/app_state.dart';
-import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/common.dart';
-import 'package:presentation/widgets/document_widgets.dart';
-import 'package:presentation/widgets/preview_dialog.dart';
+import 'package:presentation/widgets/qualification_files.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -272,13 +270,14 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
             hint: 'Ví dụ: Cử nhân Giáo dục thể chất; HLV Karate quốc gia; Đai đen 4 Dan',
           ),
           const SizedBox(height: 8),
-          _QualificationFiles(
+          QualificationFiles(
             existing: _files,
             added: _newFiles,
             max: _maxFiles,
             onAdd: (f) => setState(() => _newFiles.add(f)),
             onRemoveExisting: (p) => setState(() => _files.remove(p)),
             onRemoveAdded: (f) => setState(() => _newFiles.remove(f)),
+            signedUrl: state.boardFileUrl,
           ),
           const SizedBox(height: 14),
           _PublicPhotoField(
@@ -327,77 +326,4 @@ class _PublicPhotoField extends StatelessWidget {
         onRemove: onRemove,
         note: 'Ảnh BCH là ảnh công khai, hiển thị trên trang Tổng quan.',
       );
-}
-
-/// Scanned qualification files of a board member (private; Trưởng CLB and above open them).
-class _QualificationFiles extends StatelessWidget {
-  final List<String> existing;
-  final List<PickedFile> added;
-  final int max;
-  final ValueChanged<PickedFile> onAdd;
-  final ValueChanged<String> onRemoveExisting;
-  final ValueChanged<PickedFile> onRemoveAdded;
-
-  const _QualificationFiles({
-    required this.existing,
-    required this.added,
-    required this.max,
-    required this.onAdd,
-    required this.onRemoveExisting,
-    required this.onRemoveAdded,
-  });
-
-  Future<void> _pick(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final f = await pickFile(accept: kDocumentAccept);
-    if (f == null) return;
-    if (f.bytes.length > kDocumentMaxBytes) {
-      messenger.showSnackBar(const SnackBar(content: Text('Tệp quá lớn (tối đa 10 MB).'), backgroundColor: UIColor.redText));
-      return;
-    }
-    onAdd(f);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final count = existing.length + added.length;
-    Widget tile(String name, {VoidCallback? onOpen, required VoidCallback onRemove}) => Container(
-          margin: const EdgeInsets.only(bottom: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(border: Border.all(color: UIColor.fieldLine), borderRadius: BorderRadius.circular(8)),
-          child: Row(children: [
-            const Icon(Icons.description_outlined, size: 18, color: UIColor.iconMuted),
-            const SizedBox(width: 8),
-            Expanded(child: Text(name, style: AppTextStyle.body, overflow: TextOverflow.ellipsis)),
-            if (onOpen != null) AppIconButton(icon: Icons.visibility_outlined, tooltip: 'Xem', onPressed: onOpen),
-            AppIconButton(icon: Icons.close_rounded, tooltip: 'Bỏ tệp', onPressed: onRemove),
-          ]),
-        );
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('Tệp trình độ chuyên môn (bằng cấp, chứng chỉ; tối đa $max tệp)', style: AppTextStyle.label),
-      const SizedBox(height: 6),
-      for (final (i, p) in existing.indexed)
-        tile(
-          'Tệp ${i + 1}.${p.split('.').last}',
-          onOpen: () => showFilePreview(
-            context,
-            title: 'Trình độ chuyên môn',
-            fileName: p.split('/').last,
-            signedUrl: () => AppScope.read(context).boardFileUrl(p),
-          ),
-          onRemove: () => onRemoveExisting(p),
-        ),
-      for (final f in added) tile('${f.name} (mới)', onRemove: () => onRemoveAdded(f)),
-      if (count < max)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AppOutlineButton(
-            label: 'Thêm tệp',
-            icon: Icons.attach_file_rounded,
-            compact: true,
-            onPressed: () => _pick(context),
-          ),
-        ),
-    ]);
-  }
 }

@@ -29,8 +29,8 @@ class TournamentOverviewPanel extends StatelessWidget {
     }.length;
     final showFees = t.hasFees && state.canSeeTournamentFees(t.id);
     final paid = o.units.where((u) => state.feeConfirmed(FeeKind.tournament, t.id, u)).length;
-    final missing = [for (final u in o.unitsWithoutOfficials) state.clubName(u)]..sort(compareVi);
-    final club = clubId == null ? null : state.clubName(clubId);
+    final missing = [for (final u in o.unitsWithoutOfficials) state.unitName(tournament.id, u)]..sort(compareVi);
+    final club = clubId == null ? null : state.unitName(tournament.id, clubId);
 
     Widget exportRow(String label, ExportTable Function() table, String file) => Padding(
           padding: const EdgeInsets.only(top: 8),

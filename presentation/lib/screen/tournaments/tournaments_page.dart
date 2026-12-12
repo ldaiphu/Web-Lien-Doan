@@ -4,6 +4,7 @@ import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/tournaments/unit_name.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
@@ -489,6 +490,10 @@ class _TournamentsPageState extends State<TournamentsPage> {
                 _clearTeam();
               }),
             ),
+            if (selected != null && state.activeClubId != null) ...[
+              const SizedBox(height: 14),
+              UnitNameRow(tournament: selected, clubId: state.activeClubId!),
+            ],
             if (locked && selected.notYetOpen) ...[
               const SizedBox(height: 16),
               AppNotice(
@@ -1011,7 +1016,7 @@ class _SignedListPanel extends StatelessWidget {
     final docs = state.documents
         .where((d) => d.kind == DocumentKind.tournamentList && d.tournamentId == tournament.id && (clubId == null || d.clubId == clubId))
         .toList();
-    final club = clubId == null ? null : state.clubName(clubId);
+    final club = clubId == null ? null : state.unitName(tournament.id, clubId);
     Widget exportRow(String label, ExportTable Function() table, String file) => Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -1129,7 +1134,7 @@ class _RegisteredList extends StatelessWidget {
     // Fees: the club's own, or masters and the thư ký giải.
     final fees = t != null && t.hasFees && state.canSeeTournamentFees(t.id) ? TournamentFees.compute(t, state.registrations) : null;
     int byName(List<Registration> a, List<Registration> b) {
-      final k = compareVi(state.clubName(a.first.clubId), state.clubName(b.first.clubId));
+      final k = compareVi(state.unitName(a.first.tournamentId, a.first.clubId), state.unitName(b.first.tournamentId, b.first.clubId));
       return k != 0 ? k : compareVi(a.first.fullName, b.first.fullName);
     }
 
@@ -1202,7 +1207,7 @@ class _PersonRow extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: 4),
-            Text('${first.birthYear} · ${first.gender} · ${state.clubName(first.clubId)} · $tournament', style: AppTextStyle.small),
+            Text('${first.birthYear} · ${first.gender} · ${state.unitName(first.tournamentId, first.clubId)} · $tournament', style: AppTextStyle.small),
             for (final r in group)
               Container(
                 margin: const EdgeInsets.only(top: 9),

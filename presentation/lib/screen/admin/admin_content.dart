@@ -322,7 +322,7 @@ class _ExportAdminState extends State<ExportAdmin> {
   String? _athleteClub;
   String? _officialClub;
   final _officialPositions = {MemberPosition.clubHead, MemberPosition.coach, MemberPosition.assistant};
-  final _officialFields = {...OfficialExportField.values};
+  final _officialFields = OfficialExportField.defaults;
   String? _examId;
   String? _examClub;
   String? _tournamentId;

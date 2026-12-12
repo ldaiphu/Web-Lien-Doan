@@ -86,4 +86,7 @@ enum MemberPosition {
 
   /// Coaches, club heads and assistants can be registered as coaches for a tournament.
   bool get isStaffOfClub => this == clubHead || this == coach || this == assistant;
+
+  /// Club officials (every position but võ sinh) keep the board's personal fields in their profile.
+  bool get isOfficial => this != student;
 }

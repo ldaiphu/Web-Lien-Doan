@@ -423,7 +423,7 @@ Future<CardData> buildCardData(AppState state, List<Registration> group, CardIma
     role: official ? officialRole(group) : 'Vận động viên',
     fullName: first.fullName,
     birthYear: first.birthYear,
-    club: state.clubName(first.clubId),
+    club: state.unitName(first.tournamentId, first.clubId),
     categories: official
         ? const []
         : [for (final r in group) r.category], // the card prints bare category names, as in the federation's sample

@@ -161,7 +161,7 @@ class _BulkCardsDialogState extends State<_BulkCardsDialog> {
         });
     return groupCards(regs)
       ..sort((a, b) {
-        final c = compareVi(s.clubName(a.first.clubId), s.clubName(b.first.clubId));
+        final c = compareVi(s.unitName(widget.tournament.id, a.first.clubId), s.unitName(widget.tournament.id, b.first.clubId));
         if (c != 0) return c;
         if (a.first.isCoach != b.first.isCoach) return a.first.isCoach ? -1 : 1;
         return compareVi(a.first.fullName, b.first.fullName);
@@ -194,7 +194,7 @@ class _BulkCardsDialogState extends State<_BulkCardsDialog> {
       final base = exportFileName([
         'the',
         widget.tournament.name,
-        if (_clubId != null) s.clubName(_clubId!),
+        if (_clubId != null) s.unitName(widget.tournament.id, _clubId),
         if (_who == _Who.athletes) 'vdv',
         if (_who == _Who.officials) 'can bo',
       ]);
@@ -232,7 +232,7 @@ class _BulkCardsDialogState extends State<_BulkCardsDialog> {
       for (final r in s.registrations)
         if (r.tournamentId == widget.tournament.id) r.clubId,
     }.toList()
-      ..sort((a, b) => compareVi(s.clubName(a), s.clubName(b)));
+      ..sort((a, b) => compareVi(s.unitName(widget.tournament.id, a), s.unitName(widget.tournament.id, b)));
     final groups = _groups(s);
     final busy = _progress != null;
     final phone = isPhone(context);
@@ -248,7 +248,7 @@ class _BulkCardsDialogState extends State<_BulkCardsDialog> {
             child: AppDropdown<String?>(
               label: 'Đơn vị',
               value: _clubId,
-              items: [(null, 'Tất cả đơn vị'), for (final id in clubIds) (id, s.clubName(id))],
+              items: [(null, 'Tất cả đơn vị'), for (final id in clubIds) (id, s.unitName(widget.tournament.id, id))],
               onChanged: busy
                   ? null
                   : (v) => setState(() {

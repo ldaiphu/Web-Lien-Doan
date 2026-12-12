@@ -7,7 +7,9 @@
 //   reset_password  set a new password for a staff or club account (passwords are never stored or shown later)
 // create / set_role / update also take an optional Zalo number (business Zalo notices) and,
 // for thu_ky_giai, the one tournament the account works on (removed 7 days after it ends).
-// Runs with the service role; the caller must be a master (checked here).
+// Runs with the service role; the caller must be a master (checked here). The one exception:
+// a thư ký giải may reset_password of a tournament-only account bound to their tournament,
+// which SQL can_manage_tournament_account() decides, asked as the caller.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -67,7 +69,6 @@ Deno.serve(async (req) => {
   const { data: who } = await svc.auth.getUser(jwt);
   if (!who?.user) return reply(401, { error: "not_authenticated" });
   const { data: me } = await svc.from("admins").select("role").eq("user_id", who.user.id).maybeSingle();
-  if (me?.role !== "master") return reply(403, { error: "not_master" });
 
   let body: Record<string, unknown>;
   try {
@@ -78,6 +79,16 @@ Deno.serve(async (req) => {
   const action = String(body.action ?? "");
   const role = String(body.role ?? "");
   const userId = String(body.user_id ?? "");
+
+  if (me?.role !== "master") {
+    if (action !== "reset_password" || !UUID.test(userId)) return reply(403, { error: "not_master" });
+    const asCaller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${jwt}` } },
+    });
+    const { data: allowed, error } = await asCaller.rpc("can_manage_tournament_account", { p_user: userId });
+    if (error || allowed !== true) return reply(403, { error: "not_allowed" });
+  }
 
   // Maps a Postgres error (last-master / two-master triggers) to a short code.
   const dbError = (e: { message?: string } | null) => {

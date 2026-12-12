@@ -68,6 +68,12 @@ class AppException implements Exception {
         return const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
       }
       if (m.contains('club_not_found')) return const AppException('Không tìm thấy câu lạc bộ.');
+      if (m.contains('invalid_unit_name') || m.contains('tournament_units_name_valid')) {
+        return const AppException('Tên đơn vị cần 2–120 ký tự (để trống để dùng tên câu lạc bộ).');
+      }
+      if (m.contains('athletes_official_fields_valid')) {
+        return const AppException('Thông tin cán bộ quá dài, hoặc có hơn 5 tệp trình độ chuyên môn.');
+      }
       if (m.contains('invalid_logo_path') || m.contains('clubs_logo_path_valid')) {
         return const AppException('Không lưu được logo. Hãy tải lại trang rồi chọn ảnh lần nữa.');
       }
@@ -211,6 +217,7 @@ String _functionMessage(FunctionException e) {
     'invalid_name' => 'Vui lòng nhập họ và tên.',
     'invalid_role' => 'Vai trò không hợp lệ.',
     'not_master' => 'Chỉ tài khoản Master mới thực hiện được thao tác này.',
+    'not_allowed' => 'Bạn không có quyền với tài khoản này (chỉ Master và thư ký của giải đó).',
     'not_authenticated' => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
     'last_master' => 'Phải còn ít nhất một tài khoản Master.',
     'cannot_remove_self' => 'Không thể tự gỡ quyền của chính mình.',

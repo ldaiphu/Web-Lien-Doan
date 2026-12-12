@@ -164,6 +164,9 @@ class Coach {
   final DateTime? createdAt;
   final DateTime? lastSignInAt;
 
+  /// The tournament a tournament-only account signed up for (null for full accounts and old ones).
+  final String? tournamentId;
+
   const Coach({
     required this.userId,
     required this.email,
@@ -176,6 +179,7 @@ class Coach {
     this.contactEmail,
     this.createdAt,
     this.lastSignInAt,
+    this.tournamentId,
   });
 
   factory Coach.fromJson(Map<String, dynamic> j) {
@@ -192,8 +196,12 @@ class Coach {
       contactEmail: j['contact_email'] as String?,
       createdAt: _date(j['created_at']),
       lastSignInAt: _date(j['last_sign_in_at']),
+      tournamentId: j['tournament_id'] as String?,
     );
   }
+
+  /// A tournament-only account bound to its tournament: listed in the admin tab "Giải đấu".
+  bool get boundToTournament => !fullAccess && tournamentId != null;
 
   String get accountLabel => fullAccess ? (position ?? MemberPosition.coach).label : 'Tài khoản giải đấu';
 

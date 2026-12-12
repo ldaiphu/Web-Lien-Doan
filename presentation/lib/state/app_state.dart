@@ -73,6 +73,9 @@ class AppState extends ChangeNotifier {
 
   /// Athlete loans the user may see (both clubs, the tournament's staff).
   List<AthleteLoan> athleteLoans = [];
+
+  /// "Tên đơn vị tham gia" per tournament, keyed by `tournamentId|clubId` ([TournamentUnit.key]).
+  Map<String, String> tournamentUnits = {};
   List<BeltExamEntry> examEntries = [];
   List<Achievement> achievements = [];
   List<ClubDocument> documents = [];
@@ -286,6 +289,23 @@ class AppState extends ChangeNotifier {
 
   /// May add / edit registrations for [tournamentId].
   bool canEditRegistrationsOf(String? tournamentId) => isClub || canManageTournament(tournamentId);
+
+  /// The name [clubId] competes under in [tournamentId] ("tên đơn vị tham gia"), else the club's name.
+  String unitName(String? tournamentId, String? clubId) => tournamentUnits['$tournamentId|$clubId'] ?? clubName(clubId);
+
+  /// The club itself while [t]'s registrations are open, staff who manage [t] at any time (SQL
+  /// set_tournament_unit_name).
+  bool canRenameUnit(Tournament t, String? clubId) =>
+      clubId != null && (canManageTournament(t.id) || (isClub && session.club?.clubId == clubId && t.isOpen));
+
+  /// Tournament-only accounts bound to [tournamentId] (admin tab "Giải đấu"): its owners manage
+  /// them, the chủ tịch views them (SQL tournament_accounts / can_manage_tournament_account).
+  bool canSeeTournamentAccounts(String? tournamentId) => ownsTournament(tournamentId) || isPresident;
+  bool canManageTournamentAccounts(String? tournamentId) => ownsTournament(tournamentId);
+
+  /// "CLB & tài khoản" lists the club accounts; the tournament-only accounts bound to a tournament
+  /// this account owns are in the tab "Giải đấu" instead (the chủ tịch keeps them here).
+  List<Coach> get clubAccounts => [for (final c in coaches) if (!(c.boundToTournament && ownsTournament(c.tournamentId))) c];
 
   /// May add / edit exam entries.
   bool get canEditExamEntries => clubFullAccess || canManageExams;
@@ -632,6 +652,8 @@ class AppState extends ChangeNotifier {
               ? repo.headRoster().catchError((_) => <HeadRosterEntry>[])
               : Future.value(<HeadRosterEntry>[]),
           repo.athleteLoans().catchError((_) => <AthleteLoan>[]),
+          // absent before migration 20261212090000
+          repo.tournamentUnits().catchError((_) => <TournamentUnit>[]),
         ]);
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
@@ -650,6 +672,7 @@ class AppState extends ChangeNotifier {
         clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v.expiresAt};
         headRoster = (data[15] as List<HeadRosterEntry>)..sort((a, b) => compareVi(a.clubName, b.clubName));
         athleteLoans = data[16] as List<AthleteLoan>;
+        tournamentUnits = {for (final u in data[17] as List<TournamentUnit>) u.key: u.unitName};
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         imageUrls.clear();
@@ -677,6 +700,7 @@ class AppState extends ChangeNotifier {
     athletes = [];
     registrations = [];
     athleteLoans = [];
+    tournamentUnits = {};
     examEntries = [];
     achievements = [];
     documents = [];
@@ -841,9 +865,12 @@ class AppState extends ChangeNotifier {
     List<Object?>? certificates,
     PickedImage? clubDecision,
     bool removeClubDecision = false,
+    List<PickedFile> addFiles = const [],
   }) async {
     final old = athleteById(athlete.id);
     final uploaded = <String>[];
+    // qualification files of an official (documents bucket), added to the paths the form kept
+    final uploadedFiles = <String>[];
     try {
       final portraitPath = portrait != null
           ? (uploaded..add(await _upload(athlete.clubId, portrait))).last
@@ -869,6 +896,9 @@ class AppState extends ChangeNotifier {
           : clubDecision != null
               ? (uploaded..add(await _upload(athlete.clubId, clubDecision))).last
               : (removeClubDecision ? null : old?.clubDecisionPath);
+      for (final f in addFiles) {
+        uploadedFiles.add(await repo.uploadOfficialFile(athlete.clubId, f));
+      }
       final saved = Athlete(
         id: athlete.id,
         clubId: athlete.clubId,
@@ -885,8 +915,18 @@ class AppState extends ChangeNotifier {
         clubDecisionPath: decisionPath,
         position: athlete.position,
         positionOther: athlete.positionOther,
+        residence: athlete.residence,
+        hometown: athlete.hometown,
+        ethnicity: athlete.ethnicity,
+        religion: athlete.religion,
+        education: athlete.education,
+        occupation: athlete.occupation,
+        workplace: athlete.workplace,
+        qualification: athlete.qualification,
+        qualificationPaths: [...athlete.qualificationPaths, ...uploadedFiles].take(5).toList(),
       );
       await repo.saveAthlete(saved);
+      await repo.removeDocumentFiles([...?old?.qualificationPaths.where((p) => !saved.qualificationPaths.contains(p))]);
       final stale = [
         if (old?.portraitPath != null && old!.portraitPath != portraitPath) old.portraitPath!,
         ...?old?.certificatePaths.where((p) => !saved.certificatePaths.contains(p)),
@@ -895,6 +935,7 @@ class AppState extends ChangeNotifier {
       if (stale.isNotEmpty) await repo.removeImages(stale);
     } catch (e) {
       if (uploaded.isNotEmpty) await repo.removeImages(uploaded);
+      await repo.removeDocumentFiles(uploadedFiles);
       rethrow;
     }
     await refresh();
@@ -904,6 +945,7 @@ class AppState extends ChangeNotifier {
     bool shown(String? p) => registrations.any((r) => r.portraitPath == p) || results.any((r) => r.portraitPath == p);
     // Keep images that a registration or a podium still shows.
     await repo.deleteAthlete(shown(athlete.portraitPath) ? athlete.copyWith(clearPortrait: true) : athlete);
+    await repo.removeDocumentFiles(athlete.qualificationPaths);
     await refresh();
   }
 
@@ -1077,6 +1119,34 @@ class AppState extends ChangeNotifier {
   }) =>
       _run(() => repo.updateCoach(userId, active: active, clubId: clubId, fullName: fullName, phone: phone, position: position));
   Future<void> removeCoach(String userId) => _run(() => repo.removeCoach(userId));
+
+  // ------------------------------------------------------------ tournament accounts and unit names
+
+  /// The panel keeps its own list; [coaches] (masters) drops a removed account too.
+  Future<List<Coach>> tournamentAccounts(String tournamentId) => repo.tournamentAccounts(tournamentId);
+  Future<void> setTournamentAccountActive(String userId, bool active) => repo.setTournamentAccountActive(userId, active);
+  Future<void> removeTournamentAccount(String userId) async {
+    await repo.removeTournamentAccount(userId);
+    coaches = [for (final c in coaches) if (c.userId != userId) c];
+    notifyListeners();
+  }
+
+  /// Saves the unit name of [clubId] in [t] (empty = the club's name). Results carry it, so they
+  /// are read again.
+  Future<void> setUnitName(Tournament t, String clubId, String? name) async {
+    final v = await repo.setTournamentUnitName(t.id!, clubId, name);
+    final key = '${t.id}|$clubId';
+    if (v == clubName(clubId)) {
+      tournamentUnits.remove(key);
+    } else {
+      tournamentUnits[key] = v;
+    }
+    results = await repo.tournamentResults().catchError((_) => results);
+    notifyListeners();
+  }
+
+  /// Short-lived link to a club official's qualification file.
+  Future<String?> officialFileUrl(String path) => repo.documentUrl(path);
 
   // ------------------------------------------------------------ Trưởng CLB of several clubs
 

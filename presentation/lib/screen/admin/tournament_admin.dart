@@ -1047,7 +1047,7 @@ class TournamentFeesDialog extends StatelessWidget {
 
   Future<void> _toggle(BuildContext context, Tournament t, ClubFees c, bool paid) async {
     final state = AppScope.read(context);
-    final club = state.clubName(c.clubId);
+    final club = state.unitName(t.id, c.clubId);
     final ok = await confirmDialog(
       context,
       title: paid ? 'Hủy xác nhận lệ phí' : 'Xác nhận đã nộp đủ lệ phí',
@@ -1070,7 +1070,7 @@ class TournamentFeesDialog extends StatelessWidget {
     final t = state.tournamentById(tournamentId);
     if (t == null) return AppDialog(title: 'Lệ phí', body: Text('Không tìm thấy giải đấu.', style: AppTextStyle.muted));
     final fees = TournamentFees.compute(t, state.registrations);
-    final clubs = fees.byClub.values.toList()..sort((a, b) => compareVi(state.clubName(a.clubId), state.clubName(b.clubId)));
+    final clubs = fees.byClub.values.toList()..sort((a, b) => compareVi(state.unitName(t.id, a.clubId), state.unitName(t.id, b.clubId)));
     final canConfirm = state.canConfirmFeesOf(t.id);
     String price(int? v) => v == null ? 'chưa đặt' : formatVnd(v);
     return AppDialog(
@@ -1109,7 +1109,7 @@ class TournamentFeesDialog extends StatelessWidget {
             rows: [
               for (final c in clubs)
                 [
-                  Text(state.clubName(c.clubId), style: AppTextStyle.bodyStrong),
+                  Text(state.unitName(t.id, c.clubId), style: AppTextStyle.bodyStrong),
                   Text('${c.athletes} / ${c.officials}', style: AppTextStyle.td),
                   Text('${c.individualFirst} / ${c.individualFurther}', style: AppTextStyle.td),
                   Text('${c.teams4} / ${c.teams7}', style: AppTextStyle.td),
@@ -1462,7 +1462,7 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
         .where((r) => r.tournamentId == t.id && r.category == category && !r.isCoach && r.id != null)
         .toList()
       ..sort((a, b) => team
-          ? compareVi('${state.clubName(a.clubId)} ${a.teamNo ?? 1}', '${state.clubName(b.clubId)} ${b.teamNo ?? 1}')
+          ? compareVi('${state.unitName(t.id, a.clubId)} ${a.teamNo ?? 1}', '${state.unitName(t.id, b.clubId)} ${b.teamNo ?? 1}')
           : compareVi(a.fullName, b.fullName));
     if (team) {
       // One entry per team (the first member stands for it; the server names the row "Đồng đội …").
@@ -1562,8 +1562,8 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
                   (
                     r.id,
                     t.isTeam(category)
-                        ? '${state.clubName(r.clubId)} · Đội ${r.teamNo ?? 1} (${state.teamMembers(r.teamKey).map((m) => m.fullName).join(', ')})'
-                        : '${r.fullName} · ${state.clubName(r.clubId)}',
+                        ? '${state.unitName(t.id, r.clubId)} · Đội ${r.teamNo ?? 1} (${state.teamMembers(r.teamKey).map((m) => m.fullName).join(', ')})'
+                        : '${r.fullName} · ${state.unitName(t.id, r.clubId)}',
                   ),
             ],
             onChanged: (id) => _set(t, category, place, current, id),

@@ -8,6 +8,7 @@ import 'package:presentation/screen/contact/contact_dialogs.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/officials_export_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "CLB & tài khoản": the clubs with their codes, the club accounts and the roster of club heads,
@@ -31,16 +32,28 @@ class _ClubsAdminState extends State<ClubsAdmin> {
     final clubs = state.canManageClubs || state.isPresident;
     final views = [
       if (clubs) (_ClubsView.clubs, Icons.groups_outlined, 'Câu lạc bộ (${state.clubs.length})'),
-      if (clubs) (_ClubsView.accounts, Icons.badge_outlined, 'Tài khoản CLB (${state.coaches.length})'),
+      if (clubs) (_ClubsView.accounts, Icons.badge_outlined, 'Tài khoản CLB (${state.clubAccounts.length})'),
       if (state.canViewHeadRecords) (_ClubsView.heads, Icons.verified_user_outlined, 'Trưởng CLB (${state.headRoster.length})'),
     ];
     if (views.isEmpty) return const SizedBox();
     final view = views.any((v) => v.$1 == _view) ? _view : views.first.$1;
+    // club officials with chosen columns (brief "điều chỉnh lần 5"), for whoever reads the profiles
+    final export = state.canViewProfiles
+        ? AppOutlineButton(
+            key: const ValueKey('clubs-officials-export'),
+            label: 'Xuất danh sách cán bộ CLB',
+            icon: Icons.badge_outlined,
+            onPressed: () => showOfficialsExportDialog(context),
+          )
+        : null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (views.length < 2 && export != null) ...[
+        Align(alignment: Alignment.centerLeft, child: export),
+        const SizedBox(height: 14),
+      ],
       if (views.length > 1) ...[
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SingleChildScrollView(
+        Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             // a white box, readable on any page colour
             child: Container(
@@ -72,7 +85,8 @@ class _ClubsAdminState extends State<ClubsAdmin> {
               ]),
             ),
           ),
-        ),
+          ?export,
+        ]),
         const SizedBox(height: 14),
       ],
       switch (view) {
@@ -692,7 +706,7 @@ class _CoachesSectionState extends State<_CoachesSection> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     int rank(Coach c) => c.fullAccess ? MemberPosition.values.indexOf(c.position ?? MemberPosition.coach) : 9;
-    final coaches = [...state.coaches]..sort((a, b) {
+    final coaches = [...state.clubAccounts]..sort((a, b) {
         final c = compareVi(state.clubName(a.clubId), state.clubName(b.clubId));
         if (c != 0) return c;
         final r = rank(a).compareTo(rank(b));
@@ -705,7 +719,8 @@ class _CoachesSectionState extends State<_CoachesSection> {
           title: 'Tài khoản câu lạc bộ',
           note: state.isMaster
               ? '${coaches.length} tài khoản. "Sửa": họ tên, số điện thoại, chức vụ, câu lạc bộ. Nút ba chấm: đặt lại mật khẩu khi người dùng '
-                  'quên (mật khẩu không được lưu, chỉ hiển thị một lần), VIP của Trưởng CLB, khóa hoặc gỡ tài khoản.'
+                  'quên (mật khẩu không được lưu, chỉ hiển thị một lần), VIP của Trưởng CLB, khóa hoặc gỡ tài khoản. '
+                  'Tài khoản đăng ký tham gia từng giải nằm ở tab Giải đấu, mục "Danh sách tổng đăng ký".'
               : '${coaches.length} tài khoản · chế độ chỉ xem.',
         ),
         const SizedBox(height: 14),

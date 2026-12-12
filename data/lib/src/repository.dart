@@ -170,6 +170,21 @@ abstract class LienDoanRepository {
   });
   Future<void> removeCoach(String userId);
 
+  /// Tournament-only accounts bound to [tournamentId] (its owners and the chủ tịch). Their owners
+  /// lock / unlock and remove them; [resetPassword] works for them too.
+  Future<List<Coach>> tournamentAccounts(String tournamentId);
+  Future<void> setTournamentAccountActive(String userId, bool active);
+  Future<void> removeTournamentAccount(String userId);
+
+  // unit names per tournament ("tên đơn vị tham gia")
+  Future<List<TournamentUnit>> tournamentUnits();
+
+  /// Empty [name] (or the club's own) goes back to the club's name; returns the name now in use.
+  Future<String> setTournamentUnitName(String tournamentId, String clubId, String? name);
+
+  /// Qualification file of a club official (documents bucket, `officials/<clubId>/`); returns its path.
+  Future<String> uploadOfficialFile(String clubId, PickedFile file);
+
   // board (Ban chấp hành)
   Future<List<BoardMember>> boardMembers();
   Future<void> saveBoardMember(BoardMember member);
@@ -849,6 +864,37 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> removeCoach(String userId) => _guard(() => _db.from('club_members').delete().eq('user_id', userId));
+
+  @override
+  Future<List<Coach>> tournamentAccounts(String tournamentId) => _guard(() async {
+        final rows = await _db.rpc('tournament_accounts', params: {'p_tournament': tournamentId}) as List;
+        return rows.cast<Map<String, dynamic>>().map(Coach.fromJson).toList();
+      });
+
+  @override
+  Future<void> setTournamentAccountActive(String userId, bool active) =>
+      _guard(() => _db.rpc('set_tournament_account_active', params: {'p_user': userId, 'p_active': active}));
+
+  @override
+  Future<void> removeTournamentAccount(String userId) =>
+      _guard(() => _db.rpc('remove_tournament_account', params: {'p_user': userId}));
+
+  // ------------------------------------------------------------ unit names per tournament
+
+  @override
+  Future<List<TournamentUnit>> tournamentUnits() => _guard(() async {
+        final rows = await _db.from('tournament_units').select('tournament_id, club_id, unit_name');
+        return rows.map(TournamentUnit.fromJson).toList();
+      });
+
+  @override
+  Future<String> setTournamentUnitName(String tournamentId, String clubId, String? name) => _guard(() async {
+        final v = await _db.rpc('set_tournament_unit_name', params: {'p_tournament': tournamentId, 'p_club': clubId, 'p_name': name});
+        return v as String;
+      });
+
+  @override
+  Future<String> uploadOfficialFile(String clubId, PickedFile file) => _uploadDocumentFile('officials/$clubId', file);
 
   // ------------------------------------------------------------ board (BCH)
 

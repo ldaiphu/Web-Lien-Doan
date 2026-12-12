@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
+import 'package:presentation/screen/admin/tournament_accounts.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/state/app_state.dart';
@@ -112,6 +113,10 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
             if (tournament != null) ...[
               const SizedBox(height: 18),
               TournamentOverviewPanel(tournament: tournament, clubId: _clubId),
+              if (state.canSeeTournamentAccounts(tournament.id)) ...[
+                const SizedBox(height: 18),
+                TournamentAccountsSection(tournament: tournament, clubId: _clubId),
+              ],
             ],
           ]),
         ),
@@ -122,7 +127,7 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
           AppTable(
             minWidth: 860,
             columnWidths: const {5: FixedColumnWidth(110)},
-            columns: const ['Vận động viên', 'Câu lạc bộ', 'Giải đấu', 'Nội dung', 'Ngày đăng ký', 'Thao tác'],
+            columns: const ['Vận động viên', 'Đơn vị', 'Giải đấu', 'Nội dung', 'Ngày đăng ký', 'Thao tác'],
             rows: [
               for (final r in rows)
                 [
@@ -130,7 +135,7 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                     Text(r.fullName, style: AppTextStyle.bodyStrong),
                     Text('${r.birthYear} · ${r.gender}', style: AppTextStyle.small),
                   ]),
-                  Text(state.clubName(r.clubId)),
+                  Text(state.unitName(r.tournamentId, r.clubId)),
                   Text(state.tournamentById(r.tournamentId)?.name ?? 'Giải đấu đã xóa'),
                   Text(switch (state.tournamentById(r.tournamentId)) {
                     _ when r.isCoach => 'Cán bộ: ${r.category}',

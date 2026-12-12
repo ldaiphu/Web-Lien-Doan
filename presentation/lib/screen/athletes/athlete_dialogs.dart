@@ -6,6 +6,9 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
+import 'package:presentation/widgets/qualification_files.dart';
+import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Add / edit an athlete profile.
@@ -37,6 +40,19 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
     text: widget.athlete?.beltCertificateDate == null ? '' : formatDate(widget.athlete!.beltCertificateDate),
   );
   late String? _gender = widget.athlete?.gender;
+
+  // Officials only (every position but võ sinh): the board's personal fields.
+  late final _ethnicity = TextEditingController(text: widget.athlete?.ethnicity);
+  late final _religion = TextEditingController(text: widget.athlete?.religion);
+  late final _education = TextEditingController(text: widget.athlete?.education);
+  late final _occupation = TextEditingController(text: widget.athlete?.occupation);
+  late final _workplace = TextEditingController(text: widget.athlete?.workplace);
+  late final _qualification = TextEditingController(text: widget.athlete?.qualification);
+  late String? _hometown = widget.athlete?.hometown;
+  late String? _residence = widget.athlete?.residence;
+  late final List<String> _files = [...?widget.athlete?.qualificationPaths];
+  final List<PickedFile> _newFiles = [];
+  static const _maxFiles = 5;
   String? _clubId;
   PickedImage? _portrait;
   bool _removePortrait = false;
@@ -63,7 +79,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _year, _phone, _positionOther, _certNo, _certDate]) {
+    for (final c in [_name, _year, _phone, _positionOther, _certNo, _certDate, _ethnicity, _religion, _education, _occupation, _workplace, _qualification]) {
       c.dispose();
     }
     super.dispose();
@@ -106,12 +122,22 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           position: _position,
           positionOther: _positionOther.text,
           certificatePortrait: _portraitFrames,
+          residence: _residence,
+          hometown: _hometown,
+          ethnicity: _ethnicity.text,
+          religion: _religion.text,
+          education: _education.text,
+          occupation: _occupation.text,
+          workplace: _workplace.text,
+          qualification: _qualification.text,
+          qualificationPaths: _files,
         ),
         portrait: _portrait,
         removePortrait: _removePortrait,
         certificates: _certificates,
         clubDecision: _decision,
         removeClubDecision: _removeDecision,
+        addFiles: _position.isOfficial ? _newFiles : const [],
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -182,6 +208,74 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
       ]),
     );
   }
+
+  /// "Thông tin cán bộ CLB": the board's personal fields, for every position but võ sinh.
+  Widget _officialSection(AppState state) => Container(
+        key: const ValueKey('official-section'),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: UIColor.surfaceSoft,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: UIColor.line),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Thông tin cán bộ CLB', style: AppTextStyle.h3),
+          const SizedBox(height: 4),
+          Text(
+            'Như hồ sơ Ban chấp hành, để liên đoàn quản lý cán bộ CLB. Không bắt buộc; ai xem được hồ sơ thành viên thì xem được phần này.',
+            style: AppTextStyle.muted,
+          ),
+          const SizedBox(height: 14),
+          FormRow(children: [
+            AppTextField(label: 'Dân tộc', controller: _ethnicity, maxLength: 60, hint: 'VD: Kinh'),
+            AppTextField(label: 'Tôn giáo', controller: _religion, maxLength: 60, hint: 'VD: Không'),
+          ]),
+          const SizedBox(height: 14),
+          FormRow(children: [
+            SearchPickField(
+              label: 'Quê quán',
+              title: 'Quê quán (tỉnh, thành phố)',
+              hint: 'Chọn tỉnh, thành phố',
+              value: _hometown,
+              options: kVietnamProvinces,
+              onChanged: (v) => setState(() => _hometown = v),
+            ),
+            SearchPickField(
+              label: 'Thường trú / tạm trú',
+              title: 'Thường trú / tạm trú (xã, phường, đặc khu tỉnh Lâm Đồng)',
+              hint: 'Chọn xã, phường, đặc khu',
+              value: _residence,
+              options: kLamDongCommunes,
+              onChanged: (v) => setState(() => _residence = v),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          FormRow(children: [
+            AppTextField(label: 'Trình độ văn hóa', controller: _education, maxLength: 120, hint: 'VD: 12/12'),
+            AppTextField(label: 'Nghề nghiệp', controller: _occupation, maxLength: 160),
+          ]),
+          const SizedBox(height: 14),
+          AppTextField(label: 'Nơi công tác', controller: _workplace, maxLength: 200),
+          const SizedBox(height: 14),
+          AppTextField(
+            label: 'Trình độ chuyên môn',
+            controller: _qualification,
+            maxLength: 500,
+            maxLines: 3,
+            hint: 'Ví dụ: Cử nhân Giáo dục thể chất; HLV Karate quốc gia; Đai đen 4 Dan',
+          ),
+          const SizedBox(height: 8),
+          QualificationFiles(
+            existing: _files,
+            added: _newFiles,
+            max: _maxFiles,
+            onAdd: (f) => setState(() => _newFiles.add(f)),
+            onRemoveExisting: (p) => setState(() => _files.remove(p)),
+            onRemoveAdded: (f) => setState(() => _newFiles.remove(f)),
+            signedUrl: state.officialFileUrl,
+          ),
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -254,6 +348,10 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
               camera: CameraGuide.documentPortrait,
               note: 'Bắt buộc khi thêm Trưởng CLB: chụp rõ toàn bộ quyết định của Liên đoàn Karate tỉnh Lâm Đồng.',
             ),
+          ],
+          if (_position.isOfficial) ...[
+            const SizedBox(height: 16),
+            _officialSection(state),
           ],
           const SizedBox(height: 16),
           FormRow(children: [
@@ -489,6 +587,10 @@ class _AthleteDetailDialog extends StatelessWidget {
             ]),
           ),
         ],
+        if (a.position.isOfficial) ...[
+          const SizedBox(height: 12),
+          _OfficialInfo(athlete: a),
+        ],
         const SizedBox(height: 20),
         _Achievements(athlete: a),
       ]),
@@ -501,6 +603,71 @@ class _AthleteDetailDialog extends StatelessWidget {
             onPressed: () => showAthleteForm(context, athlete: a),
           ),
       ],
+    );
+  }
+}
+
+/// "Thông tin cán bộ CLB" of an official's profile: the board's personal fields and the files.
+class _OfficialInfo extends StatelessWidget {
+  final Athlete athlete;
+
+  const _OfficialInfo({required this.athlete});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final a = athlete;
+    final rows = [
+      ('Dân tộc', a.ethnicity),
+      ('Tôn giáo', a.religion),
+      ('Quê quán', a.hometown),
+      ('Thường trú / tạm trú', a.residence),
+      ('Trình độ văn hóa', a.education),
+      ('Nghề nghiệp', a.occupation),
+      ('Nơi công tác', a.workplace),
+      ('Trình độ chuyên môn', a.qualification),
+    ];
+    final filled = rows.where((r) => r.$2 != null).toList();
+    return Container(
+      key: const ValueKey('official-info'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: UIColor.surfaceSoft,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: UIColor.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Thông tin cán bộ CLB', style: AppTextStyle.h3),
+        const SizedBox(height: 6),
+        if (filled.isEmpty && a.qualificationPaths.isEmpty)
+          Text('Chưa cập nhật. Bấm “Chỉnh sửa” để thêm dân tộc, quê quán, trình độ chuyên môn…', style: AppTextStyle.muted)
+        else
+          for (final (label, value) in filled)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: '$label: ', style: AppTextStyle.small),
+                TextSpan(text: value, style: AppTextStyle.bodyStrong),
+              ])),
+            ),
+        if (a.qualificationPaths.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (i, p) in a.qualificationPaths.indexed)
+              AppOutlineButton(
+                label: a.qualificationPaths.length == 1 ? 'Xem văn bằng' : 'Văn bằng ${i + 1}',
+                icon: Icons.description_outlined,
+                compact: true,
+                onPressed: () => showFilePreview(
+                  context,
+                  title: 'Trình độ chuyên môn – ${a.fullName}',
+                  fileName: p.split('/').last,
+                  signedUrl: () => state.officialFileUrl(p),
+                ),
+              ),
+          ]),
+        ],
+      ]),
     );
   }
 }

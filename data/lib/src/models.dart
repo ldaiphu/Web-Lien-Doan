@@ -104,6 +104,19 @@ class Athlete {
   /// Free text when [position] is [MemberPosition.other].
   final String? positionOther;
 
+  /// Officials only (every position but võ sinh), like the board's profile: thường trú / tạm trú
+  /// (a commune of Lâm Đồng), quê quán (a province), dân tộc, tôn giáo, trình độ văn hóa, nghề
+  /// nghiệp, nơi công tác, trình độ chuyên môn and its files (documents bucket, `officials/<club>/`).
+  final String? residence;
+  final String? hometown;
+  final String? ethnicity;
+  final String? religion;
+  final String? education;
+  final String? occupation;
+  final String? workplace;
+  final String? qualification;
+  final List<String> qualificationPaths;
+
   const Athlete({
     this.id,
     required this.clubId,
@@ -120,6 +133,15 @@ class Athlete {
     this.clubDecisionPath,
     this.position = MemberPosition.student,
     this.positionOther,
+    this.residence,
+    this.hometown,
+    this.ethnicity,
+    this.religion,
+    this.education,
+    this.occupation,
+    this.workplace,
+    this.qualification,
+    this.qualificationPaths = const [],
   });
 
   factory Athlete.fromJson(Map<String, dynamic> j) {
@@ -142,6 +164,15 @@ class Athlete {
       clubDecisionPath: j['club_decision_path'] as String?,
       position: MemberPosition.parse(j['position']),
       positionOther: j['position_other'] as String?,
+      residence: _blankToNull(j['residence'] as String?),
+      hometown: _blankToNull(j['hometown'] as String?),
+      ethnicity: _blankToNull(j['ethnicity'] as String?),
+      religion: _blankToNull(j['religion'] as String?),
+      education: _blankToNull(j['education'] as String?),
+      occupation: _blankToNull(j['occupation'] as String?),
+      workplace: _blankToNull(j['workplace'] as String?),
+      qualification: _blankToNull(j['qualification'] as String?),
+      qualificationPaths: ((j['qualification_paths'] as List?) ?? const []).cast<String>(),
     );
   }
 
@@ -162,6 +193,15 @@ class Athlete {
         'certificate_path': null,
         'position': position.value,
         'position_other': position == MemberPosition.other ? _blankToNull(positionOther) : null,
+        'residence': _blankToNull(residence),
+        'hometown': _blankToNull(hometown),
+        'ethnicity': _blankToNull(ethnicity),
+        'religion': _blankToNull(religion),
+        'education': _blankToNull(education),
+        'occupation': _blankToNull(occupation),
+        'workplace': _blankToNull(workplace),
+        'qualification': _blankToNull(qualification),
+        'qualification_paths': qualificationPaths.take(5).toList(),
       };
 
   Athlete copyWith({
@@ -170,6 +210,7 @@ class Athlete {
     List<String>? certificatePaths,
     List<bool>? certificatePortrait,
     String? clubDecisionPath,
+    List<String>? qualificationPaths,
     bool clearPortrait = false,
     bool clearClubDecision = false,
   }) =>
@@ -189,6 +230,15 @@ class Athlete {
         clubDecisionPath: clearClubDecision ? null : (clubDecisionPath ?? this.clubDecisionPath),
         position: position,
         positionOther: positionOther,
+        residence: residence,
+        hometown: hometown,
+        ethnicity: ethnicity,
+        religion: religion,
+        education: education,
+        occupation: occupation,
+        workplace: workplace,
+        qualification: qualification,
+        qualificationPaths: qualificationPaths ?? this.qualificationPaths,
       );
 
   /// Certificate scan [i] goes in a portrait A4 frame.
@@ -769,6 +819,24 @@ class Registration {
 
   /// Same person within a tournament (one athlete may enter several categories).
   String get personKey => '$tournamentId|$clubId|${isCoach ? 'hlv|' : ''}${fullName.trim().toLowerCase()}|$birthYear';
+}
+
+/// The name a club competes under in one tournament ("tên đơn vị tham gia"); without a row the
+/// club's own name is used. It prints on that tournament's cards, lists, results and certificates.
+class TournamentUnit {
+  final String tournamentId;
+  final String clubId;
+  final String unitName;
+
+  const TournamentUnit({required this.tournamentId, required this.clubId, required this.unitName});
+
+  factory TournamentUnit.fromJson(Map<String, dynamic> j) => TournamentUnit(
+        tournamentId: j['tournament_id'] as String,
+        clubId: j['club_id'] as String,
+        unitName: j['unit_name'] as String,
+      );
+
+  String get key => '$tournamentId|$clubId';
 }
 
 /// Roles of a club's officials at a tournament (cán bộ đơn vị), kept apart from athletes.

@@ -6,6 +6,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/officials_export_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Club member profiles ("Hồ sơ thành viên"): trưởng CLB, HLV, trợ giảng, võ sinh in that order
@@ -85,6 +86,8 @@ class _AthletesPageState extends State<AthletesPage> {
     }).toList();
     final showClub = state.isStaff && state.adminClubId == null;
     final canEdit = state.canEdit;
+    // the club's own accounts and staff who read the profiles (brief "điều chỉnh lần 5")
+    final canExportOfficials = state.clubFullAccess || state.canViewProfiles;
     final phone = isPhone(context);
 
     return PageBody(children: [
@@ -92,13 +95,20 @@ class _AthletesPageState extends State<AthletesPage> {
         eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
         title: 'Hồ sơ thành viên',
         subtitle: 'Trưởng CLB, HLV, trợ giảng và võ sinh: ảnh, chức vụ, cấp đai, giấy chứng nhận và thành tích.',
-        trailing: canEdit
+        trailing: canEdit || canExportOfficials
             ? Wrap(spacing: 10, runSpacing: 10, children: [
                 // masters and VIP clubs; a Trưởng CLB without VIP learns how to get it
-                if (state.canOpenManagement)
+                if (canEdit && state.canOpenManagement)
                   AppOutlineButton(label: 'Quản lý', icon: Icons.fact_check_outlined, onPressed: () => setState(() => _manageFor = state.session.email ?? ''))
-                else if (state.isClubHead)
+                else if (canEdit && state.isClubHead)
                   AppOutlineButton(label: 'Quản lý · VIP', icon: Icons.lock_outline_rounded, onPressed: () => showVipInfoDialog(context)),
+                if (canExportOfficials)
+                  AppOutlineButton(
+                    key: const ValueKey('officials-export'),
+                    label: 'Xuất danh sách cán bộ',
+                    icon: Icons.badge_outlined,
+                    onPressed: () => showOfficialsExportDialog(context, clubId: state.isStaff ? state.adminClubId : null),
+                  ),
                 if (canEdit) AppButton(label: 'Thêm hồ sơ', icon: Icons.add_rounded, onPressed: () => showAthleteForm(context)),
               ])
             : null,
