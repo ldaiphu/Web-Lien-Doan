@@ -106,6 +106,8 @@ class _ExamsPageState extends State<ExamsPage> {
                         onExam: (id) => setState(() => _examId = id),
                       ),
                       const SizedBox(height: 18),
+                      _DecisionPanel(exam: exam),
+                      const SizedBox(height: 18),
                       LayoutBuilder(builder: (context, c) {
                         final application = _ApplicationPanel(exam: exam);
                         final results = _ResultFilePanel(exam: exam);
@@ -118,8 +120,6 @@ class _ExamsPageState extends State<ExamsPage> {
                           Expanded(child: results),
                         ]);
                       }),
-                      const SizedBox(height: 18),
-                      _DecisionPanel(exam: exam),
                     ],
                   ]),
       ),
@@ -262,9 +262,12 @@ class _EntriesPanel extends StatelessWidget {
         final c = compareVi(state.clubName(a.clubId), state.clubName(b.clubId));
         return c != 0 ? c : compareVi(a.fullName, b.fullName);
       });
-    final passed = entries.where((e) => e.result.passes).length;
-    final top = entries.where((e) => e.result == ExamResult.top).length;
-    final runnerUp = entries.where((e) => e.result == ExamResult.runnerUp).length;
+    // Clubs and visitors see only the results the federation published (the kế toán completes the
+    // exam); until then every entry reads "Chờ kết quả".
+    final official = exam.status == ExamStatus.completed || state.canManageExams || (state.isStaff && state.canViewExams);
+    final passed = official ? entries.where((e) => e.result.passes).length : 0;
+    final top = official ? entries.where((e) => e.result == ExamResult.top).length : 0;
+    final runnerUp = official ? entries.where((e) => e.result == ExamResult.runnerUp).length : 0;
     final honors = [if (top > 0) '$top thủ khoa', if (runnerUp > 0) '$runnerUp á khoa'].join(', ');
     final phone = isPhone(context);
     return AppPanel(
@@ -314,7 +317,7 @@ class _EntriesPanel extends StatelessWidget {
           )
         else
           for (final e in entries)
-            _EntryRow(entry: e, onDelete: canChange ? () => _delete(context, e) : null),
+            _EntryRow(entry: e, showResult: official, onDelete: canChange ? () => _delete(context, e) : null),
       ]),
     );
   }
@@ -322,9 +325,12 @@ class _EntriesPanel extends StatelessWidget {
 
 class _EntryRow extends StatelessWidget {
   final BeltExamEntry entry;
+
+  /// False before the federation published the results: the row reads "Chờ kết quả".
+  final bool showResult;
   final VoidCallback? onDelete;
 
-  const _EntryRow({required this.entry, this.onDelete});
+  const _EntryRow({required this.entry, required this.showResult, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -376,7 +382,7 @@ class _EntryRow extends StatelessWidget {
             child: ResultPill(e.result),
           )
         else
-          ResultPill(e.result),
+          ResultPill(showResult ? e.result : ExamResult.pending),
         if (onDelete != null) AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa', onPressed: onDelete),
       ]),
     );
@@ -702,7 +708,8 @@ class _ApplicationPanel extends StatelessWidget {
   }
 }
 
-/// Decisions of the federation for this exam (sent to the club or to every club).
+/// "Quyết định công nhận kết quả thi": the federation's decision recognising the results, sent by
+/// the kế toán (or a master) to the club or to every club. Clubs only read it.
 class _DecisionPanel extends StatelessWidget {
   final BeltExam exam;
 
@@ -721,23 +728,25 @@ class _DecisionPanel extends StatelessWidget {
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
-          title: 'Quyết định thăng đai',
+          key: const ValueKey('exam-decision'),
+          title: 'Quyết định công nhận kết quả thi',
           note: state.canManageExams
-              ? 'Gửi quyết định cho ${clubId == null ? 'tất cả câu lạc bộ' : state.clubName(clubId)} (đổi ở thanh phía trên).'
-              : 'Quyết định do liên đoàn ban hành sau kỳ thi.',
+              ? 'Gửi file quyết định công nhận cho ${clubId == null ? 'tất cả câu lạc bộ' : state.clubName(clubId)} '
+                  '(đổi ở thanh phía trên).'
+              : 'Kế toán liên đoàn gửi quyết định công nhận kết quả sau kỳ thi; kết quả trên trang này là kết quả liên đoàn công bố.',
         ),
         if (state.canManageExams) ...[
           const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerLeft,
             child: UploadDocumentButton(
-              label: 'Gửi quyết định',
+              label: 'Gửi quyết định công nhận',
               meta: ClubDocument(
                 clubId: clubId,
                 toFederation: false,
                 kind: DocumentKind.examDecision,
                 examId: exam.id,
-                title: 'Quyết định thăng đai – ${exam.name}',
+                title: 'Quyết định công nhận kết quả thi – ${exam.name}',
                 fileName: '',
               ),
             ),
@@ -746,7 +755,7 @@ class _DecisionPanel extends StatelessWidget {
         if (docs.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text('Chưa có quyết định cho kỳ thi này.', style: AppTextStyle.muted),
+            child: Text('Chưa có quyết định công nhận kết quả cho kỳ thi này.', style: AppTextStyle.muted),
           )
         else
           for (final d in docs) DocumentTile(doc: d),

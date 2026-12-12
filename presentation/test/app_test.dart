@@ -790,6 +790,36 @@ void main() {
     expect(certificates.rows.map((r) => r[5]), unorderedEquals(['Thủ khoa', 'Á khoa']));
   });
 
+  testWidgets('clubs see exam results only once the federation publishes them; the kế toán sends the recognition decision', (tester) async {
+    final repo = FakeRepository()
+      ..entryList.add(const BeltExamEntry(
+          id: 'n2', examId: 'e1', clubId: 'c1', fullName: 'Trần Thị Bình', birthYear: 2011, targetBelt: 'Đai đỏ', result: ExamResult.runnerUp));
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Thi thăng đai');
+    // the result is set but not published: the club reads "Chờ kết quả", no count of passes
+    expect(find.text('Á khoa'), findsNothing);
+    expect(find.text('Chờ kết quả'), findsOneWidget);
+    expect(find.text('1 thí sinh'), findsWidgets); // the exam card and the list header
+    expect(find.textContaining('1 đạt'), findsNothing);
+    expect(find.text('Quyết định công nhận kết quả thi'), findsOneWidget);
+    expect(_button('Gửi quyết định công nhận'), findsNothing);
+
+    // published (the exam is completed): the federation's result shows
+    final i = repo.examList.indexWhere((e) => e.id == 'e1');
+    repo.examList[i] = repo.examList[i].copyWith(status: ExamStatus.completed);
+    await state.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Á khoa'), findsOneWidget);
+    expect(find.textContaining('1 thí sinh · 1 đạt (1 á khoa)'), findsOneWidget);
+
+    // federation staff who manage exams send the decision
+    await state.signOut();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Thi thăng đai');
+    expect(_button('Gửi quyết định công nhận'), findsOneWidget);
+  });
+
   testWidgets('the board (BCH) sees profiles and overview but no admin or documents page', (tester) async {
     final state = await _pump(tester, FakeRepository());
     await state.signIn(FakeRepository.boardLogin, FakeRepository.password);
