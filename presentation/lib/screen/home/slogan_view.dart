@@ -8,6 +8,10 @@ import 'package:ui_kit/ui_kit.dart';
 /// a belt, in the chosen face and size, played in with the chosen effect. [size] is the letter size
 /// already fitted to the screen; [onDark] turns the first line white (the red band keeps white).
 /// The effect plays again whenever the settings change, so the editor's preview shows it.
+///
+/// The one-time entrance plays even when the system asks for less motion: Windows with "Animation
+/// effects" off (a common performance setting) makes Chrome report reduced motion, and the slogan
+/// then never moved for the master who picked the effect. Only the endless marquee honours it.
 class SloganView extends StatefulWidget {
   final HomeSlogan slogan;
   final double size;
@@ -17,6 +21,9 @@ class SloganView extends StatefulWidget {
   final int replay;
 
   const SloganView({super.key, required this.slogan, required this.size, required this.onDark, this.replay = 0});
+
+  /// Whether this browser asks for less motion (on Windows: "Animation effects" turned off).
+  static bool lessMotion(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   @override
   State<SloganView> createState() => _SloganViewState();
@@ -109,8 +116,9 @@ class _SloganViewState extends State<SloganView> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final s = widget.slogan;
     final size = widget.size;
-    // visitors who asked their system for less motion see the slogan at once
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    // visitors who asked their system for less motion get a standing slogan instead of the endless
+    // marquee; the short entrance effects play for everyone (see the class comment)
+    final still = s.effect == SloganEffect.marquee && SloganView.lessMotion(context);
     final base = _face.style(size, UIColor.white, height: 1.25).copyWith(
           shadows: widget.onDark ? const [Shadow(color: UIColor.homeShade, blurRadius: 18, offset: Offset(0, 3))] : const [],
         );

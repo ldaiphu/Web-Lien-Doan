@@ -187,6 +187,15 @@ class _SloganDialogState extends State<_SloganDialog> {
             }),
           ),
         ]),
+        if (s.effect == SloganEffect.marquee && SloganView.lessMotion(context)) ...[
+          const SizedBox(height: 6),
+          Text(
+            key: const ValueKey('slogan-marquee-still'),
+            'Máy này đang tắt hiệu ứng động của Windows nên chữ chạy liên tục đứng yên. '
+            'Khách tắt hiệu ứng động cũng thấy chữ đứng yên; các hiệu ứng khác vẫn chạy.',
+            style: AppTextStyle.small,
+          ),
+        ],
         const SizedBox(height: 16),
         Text('Cỡ chữ', style: AppTextStyle.label),
         Row(children: [
