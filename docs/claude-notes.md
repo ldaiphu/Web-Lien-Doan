@@ -388,7 +388,26 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - QR of 22 mm, top left at 21 / 236.
     - The user saw a local sample of 5 demo certificates on 2026-12-13, as a print-only PDF and a preview over a faintly drawn form. Build the real feature with a local preview first, as always.
 - **Queued after that, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"). Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
+  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): item 1 waits for the user's pick, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
+     - Done 2026-12-13, on the preview data. The user has not picked yet which suggestions to build. The suggested order was 1–8, then 9, 10 and 13, before the video.
+     - Quick fixes:
+       1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
+       2. The club bar shows the login as `<username>@karatelamdong.test`: show the username only.
+       3. The floating "Liên hệ nhận mã Trưởng CLB" button still shows when signed in, and covers content on phones.
+       4. "Tổng quan": hide board positions with 0 people and empty sections, and put "Tra cứu thành viên" first.
+       5. Fill in the phone in a new Trưởng CLB's profile from the sign-up.
+       6. Attendance: an "Đặt lịch tập" button right there, and the tab "Quản lý võ sinh" renamed "Điểm danh".
+       7. The three stat cards of "Hồ sơ thành viên" stack on phones: make them compact.
+       8. Hide "Quản trị viên" from visitors.
+     - Bigger changes:
+       9. A registration grid (athletes × categories).
+       10. A "Việc cần xử lý" panel on the admin page.
+       11. Wrap the 9 admin tabs instead of scrolling them sideways.
+       12. Tournament admin: the list first, and a "Tạo giải đấu" form in steps.
+       13. Sign-up: the code first, then the name and phone filled in from the invite.
+       14. The Trưởng CLB profile in steps, with "Lưu tạm".
+       15. Small 11 px grey text: raise it to 12–13 px with more contrast.
   2. One full guide video for the federation's users, made with the apps on the Windows machine (`presentation/tool/guide_video/`). Tell the user which apps to download if they would make the video better ("cần ứng dụng nào để tối ưu video thì báo để tôi tải về"), for example a Vietnamese voice for narration.
 
 ## Open items (user side)
