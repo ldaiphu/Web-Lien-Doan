@@ -349,7 +349,7 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - The user's local preview: `presentation/test/preview_exam_grading.dart` on port 5601 (logins `ketoan`, the master and the coach).
 
 ## In progress
-- Belt-exam decision in the federation's own form. This session owns it; the guide-video session handed it over on 2026-12-13, template included.
+- Belt-exam decision in the federation's own form. The guide-video session owns it. It handed the work to the certificate session on 2026-12-13, then took it back the same day at the user's request ("làm đi, xuất file local ví dụ cho tôi xem trước rồi mới confim lên web"). That session also asks the user about the gaps listed below.
   - **It waits for the user**, who will send the federation's Word form ("note lại tôi sẽ gửi và bạn làm lại sau"), and the form of "Quyết định tổ chức kỳ thi" if there is one.
   - 2026-12-13: the user sent the form to the guide-video session, which handed it over. It is a 6-page PDF (not .docx) of a real decision.
     - It lists 108 real children with full birth dates and birthplaces: keep them out of the repo, tests and previews. It is kept only in Claude's uploads folder on the Windows machine.
