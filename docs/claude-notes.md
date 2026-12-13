@@ -475,6 +475,9 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
      - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13, then 9 ("Đăng ký theo bảng") the same day (History). Next is 10, then 13, each after a local preview as always.
+     - Split between the two sessions on 2026-12-13 ("chia các việc còn lại thành 2 để làm bên kia luôn cho tôi"). Each session previews each item locally, reports it to the user and waits for the OK before pushing; rebase on `origin/main` right before each push.
+       - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10 (preview waiting for the OK), 13, 11, then item 2 (the video) once every UI item is live, and the certificate printing when the files come. It owns `admin_page.dart`, `admin_todo.dart` and the sign-up form in `widgets/common.dart`.
+       - Session "Thư mục memory claudecode" (preview port 5601): 12, 14, 15, in that order; 15 last, with an overflow sweep at 390 / 800 / 1440 since it changes `ui_kit` styles everywhere. It owns `tournament_admin.dart`, `own_profile.dart` and `ui_kit/lib/src/text_style.dart`.
      - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
        2. The club bar shows the login as `<username>@karatelamdong.test`: show the username only.
