@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/common.dart' show KeepOnBack;
 import 'package:ui_kit/ui_kit.dart';
 
 /// Short date of a post: its event date, otherwise when it was published.
@@ -78,9 +79,18 @@ class NewsSection extends StatefulWidget {
   State<NewsSection> createState() => _NewsSectionState();
 }
 
-class _NewsSectionState extends State<NewsSection> {
+class _NewsSectionState extends State<NewsSection> with KeepOnBack {
   PostCategory? _category;
   bool _all = false;
+
+  @override
+  Map<String, Object?> keepOnBack() => {'news-category': _category, 'news-all': _all};
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) {
+    _category = kept['news-category'] as PostCategory?;
+    if (kept['news-all'] case final bool all) _all = all;
+  }
 
   @override
   Widget build(BuildContext context) {

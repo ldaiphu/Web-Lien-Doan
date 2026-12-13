@@ -1,10 +1,13 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> main() async {
+  // pages have real addresses ('/giai-dau'), like the stand-alone '/xac-nhan/<code>'
+  usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
   LienDoanRepository repo = UnconfiguredRepository();
   if (SupabaseConfig.isConfigured) {

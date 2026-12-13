@@ -365,6 +365,22 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - Each uploaded certificate scan keeps what its paper says: belt, number, date of issue, and for a belt earned outside the federation's exams a photo of the decision recognising it (`athletes.certificate_details` jsonb, at most 3, one per scan in the order of `certificate_paths`; `CertificateDetail`). Decision photos sit in athlete-files under the club's folder, like the scans. Profiles saved before keep `belt_certificate_no` / `belt_certificate_date` on the first scan, and the app still writes those two from the first scan for the exports.
   - The profile lists the certificates issued through the site's exams (belt, Thủ khoa / Á khoa, decision number, date, code, QR page, the exam's recognition decision), then the scans with their details. The federation certificate shows its number and date on its title line.
   - "Hủy cập nhật vào hồ sơ" (`grade-unpublish`) in "Chấm kết quả" for a completed exam, for `canManageExams` (RPC `unpublish_exam_results`, cap `exams`): members get back `current_belt` where the profile still holds the exam's target belt, the exam's belt certificates are revoked (their QR page says so), and the exam is confirmed again, so it can be fixed and updated anew (`publish_exam_results` revives the certificates). Check levels are skipped; the confirm counts only passes that changed a belt.
+- 2026-12-13: "Quay lại" and the browser's back button. The user asked for a back button that returns to the previous page with its scroll and filters. When there is no previous page in the tab (a link opened in a new tab, or a visit from another site), it goes to Trang chủ instead of leaving the site. On phones it follows the browser's back (Android back, iPhone edge swipe); there is no gesture of our own. The user approved the local preview (`presentation/test/preview_back_button.dart`, port 5603).
+  - Every page has a path (`usePathUrlStrategy`, `AppState.pagePath` / `pageAt`): `/`, `/tong-quan`, `/giai-dau`, `/thi-thang-dai`, `/lien-he`, `/ho-so-thanh-vien`, `/van-ban`, `/quan-tri`. An unknown path opens home. Cloudflare Pages serves `index.html` for them. `/xac-nhan/…`, `/the/…` and `/trao-huy/…` are unchanged.
+  - `AppState.go()` pushes a browser entry (`PageHistory`, `state/page_history.dart`). Code that sets `page` straight away must call `history.replace(pagePath(page))` after it, as `refresh` does.
+    - On the web, `browser_history_web.dart` uses the engine's multi-entry history (`SystemNavigator.selectMultiEntryHistory`, `routeInformationUpdated`). Each entry's state is `{id, index}`, and `index` 0 is the first page of the tab.
+    - Elsewhere, and in tests, it uses `MemoryHistoryBackend` (`AppState(repo, history: …)`).
+  - A browser move reaches `_BrowserMoves` in `app.dart`, which sits above `MaterialApp`, as `didPushRouteInformation`. While a dialog, menu or drawer is open, back only closes it (`history.stay` pushes the page's entry again).
+  - `PageBody` shows `PageBackButton` (key `page-back`) at the top left; home shows it above the hero. It is hidden on home with no previous entry and while the profile gate is up. With no previous entry, it replaces the entry with `/`.
+  - What a page remembers: the scroll offset through `PageScrollView` (retried while the content loads, and given up once the user scrolls). Filters use the `KeepOnBack` mixin (`keepOnBack` / `restoreOnBack`), wired in:
+    - admin (the tab);
+    - members;
+    - documents;
+    - tournaments and exams (the one picked);
+    - overview;
+    - contact directory;
+    - home news.
+    - A page added later should use the mixin too.
 
 ## In progress
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
@@ -479,6 +495,13 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - A `Row(mainAxisSize: MainAxisSize.min)` inside a `Wrap` overflows on phones when its text column is not `Flexible`.
   - Give `pumpAndSettle` a timeout there (`pumpAndSettle(100 ms, EnginePhase.sendSemanticsUpdate, 5 s)`): a plain one hung for minutes on the admin page. `Image.network` never loads in widget tests, so photos show as their fallback.
 - `package:image` 4.x: `Image.convert(alpha: …)` overwrites an existing alpha channel too; leave `alpha` out to keep transparency.
+- Browser history: `MaterialApp` must not get `home`, `routes` or `onGenerateRoute`.
+  - Its navigator selects the engine's single-entry history, and on a reload that walks the tab back to the first entry.
+  - The app's own `Navigator(reportsRouteUpdateToEngine: false)` sits in `MaterialApp.builder`, and the first page comes from the `_Home` inherited widget.
+  - `showDialog` and `Navigator.of(context)` work as before.
+- Headless Chrome checks of the web build work: start Chrome with `--remote-debugging-port` and drive it over the DevTools WebSocket (PowerShell `ClientWebSocket` works).
+  - `Emulation.setDeviceMetricsOverride` lasts only as long as that connection: set it again on every connection.
+  - Headless windows are at least 500 px wide.
 - On the Windows machine files are checked out with CRLF: multi-line `sed`/`perl` replacements silently match nothing there. Use the Edit tool, or check the result with `grep`.
   - Git Bash `sed -i` rewrites the whole file with LF endings. Normalize afterwards with `perl -pi -e 's/\r?\n/\r\n/'`.
 - To check that a deploy is live, `curl` https://karatelamdong.com/main.dart.js and grep for a new string.

@@ -11,6 +11,7 @@ import 'package:ui_kit/ui_kit.dart';
 /// `/xac-nhan/<code>` (certificate QR code), `/the/<code>` (tournament card QR code) and
 /// `/trao-huy/<tournament>?nd=<category>` (podium on a second screen).
 /// `?xac-nhan=` / `?the=` / `?trao-huy=` work too on hosts without SPA fallback.
+/// Any other address opens the shell, on the page it names (`/giai-dau`, see [AppState.pageAt]).
 Widget homeFor(Uri uri) {
   final parts = uri.pathSegments.where((p) => p.isNotEmpty).toList();
   String? param(String name) {
@@ -26,7 +27,7 @@ Widget homeFor(Uri uri) {
   if (card != null) return CardCheckPage(code: card);
   final tournament = param('trao-huy');
   if (tournament != null) return PodiumScreen(tournamentId: tournament, category: uri.queryParameters['nd']);
-  return const AppShell();
+  return AppShell(path: uri.path);
 }
 
 class LienDoanApp extends StatelessWidget {
@@ -38,24 +39,92 @@ class LienDoanApp extends StatelessWidget {
   const LienDoanApp({super.key, required this.state, this.location});
 
   @override
-  Widget build(BuildContext context) => AppScope(
+  Widget build(BuildContext context) {
+    final home = location == null ? const AppShell() : homeFor(location!);
+    return AppScope(
+      state: state,
+      child: _BrowserMoves(
         state: state,
-        child: MaterialApp(
-          title: 'Liên đoàn Karate tỉnh Lâm Đồng',
-          debugShowCheckedModeBanner: false,
-          locale: const Locale('vi'),
-          supportedLocales: const [Locale('vi'), Locale('en')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          theme: ThemeData(
-            fontFamily: kThemeFontFamily,
-            scaffoldBackgroundColor: UIColor.page,
-            colorScheme: ColorScheme.fromSeed(seedColor: UIColor.red, primary: UIColor.red, surface: UIColor.white),
-            dividerColor: UIColor.line,
-            inputDecorationTheme: appInputTheme(),
-            tooltipTheme: TooltipThemeData(textStyle: AppTextStyle.small.copyWith(color: UIColor.white)),
+        child: _Home(
+          home: home,
+          child: MaterialApp(
+            title: 'Liên đoàn Karate tỉnh Lâm Đồng',
+            debugShowCheckedModeBanner: false,
+            locale: const Locale('vi'),
+            supportedLocales: const [Locale('vi'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: ThemeData(
+              fontFamily: kThemeFontFamily,
+              scaffoldBackgroundColor: UIColor.page,
+              colorScheme: ColorScheme.fromSeed(seedColor: UIColor.red, primary: UIColor.red, surface: UIColor.white),
+              dividerColor: UIColor.line,
+              inputDecorationTheme: appInputTheme(),
+              tooltipTheme: TooltipThemeData(textStyle: AppTextStyle.small.copyWith(color: UIColor.white)),
+            ),
+            // The app's own navigator instead of MaterialApp's, which would switch the browser to a one-entry
+            // history (folding back every page entry on a reload) and name the address '/' ('/xac-nhan/<code>'
+            // would turn into '/'). This one says nothing to the browser: the shell writes the address itself.
+            builder: (context, _) => IdleGuard(
+              state: state,
+              child: Navigator(
+                key: state.history.navigatorKey,
+                reportsRouteUpdateToEngine: false,
+                onGenerateInitialRoutes: (_, _) => [MaterialPageRoute<void>(builder: _Home.of)],
+                onGenerateRoute: (_) => null,
+              ),
+            ),
           ),
-          home: location == null ? const AppShell() : homeFor(location!),
-          builder: (context, child) => IdleGuard(state: state, child: child ?? const SizedBox()),
         ),
-      );
+      ),
+    );
+  }
+}
+
+/// The page the address opens. The route reads it from here, so a new address (tests) shows its page.
+class _Home extends InheritedWidget {
+  final Widget home;
+
+  const _Home({required this.home, required super.child});
+
+  static Widget of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_Home>()!.home;
+
+  @override
+  bool updateShouldNotify(_Home old) => old.home != home;
+}
+
+/// Hears the browser's back and forward buttons (and a phone's back gesture) once the shell keeps
+/// its pages in the browser history. It sits above [MaterialApp] so it hears them first: the app's
+/// own handler would push the address as a named route, which this app does not have.
+class _BrowserMoves extends StatefulWidget {
+  final AppState state;
+  final Widget child;
+
+  const _BrowserMoves({required this.state, required this.child});
+
+  @override
+  State<_BrowserMoves> createState() => _BrowserMovesState();
+}
+
+class _BrowserMovesState extends State<_BrowserMoves> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    if (!widget.state.history.started) return false;
+    await widget.state.browserMoved(routeInformation.uri.toString(), routeInformation.state);
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

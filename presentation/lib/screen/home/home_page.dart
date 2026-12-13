@@ -40,9 +40,24 @@ class HomePage extends StatelessWidget {
     final dark = UIColor.isDark(background);
     return ColoredBox(
       color: background,
-      child: SingleChildScrollView(
+      child: PageScrollView(
         padding: const EdgeInsets.only(bottom: 56),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // "Quay lại" on the band, above the federation's name, when another page came before
+          if (state.canGoBack)
+            ColoredBox(
+              color: state.federationColor(FederationColor.homeBand),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(pad, isPhone(context) ? 12 : 18, pad, 0),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+                    child: const Align(alignment: Alignment.centerLeft, child: PageBackButton()),
+                  ),
+                ),
+              ),
+            ),
           const _Hero(),
           Padding(
             padding: EdgeInsets.fromLTRB(pad, state.isMaster ? 14 : 28, pad, 40),

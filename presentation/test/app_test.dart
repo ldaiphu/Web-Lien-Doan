@@ -2357,6 +2357,7 @@ void main() {
     await openTournamentsTab();
     final first = rows().first;
     expect(find.descendant(of: first, matching: find.text('Lệ phí')), findsOneWidget);
+    await tester.ensureVisible(find.descendant(of: first, matching: find.text('Quyền truy cập')));
     await tester.tap(find.descendant(of: first, matching: find.text('Quyền truy cập')));
     await tester.pumpAndSettle();
     final dialog = find.byType(TournamentAccessDialog);

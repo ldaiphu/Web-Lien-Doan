@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:data/data.dart';
 import 'package:flutter/widgets.dart';
+import 'package:presentation/state/page_history.dart';
 import 'package:presentation/utils/activity_store.dart';
 import 'package:presentation/utils/exports.dart' show siteOrigin;
 import 'package:presentation/utils/format.dart';
@@ -32,7 +33,12 @@ class AppState extends ChangeNotifier {
   /// The clock the idle sign-out reads (tests move it by hand).
   final DateTime Function() clock;
 
-  AppState(this.repo, {this.pollInterval, this.idleLimit, DateTime Function()? clock}) : clock = clock ?? DateTime.now;
+  AppState(this.repo, {this.pollInterval, this.idleLimit, DateTime Function()? clock, HistoryBackend? history})
+      : clock = clock ?? DateTime.now,
+        history = PageHistory(history);
+
+  /// The pages in the browser history: back and forward buttons, "Quay lại", the page a link names.
+  final PageHistory history;
 
   /// The warning before the automatic sign-out starts this long before it.
   static const idleWarning = Duration(minutes: 1);
@@ -492,7 +498,89 @@ class AppState extends ChangeNotifier {
 
   void go(AppPage p) {
     if (page == p || !canOpen(p)) return;
+    history.push(pagePath(p));
     page = p;
+    notice = null;
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ browser history
+
+  /// The address of each page, so a link opens it and the browser's buttons move between pages.
+  static const _paths = {
+    AppPage.home: '/',
+    AppPage.overview: '/tong-quan',
+    AppPage.tournaments: '/giai-dau',
+    AppPage.exams: '/thi-thang-dai',
+    AppPage.contact: '/lien-he',
+    AppPage.athletes: '/ho-so-thanh-vien',
+    AppPage.documents: '/van-ban',
+    AppPage.admin: '/quan-tri',
+  };
+
+  static String pagePath(AppPage p) => _paths[p]!;
+
+  /// The page at [path] ('/giai-dau', '/giai-dau/'); null for any other address.
+  static AppPage? pageAt(String path) {
+    final clean = path.length > 1 && path.endsWith('/') ? path.substring(0, path.length - 1) : path;
+    return _paths.entries.where((e) => e.value == clean).firstOrNull?.key;
+  }
+
+  /// "Quay lại" shows: there is a page before this one, or the site was opened on a page other
+  /// than Trang chủ.
+  bool get canGoBack => history.started && !profileGate && (history.hasPrevious || page != AppPage.home);
+
+  /// "Quay lại": the page before this one in the tab's history, as it was left (scroll position,
+  /// filters). Opened by link in a new tab or from another site, there is none: Trang chủ takes
+  /// this page's place instead of the browser leaving the site.
+  void goBack() {
+    if (history.hasPrevious) {
+      history.back();
+    } else if (page != AppPage.home) {
+      history.replace(pagePath(AppPage.home));
+      page = AppPage.home;
+      notice = null;
+      notifyListeners();
+    }
+  }
+
+  /// The shell opens on [path] (the address bar): its page shows at once. Called while the shell
+  /// is first built, so nothing is notified.
+  void openAt(String path) {
+    final p = pageAt(path);
+    if (p != null && canOpen(p)) page = p;
+  }
+
+  /// The shell is up: from now on every page opened gets its own browser entry.
+  Future<void> startHistory() async {
+    await history.start(() => pagePath(page), (location, state) => browserMoved(location, state));
+    // "Quay lại" shows from here on
+    notifyListeners();
+  }
+
+  /// The browser went back or forward ([location], [state] of that entry): its back and forward
+  /// buttons, a phone's back gesture, or "Quay lại".
+  Future<void> browserMoved(String location, Object? state) async {
+    final navigator = history.navigatorKey.currentState;
+    if (navigator != null && navigator.canPop()) {
+      // a dialog or menu is open: back closes it and the page stays where it is
+      final to = HistoryEntry.fromState(state);
+      final forward = to != null && to.index > history.entry.index;
+      await navigator.maybePop();
+      if (!forward) {
+        history.stay(pagePath(page));
+        return;
+      }
+    }
+    history.moved(state);
+    final p = pageAt(Uri.parse(location).path) ?? AppPage.home;
+    if (canOpen(p)) {
+      page = p;
+    } else {
+      // the account changed since: this entry shows Trang chủ
+      history.replace(pagePath(AppPage.home));
+      page = AppPage.home;
+    }
     notice = null;
     notifyListeners();
   }
@@ -635,7 +723,10 @@ class AppState extends ChangeNotifier {
       tournamentGrants = isStaff && !canManageTournaments
           ? await repo.myTournamentGrants().catchError((_) => <String, TournamentAccessLevel>{})
           : {};
-      if (!canOpen(page)) page = AppPage.tournaments;
+      if (!canOpen(page)) {
+        page = AppPage.tournaments;
+        history.replace(pagePath(page));
+      }
       final public = await Future.wait([
         repo.tournaments(),
         repo.posts(),

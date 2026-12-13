@@ -25,7 +25,7 @@ class TournamentsPage extends StatefulWidget {
   State<TournamentsPage> createState() => _TournamentsPageState();
 }
 
-class _TournamentsPageState extends State<TournamentsPage> {
+class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
   final _formKey = GlobalKey<FormState>();
   final _formAnchor = GlobalKey();
   final _name = TextEditingController();
@@ -53,6 +53,12 @@ class _TournamentsPageState extends State<TournamentsPage> {
   bool _saving = false;
   String? _status;
   bool _statusError = false;
+
+  @override
+  Map<String, Object?> keepOnBack() => {'tournaments-picked': _tournamentId};
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) => _tournamentId = kept['tournaments-picked'] as String?;
 
   @override
   void dispose() {

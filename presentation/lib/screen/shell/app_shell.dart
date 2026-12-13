@@ -41,7 +41,10 @@ const _navGroups = [
 
 /// Sidebar (wide) or app bar + drawer (narrow) around the current page.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  /// The address the site was opened on: the page it names shows first ('/giai-dau').
+  final String path;
+
+  const AppShell({super.key, this.path = '/'});
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -49,6 +52,14 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   bool _askingPassword = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final state = AppScope.read(context);
+    state.openAt(widget.path);
+    state.startHistory();
+  }
 
   /// Opened from a password reset email: ask for the new password once.
   void _maybeAskPassword(AppState state) {
@@ -80,7 +91,7 @@ class _AppShellState extends State<AppShell> {
     // A club account fills its own profile in first; a Trưởng CLB without a verified club stays there.
     final body = state.profileGate
         ? const OwnProfilePage(key: ValueKey('own-profile'))
-        : KeyedSubtree(key: ValueKey(state.page), child: _page(state.page));
+        : KeyedSubtree(key: ValueKey((state.page, state.history.visit)), child: _page(state.page));
     if (isWide(context)) {
       return Scaffold(
         body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

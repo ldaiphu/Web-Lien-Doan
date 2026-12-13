@@ -154,13 +154,22 @@ class _Directory extends StatefulWidget {
   State<_Directory> createState() => _DirectoryState();
 }
 
-class _DirectoryState extends State<_Directory> {
+class _DirectoryState extends State<_Directory> with KeepOnBack {
   final _search = TextEditingController();
 
   /// Selected area; '' = clubs without an area.
   String? _area;
 
   static const _noArea = '';
+
+  @override
+  Map<String, Object?> keepOnBack() => {'contact-search': _search.text, 'contact-area': _area};
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) {
+    if (kept['contact-search'] case final String text) _search.text = text;
+    _area = kept['contact-area'] as String?;
+  }
 
   @override
   void dispose() {

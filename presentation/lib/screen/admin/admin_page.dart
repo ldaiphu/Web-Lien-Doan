@@ -19,8 +19,16 @@ class AdminPage extends StatefulWidget {
   State<AdminPage> createState() => _AdminPageState();
 }
 
-class _AdminPageState extends State<AdminPage> {
+class _AdminPageState extends State<AdminPage> with KeepOnBack {
   int _tab = 0;
+
+  @override
+  Map<String, Object?> keepOnBack() => {'admin-tab': _tab};
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) {
+    if (kept['admin-tab'] case final int tab) _tab = tab;
+  }
 
   @override
   Widget build(BuildContext context) {

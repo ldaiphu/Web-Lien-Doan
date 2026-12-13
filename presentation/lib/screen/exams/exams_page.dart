@@ -22,7 +22,7 @@ class ExamsPage extends StatefulWidget {
   State<ExamsPage> createState() => _ExamsPageState();
 }
 
-class _ExamsPageState extends State<ExamsPage> {
+class _ExamsPageState extends State<ExamsPage> with KeepOnBack {
   final _anchor = GlobalKey();
   String? _examId;
 
@@ -30,9 +30,16 @@ class _ExamsPageState extends State<ExamsPage> {
   void initState() {
     super.initState();
     final state = AppScope.read(context);
-    _examId = state.focusExamId;
+    // an exam opened from elsewhere wins over the one picked when the browser left this page
+    _examId = state.focusExamId ?? _examId;
     state.focusExamId = null;
   }
+
+  @override
+  Map<String, Object?> keepOnBack() => {'exams-picked': _examId};
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) => _examId = kept['exams-picked'] as String?;
 
   BeltExam? _selected(AppState state, List<BeltExam> exams) {
     final chosen = exams.where((e) => e.id == _examId).firstOrNull;

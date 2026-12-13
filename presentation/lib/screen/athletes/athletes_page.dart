@@ -18,7 +18,7 @@ class AthletesPage extends StatefulWidget {
   State<AthletesPage> createState() => _AthletesPageState();
 }
 
-class _AthletesPageState extends State<AthletesPage> {
+class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
   final _search = TextEditingController();
   String? _belt;
   MemberPosition? _position;
@@ -29,6 +29,24 @@ class _AthletesPageState extends State<AthletesPage> {
   /// Account that opened "Quản lý" (attendance and tuition) instead of the profiles; another
   /// sign-in comes back to the profiles.
   String? _manageFor;
+
+  @override
+  Map<String, Object?> keepOnBack() => {
+        'athletes-search': _search.text,
+        'athletes-belt': _belt,
+        'athletes-position': _position,
+        'athletes-cards': _cards,
+        'athletes-manage': _manageFor,
+      };
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) {
+    if (kept['athletes-search'] case final String text) _search.text = text;
+    _belt = kept['athletes-belt'] as String?;
+    _position = kept['athletes-position'] as MemberPosition?;
+    if (kept['athletes-cards'] case final bool cards) _cards = cards;
+    _manageFor = kept['athletes-manage'] as String?;
+  }
 
   @override
   void dispose() {

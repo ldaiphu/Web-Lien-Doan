@@ -21,7 +21,7 @@ class OverviewPage extends StatefulWidget {
   State<OverviewPage> createState() => _OverviewPageState();
 }
 
-class _OverviewPageState extends State<OverviewPage> {
+class _OverviewPageState extends State<OverviewPage> with KeepOnBack {
   OverviewStats? _stats;
   TournamentStats? _eventStats;
   String? _tournamentId;
@@ -32,6 +32,12 @@ class _OverviewPageState extends State<OverviewPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
+
+  @override
+  Map<String, Object?> keepOnBack() => {'overview-tournament': _tournamentId};
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) => _tournamentId = kept['overview-tournament'] as String?;
 
   Future<void> _load() async {
     final state = AppScope.read(context);

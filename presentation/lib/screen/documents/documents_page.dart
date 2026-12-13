@@ -14,7 +14,7 @@ class DocumentsPage extends StatefulWidget {
   State<DocumentsPage> createState() => _DocumentsPageState();
 }
 
-class _DocumentsPageState extends State<DocumentsPage> {
+class _DocumentsPageState extends State<DocumentsPage> with KeepOnBack {
   final _title = TextEditingController();
   final _search = TextEditingController();
   DocumentKind? _kind;
@@ -23,6 +23,24 @@ class _DocumentsPageState extends State<DocumentsPage> {
 
   /// true: received, false: sent.
   bool _inbox = true;
+
+  @override
+  Map<String, Object?> keepOnBack() => {
+        'documents-search': _search.text,
+        'documents-kind': _kind,
+        'documents-exam': _examId,
+        'documents-tournament': _tournamentId,
+        'documents-inbox': _inbox,
+      };
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) {
+    if (kept['documents-search'] case final String text) _search.text = text;
+    _kind = kept['documents-kind'] as DocumentKind?;
+    _examId = kept['documents-exam'] as String?;
+    _tournamentId = kept['documents-tournament'] as String?;
+    if (kept['documents-inbox'] case final bool inbox) _inbox = inbox;
+  }
 
   @override
   void dispose() {

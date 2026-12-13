@@ -64,20 +64,25 @@ class PageBody extends StatelessWidget {
     final which = AppState.pageColorOf(state.page);
     final background = which == null ? UIColor.page : state.federationColor(which);
     // SizedBox.expand: the shell gives loose constraints, and a short page must still be coloured to the bottom
+    final colors = state.isMaster && which != null;
     return SizedBox.expand(
       child: ColoredBox(
         color: background,
         child: AppBackdrop(
           dark: UIColor.isDark(background),
-          child: SingleChildScrollView(
+          child: PageScrollView(
       padding: EdgeInsets.fromLTRB(pad, isWide(context) ? 34 : 20, pad, 60),
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (state.isMaster && which != null) ...[
-              Align(alignment: Alignment.centerRight, child: FederationColorButton(which: which, label: 'Đổi màu nền')),
+            if (state.canGoBack || colors) ...[
+              Row(children: [
+                if (state.canGoBack) const PageBackButton(),
+                const Spacer(),
+                if (colors) FederationColorButton(which: which, label: 'Đổi màu nền'),
+              ]),
               const SizedBox(height: 12),
             ],
             if (state.notice != null) ...[
@@ -97,6 +102,111 @@ class PageBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Quay lại": the page before this one, as it was left; Trang chủ when the site was opened on
+/// this page (a link in a new tab, another site), so the button never leaves the site.
+class PageBackButton extends StatelessWidget {
+  const PageBackButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Tooltip(
+      message: state.history.hasPrevious ? 'Quay lại trang trước' : 'Về Trang chủ',
+      child: AppOutlineButton(
+        key: const ValueKey('page-back'),
+        label: 'Quay lại',
+        icon: Icons.arrow_back_rounded,
+        compact: true,
+        onPressed: state.goBack,
+      ),
+    );
+  }
+}
+
+/// A page's filters and choices come back with it when the browser returns to the page (back
+/// button, "Quay lại"): [restoreOnBack] gets what [keepOnBack] gave when the page was left. Keys
+/// are shared by every widget of the page, so each names its own ('admin-tab').
+mixin KeepOnBack<T extends StatefulWidget> on State<T> {
+  late final AppState _keeper;
+
+  Map<String, Object?> keepOnBack();
+
+  void restoreOnBack(Map<String, Object?> kept);
+
+  @override
+  void initState() {
+    super.initState();
+    _keeper = AppScope.read(context);
+    final kept = _keeper.history.restored;
+    if (kept.isNotEmpty) restoreOnBack(kept);
+    _keeper.history.keep(this, keepOnBack);
+  }
+
+  @override
+  void dispose() {
+    _keeper.history.forget(this);
+    super.dispose();
+  }
+}
+
+/// The vertical scroll view of a page. When the browser comes back to the page (back button,
+/// "Quay lại"), it scrolls back to where the page was left, once the content is long enough.
+class PageScrollView extends StatefulWidget {
+  final EdgeInsetsGeometry? padding;
+  final Widget child;
+
+  const PageScrollView({super.key, this.padding, required this.child});
+
+  @override
+  State<PageScrollView> createState() => _PageScrollViewState();
+}
+
+class _PageScrollViewState extends State<PageScrollView> {
+  static const _key = 'scroll';
+
+  final _controller = ScrollController();
+  late final AppState _state;
+  double? _jumped;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = AppScope.read(context);
+    final target = _state.history.restored[_key];
+    _state.history.keep(this, () => {_key: _controller.hasClients ? _controller.offset : 0.0});
+    if (target is num && target > 0) _restore(target.toDouble(), 0);
+  }
+
+  /// Content may still be arriving (statistics, pictures): tries again for up to 2 seconds of
+  /// frames, and stops as soon as the person scrolls.
+  void _restore(double target, int tries) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !_controller.hasClients) return;
+        final p = _controller.position;
+        if (p.pixels != (_jumped ?? 0)) return;
+        final reachable = p.maxScrollExtent >= target;
+        final to = reachable ? target : p.maxScrollExtent;
+        if (to != p.pixels) {
+          _controller.jumpTo(to);
+          _jumped = to;
+        }
+        if (!reachable && tries < 120) _restore(target, tries + 1);
+      })
+      ..scheduleFrame();
+  }
+
+  @override
+  void dispose() {
+    _state.history.forget(this);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(controller: _controller, padding: widget.padding, child: widget.child);
 }
 
 /// Blurred photo with a centered card asking for a code (club or admin).
