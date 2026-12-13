@@ -26,7 +26,7 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - Deploy only through CI; there is no local wrangler login.
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
-  - Edge Functions `register-coach` (v6) and `manage-staff` (v4), both with `verify_jwt` false.
+  - Edge Functions `register-coach` (v7), `manage-staff` (v5) and `club-staff` (v1), all with `verify_jwt` false.
   - `deploy_edge_function` through the MCP works; send the whole `index.ts`.
 - **Migrations:**
   - The Supabase MCP declines `apply_migration`, `DROP POLICY` and data `DELETE`/`UPDATE`. Don't retry them. This is so on both the Mac and the Windows machine.
@@ -60,6 +60,13 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - Verified with a `do` block that ends in `raise exception 'RESULT …'`, so everything rolls back and the result comes back as the error text. It ran as the borrowing club, the home club, another club, staff without a club and no user.
     - `20261211230000_guide_videos.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's go-ahead ("Claude chạy"), after telling the other session. Verified read-only (RLS, the six named checks, policies, grants, bucket), then with a rolled-back `do` block: the master inserts, a club account and a visitor get 42501, everyone reads.
       - A fresh table here shows REFERENCES, TRIGGER and TRUNCATE for `anon` / `authenticated` besides the explicit grants, like `legal_documents`. PostgREST exposes none of them.
+    - `20261212090000_brief_round_five.sql`, `20261212150000_brief_round_six.sql` and `20261213090000_club_heads_v2.sql` went live together on 2026-12-13.
+      - How: the user ran them in the SQL Editor as one `begin; … commit;` file, in that order. `execute_sql` had declined the round-5 file (it has `drop function list_member_accounts`), so it was not retried.
+      - Checked before: the live body of every shared function they replace matched the file it builds on, compared by an md5 of the body with whitespace collapsed (`prosrc`). Postgres `length()` counts characters, the shell counts bytes: compare hashes, not lengths.
+      - Checked after, read-only:
+        - every function of the three files matches its file and exists once;
+        - RLS is on for the new tables, and the grants are as written.
+      - A rolled-back `do` block then ran as every kind of account: master, kế toán, tổng thư ký, chủ tịch, BCH, thư ký giải, a Trưởng CLB, an HLV, a trợ giảng and a tournament account.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -288,21 +295,37 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - Attendance: present "v" on green, excused "x" on blue, absent without leave "o" on red, off days grey (`UIColor.attend*`, `attendanceLook`).
     - A click on a student's name opens their month, with "Xuất ảnh" (a PNG through `RepaintBoundary`).
     - Ticks before the names limit the Excel / Word / PDF export to the students chosen.
+- 2026-12-13: Trưởng CLB redesign of "CLB & tài khoản" (migration `20261213090000_club_heads_v2.sql`, `register-coach` v7, new Edge Function `club-staff`). The request came on 2026-12-12. The user's answers of 2026-12-13:
+  - club codes go away;
+  - existing Trưởng CLB accounts stay and must fill their profile at the next sign-in, while their club keeps working;
+  - HLV and trợ giảng fill a profile like the board's, usable at once;
+  - the merged view is a sub-tab.
+  - The user saw the local preview, then said to go ahead ("làm thay tôi", "gộp phiên và làm đi"). It shipped together with round 5 part 3 and round 6, after merging the other session's branch.
+  - Personal codes (`head_invites`, "TR" + 8 characters, valid 7–90 days):
+    - Masters and the kế toán (`club_heads`) issue one per Trưởng CLB, by name. The chủ tịch only views them.
+    - `register-coach` makes a Trưởng CLB account with no club. `club_members.club_id` may be null only for a full `truong_clb` account.
+    - Club codes get `club_code_retired`, and `claim_club` takes only tournament codes.
+  - Own profiles (`account_profiles`, `save_my_profile`):
+    - Every club account fills the board's fields, a portrait and qualification files.
+    - A Trưởng CLB adds the CCCD front and back, the application and the founding decision. The files live in `documents/profiles/<uid>/`.
+    - A head's profile stays `pending` until a master or the kế toán verifies it (`review_account_profile`). Changing the name, the birth year or a paper sends it back for review.
+    - HLV and trợ giảng profiles have no status.
+    - The app's gate (`AppState.profileGate`, `screen/profile/own_profile.dart`): an account without a club, or a full club account without a profile, sees only "Hồ sơ của tôi" until it saves one.
+  - Clubs:
+    - `request_head_club` needs a verified profile.
+    - Approving a club also confirms its founding decision, and gives an account without a club its first club.
+    - Each club's decision has `decision_confirmed_at` (`confirm_head_decision`); sending a new file clears it.
+  - Staff accounts: in "Câu lạc bộ của tôi", a Trưởng CLB creates one HLV and one trợ giảng per approved club, resets their passwords and deletes them. This goes through `club-staff`, which asks `can_manage_club_staff*` as the caller.
+  - Admin "CLB & tài khoản" (`club_people_admin.dart`, `clubs_admin.dart`) has three sub-tabs:
+    - "Trưởng CLB & CLB": the codes, search and filters. A head opens to its portrait, details, "Chi tiết" and clubs; a club opens to its decision, HLV and trợ giảng.
+    - Its export gives an overview or a detailed list, with chosen columns (`utils/club_people_export.dart`).
+    - "Tài khoản CLB", and "Tài khoản thi đấu" grouped by tournament.
+  - "Xác thực Trưởng CLB" lists the profiles, clubs and decisions waiting.
+  - The old head records ("Danh sách Trưởng CLB", tables `club_head_records` and `club_head_id_cards`) are no longer used. The tables stay, empty.
+  - The user's local preview: `presentation/test/preview_club_heads.dart` on port 5601.
 
 ## In progress
-- Trưởng CLB redesign of the admin tab "CLB & tài khoản" (the user's request of 2026-12-13), on branch `club-heads`, which now holds `round-6` (and with it `round-5-part-3`).
-  - The user's choices:
-    - club codes go away;
-    - existing Trưởng CLB accounts stay, but must fill their profile at the next sign-in, and their club keeps working meanwhile;
-    - HLV and trợ giảng fill a profile like the board's, usable at once, with no CCCD and no review;
-    - the merged view is a sub-tab of "CLB & tài khoản".
-  - How it works:
-    - The federation adds a Trưởng CLB by name and issues a personal code, used once to create the account.
-    - The account fills its own profile (board fields, CCCD front and back, application, founding decision). Master or kế toán verify it; then the head adds clubs, and each club's founding decision is checked.
-    - The head creates 1 HLV and 1 trợ giảng account per club (Edge Function `club-staff`).
-  - Files: migration `20261213090000_club_heads_v2.sql`, `register-coach` v7 and the new `club-staff`.
-  - Preview: `presentation/test/preview_club_heads.dart` on port 5601 (its demo sign-ins are in the file).
-  - The user said to go ahead ("làm thay tôi", "gộp phiên và làm đi"). The round 5, round 6 and club-heads migrations go live together, then `manage-staff` v5, `register-coach` v7 and `club-staff`, then the merge into `main`.
+- Nothing.
 
 ## Open items (user side)
 - Guide videos: none is on the site. On 2026-12-13 the user had the two lessons of 2026-12-12 deleted ("xóa video hướng dẫn đi, sẽ dựng cái mới sau"): both showed the club-code sign-up or the sign-in before the profile gate. They are in the Windows Recycle Bin.

@@ -11,11 +11,16 @@ Workspace packages:
 - `ui_kit/` — `UIColor`, `AppTextStyle` (Be Vietnam Pro bundled, `package: 'ui_kit'`), responsive helpers (`isWide` >= 900 sidebar, `isPhone` < 700), widgets `App*`.
 - `data/` — models, belts (`kBeltRanks`, `kExamTargetBelts`, `MemberPosition`), `AppException` (Vietnamese messages), `LienDoanRepository` + `SupabaseLienDoanRepository`, exports (xlsx/docx/html/pdf with QR), `SupabaseConfig` (dart-define).
 - `presentation/` — `AppState` (ChangeNotifier via `AppScope`; role getters mirror SQL `has_cap`), screens under `lib/screen/`, shared widgets in `lib/widgets/`.
-- `supabase/migrations/` — schema, RLS, RPCs, storage. Source of truth for the backend. `supabase/functions/` — `register-coach`, `manage-staff` (verify_jwt false, they check rights themselves).
+- `supabase/migrations/` — schema, RLS, RPCs, storage. Source of truth for the backend. `supabase/functions/` — `register-coach`, `manage-staff`, `club-staff` (verify_jwt false, they check rights themselves).
 
 ## Access model
 - Anonymous visitors: tournaments, results, posts, confirmed exams, `federation_info`, board, stats RPCs, `club_directory`, `verify_certificate`.
-- Club accounts: club code → up to 3 accounts (trưởng CLB / HLV / trợ giảng, scope `full`); tournament code → scope `tournament` (Giải đấu only). RLS via `current_club_id()` / `current_club_scope()`. They sign in with a username (`<username>@karatelamdong.test`, see `loginToEmail`); `club_members.contact_email` is only for contact. A Trưởng CLB may head several clubs (`club_head_links`), working on one at a time: `club_members.club_id` is the current club, `switch_head_club()` changes it, and typed-in clubs wait for a master or the kế toán (cap `club_heads`).
+- Club accounts (since 2026-12-13 club codes no longer make accounts):
+  - A Trưởng CLB signs up with a personal code from the federation (`head_invites`) and starts without a club.
+  - It fills its own profile (`account_profiles`), which a master or the kế toán verifies; only then does it add its clubs.
+  - It creates one HLV and one trợ giảng account per club (Edge Function `club-staff`). These three accounts have scope `full`; HLV and trợ giảng fill a profile at their first sign-in.
+  - A tournament code gives scope `tournament` (Giải đấu only).
+  - RLS via `current_club_id()` / `current_club_scope()`. They sign in with a username (`<username>@karatelamdong.test`, see `loginToEmail`); `club_members.contact_email` is only for contact. A Trưởng CLB may head several clubs (`club_head_links`), working on one at a time: `club_members.club_id` is the current club, `switch_head_club()` changes it, and typed-in clubs wait for a master or the kế toán (cap `club_heads`).
 - Staff (`public.admins`): master (max 2, `master_slot`), chu_tich (`president` flag: views and downloads everything, changes nothing), bch, ke_toan, truyen_thong, thu_ky_giai, tong_thu_ky. Capabilities live in SQL `has_cap()`, including `tournament_fees` / `exam_fees`. Files sent by clubs are deleted only by masters (or the sender). Passwords are never stored: masters reset them.
 
 ## Working across machines
