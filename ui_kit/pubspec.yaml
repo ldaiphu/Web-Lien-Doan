@@ -20,6 +20,8 @@ flutter:
   # Extra faces of the home slogan, loaded only when a master picks one (SloganFace).
   assets:
     - assets/fonts/slogan/
+    # Times-like serif (Tinos) for the federation's decisions in PDF, loaded only when one is made.
+    - assets/fonts/decision/
   fonts:
     - family: be_vietnam_pro
       fonts:

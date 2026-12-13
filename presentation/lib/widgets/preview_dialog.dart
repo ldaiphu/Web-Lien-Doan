@@ -21,6 +21,112 @@ Future<ExportFonts> exportFonts() async => _fonts ??= ExportFonts(
 
 Future<Uint8List> exportPdf(ExportTable t) async => t.toPdf(await exportFonts());
 
+DecisionFonts? _decisionFonts;
+
+/// Tinos (a Times New Roman lookalike) for the federation's decisions, loaded on first use.
+Future<DecisionFonts> decisionFonts() async {
+  Future<ByteData> face(String name) => rootBundle.load('packages/ui_kit/assets/fonts/decision/tinos_$name.ttf');
+  return _decisionFonts ??= DecisionFonts(
+    regular: await face('regular'),
+    bold: await face('bold'),
+    italic: await face('italic'),
+    boldItalic: await face('bold_italic'),
+  );
+}
+
+Future<Uint8List> decisionPdf(ExamDecision d) async => d.toPdf(await decisionFonts());
+
+/// Preview of a decision as its PDF, with Word and PDF downloads and print.
+Future<void> showDecisionPreview(BuildContext context, {required ExamDecision decision, required String fileName}) {
+  if (decision.rows.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Chưa có kết quả nào, chưa tạo được quyết định.')));
+    return Future.value();
+  }
+  return showDialog(context: context, builder: (_) => _DecisionPreviewDialog(decision: decision, fileName: fileName));
+}
+
+class _DecisionPreviewDialog extends StatefulWidget {
+  final ExamDecision decision;
+  final String fileName;
+
+  const _DecisionPreviewDialog({required this.decision, required this.fileName});
+
+  @override
+  State<_DecisionPreviewDialog> createState() => _DecisionPreviewDialogState();
+}
+
+class _DecisionPreviewDialogState extends State<_DecisionPreviewDialog> {
+  Uint8List? _pdf;
+  String? _url;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  @override
+  void dispose() {
+    if (_url case final url?) revokeBlobUrl(url);
+    super.dispose();
+  }
+
+  Future<void> _prepare() async {
+    try {
+      final pdf = await decisionPdf(widget.decision);
+      if (!mounted) return;
+      setState(() {
+        _pdf = pdf;
+        _url = blobUrl(pdf, kPdfMime);
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Không tạo được bản xem trước: ${AppException.from(e).message}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.decision;
+    final url = _url;
+    return AppDialog(
+      title: 'Xem trước: Quyết định công nhận kết quả',
+      subtitle: '${d.rows.length} võ sinh trong phụ lục · ${d.certifiedCount} được cấp giấy chứng nhận',
+      maxWidth: 1100,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_error != null)
+          AppNotice(_error!, error: true)
+        else if (url == null)
+          SizedBox(height: _frameHeight(context), child: const Center(child: CircularProgressIndicator()))
+        else
+          _Frame(url),
+        const SizedBox(height: 8),
+        Text(
+          'Trang 1 khổ A4 đứng là quyết định, phụ lục khổ A4 ngang. Số quyết định và ngày ký để trống cho văn phòng điền; '
+          'tệp Word sửa được trước khi in.',
+          style: AppTextStyle.small,
+        ),
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
+        AppOutlineButton(label: 'In', icon: Icons.print_outlined, onPressed: url == null ? null : () => printUrl(url)),
+        AppOutlineButton(
+          key: const ValueKey('decision-download-word'),
+          label: 'Tải Word',
+          icon: Icons.description_outlined,
+          onPressed: () => downloadBytes(d.toDocx(), '${widget.fileName}.docx', kDocxMime),
+        ),
+        AppButton(
+          key: const ValueKey('decision-download-pdf'),
+          label: 'Tải PDF',
+          icon: Icons.download_rounded,
+          onPressed: _pdf == null ? null : () => downloadBytes(_pdf!, '${widget.fileName}.pdf', kPdfMime),
+        ),
+      ],
+    );
+  }
+}
+
 /// Height of embedded previews inside a dialog.
 double _frameHeight(BuildContext context) => (MediaQuery.sizeOf(context).height * 0.62).clamp(280.0, 760.0);
 

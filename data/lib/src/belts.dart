@@ -20,15 +20,43 @@ const List<String> kBeltRanks = [
   'Huyền đai Thất đẳng',
 ];
 
-/// Belts a club exam can promote to ("Thi lên").
+/// Levels of a belt exam ("Thi lên"), lowest first: the belts a club exam can promote to, with the
+/// federation's check levels ([kExamCheckLevels]) next to the belt they check. Black belt is
+/// "Huyền đai Nhất đẳng", printed "Đai đen" on the federation's decision.
 const List<String> kExamTargetBelts = [
   'Đai vàng',
   'Đai cam',
   'Đai xanh lá',
   'Đai xanh dương',
+  'Kiểm tra đai đỏ',
   'Đai đỏ',
   'Đai nâu cấp 1',
+  'Kiểm tra đai nâu lần 2',
+  'Huyền đai Nhất đẳng',
 ];
+
+/// Check levels of a belt exam, as on the federation's decisions: passing one reads "Đạt" but gives
+/// no certificate and leaves the profile's belt unchanged (SQL `publish_exam_results` skips them).
+/// Each names the belt it checks, and whether holders of that belt take it (a repeat check) or only
+/// members below it.
+const Map<String, ({String belt, bool forHolders})> kExamCheckLevels = {
+  'Kiểm tra đai đỏ': (belt: 'Đai đỏ', forHolders: false),
+  'Kiểm tra đai nâu lần 2': (belt: 'Đai nâu cấp 1', forHolders: true),
+};
+
+/// Whether [target] is a check level: a pass gives neither a new belt nor a certificate.
+bool isExamCheckLevel(String? target) => kExamCheckLevels.containsKey(target?.trim());
+
+/// Position of an exam level in [kExamTargetBelts] (-1 when unknown), for sorting highest first.
+int examLevelIndex(String? target) => kExamTargetBelts.indexOf(target?.trim() ?? '');
+
+/// An exam level as the federation writes it: black belt is "Đai đen".
+String examLevelName(String level) => level == 'Huyền đai Nhất đẳng' ? 'Đai đen' : level;
+
+/// An exam level in a form's list: black belt with its rank, check levels with what they don't give.
+String examLevelLabel(String level) => level == 'Huyền đai Nhất đẳng'
+    ? 'Đai đen (Huyền đai Nhất đẳng)'
+    : (isExamCheckLevel(level) ? '$level (không cấp GCN)' : level);
 
 const _danNames = ['Nhất', 'Nhị', 'Tam', 'Tứ', 'Ngũ', 'Lục', 'Thất'];
 
@@ -60,10 +88,15 @@ String? normalizeBelt(String? value) {
 /// Position in [kBeltRanks] (-1 when unknown), used for sorting and "next belt".
 int beltIndex(String? belt) => kBeltRanks.indexOf(normalizeBelt(belt) ?? '');
 
-/// Exam targets above [current] (all of them when current is unknown).
+/// Exam levels open to a member holding [current] (all of them when current is unknown): the belts
+/// above it, and the check levels of a belt above it (or of their own belt, for a repeat check).
 List<String> examTargetsAbove(String? current) {
   final i = beltIndex(current);
-  return [for (final b in kExamTargetBelts) if (kBeltRanks.indexOf(b) > i) b];
+  bool open(String level) => switch (kExamCheckLevels[level]) {
+        final check? => i < kBeltRanks.indexOf(check.belt) || (check.forHolders && i == kBeltRanks.indexOf(check.belt)),
+        null => kBeltRanks.indexOf(level) > i,
+      };
+  return [for (final b in kExamTargetBelts) if (open(b)) b];
 }
 
 /// Position of a member inside the club, in list order.

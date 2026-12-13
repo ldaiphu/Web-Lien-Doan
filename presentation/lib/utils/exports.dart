@@ -545,9 +545,9 @@ ExportTable tournamentCertificatesExport(AppState s, Tournament t) {
   );
 }
 
-/// Passed members of a belt exam with their certificate QR codes.
+/// Passed members of a belt exam with their certificate QR codes (a passed check level gets none).
 ExportTable examCertificatesExport(AppState s, BeltExam exam) {
-  final list = s.examEntries.where((e) => e.examId == exam.id && e.result.passes).toList()
+  final list = s.examEntries.where((e) => e.examId == exam.id && e.result.passes && !isExamCheckLevel(e.targetBelt)).toList()
     ..sort((a, b) {
       final c = compareVi(s.clubName(a.clubId), s.clubName(b.clubId));
       return c != 0 ? c : compareVi(a.fullName, b.fullName);
@@ -588,81 +588,42 @@ ExportTable examCertificatesExport(AppState s, BeltExam exam) {
   );
 }
 
-/// The federation's decision recognising the results of a belt exam, with the passed members:
-/// an A4 portrait paper for the signer to sign and stamp, then send to the club that held the exam.
-/// The number and the date stay dotted for the office to fill in; nothing about the federation is
-/// made up (an unknown signer's name stays blank).
-ExportTable examDecisionExport(AppState s, BeltExam exam) {
-  final list = s.examEntries.where((e) => e.examId == exam.id && e.result.passes).toList()
+/// The federation's decision recognising the results of a belt exam, in the layout of its own
+/// paper: every candidate with a result goes in the appendix (passes and fails), ordered by level,
+/// then by the order the clubs registered, then by entry. The number and the day stay blank for the
+/// office; nothing about the federation is made up (an unknown signer's name stays blank).
+ExamDecision examDecision(AppState s, BeltExam exam) {
+  final entries = s.examEntries.where((e) => e.examId == exam.id && e.result != ExamResult.pending).indexed.toList()
     ..sort((a, b) {
-      final c = compareVi(s.clubName(a.clubId), s.clubName(b.clubId));
-      return c != 0 ? c : compareVi(a.fullName, b.fullName);
+      final at = a.$2.createdAt, bt = b.$2.createdAt;
+      final c = at == null || bt == null ? 0 : at.compareTo(bt);
+      return c != 0 ? c : a.$1.compareTo(b.$1);
     });
-  final name = exam.name.trim();
-  final examName = foldVietnamese(name).startsWith('ky thi') ? '${name[0].toLowerCase()}${name.substring(1)}' : 'kỳ thi thăng đai "$name"';
-  final organizer = exam.clubId == null ? 'Liên đoàn Karate tỉnh Lâm Đồng' : s.clubName(exam.clubId!);
-  final signer = s.federation.signerTitle?.trim();
-  final signerTitle = signer == null || signer.isEmpty ? 'Chủ tịch' : signer;
-  final authority = foldVietnamese(signerTitle).contains('lien doan') ? signerTitle : '$signerTitle Liên đoàn Karate tỉnh Lâm Đồng';
-  final top = list.where((e) => e.result == ExamResult.top).length;
-  final runnerUp = list.where((e) => e.result == ExamResult.runnerUp).length;
-  final honors = [if (top > 0) '$top Thủ khoa', if (runnerUp > 0) '$runnerUp Á khoa'];
-  final where = exam.location == null || exam.location!.trim().isEmpty ? '' : ' tại ${exam.location!.trim()}';
-  final decision = exam.decisionNo?.trim() ?? '';
-  return ExportTable(
-    issuer: const [kFederationName],
-    issuerNote: 'Số: ………/QĐ',
-    headerDate: true,
-    title: 'Quyết định',
-    subtitle: 'Về việc công nhận kết quả $examName',
-    preamble: [
-      ExportParagraph(authority.toUpperCase(), bold: true, center: true),
-      const ExportParagraph('Căn cứ Điều lệ Liên đoàn Karate tỉnh Lâm Đồng;'),
-      if (decision.isNotEmpty) ExportParagraph('Căn cứ Quyết định số $decision về việc tổ chức $examName;'),
-      ExportParagraph('Căn cứ kết quả $examName do $organizer tổ chức ngày ${formatDate(exam.examDate)}$where '
-          'và kết quả chấm thi của Liên đoàn,'),
-      const ExportParagraph('QUYẾT ĐỊNH:', bold: true, center: true),
-      ExportParagraph(
-        'Công nhận kết quả thi thăng đai cho ${list.length} võ sinh đạt yêu cầu tại $examName'
-        '${honors.isEmpty ? '' : ', trong đó có ${honors.join(' và ')}'} (danh sách kèm theo).',
-        lead: 'Điều 1.',
+  final clubOrder = <String>[];
+  for (final (_, e) in entries) {
+    if (!clubOrder.contains(e.clubId)) clubOrder.add(e.clubId);
+  }
+  final rows = [
+    for (final (_, e) in entries)
+      (
+        e.clubId,
+        ExamDecisionRow(
+          name: e.fullName,
+          birthYear: e.birthYear,
+          club: s.clubName(e.clubId),
+          level: e.targetBelt,
+          passed: e.result.passes,
+          honor: e.result.isHonor ? e.result.label : '',
+        ),
       ),
-    ],
-    columns: const [
-      ExportColumn('STT', width: 6, center: true),
-      ExportColumn('Họ và tên', width: 20),
-      ExportColumn('Năm sinh', width: 8, center: true),
-      ExportColumn('Giới tính', width: 7, center: true),
-      ExportColumn('Câu lạc bộ', width: 16),
-      ExportColumn('Đai trước khi thi', width: 13),
-      ExportColumn('Đai được công nhận', width: 13),
-      ExportColumn('Ghi chú', width: 11, center: true),
-    ],
-    rows: [
-      for (final (i, e) in list.indexed)
-        [
-          i + 1,
-          e.fullName,
-          e.birthYear,
-          e.gender ?? '',
-          s.clubName(e.clubId),
-          e.currentBelt ?? '',
-          e.targetBelt,
-          e.result.isHonor ? e.result.label : '',
-        ],
-    ],
-    summary: 'Tổng cộng: ${list.length} võ sinh được công nhận.',
-    closing: [
-      const ExportParagraph('Võ sinh có tên tại Điều 1 được cấp giấy chứng nhận thăng đai, tra cứu bằng mã QR trên trang '
-          'karatelamdong.com.', lead: 'Điều 2.'),
-      ExportParagraph('Quyết định có hiệu lực kể từ ngày ký. $organizer, các võ sinh có tên tại Điều 1 và các bộ phận liên quan '
-          'chịu trách nhiệm thi hành Quyết định này.', lead: 'Điều 3.'),
-    ],
-    recipients: const ['- Như Điều 3;', '- Lưu: VT.'],
-    signers: [signerTitle],
-    signerNames: [s.federation.signerName ?? ''],
-    signNote: '(Ký tên, đóng dấu)',
-    unit: 'võ sinh',
-    portrait: true,
+  ];
+  final clubOf = {for (final (club, r) in rows) r: club};
+  return ExamDecision(
+    examDate: exam.examDate,
+    place: exam.location?.trim() ?? '',
+    rows: ExamDecision.sortRows([for (final (_, r) in rows) r], clubOrder: (r) => clubOrder.indexOf(clubOf[r]!)),
+    clubs: [for (final c in clubOrder) s.clubName(c)],
+    signerTitle: s.federation.signerTitle?.trim() ?? '',
+    signerName: s.federation.signerName?.trim() ?? '',
   );
 }

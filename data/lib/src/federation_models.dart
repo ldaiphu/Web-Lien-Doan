@@ -542,7 +542,8 @@ enum ExamResult {
 
   const ExamResult(this.value, this.label);
 
-  /// Gets the new belt and a certificate.
+  /// Gets the new belt and a certificate, except at a check level ([isExamCheckLevel]), which only
+  /// reads "Đạt".
   bool get passes => this == passed || isHonor;
   bool get isHonor => this == top || this == runnerUp;
 

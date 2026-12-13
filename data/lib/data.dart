@@ -9,6 +9,7 @@ export 'src/club_people.dart';
 export 'src/config.dart';
 export 'src/contact_models.dart';
 export 'src/errors.dart';
+export 'src/exam_decision.dart';
 export 'src/export.dart';
 export 'src/export_pdf.dart';
 export 'src/federation_models.dart';

@@ -305,11 +305,23 @@ void main() {
       expect(kBeltRanks.last, 'Huyền đai Thất đẳng');
     });
 
-    test('exam targets are the six colour belts above the current one', () {
-      expect(kExamTargetBelts, ['Đai vàng', 'Đai cam', 'Đai xanh lá', 'Đai xanh dương', 'Đai đỏ', 'Đai nâu cấp 1']);
-      expect(examTargetsAbove('Đai cam'), ['Đai xanh lá', 'Đai xanh dương', 'Đai đỏ', 'Đai nâu cấp 1']);
+    test('exam levels are the belts above the current one, black belt and the check levels', () {
+      expect(kExamTargetBelts, [
+        'Đai vàng', 'Đai cam', 'Đai xanh lá', 'Đai xanh dương', 'Kiểm tra đai đỏ', 'Đai đỏ', 'Đai nâu cấp 1',
+        'Kiểm tra đai nâu lần 2', 'Huyền đai Nhất đẳng',
+      ]);
+      expect(examTargetsAbove('Đai cam'), [
+        'Đai xanh lá', 'Đai xanh dương', 'Kiểm tra đai đỏ', 'Đai đỏ', 'Đai nâu cấp 1', 'Kiểm tra đai nâu lần 2',
+        'Huyền đai Nhất đẳng',
+      ]);
       expect(examTargetsAbove(null), kExamTargetBelts);
+      // the red check is for members below red; the second brown check is for brown belts too
+      expect(examTargetsAbove('Đai đỏ'), ['Đai nâu cấp 1', 'Kiểm tra đai nâu lần 2', 'Huyền đai Nhất đẳng']);
+      expect(examTargetsAbove('Đai nâu cấp 1'), ['Kiểm tra đai nâu lần 2', 'Huyền đai Nhất đẳng']);
       expect(examTargetsAbove('Huyền đai Nhất đẳng'), isEmpty);
+      expect(isExamCheckLevel('Kiểm tra đai đỏ'), isTrue);
+      expect(isExamCheckLevel('Đai đỏ'), isFalse);
+      expect(examLevelIndex('Huyền đai Nhất đẳng'), greaterThan(examLevelIndex('Kiểm tra đai nâu lần 2')));
     });
 
     test('athletes read legacy data and save the new form', () {

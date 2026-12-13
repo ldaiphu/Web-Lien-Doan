@@ -205,11 +205,10 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
             icon: Icons.description_outlined,
             onPressed: dirty || passed == 0
                 ? null
-                : () => showExportPreview(
+                : () => showDecisionPreview(
                       context,
-                      table: examDecisionExport(state, exam),
+                      decision: examDecision(state, exam),
                       fileName: exportFileName(['quyet dinh cong nhan ket qua', exam.name]),
-                      initial: ExportFormat.word,
                     ),
           ),
           if (canSend)
@@ -380,9 +379,9 @@ Future<void> showSendExamDecisionDialog(BuildContext context, BeltExam exam, {St
 /// Builds the recognition decision from the saved results as a PDF and sends it, marked unsigned in
 /// its title so clubs can tell it from a signed copy.
 Future<void> sendGeneratedExamDecision(AppState state, BeltExam exam, {String? clubId}) async {
-  final table = examDecisionExport(state, exam);
-  if (table.rows.isEmpty) throw const AppException('Chưa có võ sinh nào đạt, chưa tạo được quyết định.');
-  final pdf = await exportPdf(table);
+  final decision = examDecision(state, exam);
+  if (!decision.rows.any((r) => r.passed)) throw const AppException('Chưa có võ sinh nào đạt, chưa tạo được quyết định.');
+  final pdf = await decisionPdf(decision);
   await state.sendDocument(
     _decisionMeta(exam, clubId, unsigned: true),
     PickedFile(pdf, '${exportFileName(['quyet dinh cong nhan ket qua', exam.name])}.pdf', kPdfMime),

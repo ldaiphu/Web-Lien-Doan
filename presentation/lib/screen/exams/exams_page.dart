@@ -499,7 +499,9 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
                     width: 230,
                     child: AppDropdown<String>(
                       value: _targets[a.id],
-                      items: [for (final r in examTargetsAbove(a.beltRank)) (r, 'Thi lên: $r')],
+                      items: [
+                        for (final r in examTargetsAbove(a.beltRank)) (r, isExamCheckLevel(r) ? r : 'Thi lên: ${examLevelName(r)}'),
+                      ],
                       onChanged: (v) => setState(() => _targets[a.id!] = v!),
                     ),
                   ),
@@ -624,7 +626,7 @@ class _EntryFormDialogState extends State<_EntryFormDialog> {
               label: 'Thi lên *',
               value: _target,
               hint: 'Chọn cấp đai dự thi',
-              items: [for (final r in examTargetsAbove(_current)) (r, r)],
+              items: [for (final r in examTargetsAbove(_current)) (r, examLevelLabel(r))],
               validator: (v) => v == null ? 'Vui lòng chọn cấp đai dự thi.' : null,
               onChanged: (v) => setState(() => _target = v),
             ),

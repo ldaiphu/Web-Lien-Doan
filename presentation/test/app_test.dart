@@ -306,10 +306,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Nguyễn Văn An'));
     await tester.pumpAndSettle();
-    // "Thi lên" only offers the exam belts above the current one (blue → red, brown 1).
-    await tester.tap(find.text('Thi lên: Đai đỏ'));
+    // "Thi lên" only offers the exam levels above the current one: from blue the red check comes
+    // first, then red, brown 1, the second brown check and black belt.
+    await tester.tap(find.text('Kiểm tra đai đỏ'));
     await tester.pumpAndSettle();
     expect(find.text('Thi lên: Đai nâu cấp 1'), findsWidgets);
+    expect(find.text('Thi lên: Đai đen'), findsWidgets);
     expect(find.text('Thi lên: Đai vàng'), findsNothing);
     await tester.tap(find.text('Thi lên: Đai đỏ').last);
     await tester.pumpAndSettle();
@@ -887,19 +889,17 @@ void main() {
     expect(find.byKey(const ValueKey('grade-send-decision')), findsOneWidget);
     expect(tester.widget<AppButton>(find.byKey(const ValueKey('grade-publish'))).onPressed, isNotNull);
 
-    final t = examDecisionExport(state, state.examById('e1')!);
-    expect(t.portrait, isTrue);
-    expect(t.title, 'Quyết định');
-    expect(t.subtitle, 'Về việc công nhận kết quả kỳ thi thăng đai quý I/2099');
-    expect(t.rows.map((r) => r[1]), ['Trần Thị Bình', 'Nguyễn Văn An']); // Karate Center, then Quang Trung Karate
-    expect(t.rows.first[4], 'Karate Center');
-    expect(t.rows.last.sublist(5), ['Đai vàng', 'Đai đỏ', 'Thủ khoa']);
-    final article1 = t.preamble.singleWhere((p) => p.lead == 'Điều 1.').text;
-    expect(article1, contains('cho 2 võ sinh đạt yêu cầu tại kỳ thi thăng đai quý I/2099, trong đó có 1 Thủ khoa'));
-    expect(t.preamble.map((p) => p.text), contains(contains('do Liên đoàn Karate tỉnh Lâm Đồng tổ chức ngày 25/02/2099 tại Đà Lạt')));
-    expect(t.signers, ['Chủ tịch']);
-    expect(t.signerNames, ['']); // the federation's signer is not filled in: never made up
-    expect(t.toDocx(), isNotEmpty);
+    // The decision lists every candidate with a result (n3 is still pending), by level, then in the
+    // order the clubs registered.
+    final d = examDecision(state, state.examById('e1')!);
+    expect(d.rows.map((r) => r.name), ['Nguyễn Văn An', 'Trần Thị Bình']);
+    expect(d.cells(1, d.rows.last), ['2', 'Trần Thị Bình', '2011', '', 'Karate Center', 'Đai đỏ', 'Đạt', 'GCN', '']);
+    expect(d.article1, 'Công nhận kết quả kỳ thi lên đai ngày 25/2/2099 tại Đà Lạt cho 2 võ sinh '
+        'và cấp giấy chứng nhận lên đai cho 2 võ sinh.');
+    expect(d.honors.map(ExamDecision.honorText), ['Thủ khoa đai đỏ']);
+    expect(d.signerHeading, 'CHỦ TỊCH');
+    expect(d.signerName, ''); // the federation's signer is not filled in: never made up
+    expect(d.toDocx(), isNotEmpty);
 
     // The signed copy goes to every club of a federation exam, as a recognition decision.
     await state.sendDocument(
