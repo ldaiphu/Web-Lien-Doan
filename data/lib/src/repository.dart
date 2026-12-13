@@ -261,6 +261,11 @@ abstract class LienDoanRepository {
   /// Writes the new belt of passed members, issues certificates and completes the exam.
   Future<int> publishExamResults(String examId);
 
+  /// Undoes [publishExamResults]: profiles get back the belt held before the exam (unless changed
+  /// since), the exam's certificates are revoked and the exam is open for grading again.
+  /// Returns how many profiles got their belt back.
+  Future<int> unpublishExamResults(String examId);
+
   // certificates (QR)
   Future<List<Certificate>> certificates();
   Future<Certificate?> verifyCertificate(String code);
@@ -1187,6 +1192,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<int> publishExamResults(String examId) => _guard(() async {
         final n = await _db.rpc('publish_exam_results', params: {'p_exam': examId});
+        return (n as num).toInt();
+      });
+
+  @override
+  Future<int> unpublishExamResults(String examId) => _guard(() async {
+        final n = await _db.rpc('unpublish_exam_results', params: {'p_exam': examId});
         return (n as num).toInt();
       });
 

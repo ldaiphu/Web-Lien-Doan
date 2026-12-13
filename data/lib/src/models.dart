@@ -79,6 +79,33 @@ class Club {
       tournamentCode != null && tournamentCodeExpiresAt != null && tournamentCodeExpiresAt!.isAfter(DateTime.now());
 }
 
+/// What one certificate scan of a profile says: the belt, the certificate number, the date of issue,
+/// and for a belt earned elsewhere a photo of the decision recognising it (athlete-files, club folder).
+class CertificateDetail {
+  final String? belt;
+  final String? number;
+  final DateTime? date;
+  final String? decisionPath;
+
+  const CertificateDetail({this.belt, this.number, this.date, this.decisionPath});
+
+  factory CertificateDetail.fromJson(Map<String, dynamic> j) => CertificateDetail(
+        belt: normalizeBelt(_blankToNull(j['belt'] as String?)),
+        number: _blankToNull(j['no'] as String?),
+        date: _date(j['date']),
+        decisionPath: _blankToNull(j['decision'] as String?),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'belt': normalizeBelt(belt),
+        'no': _blankToNull(number),
+        'date': date == null ? null : toSqlDate(date!),
+        'decision': decisionPath,
+      };
+
+  CertificateDetail withDecision(String? path) => CertificateDetail(belt: belt, number: number, date: date, decisionPath: path);
+}
+
 class Athlete {
   final String? id;
   final String clubId;
@@ -96,6 +123,10 @@ class Athlete {
 
   /// Per certificate scan: shown in a portrait A4 frame (else landscape).
   final List<bool> certificatePortrait;
+
+  /// Per certificate scan: belt, number, date of issue and decision photo. Profiles saved before
+  /// these existed show [beltCertificateNo] / [beltCertificateDate] on the first scan.
+  final List<CertificateDetail> certificateDetails;
 
   /// Trưởng CLB: scan of the federation's decision founding the club (A4 portrait).
   final String? clubDecisionPath;
@@ -135,6 +166,7 @@ class Athlete {
     this.portraitPath,
     this.certificatePaths = const [],
     this.certificatePortrait = const [],
+    this.certificateDetails = const [],
     this.clubDecisionPath,
     this.position = MemberPosition.student,
     this.positionOther,
@@ -155,6 +187,14 @@ class Athlete {
   factory Athlete.fromJson(Map<String, dynamic> j) {
     final paths = (j['certificate_paths'] as List?)?.cast<String>() ?? const <String>[];
     final legacy = j['certificate_path'] as String?;
+    var details = [
+      for (final d in (j['certificate_details'] as List?) ?? const []) CertificateDetail.fromJson((d as Map).cast<String, dynamic>()),
+    ];
+    final certNo = j['belt_certificate_no'] as String?;
+    final certDate = _date(j['belt_certificate_date']);
+    if (details.isEmpty && (_blankToNull(certNo) != null || certDate != null)) {
+      details = [CertificateDetail(belt: normalizeBelt(j['belt_rank'] as String?), number: _blankToNull(certNo), date: certDate)];
+    }
     return Athlete(
       id: j['id'] as String,
       clubId: j['club_id'] as String,
@@ -169,6 +209,7 @@ class Athlete {
       portraitPath: j['portrait_path'] as String?,
       certificatePaths: paths.isEmpty && legacy != null ? [legacy] : paths,
       certificatePortrait: (j['certificate_portrait'] as List?)?.map((v) => v == true).toList() ?? const <bool>[],
+      certificateDetails: details,
       clubDecisionPath: j['club_decision_path'] as String?,
       position: MemberPosition.parse(j['position']),
       positionOther: j['position_other'] as String?,
@@ -199,6 +240,7 @@ class Athlete {
         'portrait_path': portraitPath,
         'certificate_paths': certificatePaths.take(3).toList(),
         'certificate_portrait': [for (var i = 0; i < certificatePaths.length && i < 3; i++) isPortraitCertificate(i)],
+        'certificate_details': [for (final d in certificateDetails.take(3)) d.toJson()],
         'club_decision_path': clubDecisionPath,
         // The legacy single image now lives in certificate_paths.
         'certificate_path': null,
@@ -223,6 +265,7 @@ class Athlete {
     String? portraitPath,
     List<String>? certificatePaths,
     List<bool>? certificatePortrait,
+    List<CertificateDetail>? certificateDetails,
     String? clubDecisionPath,
     List<String>? qualificationPaths,
     String? federationCertPath,
@@ -243,6 +286,7 @@ class Athlete {
         portraitPath: clearPortrait ? null : (portraitPath ?? this.portraitPath),
         certificatePaths: certificatePaths ?? this.certificatePaths,
         certificatePortrait: certificatePortrait ?? this.certificatePortrait,
+        certificateDetails: certificateDetails ?? this.certificateDetails,
         clubDecisionPath: clearClubDecision ? null : (clubDecisionPath ?? this.clubDecisionPath),
         position: position,
         positionOther: positionOther,
@@ -266,12 +310,21 @@ class Athlete {
   /// Certificate scan [i] goes in a portrait A4 frame.
   bool isPortraitCertificate(int i) => i < certificatePortrait.length && certificatePortrait[i];
 
+  /// What certificate scan [i] says (empty when nothing was entered).
+  CertificateDetail certificateDetail(int i) => i < certificateDetails.length ? certificateDetails[i] : const CertificateDetail();
+
   /// "Trưởng CLB", "Võ sinh" or the coach's own text for "Khác".
   String get positionLabel =>
       position == MemberPosition.other ? (_blankToNull(positionOther) ?? MemberPosition.other.label) : position.label;
 
   /// Every image of the profile (portrait, certificates, club decision).
-  List<String> get imagePaths => [?portraitPath, ...certificatePaths, ?clubDecisionPath, ?federationCertPath];
+  List<String> get imagePaths => [
+        ?portraitPath,
+        ...certificatePaths,
+        for (final d in certificateDetails) ?d.decisionPath,
+        ?clubDecisionPath,
+        ?federationCertPath,
+      ];
 
   /// Has a belt certificate (number or scanned image).
   bool get isCertified => certificatePaths.isNotEmpty || (beltCertificateNo?.trim().isNotEmpty ?? false);

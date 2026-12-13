@@ -1,7 +1,10 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/exams_page.dart' show ResultPill;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/belt.dart';
+import 'package:presentation/utils/exports.dart' show certificateLink;
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
@@ -35,11 +38,19 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   late final _positionOther = TextEditingController(text: widget.athlete?.positionOther);
   late String? _belt = normalizeBelt(widget.athlete?.beltRank);
   late MemberPosition _position = widget.athlete?.position ?? MemberPosition.student;
-  late final _certNo = TextEditingController(text: widget.athlete?.beltCertificateNo);
-  late final _certDate = TextEditingController(
-    text: widget.athlete?.beltCertificateDate == null ? '' : formatDate(widget.athlete!.beltCertificateDate),
-  );
   late String? _gender = widget.athlete?.gender;
+
+  /// What each certificate slot's paper says, and the decision recognising a belt earned elsewhere:
+  /// a saved path (String) or a new image (PickedImage).
+  late final List<String?> _slotBelt = [for (var i = 0; i < 3; i++) widget.athlete?.certificateDetail(i).belt];
+  late final List<TextEditingController> _slotNo = [
+    for (var i = 0; i < 3; i++) TextEditingController(text: widget.athlete?.certificateDetail(i).number),
+  ];
+  late final List<TextEditingController> _slotDate = [
+    for (var i = 0; i < 3; i++)
+      TextEditingController(text: widget.athlete?.certificateDetail(i).date == null ? '' : formatDate(widget.athlete!.certificateDetail(i).date)),
+  ];
+  late final List<Object?> _slotDecision = [for (var i = 0; i < 3; i++) widget.athlete?.certificateDetail(i).decisionPath];
 
   // "Giấy chứng nhận Liên đoàn": number, date of issue and a photo of the paper.
   late final _fedNo = TextEditingController(text: widget.athlete?.federationCertNo);
@@ -87,7 +98,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _year, _phone, _positionOther, _certNo, _certDate, _fedNo, _fedDate, _ethnicity, _religion, _education, _occupation, _workplace, _qualification]) {
+    for (final c in [_name, _year, _phone, _positionOther, ..._slotNo, ..._slotDate, _fedNo, _fedDate, _ethnicity, _religion, _education, _occupation, _workplace, _qualification]) {
       c.dispose();
     }
     super.dispose();
@@ -125,8 +136,18 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           phone: _phone.text,
           gender: _gender,
           beltRank: _belt,
-          beltCertificateNo: _certNo.text,
-          beltCertificateDate: parseDate(_certDate.text),
+          // the first paper's number and date also stay in the old fields, for the exports
+          beltCertificateNo: _slotNo[0].text,
+          beltCertificateDate: parseDate(_slotDate[0].text),
+          certificateDetails: [
+            for (var i = 0; i < 3; i++)
+              CertificateDetail(
+                belt: _slotBelt[i],
+                number: _slotNo[i].text,
+                date: parseDate(_slotDate[i].text),
+                decisionPath: _slotDecision[i] is String ? _slotDecision[i] as String : null,
+              ),
+          ],
           federationCertNo: _fedNo.text,
           federationCertDate: parseDate(_fedDate.text),
           position: _position,
@@ -145,6 +166,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
         portrait: _portrait,
         removePortrait: _removePortrait,
         certificates: _certificates,
+        certificateDecisions: [for (final d in _slotDecision) d is PickedImage ? d : null],
         clubDecision: _decision,
         removeClubDecision: _removeDecision,
         federationCert: _fedPhoto,
@@ -213,12 +235,64 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
             if (has) {
               _certificates.removeAt(i);
               _portraitFrames.removeAt(i);
+              _shiftDetails(i);
             }
           }),
           camera: portrait ? CameraGuide.documentPortrait : CameraGuide.document,
         ),
+        // What the paper says; the first slot keeps a number typed before any scan.
+        if (has || i == 0) ...[
+          const SizedBox(height: 10),
+          AppDropdown<String?>(
+            label: 'Cấp đai ghi trên giấy',
+            value: _slotBelt[i],
+            hint: 'Chọn cấp đai',
+            items: [(null, 'Không ghi'), for (final b in kBeltRanks) (b, b)],
+            onChanged: (v) => setState(() => _slotBelt[i] = v),
+          ),
+          const SizedBox(height: 10),
+          FormRow(children: [
+            AppTextField(label: 'Số chứng nhận', controller: _slotNo[i], maxLength: 100),
+            AppTextField(
+              label: 'Ngày cấp',
+              controller: _slotDate[i],
+              hint: 'dd/mm/yyyy',
+              validator: (v) => (v == null || v.trim().isEmpty || parseDate(v) != null) ? null : 'Ngày không hợp lệ (dd/mm/yyyy).',
+            ),
+          ]),
+        ],
+        if (has) ...[
+          const SizedBox(height: 10),
+          ImagePickField(
+            label: 'Quyết định công nhận (đai thi ở nơi khác)',
+            frameText: 'Ảnh quyết\nđịnh A4',
+            width: 90,
+            height: 128,
+            fit: BoxFit.contain,
+            picked: _slotDecision[i] is PickedImage ? _slotDecision[i] as PickedImage : null,
+            existingPath: _slotDecision[i] is String ? _slotDecision[i] as String : null,
+            onPicked: (img) => setState(() => _slotDecision[i] = img),
+            onRemove: () => setState(() => _slotDecision[i] = null),
+            camera: CameraGuide.documentPortrait,
+            note: 'Không bắt buộc. Đai thi qua web có quyết định ở mục "Cấp qua kỳ thi trên web".',
+          ),
+        ],
       ]),
     );
+  }
+
+  /// Slot [i] was removed: the papers after it move up, with what they say.
+  void _shiftDetails(int i) {
+    for (var j = i; j < 2; j++) {
+      _slotBelt[j] = _slotBelt[j + 1];
+      _slotNo[j].text = _slotNo[j + 1].text;
+      _slotDate[j].text = _slotDate[j + 1].text;
+      _slotDecision[j] = _slotDecision[j + 1];
+    }
+    _slotBelt[2] = null;
+    _slotNo[2].clear();
+    _slotDate[2].clear();
+    _slotDecision[2] = null;
   }
 
   /// "Giấy chứng nhận Liên đoàn": the federation's membership certificate (number, date of issue,
@@ -448,20 +522,12 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
               onChanged: (v) => setState(() => _belt = v),
             ),
           ]),
-          const SizedBox(height: 16),
-          FormRow(children: [
-            AppTextField(label: 'Số chứng nhận cấp đai', controller: _certNo, maxLength: 100),
-            AppTextField(
-              label: 'Ngày cấp chứng nhận',
-              controller: _certDate,
-              hint: 'dd/mm/yyyy',
-              validator: (v) => (v == null || v.trim().isEmpty || parseDate(v) != null) ? null : 'Ngày không hợp lệ (dd/mm/yyyy).',
-            ),
-          ]),
           const SizedBox(height: 18),
-          Text('Giấy chứng nhận (tối đa 3 giấy cao nhất · khung A4 ngang hoặc dọc)', style: AppTextStyle.label),
+          Text('Giấy chứng nhận cấp đai (tối đa 3 giấy cao nhất · khung A4 ngang hoặc dọc)', style: AppTextStyle.label),
+          const SizedBox(height: 4),
+          Text('Ghi số chứng nhận và ngày cấp ngay dưới từng giấy.', style: AppTextStyle.small),
           const SizedBox(height: 8),
-          Wrap(spacing: 12, runSpacing: 12, children: [
+          Wrap(spacing: 16, runSpacing: 16, children: [
             for (var i = 0; i < _certificates.length + 1 && i < 3; i++) _certificateSlot(i),
           ]),
           const SizedBox(height: 6),
@@ -544,6 +610,8 @@ class _AthleteDetailDialog extends StatelessWidget {
             _DarkChip('${a.birthYear} · ${ageFromBirthYear(a.birthYear)} tuổi'),
             if (a.gender != null) _DarkChip(a.gender!),
             if (certified) const _DarkChip('Có chứng nhận', icon: Icons.workspace_premium_rounded),
+            for (final c in issuedBeltCertificates(state, a.id))
+              if (_honorOf(state, c) case final honor?) _DarkChip('${honor.label} ${_beltOf(c)}', icon: Icons.emoji_events_rounded),
           ],
         ),
       ],
@@ -569,7 +637,6 @@ class _AthleteDetailDialog extends StatelessWidget {
             ]),
     );
 
-    final certNo = a.beltCertificateNo?.trim();
     return AppDialog(
       title: 'Hồ sơ thành viên',
       subtitle: 'Liên đoàn Karate tỉnh Lâm Đồng',
@@ -581,47 +648,8 @@ class _AthleteDetailDialog extends StatelessWidget {
           info(Icons.phone_outlined, 'Số điện thoại', a.phone ?? '—'),
           info(Icons.sports_martial_arts_rounded, 'Cấp đai', a.beltRank ?? 'Chưa cập nhật'),
         ]),
-        const SizedBox(height: 16),
-        FormRow(children: [
-          info(Icons.badge_outlined, 'Số chứng nhận cấp đai', (certNo?.isEmpty ?? true) ? '—' : certNo!),
-          info(Icons.event_outlined, 'Ngày cấp chứng nhận', formatDate(a.beltCertificateDate)),
-        ]),
         const SizedBox(height: 20),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: UIColor.surfaceSoft,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: UIColor.line),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Giấy chứng nhận', style: AppTextStyle.h3),
-            const SizedBox(height: 4),
-            Text(
-              a.certificatePaths.isEmpty
-                  ? 'Chưa tải giấy chứng nhận. Bấm “Chỉnh sửa” để chụp hoặc tải tối đa 3 giấy (A4 ngang hoặc dọc).'
-                  : 'Bấm vào ảnh để xem lớn, phóng to bằng hai ngón tay hoặc con lăn chuột.',
-              style: AppTextStyle.muted,
-            ),
-            if (a.certificatePaths.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final (i, path) in a.certificatePaths.indexed)
-                  InkWell(
-                    onTap: () => showImageViewer(context, path, 'Giấy chứng nhận ${i + 1}'),
-                    child: StorageImage(
-                      path: path,
-                      width: a.isPortraitCertificate(i) ? 120 : 170,
-                      height: a.isPortraitCertificate(i) ? 170 : 120,
-                      fit: BoxFit.contain,
-                      placeholder: 'Giấy ${i + 1}',
-                      radius: 6,
-                    ),
-                  ),
-              ]),
-            ],
-          ]),
-        ),
+        _BeltCertificates(athlete: a),
         const SizedBox(height: 12),
         Container(
           key: const ValueKey('federation-cert-view'),
@@ -632,15 +660,20 @@ class _AthleteDetailDialog extends StatelessWidget {
             border: Border.all(color: UIColor.line),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Giấy chứng nhận Liên đoàn', style: AppTextStyle.h3),
-            const SizedBox(height: 10),
-            if (!a.hasFederationCert)
-              Text('Chưa có giấy chứng nhận Liên đoàn.', style: AppTextStyle.muted)
-            else ...[
-              FormRow(children: [
-                info(Icons.badge_outlined, 'Số giấy chứng nhận', a.federationCertNo ?? '—'),
-                info(Icons.event_outlined, 'Ngày cấp', a.federationCertDate == null ? '—' : formatDate(a.federationCertDate)),
-              ]),
+            // number and date of issue on the title line, next to their paper
+            Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text('Giấy chứng nhận Liên đoàn', style: AppTextStyle.h3),
+              if (a.hasFederationCert)
+                Text(
+                  'Số ${a.federationCertNo ?? '—'} · Ngày cấp ${formatDate(a.federationCertDate)}',
+                  key: const ValueKey('federation-cert-line'),
+                  style: AppTextStyle.bodyStrong.copyWith(color: UIColor.redText),
+                ),
+            ]),
+            if (!a.hasFederationCert) ...[
+              const SizedBox(height: 6),
+              Text('Chưa có giấy chứng nhận Liên đoàn.', style: AppTextStyle.muted),
+            ] else ...[
               if (a.federationCertPath != null) ...[
                 const SizedBox(height: 10),
                 Align(
@@ -1009,4 +1042,232 @@ class _AchievementFormState extends State<_AchievementForm> {
       ],
     );
   }
+}
+
+/// Belt certificates the federation issued to [athleteId] through its exams on the site (QR), newest first.
+List<Certificate> issuedBeltCertificates(AppState state, String? athleteId) => athleteId == null
+    ? const []
+    : (state.certificates.where((c) => c.forBelt && !c.revoked && c.athleteId == athleteId).toList()
+      ..sort((a, b) => (b.eventDate ?? DateTime(0)).compareTo(a.eventDate ?? DateTime(0))));
+
+/// The exam entry behind a belt certificate, when this account can read it.
+BeltExamEntry? _entryOf(AppState state, Certificate c) => state.examEntries.where((e) => e.id == c.sourceId).firstOrNull;
+
+/// "Thủ khoa" / "Á khoa" of a belt certificate: from its exam entry, else from its line.
+ExamResult? _honorOf(AppState state, Certificate c) {
+  final r = _entryOf(state, c)?.result;
+  if (r != null) return r == ExamResult.top || r == ExamResult.runnerUp ? r : null;
+  if (c.detail.contains('Thủ khoa')) return ExamResult.top;
+  if (c.detail.contains('Á khoa')) return ExamResult.runnerUp;
+  return null;
+}
+
+/// The belt on a belt certificate's line ("Đạt Đai cam – Thủ khoa" → "Đai cam").
+String _beltOf(Certificate c) => c.detail.replaceFirst(RegExp(r'^Đạt\s+'), '').split('–').first.trim();
+
+/// "Giấy chứng nhận cấp đai": those issued through exams on the site (Thủ khoa / Á khoa, the
+/// decision, the QR page), then the scans the club uploaded, each with what its paper says.
+class _BeltCertificates extends StatelessWidget {
+  final Athlete athlete;
+
+  const _BeltCertificates({required this.athlete});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final a = athlete;
+    final issued = issuedBeltCertificates(state, a.id);
+    final scans = a.certificatePaths;
+    // a number typed before any scan (older profiles)
+    final loose = a.certificateDetail(0);
+    final hasLoose = scans.isEmpty && (loose.number != null || loose.date != null);
+    return Container(
+      key: const ValueKey('belt-certificates'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: UIColor.surfaceSoft,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: UIColor.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Giấy chứng nhận cấp đai', style: AppTextStyle.h3),
+        if (issued.isEmpty && scans.isEmpty && !hasLoose) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Chưa có giấy chứng nhận. Bấm “Chỉnh sửa” để chụp hoặc tải tối đa 3 giấy (A4 ngang hoặc dọc), kèm số và ngày cấp.',
+            style: AppTextStyle.muted,
+          ),
+        ],
+        if (issued.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('Cấp qua kỳ thi trên web', style: AppTextStyle.label),
+          for (final c in issued) _IssuedCertificate(certificate: c),
+        ],
+        if (scans.isNotEmpty || hasLoose) ...[
+          const SizedBox(height: 12),
+          Text('Giấy chứng nhận đã tải lên · bấm vào ảnh để xem lớn', style: AppTextStyle.label),
+          for (final (i, path) in scans.indexed)
+            _ScanRow(index: i, path: path, portrait: a.isPortraitCertificate(i), detail: a.certificateDetail(i)),
+          if (hasLoose) _ScanRow(index: 0, path: null, portrait: false, detail: loose),
+        ],
+      ]),
+    );
+  }
+}
+
+/// One belt certificate issued through an exam on the site.
+class _IssuedCertificate extends StatelessWidget {
+  final Certificate certificate;
+
+  const _IssuedCertificate({required this.certificate});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final c = certificate;
+    final entry = _entryOf(state, c);
+    final exam = entry == null ? null : state.examById(entry.examId);
+    final honor = _honorOf(state, c);
+    final belt = _beltOf(c);
+    final decisionNo = exam?.decisionNo?.trim() ?? '';
+    final decisions = exam == null
+        ? const <ClubDocument>[]
+        : state.documents.where((d) => d.kind == DocumentKind.examDecision && d.examId == exam.id).toList();
+    return Container(
+      key: ValueKey('issued-cert:${c.code}'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+      decoration: BoxDecoration(
+        color: UIColor.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: UIColor.lineSoft),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 4), child: BeltKnot(color: beltColor(belt), size: 20)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(belt, style: AppTextStyle.bodyStrong),
+                if (honor != null) ResultPill(honor),
+              ]),
+              const SizedBox(height: 2),
+              Text(c.eventName, style: AppTextStyle.small),
+              const SizedBox(height: 2),
+              Text(
+                [if (decisionNo.isNotEmpty) 'Quyết định số $decisionNo', 'Ngày cấp ${formatDate(c.issuedOn)}', 'Mã ${c.code}'].join(' · '),
+                style: AppTextStyle.small.copyWith(color: UIColor.textBody),
+              ),
+            ]),
+          ),
+          AppIconButton(
+            icon: Icons.qr_code_2_rounded,
+            tooltip: 'Mở trang xác nhận giấy chứng nhận (QR)',
+            onPressed: () => openUrl(certificateLink(c.code)),
+          ),
+        ]),
+        for (final d in decisions)
+          Padding(
+            padding: const EdgeInsets.only(left: 30),
+            child: _DecisionLink(
+              key: ValueKey('exam-decision:${d.id}'),
+              label: 'Quyết định công nhận kết quả thi${d.title.contains('chưa ký') ? ' (bản tự tạo, chưa ký)' : ''}',
+              onTap: () => showFilePreview(
+                context,
+                title: d.title,
+                fileName: d.fileName,
+                mimeType: d.mimeType,
+                signedUrl: () => state.documentUrl(d),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// A certificate scan with what its paper says beside it: belt, number, date of issue, decision.
+class _ScanRow extends StatelessWidget {
+  final int index;
+  final String? path;
+  final bool portrait;
+  final CertificateDetail detail;
+
+  const _ScanRow({required this.index, required this.path, required this.portrait, required this.detail});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(String label, String value) => Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Text.rich(TextSpan(children: [
+            TextSpan(text: '$label: ', style: AppTextStyle.small),
+            TextSpan(text: value, style: AppTextStyle.bodyStrong),
+          ])),
+        );
+    return Container(
+      key: ValueKey('cert-scan:$index'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: UIColor.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: UIColor.lineSoft),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (path != null) ...[
+          InkWell(
+            onTap: () => showImageViewer(context, path!, 'Giấy chứng nhận ${index + 1}'),
+            child: StorageImage(
+              path: path,
+              width: portrait ? 96 : 140,
+              height: portrait ? 136 : 99,
+              fit: BoxFit.contain,
+              placeholder: 'Giấy ${index + 1}',
+              radius: 6,
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Giấy chứng nhận ${index + 1}', style: AppTextStyle.small),
+            const SizedBox(height: 4),
+            line('Cấp đai', detail.belt ?? '—'),
+            line('Số chứng nhận', detail.number ?? '—'),
+            line('Ngày cấp', formatDate(detail.date)),
+            if (detail.decisionPath != null)
+              _DecisionLink(
+                key: ValueKey('cert-decision:$index'),
+                label: 'Quyết định công nhận',
+                onTap: () => showImageViewer(context, detail.decisionPath!, 'Quyết định công nhận – giấy ${index + 1}'),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// An underlined link to a decision: the photo of one for a belt earned elsewhere, or an exam's decision file.
+class _DecisionLink extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _DecisionLink({super.key, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.description_outlined, size: 18, color: UIColor.red),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(label, style: AppTextStyle.bodyStrong.copyWith(color: UIColor.redText, decoration: TextDecoration.underline)),
+            ),
+          ]),
+        ),
+      );
 }

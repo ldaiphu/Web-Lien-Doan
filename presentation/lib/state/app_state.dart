@@ -910,7 +910,9 @@ class AppState extends ChangeNotifier {
   /// Saves [athlete]; uploads new images first, removes replaced ones afterwards.
   /// [certificates] holds up to three slots, each an existing storage path (`String`),
   /// a new [PickedImage] or null (empty slot); null keeps the saved ones.
-  /// `athlete.certificatePortrait` gives each slot's frame (true = A4 portrait).
+  /// `athlete.certificatePortrait` gives each slot's frame (true = A4 portrait), and
+  /// `athlete.certificateDetails` what each slot's paper says; [certificateDecisions] holds a new
+  /// decision photo per slot (null keeps the detail's own path).
   /// [clubDecision] is the federation's decision founding the club (Trưởng CLB only).
   /// [federationCert] is the photo of the federation certificate ([removeFederationCert] drops it).
   Future<void> saveAthlete(
@@ -918,6 +920,7 @@ class AppState extends ChangeNotifier {
     PickedImage? portrait,
     bool removePortrait = false,
     List<Object?>? certificates,
+    List<PickedImage?> certificateDecisions = const [],
     PickedImage? clubDecision,
     bool removeClubDecision = false,
     PickedImage? federationCert,
@@ -934,8 +937,10 @@ class AppState extends ChangeNotifier {
           : (removePortrait ? null : old?.portraitPath);
       final certificatePaths = <String>[];
       final certificatePortrait = <bool>[];
+      final certificateDetails = <CertificateDetail>[];
       final slots = certificates ?? old?.certificatePaths ?? const <Object?>[];
       final flags = certificates == null ? (old?.certificatePortrait ?? const <bool>[]) : athlete.certificatePortrait;
+      final details = certificates == null ? (old?.certificateDetails ?? const <CertificateDetail>[]) : athlete.certificateDetails;
       for (final (i, c) in slots.indexed) {
         String? path;
         if (c is PickedImage) {
@@ -946,6 +951,10 @@ class AppState extends ChangeNotifier {
         if (path == null) continue;
         certificatePaths.add(path);
         certificatePortrait.add(i < flags.length && flags[i]);
+        var detail = i < details.length ? details[i] : const CertificateDetail();
+        final decision = i < certificateDecisions.length ? certificateDecisions[i] : null;
+        if (decision != null) detail = detail.withDecision((uploaded..add(await _upload(athlete.clubId, decision))).last);
+        certificateDetails.add(detail);
       }
       final head = athlete.position == MemberPosition.clubHead;
       final decisionPath = !head
@@ -972,6 +981,7 @@ class AppState extends ChangeNotifier {
         portraitPath: portraitPath,
         certificatePaths: certificatePaths.take(3).toList(),
         certificatePortrait: certificatePortrait.take(3).toList(),
+        certificateDetails: certificateDetails.take(3).toList(),
         clubDecisionPath: decisionPath,
         position: athlete.position,
         positionOther: athlete.positionOther,
@@ -993,6 +1003,8 @@ class AppState extends ChangeNotifier {
       final stale = [
         if (old?.portraitPath != null && old!.portraitPath != portraitPath) old.portraitPath!,
         ...?old?.certificatePaths.where((p) => !saved.certificatePaths.contains(p)),
+        for (final d in old?.certificateDetails ?? const <CertificateDetail>[])
+          if (d.decisionPath != null && !saved.certificateDetails.any((s) => s.decisionPath == d.decisionPath)) d.decisionPath!,
         if (old?.clubDecisionPath != null && old!.clubDecisionPath != decisionPath) old.clubDecisionPath!,
         if (old?.federationCertPath != null && old!.federationCertPath != certPath) old.federationCertPath!,
       ].where((p) => !registrations.any((r) => r.portraitPath == p) && !results.any((r) => r.portraitPath == p)).toList();
@@ -1626,6 +1638,14 @@ class AppState extends ChangeNotifier {
   /// Writes the new belt of passed members, issues QR certificates and completes the exam.
   Future<int> publishExamResults(String examId) async {
     final n = await repo.publishExamResults(examId);
+    await refresh();
+    return n;
+  }
+
+  /// Undoes [publishExamResults] (a mistaken or test update): belts back, certificates revoked,
+  /// the exam open for grading again.
+  Future<int> unpublishExamResults(String examId) async {
+    final n = await repo.unpublishExamResults(examId);
     await refresh();
     return n;
   }

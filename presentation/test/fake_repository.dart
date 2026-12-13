@@ -853,12 +853,59 @@ class FakeRepository implements LienDoanRepository {
     );
   }
 
-  /// Like the RPC: counts the passed members and completes the exam.
+  /// Like the RPC: writes the new belt of passed members, issues their certificates and completes the exam.
   @override
   Future<int> publishExamResults(String examId) async {
     final i = examList.indexWhere((e) => e.id == examId);
-    if (i >= 0) examList[i] = examList[i].copyWith(status: ExamStatus.completed);
-    return entryList.where((e) => e.examId == examId && e.result.passes).length;
+    if (i < 0) return 0;
+    final exam = examList[i];
+    examList[i] = exam.copyWith(status: ExamStatus.completed);
+    final passed = entryList.where((e) => e.examId == examId && e.result.passes).toList();
+    for (final e in passed) {
+      final a = athleteList.indexWhere((x) => x.id == e.athleteId);
+      if (a >= 0) athleteList[a] = athleteList[a].copyWith(beltRank: e.targetBelt);
+      certificateList
+        ..removeWhere((c) => c.forBelt && c.sourceId == e.id)
+        ..add(Certificate(
+          code: 'MAU${e.id!.toUpperCase().padLeft(9, '0')}',
+          forBelt: true,
+          sourceId: e.id,
+          athleteId: e.athleteId,
+          clubId: e.clubId,
+          fullName: e.fullName,
+          gender: e.gender,
+          birthYear: e.birthYear,
+          clubName: clubList.where((c) => c.id == e.clubId).firstOrNull?.name,
+          eventName: exam.name,
+          eventDate: exam.examDate,
+          detail: 'Đạt ${e.targetBelt}${switch (e.result) {
+            ExamResult.top => ' – Thủ khoa',
+            ExamResult.runnerUp => ' – Á khoa',
+            _ => '',
+          }}',
+          issuer: kFederationName,
+          issuedOn: DateTime.now(),
+        ));
+    }
+    return passed.length;
+  }
+
+  /// Like the RPC: belts back where unchanged since, certificates gone, the exam open again.
+  @override
+  Future<int> unpublishExamResults(String examId) async {
+    final i = examList.indexWhere((e) => e.id == examId);
+    if (i < 0 || examList[i].status != ExamStatus.completed) throw Exception('exam_not_completed');
+    examList[i] = examList[i].copyWith(status: ExamStatus.confirmed);
+    var n = 0;
+    for (final e in entryList.where((e) => e.examId == examId && e.result.passes)) {
+      final a = athleteList.indexWhere((x) => x.id == e.athleteId && x.beltRank == e.targetBelt);
+      if (a >= 0) {
+        athleteList[a] = Athlete.fromJson({...athleteList[a].toJson(), 'id': athleteList[a].id, 'belt_rank': e.currentBelt});
+        n++;
+      }
+      certificateList.removeWhere((c) => c.forBelt && c.sourceId == e.id);
+    }
+    return n;
   }
 
   final certificateList = <Certificate>[

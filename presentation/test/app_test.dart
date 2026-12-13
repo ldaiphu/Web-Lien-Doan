@@ -1131,7 +1131,8 @@ void main() {
     await tester.enterText(find.widgetWithText(AppTextField, 'Họ và tên *'), 'Phan Chứng Nhận');
     await tester.enterText(find.widgetWithText(AppTextField, 'Năm sinh *'), '2012');
     await tester.enterText(find.widgetWithText(AppTextField, 'Số giấy chứng nhận'), 'LĐ-0123/2026');
-    await tester.enterText(find.widgetWithText(AppTextField, 'Ngày cấp'), '05/12/2026');
+    await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('federation-cert-section')), matching: find.widgetWithText(AppTextField, 'Ngày cấp')), '05/12/2026');
     await tester.tap(_button('Lưu hồ sơ'));
     await tester.pumpAndSettle();
     var saved = repo.athleteList.firstWhere((a) => a.fullName == 'Phan Chứng Nhận');
@@ -1148,7 +1149,8 @@ void main() {
 
     showAthleteDetail(tester.element(find.byType(AppPageHeader).first), saved);
     await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byKey(const ValueKey('federation-cert-view')), matching: find.text('LĐ-0123/2026')), findsOneWidget);
+    // number and date of issue on the title line, next to the paper
+    expect(tester.widget<Text>(find.byKey(const ValueKey('federation-cert-line'))).data, 'Số LĐ-0123/2026 · Ngày cấp 05/12/2026');
   });
 
   testWidgets('club officials keep the board fields and files; the officials export picks those columns', (tester) async {

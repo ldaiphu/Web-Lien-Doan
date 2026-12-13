@@ -175,6 +175,27 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
   }
 
   /// Steps 2 to 4, which work on saved results only.
+  /// Undoes "Cập nhật thành tích vào hồ sơ" (a mistake or a test): belts back, certificates revoked,
+  /// and the window opens for grading again.
+  Future<void> _unpublish(AppState state, BeltExam exam, int passed) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Hủy cập nhật vào hồ sơ',
+      message: 'Dùng khi cập nhật nhầm hoặc thử nghiệm.\n\n'
+          '• Cấp đai của $passed võ sinh trở về như trước kỳ thi (trừ hồ sơ đã được đổi đai sau đó).\n'
+          '• $passed giấy chứng nhận có mã QR bị thu hồi.\n'
+          '• Kỳ thi mở lại để chấm; sửa xong thì cập nhật lại vào hồ sơ.',
+      confirmLabel: 'Hủy cập nhật',
+    );
+    if (!ok || !mounted) return;
+    var n = 0;
+    final done = await runWithFeedback(context, () async => n = await state.unpublishExamResults(exam.id!));
+    if (!done || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Đã hủy cập nhật: $n hồ sơ trở về cấp đai trước kỳ thi, giấy chứng nhận đã thu hồi.'),
+    ));
+  }
+
   Widget _steps(AppState state, BeltExam exam, {required int passed, required bool canEdit, required String organizer}) {
     final dirty = _draft.isNotEmpty;
     final decisions = state.documents.where((d) => d.kind == DocumentKind.examDecision && d.examId == exam.id).toList();
@@ -231,6 +252,13 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
               icon: Icons.qr_code_2_rounded,
               onPressed: () => showExamCertificates(context, exam),
             ),
+          if (exam.status == ExamStatus.completed && state.canManageExams)
+            AppOutlineButton(
+              key: const ValueKey('grade-unpublish'),
+              label: 'Hủy cập nhật vào hồ sơ',
+              icon: Icons.undo_rounded,
+              onPressed: () => _unpublish(state, exam, passed),
+            ),
         ]),
         if (dirty) ...[const SizedBox(height: 8), Text(blocked, style: AppTextStyle.small.copyWith(color: UIColor.deadlineText))]
         else if (passed == 0) ...[const SizedBox(height: 8), Text('Chưa có võ sinh nào đạt.', style: AppTextStyle.small)],
@@ -271,6 +299,9 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (!canEdit) ...[
             AppNotice(switch (exam.status) {
+              ExamStatus.completed when state.canManageExams =>
+                'Kỳ thi đã kết thúc: kết quả đã được cập nhật vào hồ sơ và cấp giấy chứng nhận. '
+                    'Nếu cập nhật nhầm, bấm "Hủy cập nhật vào hồ sơ".',
               ExamStatus.completed => 'Kỳ thi đã kết thúc: kết quả đã được cập nhật vào hồ sơ và cấp giấy chứng nhận.',
               _ when !state.canManageExams => 'Chỉ kế toán và quản trị viên chấm kết quả.',
               _ => 'Chỉ chấm được kết quả khi kỳ thi đã được xác nhận.',
