@@ -358,6 +358,35 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
     - the filled template replaces the built-in layout at step 2 "Xuất quyết định" of the grading window, and in the self-made copy that "Gửi quyết định" sends.
   - Claude puts the placeholders into the user's own form. Keeping the template needs a small migration (ask first), and the feature gets a local preview before it ships.
   - Word splits typed text into runs, so merge the runs before matching placeholders. Only .docx works: a .doc must be saved again as .docx, and a PDF can't be filled.
+- Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
+  - The user will send them later, each with a keyword: "giấy chứng nhận thăng đai" for the belt certificate, and "giấy chứng nhận thành tích" for the tournament achievement certificate. A message with either keyword picks this work up.
+  - The user's answers of 2026-12-13:
+    - the site prints only the fill-in text onto the pre-printed form, never a frame of its own;
+    - the QR code goes bottom left, with "Quét để xác nhận";
+    - the site numbers the certificates itself, continuing the federation's series ("Số (Number): <n>/2026/LĐK").
+  - The user asked whether the kế toán can move what the site prints to suit each printer. Claude proposed the design below. The user has not confirmed it yet, and said the files will come later:
+    - a "Căn chỉnh vị trí in" screen for the kế toán and masters (the chủ tịch only views);
+    - a whole-page offset in mm, plus each field dragged or nudged 0.5 mm at a time, with its own font size, over a picture of the blank form;
+    - named printer profiles kept on the server (a small migration: ask first), picked when printing, and "Khôi phục mặc định";
+    - "In trang thử" on plain paper, with crosses in the corners, to hold against a real form.
+  - Still to ask:
+    - Does the number restart at 1 each year?
+    - Is "/2026/LĐK" pre-printed?
+    - Are "Quyết định số:", "Ngày" and "Số (Number):" pre-printed?
+    - A scan of each blank form, used as the background of the calibration screen.
+    - Data gaps: profiles keep only the birth year while the form says "Sinh ngày", birthplace has no field (hometown, or "Lâm Đồng"?), and `BeltExam` has `decisionNo` but no decision date.
+  - Belt form positions, measured from a filled-in scan. The scan shows a real member, the chairman's signature and the stamp: never commit it, and never reproduce the signature or the stamp.
+    - Positions are in mm from the top left of A4 portrait, as x / y, where y is the line the text sits on:
+      - name 86.5 / 122.4, in a script font at 26 pt;
+      - birth 77 / 134.2, birthplace 126.5 / 134.2;
+      - unit 61 / 145.8, with a spare line at 157.5;
+      - exam date 153 / 168.8, venue 37.6 / 180.5;
+      - belt 106.4 / 192.4, honour ("Danh hiệu: Thủ khoa") 21.5 / 204;
+      - "Lâm Đồng, ngày … tháng … năm …" on 215, with day at 134.5, month at 153.5 and year at 177.5;
+      - decision number 39 / 268.4, decision date 27.2 / 273;
+      - certificate number right-aligned to end at 56.5 on 277.6, just before "/2026/LĐK";
+      - QR of 22 mm, top left at 21 / 236.
+    - The user saw a local sample of 5 demo certificates on 2026-12-13, as a print-only PDF and a preview over a faintly drawn form. Build the real feature with a local preview first, as always.
 - **Queued after that, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"). Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
   2. One full guide video for the federation's users, made with the apps on the Windows machine (`presentation/tool/guide_video/`). Tell the user which apps to download if they would make the video better ("cần ứng dụng nào để tối ưu video thì báo để tôi tải về"), for example a Vietnamese voice for narration.
