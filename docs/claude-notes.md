@@ -402,6 +402,14 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - Rights stay as the old RLS set them: kế toán, tổng thư ký and masters add and change copies (`canEditHeadPaperCopies`, SQL `head_records`); the chủ tịch only views (`view_head_records`). Clubs never see them.
   - Shown by `HeadPaperCompare` (`widgets/head_paper_copy.dart`): each paper side by side, "Gửi" (the head's) and "Lưu" (the federation's), plus the note and the time of the last change. It sits in the head tile of "Trưởng CLB & CLB" and on the profile card of "Xác thực Trưởng CLB".
   - "Tải bản liên đoàn lưu" / "Sửa bản liên đoàn lưu" (key `head-copy:<userId>`) opens a dialog that shows each paper the head sent next to the field for the kept copy ("Gỡ" removes one), and a note of up to 500 characters. Saving deletes files no longer used; a refused save deletes the files just uploaded.
+- 2026-12-13: "Đăng ký theo bảng", suggestion 9 of the user review. The user saw the local preview `presentation/test/preview_registration_grid.dart`, which starts signed in as the demo coach on "Giải đấu" (port 5604), and approved it ("ok"). No migration.
+  - Asked to "do whatever is most reasonable", Claude chose a list rather than a true athletes × categories matrix. Each person fits only a few categories, so a matrix would be mostly empty cells and scroll sideways on phones.
+  - The button (key `registration-grid`) sits next to "Vận động viên | Cán bộ đơn vị" for anyone who may change the selected tournament's registrations. It opens `RegistrationGridDialog` (`screen/tournaments/registration_grid.dart`).
+  - One row per profile of the club: students first, then officials, then athletes lent for this tournament. A row shows only the individual categories that fit the gender and age (`fitsGender`, `fitsAge`, with "· vượt tuổi"). Team categories stay with the form, which builds the teams.
+  - Entries made before show as a fixed green pill (`grid-done:<id>:<category>`); they are removed in the list below the form.
+  - Rows that cannot be entered go to the bottom under "Chưa đăng ký được (n)", with the reason: no gender in the profile, lent to another club for this tournament, or no fitting category.
+  - "Xem theo nội dung" shows one category at a time, with "Chọn tất cả n người" (`grid-all`).
+  - "Đăng ký n lượt" (`grid-save`) sends everything through `saveRegistrations`, using each profile's name, year, gender and portrait. On an error the entries already saved drop out of the ticks.
 
 ## In progress
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
@@ -460,10 +468,10 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
-  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 of item 1 are live, the bigger changes (9, 10, 13 first) are not built yet, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
+  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestion 9 of item 1 are live, 10 and 13 come next, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
-     - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13 (History). Next is 9, after a local preview as always.
+     - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13, then 9 ("Đăng ký theo bảng") the same day (History). Next is 10, then 13, each after a local preview as always.
      - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
        2. The club bar shows the login as `<username>@karatelamdong.test`: show the username only.
@@ -474,7 +482,7 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
        7. The three stat cards of "Hồ sơ thành viên" stack on phones: make them compact.
        8. Hide "Quản trị viên" from visitors.
      - Bigger changes:
-       9. A registration grid (athletes × categories).
+       9. A registration grid (athletes × categories). Done: "Đăng ký theo bảng".
        10. A "Việc cần xử lý" panel on the admin page.
        11. Wrap the 9 admin tabs instead of scrolling them sideways.
        12. Tournament admin: the list first, and a "Tạo giải đấu" form in steps.

@@ -4,6 +4,7 @@ import 'package:presentation/screen/overview/guide_videos_section.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
+import 'package:presentation/screen/tournaments/registration_grid.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/unit_name.dart';
 import 'package:presentation/state/app_state.dart';
@@ -545,9 +546,8 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
             ),
             if (_editingId == null && canChange) ...[
               const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: SegmentedButton<bool>(
+              Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                SegmentedButton<bool>(
                   segments: [
                     ButtonSegment(
                       value: false,
@@ -566,7 +566,15 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
                     setState(() => _coach = v.first);
                   },
                 ),
-              ),
+                // many athletes and categories at once, from the club's profiles
+                if (selected != null && state.activeClubId != null)
+                  AppOutlineButton(
+                    key: const ValueKey('registration-grid'),
+                    label: 'Đăng ký theo bảng',
+                    icon: Icons.grid_on_rounded,
+                    onPressed: () => showRegistrationGrid(context, selected, state.activeClubId!),
+                  ),
+              ]),
             ],
             const SizedBox(height: 20),
             AppDropdown<String>(

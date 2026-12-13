@@ -1688,6 +1688,69 @@ void main() {
     expect(_categoryChoices(tester), ['Kumite cá nhân nữ']);
   });
 
+  testWidgets('"Đăng ký theo bảng" enters several athletes in several categories at once', (tester) async {
+    final repo = FakeRepository();
+    repo.tournamentList[0] = Tournament(
+      id: 't1',
+      name: 'Giải vô địch các CLB năm 2099',
+      startDate: DateTime(2099, 3, 12),
+      days: 2,
+      categories: const ['Kata cá nhân nam', 'Kumite cá nhân nữ', 'Kata cá nhân', 'Kata đồng đội nam'],
+      categoryGenders: const {'Kata cá nhân nam': 'Nam', 'Kumite cá nhân nữ': 'Nữ'},
+      categoryKinds: const {'Kata đồng đội nam': CategoryKind.team4},
+    );
+    repo.athleteList.add(const Athlete(id: 'a4', clubId: 'c1', fullName: 'Hồ Chưa Ghi', birthYear: 2011));
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    // Bình is already entered in the open kata
+    await state.saveRegistrations([
+      (const Registration(tournamentId: 't1', clubId: 'c1', athleteId: 'a2', fullName: 'Trần Thị Bình', birthYear: 2012, gender: 'Nữ', category: 'Kata cá nhân'), null),
+    ]);
+    await tester.pumpAndSettle();
+
+    final open = find.byKey(const ValueKey('registration-grid'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is AppDialog && w.title == 'Đăng ký theo bảng'), findsOneWidget);
+    Finder cell(String id, String c) => find.byKey(ValueKey('grid:$id:$c'));
+    // each person only gets the individual categories that fit; team categories stay with the form
+    expect(cell('a1', 'Kata cá nhân nam'), findsOneWidget);
+    expect(cell('a1', 'Kumite cá nhân nữ'), findsNothing);
+    expect(cell('a2', 'Kumite cá nhân nữ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('grid-done:a2:Kata cá nhân')), findsOneWidget); // entered before: fixed
+    expect(cell('a2', 'Kata cá nhân'), findsNothing);
+    expect(find.byKey(const ValueKey('grid:a1:Kata đồng đội nam')), findsNothing);
+    expect(find.text('Hồ sơ chưa ghi giới tính: cập nhật hồ sơ để đăng ký.'), findsOneWidget);
+
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(cell('a1', 'Kata cá nhân nam'));
+    await tap(cell('a2', 'Kumite cá nhân nữ'));
+    // one category at a time, with "Chọn tất cả" for the ones still open in it
+    await _pick(tester, find.ancestor(of: find.text('Xem theo nội dung'), matching: find.byType(AppDropdown<String?>)), 'Kata cá nhân');
+    expect(find.byKey(const ValueKey('grid-row:a3')), findsNothing); // another club
+    expect(find.text('Chọn tất cả 1 người'), findsOneWidget); // An; Bình is entered, the third has no gender
+    await tap(find.byKey(const ValueKey('grid-all')));
+    expect(find.text('Đăng ký 3 lượt'), findsOneWidget);
+    await tap(find.byKey(const ValueKey('grid-save')));
+
+    expect(find.byType(AppDialog), findsNothing);
+    expect(find.text('Đã đăng ký 3 lượt cho 2 vận động viên.'), findsOneWidget);
+    final entries = {for (final r in repo.registrationList.where((r) => r.tournamentId == 't1')) '${r.fullName}|${r.category}'};
+    expect(entries, {
+      'Trần Thị Bình|Kata cá nhân',
+      'Nguyễn Văn An|Kata cá nhân nam',
+      'Nguyễn Văn An|Kata cá nhân',
+      'Trần Thị Bình|Kumite cá nhân nữ',
+    });
+  });
+
   testWidgets('athletes of the next younger age group may register one group up', (tester) async {
     final repo = FakeRepository();
     repo.tournamentList[0] = Tournament(
