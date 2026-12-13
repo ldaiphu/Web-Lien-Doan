@@ -11,6 +11,9 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - Serve it with `cd presentation && flutter run -d web-server --web-port <port> -t test/preview_<topic>.dart` and send the user the address and the demo logins. Port 5600 belongs to the other session.
   - Stopping the background task leaves the `flutter_tools` process holding the port: stop that process too.
 - When a usage limit stops the work, pick it up as soon as the session goes on after the reset, without asking again for what was already decided. Steps that need the user's go-ahead (applying migrations, other DDL) still wait for it.
+- At 97% of the 5-hour session usage, pause and wait for the user to say whether to go on ("luôn ghi nhớ chạy session tới 97% là tạm ngưng chờ tôi ra lệnh tiếp tục hay không", 2026-12-13). Overage is off for the account, so at 100% the work just stops.
+  - In the VS Code extension Claude can't see the percentage. A test status line never ran there, the transcript records the limit only once a request is refused, and hooks get no usage data. So stop at once on any usage warning, and on long tasks report after each step so the user can stop the work.
+  - The terminal CLI gives its status line `rate_limits.five_hour.used_percentage`. There, a status line that saves it and a PreToolUse hook that asks before tools at ≥ 97% could enforce the stop, if the user wants it.
 - Product decisions:
   - visitors land on Trang chủ; login is asked only where profiles or data are viewed;
   - member portraits can be taken with the camera.
