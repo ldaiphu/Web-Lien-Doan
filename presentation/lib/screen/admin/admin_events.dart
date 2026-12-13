@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/screen/admin/tournament_accounts.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart';
+import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
@@ -198,8 +199,8 @@ class _ExamsAdminState extends State<ExamsAdmin> {
         const AppSectionHeader(
           title: 'Xác nhận kỳ thi thăng đai',
           note: 'Câu lạc bộ mở kỳ thi, lập danh sách và gửi đơn có chữ ký. Liên đoàn xác nhận kỳ thi và chọn ngày kết thúc gửi '
-              'file kết quả; sau khi chấm kết quả, bấm "Cập nhật thành tích vào hồ sơ" để ghi cấp đai mới và xuất danh sách '
-              'giấy chứng nhận có mã QR.',
+              'file kết quả. Sau kỳ thi, câu lạc bộ gửi file kết quả; bấm "Chấm kết quả" để chọn kết quả từng võ sinh, lưu, '
+              'xuất quyết định công nhận kết quả, gửi bản đã ký cho đơn vị tổ chức và cập nhật thành tích vào hồ sơ.',
         ),
         const SizedBox(height: 14),
         SingleChildScrollView(
@@ -296,12 +297,20 @@ class _ExamsAdminState extends State<ExamsAdmin> {
               AppButton(label: 'Xác nhận kỳ thi', icon: Icons.verified_outlined, onPressed: () => showConfirmExamDialog(context, e)),
             if (state.canManageExams && e.status == ExamStatus.proposed)
               AppOutlineButton(label: 'Không duyệt', compact: true, danger: true, onPressed: () => rejectExam(context, e)),
-            AppOutlineButton(
-              label: e.status == ExamStatus.confirmed && state.canManageExams ? 'Chấm kết quả' : 'Danh sách',
-              icon: Icons.fact_check_outlined,
-              compact: true,
-              onPressed: () => state.openExam(e.id!),
-            ),
+            if (e.status == ExamStatus.confirmed && state.canManageExams)
+              AppButton(
+                key: ValueKey('exam-grade:${e.id}'),
+                label: 'Chấm kết quả',
+                icon: Icons.fact_check_outlined,
+                onPressed: () => showExamGradingDialog(context, e),
+              )
+            else
+              AppOutlineButton(
+                label: 'Danh sách',
+                icon: Icons.fact_check_outlined,
+                compact: true,
+                onPressed: () => state.openExam(e.id!),
+              ),
             if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed)
               AppOutlineButton(
                 label: 'Lệ phí thăng đai',
@@ -316,13 +325,6 @@ class _ExamsAdminState extends State<ExamsAdmin> {
                 compact: true,
                 onPressed: () => showConfirmExamDialog(context, e),
               ),
-              if (passed > 0)
-                AppOutlineButton(
-                  label: 'Cập nhật thành tích vào hồ sơ',
-                  icon: Icons.upgrade_rounded,
-                  compact: true,
-                  onPressed: () => publishExamAndExport(context, e),
-                ),
             ],
             if (e.status == ExamStatus.completed)
               AppOutlineButton(

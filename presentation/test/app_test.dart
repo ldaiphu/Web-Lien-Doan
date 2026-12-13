@@ -9,6 +9,7 @@ import 'package:presentation/screen/admin/tournament_admin.dart' show Tournament
 import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthleteDetail;
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/management_page.dart' show attendanceLook;
+import 'package:presentation/screen/exams/exam_grading.dart' show sendGeneratedExamDecision;
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/screen/overview/board_export.dart';
 import 'package:presentation/screen/profile/own_profile.dart';
@@ -821,9 +822,112 @@ void main() {
     expect(repo.entryList.singleWhere((e) => e.id == 'n1').result, ExamResult.top);
     expect(find.textContaining('2 thí sinh · 2 đạt (1 thủ khoa, 1 á khoa)'), findsOneWidget);
     expect(find.text('Thủ khoa'), findsOneWidget);
-    expect(_button('Cập nhật thành tích vào hồ sơ'), findsWidgets);
+    expect(_button('Chấm kết quả'), findsWidgets);
     final certificates = examCertificatesExport(state, state.examById('e1')!);
     expect(certificates.rows.map((r) => r[5]), unorderedEquals(['Thủ khoa', 'Á khoa']));
+  });
+
+  testWidgets('"Chấm kết quả" marks a draft, saves it at once, then builds the recognition decision and sends the signed copy',
+      (tester) async {
+    final repo = FakeRepository()
+      ..entryList.addAll(const [
+        BeltExamEntry(id: 'n1', examId: 'e1', clubId: 'c1', fullName: 'Nguyễn Văn An', birthYear: 2010, currentBelt: 'Đai vàng', targetBelt: 'Đai đỏ'),
+        BeltExamEntry(id: 'n2', examId: 'e1', clubId: 'c2', fullName: 'Trần Thị Bình', birthYear: 2011, targetBelt: 'Đai đỏ'),
+        BeltExamEntry(id: 'n3', examId: 'e1', clubId: 'c2', fullName: 'Lê Văn Cường', birthYear: 2012, targetBelt: 'Đai vàng'),
+      ])
+      ..documentList.add(const ClubDocument(
+        id: 'f1',
+        clubId: 'c2',
+        toFederation: true,
+        kind: DocumentKind.examResult,
+        examId: 'e1',
+        title: 'Kết quả thi thăng đai – Karate Center',
+        filePath: 'documents/ket-qua.pdf',
+        fileName: 'ket-qua.pdf',
+      ));
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Quản trị viên');
+    final tab = find.descendant(of: find.byType(AdminPage), matching: find.text('Thi thăng đai'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('exam-grade:e1')));
+    await tester.tap(find.byKey(const ValueKey('exam-grade:e1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chấm kết quả thi đai'), findsOneWidget);
+    expect(find.text('Kết quả thi thăng đai – Karate Center'), findsOneWidget);
+    expect(find.byKey(const ValueKey('grade-club')), findsOneWidget); // two clubs
+
+    // Picks stay a draft until saved; the steps after marking wait for it.
+    await tester.tap(find.byKey(const ValueKey('grade:n1:top')));
+    await tester.ensureVisible(find.byKey(const ValueKey('grade:n3:failed')));
+    await tester.tap(find.byKey(const ValueKey('grade:n3:failed')));
+    await tester.pumpAndSettle();
+    expect(repo.entryList.every((e) => e.result == ExamResult.pending), isTrue);
+    expect(find.text('chưa lưu'), findsNWidgets(2));
+    expect(tester.widget<AppOutlineButton>(find.byKey(const ValueKey('grade-export-decision'))).onPressed, isNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('grade-all-passed')));
+    await tester.tap(find.byKey(const ValueKey('grade-all-passed')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lưu 3 kết quả'), findsOneWidget);
+    // Picking the chosen result again takes it back.
+    await tester.ensureVisible(find.byKey(const ValueKey('grade:n3:failed')));
+    await tester.tap(find.byKey(const ValueKey('grade:n3:failed')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lưu 2 kết quả'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('grade-save')));
+    await tester.pumpAndSettle();
+    ExamResult resultOf(String id) => repo.entryList.singleWhere((e) => e.id == id).result;
+    expect([resultOf('n1'), resultOf('n2'), resultOf('n3')], [ExamResult.top, ExamResult.passed, ExamResult.pending]);
+    expect(find.text('chưa lưu'), findsNothing);
+    expect(tester.widget<AppOutlineButton>(find.byKey(const ValueKey('grade-export-decision'))).onPressed, isNotNull);
+    expect(find.byKey(const ValueKey('grade-send-decision')), findsOneWidget);
+    expect(tester.widget<AppButton>(find.byKey(const ValueKey('grade-publish'))).onPressed, isNotNull);
+
+    final t = examDecisionExport(state, state.examById('e1')!);
+    expect(t.portrait, isTrue);
+    expect(t.title, 'Quyết định');
+    expect(t.subtitle, 'Về việc công nhận kết quả kỳ thi thăng đai quý I/2099');
+    expect(t.rows.map((r) => r[1]), ['Trần Thị Bình', 'Nguyễn Văn An']); // Karate Center, then Quang Trung Karate
+    expect(t.rows.first[4], 'Karate Center');
+    expect(t.rows.last.sublist(5), ['Đai vàng', 'Đai đỏ', 'Thủ khoa']);
+    final article1 = t.preamble.singleWhere((p) => p.lead == 'Điều 1.').text;
+    expect(article1, contains('cho 2 võ sinh đạt yêu cầu tại kỳ thi thăng đai quý I/2099, trong đó có 1 Thủ khoa'));
+    expect(t.preamble.map((p) => p.text), contains(contains('do Liên đoàn Karate tỉnh Lâm Đồng tổ chức ngày 25/02/2099 tại Đà Lạt')));
+    expect(t.signers, ['Chủ tịch']);
+    expect(t.signerNames, ['']); // the federation's signer is not filled in: never made up
+    expect(t.toDocx(), isNotEmpty);
+
+    // The signed copy goes to every club of a federation exam, as a recognition decision.
+    await state.sendDocument(
+      const ClubDocument(toFederation: false, kind: DocumentKind.examDecision, examId: 'e1', title: 'Quyết định công nhận', fileName: ''),
+      PickedFile(Uint8List.fromList([1, 2, 3]), 'qd-da-ky.pdf', 'application/pdf'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('qd-da-ky.pdf'), findsOneWidget);
+
+    // "3. Gửi quyết định" asks which copy: the signed one (picked file) or the one the site builds.
+    await tester.ensureVisible(find.byKey(const ValueKey('grade-send-decision')));
+    await tester.tap(find.byKey(const ValueKey('grade-send-decision')));
+    await tester.pumpAndSettle();
+    expect(find.text('Gửi quyết định công nhận kết quả'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Chọn file và gửi'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('decision-copy:generated')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppButton, 'Gửi file tự tạo'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => sendGeneratedExamDecision(state, state.examById('e1')!));
+    await tester.pumpAndSettle();
+    final generated = repo.documentList.firstWhere((d) => d.title.contains('bản tự tạo, chưa ký'));
+    expect(generated.kind, DocumentKind.examDecision);
+    expect(generated.clubId, isNull);
+    expect(generated.fileName, 'quyet_dinh_cong_nhan_ket_qua_ky_thi_thang_dai_quy_i_2099.pdf');
+    expect(generated.mimeType, kPdfMime);
+    expect(generated.sizeBytes, greaterThan(5000));
   });
 
   testWidgets('the exam papers come in the club order: application, decision to hold, results, recognition', (tester) async {

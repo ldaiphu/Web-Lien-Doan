@@ -61,6 +61,18 @@ String groupThousands(int n) {
   return b.toString();
 }
 
+/// A paragraph of running text in a printed document, such as the grounds and articles of a decision.
+class ExportParagraph {
+  final String text;
+
+  /// Bold words before [text], e.g. "Điều 1.".
+  final String? lead;
+  final bool bold;
+  final bool center;
+
+  const ExportParagraph(this.text, {this.lead, this.bold = false, this.center = false});
+}
+
 /// One printable list: header lines, a table and optional signature boxes.
 class ExportTable {
   /// Upper-left line(s) of the Vietnamese administrative header, e.g. the federation and club.
@@ -94,6 +106,29 @@ class ExportTable {
   /// e.g. a club over the rows of its officials.
   final Set<int> mergeColumns;
 
+  /// Plain line under the issuer, e.g. the decision number "Số: ……/QĐ".
+  final String? issuerNote;
+
+  /// The place and date go under the national motto instead of above the signatures.
+  final bool headerDate;
+
+  /// Running text between the title and the table, and between the table and the signatures
+  /// (Word, PDF and the page preview; the Excel sheet keeps only the table).
+  final List<ExportParagraph> preamble;
+  final List<ExportParagraph> closing;
+
+  /// Names printed under the signature space, one per entry of [signers] (empty = none).
+  final List<String> signerNames;
+
+  /// Line under each signer's title.
+  final String signNote;
+
+  /// "Nơi nhận:" lines printed at the left of the signatures, as on an official decision.
+  final List<String> recipients;
+
+  /// A4 portrait instead of landscape (Word, PDF and the page preview).
+  final bool portrait;
+
   ExportTable({
     this.issuer = const [kFederationName],
     required this.title,
@@ -108,7 +143,20 @@ class ExportTable {
     this.summary,
     DateTime? createdAt,
     this.mergeColumns = const {},
+    this.issuerNote,
+    this.headerDate = false,
+    this.preamble = const [],
+    this.closing = const [],
+    this.signerNames = const [],
+    this.signNote = '(Ký, ghi rõ họ tên)',
+    this.recipients = const [],
+    this.portrait = false,
   }) : createdAt = createdAt ?? DateTime.now();
+
+  /// "Lâm Đồng, ngày ..... tháng ..... năm 2026", left for the signer to fill in.
+  String get placeDate => 'Lâm Đồng, ngày ..... tháng ..... năm ${createdAt.year}';
+
+  String signerName(int i) => i < signerNames.length ? signerNames[i].trim() : '';
 
   /// Rows the cell at [row] / [col] spans: above 1 it starts a merged run, 0 means the run above
   /// covers it, 1 is a plain cell.
@@ -230,8 +278,14 @@ class ExportTable {
           'h1{font-size:15pt;text-align:center;margin:14px 0 2px}.sub{text-align:center;font-style:italic;margin-bottom:10px}'
           'table.l{width:100%;border-collapse:collapse;table-layout:fixed}table.l td,table.l th{border:1px solid #000;padding:3px 5px;font-size:11pt;vertical-align:middle;word-wrap:break-word}'
           'table.l th{background:#e8eeeb}.ce{text-align:center}.sg{display:flex;justify-content:space-around;text-align:center;margin-top:16px}'
-          '.sg div{min-height:110px}.i{font-style:italic}.b{font-weight:bold}.r{text-align:right}'
-          '@page{size:A4 landscape;margin:0}@media print{body{background:#fff}.page{box-shadow:none;margin:0;width:auto}}');
+          '.sg div{min-height:110px;flex:1}.i{font-style:italic}.b{font-weight:bold}.r{text-align:right}'
+          '.pa{text-align:justify;text-indent:10mm;margin:0 0 5px;font-size:13pt}.pa.ce{text-indent:0;text-align:center}'
+          '.rc{text-align:left!important;font-size:11pt}.nm{margin-top:70px;font-weight:bold}.note{margin-top:8px}'
+          '@page{size:A4 ${portrait ? 'portrait' : 'landscape'};margin:0}@media print{body{background:#fff}.page{box-shadow:none;margin:0;width:auto}}');
+      if (portrait) {
+        b.write('.page{width:160mm;min-height:257mm;padding:20mm 20mm 20mm 30mm}'
+            '.hd div:first-child{width:40%}.hd div:last-child{width:60%;white-space:nowrap}');
+      }
     }
     b.write('</style></head><body>');
     if (sheet) {
@@ -278,9 +332,17 @@ class ExportTable {
       for (var i = 0; i < issuer.length; i++) {
         b.write(i == issuer.length - 1 ? '<b>${esc(issuer[i])}</b><br>' : '${esc(issuer[i])}<br>');
       }
-      b.write('</div><div><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b class="u">Độc lập – Tự do – Hạnh phúc</b></div></div>');
+      if (issuerNote case final note? when note.isNotEmpty) b.write('<div class="note">${esc(note)}</div>');
+      b.write('</div><div><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b class="u">Độc lập – Tự do – Hạnh phúc</b>');
+      if (headerDate) b.write('<div class="note i">${esc(placeDate)}</div>');
+      b.write('</div></div>');
+      String para(ExportParagraph p) => '<p class="pa${p.center ? ' ce' : ''}${p.bold ? ' b' : ''}">'
+          '${p.lead == null || p.lead!.isEmpty ? '' : '<b>${esc(p.lead)}</b> '}${esc(p.text)}</p>';
       b.write('<h1>${esc(title.toUpperCase())}</h1>');
-      if (subtitle != null && subtitle!.isNotEmpty) b.write('<div class="sub">${esc(subtitle)}</div>');
+      if (subtitle != null && subtitle!.isNotEmpty) b.write('<div class="sub${headerDate ? ' b' : ''}">${esc(subtitle)}</div>');
+      for (final p in preamble) {
+        b.write(para(p));
+      }
       final total = columns.fold<double>(0, (s, c) => s + c.width);
       b.write('<table class="l"><colgroup>');
       for (final c in columns) {
@@ -312,12 +374,21 @@ class ExportTable {
         }
         b.write('</tr>');
       }
-      b.write('</tbody></table><div class="i">${esc(totalLine)}</div>');
+      b.write('</tbody></table>');
+      if (totalLine.isNotEmpty) b.write('<div class="i">${esc(totalLine)}</div>');
+      if (closing.isNotEmpty) b.write('<div style="height:6px"></div>');
+      for (final p in closing) {
+        b.write(para(p));
+      }
       if (signers.isNotEmpty) {
         b.write('<div class="sg">');
+        if (recipients.isNotEmpty) {
+          b.write('<div class="rc"><b class="i">Nơi nhận:</b>${[for (final r in recipients) '<br>${esc(r)}'].join()}</div>');
+        }
         for (var i = 0; i < signers.length; i++) {
-          final date = i == signers.length - 1 ? '<span class="i">Lâm Đồng, ngày ..... tháng ..... năm ${createdAt.year}</span>' : '&nbsp;';
-          b.write('<div>$date<br><b>${esc(signers[i].toUpperCase())}</b><br><span class="i">(Ký, ghi rõ họ tên)</span></div>');
+          final date = headerDate ? '' : (i == signers.length - 1 ? '<span class="i">${esc(placeDate)}</span><br>' : '&nbsp;<br>');
+          final name = signerName(i).isEmpty ? '' : '<div class="nm">${esc(signerName(i))}</div>';
+          b.write('<div>$date<b>${esc(signers[i].toUpperCase())}</b><br><span class="i">${esc(signNote)}</span>$name</div>');
         }
         b.write('</div>');
       }
@@ -433,31 +504,43 @@ class ExportTable {
 
   // ---------------------------------------------------------------- docx
 
-  /// Usable width of a landscape A4 page with 1.6 cm side margins, in twips.
-  static const _pageWidth = 16838 - 2 * 900;
+  /// Page margins in twips: 1.6 cm at the sides of a landscape page; 3 cm left and 2 cm right
+  /// on a portrait one, as for official papers.
+  int get _marginLeft => portrait ? 1701 : 900;
+  int get _marginRight => portrait ? 1134 : 900;
+
+  /// Usable width of the A4 page, in twips.
+  int get _pageWidth => (portrait ? 11906 : 16838) - _marginLeft - _marginRight;
 
   String _document([Map<int, String> qrRuns = const {}]) {
     final columns = printedColumns;
+    final pageWidth = _pageWidth;
     final b = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
       ..write('<w:document xmlns:w="$_wNs" xmlns:r="$_odRel" xmlns:wp="$_wpNs"><w:body>');
 
     // Administrative header: issuer on the left, national motto on the right.
-    b.write(_layoutTable([
+    b.write(_layoutTable(pageWidth, [
       [
         for (var i = 0; i < issuer.length; i++) _p(issuer[i], bold: i == issuer.length - 1, center: true, size: 24),
+        if (issuerNote case final note? when note.isNotEmpty) ...[_p('', size: 12), _p(note, center: true, size: 24)],
       ].join(),
       _p('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', bold: true, center: true, size: 24) +
-          _p('Độc lập – Tự do – Hạnh phúc', bold: true, center: true, size: 26, underline: true),
-    ]));
+          _p('Độc lập – Tự do – Hạnh phúc', bold: true, center: true, size: 26, underline: true) +
+          (headerDate ? _p('', size: 12) + _p(placeDate, italic: true, center: true, size: 24) : ''),
+    ], weights: portrait ? const [2, 3] : null));
     b.write(_p('', size: 12));
     b.write(_p(title.toUpperCase(), bold: true, center: true, size: 30));
-    if (subtitle != null && subtitle!.isNotEmpty) b.write(_p(subtitle!, italic: true, center: true, size: 24));
+    if (subtitle != null && subtitle!.isNotEmpty) b.write(_p(subtitle!, italic: !headerDate, bold: headerDate, center: true, size: 26));
     b.write(_p('', size: 12));
+    for (final p in preamble) {
+      b.write(_para(p));
+    }
+    if (preamble.isNotEmpty) b.write(_p('', size: 8));
 
     final total = columns.fold<double>(0, (s, c) => s + c.width);
-    final widths = [for (final c in columns) (c.width / total * _pageWidth).round()];
-    b.write('<w:tbl><w:tblPr><w:tblW w:w="$_pageWidth" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>');
+    final widths = [for (final c in columns) (c.width / total * pageWidth).round()];
+    b.write('<w:tbl><w:tblPr><w:tblW w:w="$pageWidth" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>');
     for (final side in ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']) {
       b.write('<w:$side w:val="single" w:sz="4" w:space="0" w:color="auto"/>');
     }
@@ -497,40 +580,59 @@ class ExportTable {
       b.write('</w:tr>');
     }
     b.write('</w:tbl>');
-    b.write(_p(totalLine, italic: true, size: 22));
+    if (totalLine.isNotEmpty) b.write(_p(totalLine, italic: true, size: 22));
+    if (closing.isNotEmpty) b.write(_p('', size: 8));
+    for (final p in closing) {
+      b.write(_para(p));
+    }
 
     if (signers.isNotEmpty) {
       b.write(_p('', size: 12));
-      final date = 'Lâm Đồng, ngày ..... tháng ..... năm ${createdAt.year}';
-      b.write(_layoutTable([
+      b.write(_layoutTable(pageWidth, [
+        if (recipients.isNotEmpty)
+          _p('Nơi nhận:', bold: true, italic: true, size: 22) + [for (final r in recipients) _p(r, size: 20)].join(),
         for (var i = 0; i < signers.length; i++)
-          (i == signers.length - 1 ? _p(date, italic: true, center: true, size: 24) : _p('', size: 24)) +
+          (headerDate ? '' : (i == signers.length - 1 ? _p(placeDate, italic: true, center: true, size: 24) : _p('', size: 24))) +
               _p(signers[i].toUpperCase(), bold: true, center: true, size: 24) +
-              _p('(Ký, ghi rõ họ tên)', italic: true, center: true, size: 22),
+              _p(signNote, italic: true, center: true, size: 22) +
+              (signerName(i).isEmpty ? '' : _p('', size: 24) * 4 + _p(signerName(i), bold: true, center: true, size: 26)),
       ]));
     }
 
-    b.write('<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
-        '<w:pgMar w:top="1000" w:right="900" w:bottom="1000" w:left="900" w:header="500" w:footer="500" w:gutter="0"/>'
+    final (pw, ph) = portrait ? (11906, 16838) : (16838, 11906);
+    b.write('<w:sectPr><w:pgSz w:w="$pw" w:h="$ph"${portrait ? '' : ' w:orient="landscape"'}/>'
+        '<w:pgMar w:top="1000" w:right="$_marginRight" w:bottom="1000" w:left="$_marginLeft" w:header="500" w:footer="500" w:gutter="0"/>'
         '</w:sectPr></w:body></w:document>');
     return b.toString();
   }
 
-  /// Borderless table with equal columns, used for header and signature blocks.
-  static String _layoutTable(List<String> cells) {
-    final w = (_pageWidth / cells.length).round();
-    final b = StringBuffer('<w:tbl><w:tblPr><w:tblW w:w="$_pageWidth" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
+  /// Running text: justified, first line indented, [ExportParagraph.lead] in bold.
+  static String _para(ExportParagraph p) {
+    String rPr(bool bold) => '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'
+        '${bold ? '<w:b/>' : ''}<w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>';
+    String run(String t, bool bold) => '<w:r>${rPr(bold)}<w:t xml:space="preserve">${_esc(t)}</w:t></w:r>';
+    final layout = p.center ? '<w:jc w:val="center"/>' : '<w:ind w:firstLine="567"/><w:jc w:val="both"/>';
+    final lead = p.lead;
+    return '<w:p><w:pPr><w:spacing w:before="0" w:after="80"/>$layout${rPr(p.bold)}</w:pPr>'
+        '${lead == null || lead.isEmpty ? '' : run('$lead ', true)}${run(p.text, p.bold)}</w:p>';
+  }
+
+  /// Borderless table, used for header and signature blocks: equal columns, or sized by [weights].
+  static String _layoutTable(int pageWidth, List<String> cells, {List<int>? weights}) {
+    final total = weights?.fold<int>(0, (s, x) => s + x) ?? cells.length;
+    final widths = [for (var i = 0; i < cells.length; i++) (pageWidth * (weights?[i] ?? 1) / total).round()];
+    final b = StringBuffer('<w:tbl><w:tblPr><w:tblW w:w="$pageWidth" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
         '<w:tblBorders>');
     for (final side in ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']) {
       b.write('<w:$side w:val="nil"/>');
     }
     b.write('</w:tblBorders></w:tblPr><w:tblGrid>');
-    for (var i = 0; i < cells.length; i++) {
+    for (final w in widths) {
       b.write('<w:gridCol w:w="$w"/>');
     }
     b.write('</w:tblGrid><w:tr>');
-    for (final c in cells) {
-      b.write('<w:tc><w:tcPr><w:tcW w:w="$w" w:type="dxa"/></w:tcPr>${c.isEmpty ? _p('') : c}</w:tc>');
+    for (final (i, c) in cells.indexed) {
+      b.write('<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/></w:tcPr>${c.isEmpty ? _p('') : c}</w:tc>');
     }
     b.write('</w:tr></w:tbl>');
     return b.toString();

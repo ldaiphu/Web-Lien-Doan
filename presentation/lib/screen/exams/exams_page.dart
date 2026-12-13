@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/screen/home/home_page.dart';
 import 'package:presentation/state/app_state.dart';
@@ -764,17 +765,25 @@ class _FederationDecisionPanel extends StatelessWidget {
           const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerLeft,
-            child: UploadDocumentButton(
-              label: plan ? 'Gửi quyết định tổ chức' : 'Gửi quyết định công nhận',
-              meta: ClubDocument(
-                clubId: clubId,
-                toFederation: false,
-                kind: kind,
-                examId: exam.id,
-                title: '${plan ? 'Quyết định tổ chức kỳ thi' : 'Quyết định công nhận kết quả thi'} – ${exam.name}',
-                fileName: '',
-              ),
-            ),
+            child: plan
+                ? UploadDocumentButton(
+                    label: 'Gửi quyết định tổ chức',
+                    meta: ClubDocument(
+                      clubId: clubId,
+                      toFederation: false,
+                      kind: kind,
+                      examId: exam.id,
+                      title: 'Quyết định tổ chức kỳ thi – ${exam.name}',
+                      fileName: '',
+                    ),
+                  )
+                // the signed copy, or the decision the site builds from the saved results
+                : AppButton(
+                    key: const ValueKey('exam-send-decision'),
+                    label: 'Gửi quyết định công nhận',
+                    icon: Icons.upload_file_rounded,
+                    onPressed: () => showSendExamDecisionDialog(context, exam, clubId: clubId),
+                  ),
           ),
         ],
         if (docs.isEmpty)
@@ -805,7 +814,6 @@ class _ResultFilePanel extends StatelessWidget {
     final docs = state.documents
         .where((d) => d.kind == DocumentKind.examResult && d.examId == exam.id && (clubId == null || d.clubId == clubId))
         .toList();
-    final passed = state.examEntries.where((e) => e.examId == exam.id && e.result.passes).length;
     final note = switch (exam.status) {
       ExamStatus.proposed => 'Nút "Gửi file kết quả" mở sau khi liên đoàn xác nhận kỳ thi.',
       ExamStatus.rejected => 'Kỳ thi chưa được duyệt.',
@@ -819,7 +827,7 @@ class _ResultFilePanel extends StatelessWidget {
         AppSectionHeader(
           key: const ValueKey('exam-results'),
           title: '3. Kết quả thi đai',
-          note: '${state.isClub ? 'Gửi file kết quả thi tại nơi thi cho kế toán liên đoàn chấm kết quả.' : 'File kết quả câu lạc bộ gửi từ nơi thi để kế toán chấm kết quả.'}'
+          note: '${state.isClub ? 'Gửi file kết quả thi tại nơi thi cho kế toán liên đoàn chấm kết quả.' : state.canManageExams ? 'File kết quả câu lạc bộ gửi từ nơi thi. Bấm "Chấm kết quả" để chọn kết quả từng võ sinh, lưu và xuất quyết định công nhận.' : 'File kết quả câu lạc bộ gửi từ nơi thi để kế toán chấm kết quả.'}'
               '\n$note',
         ),
         const SizedBox(height: 14),
@@ -838,11 +846,12 @@ class _ResultFilePanel extends StatelessWidget {
                     ),
                   )
                 : const AppButton(label: 'Gửi file kết quả', icon: Icons.upload_file_rounded),
-          if (state.canManageExams && exam.status == ExamStatus.confirmed && passed > 0)
+          if (state.canManageExams && exam.status == ExamStatus.confirmed)
             AppButton(
-              label: 'Cập nhật thành tích vào hồ sơ',
-              icon: Icons.upgrade_rounded,
-              onPressed: () => publishExamAndExport(context, exam),
+              key: const ValueKey('exam-grade'),
+              label: 'Chấm kết quả',
+              icon: Icons.fact_check_outlined,
+              onPressed: () => showExamGradingDialog(context, exam),
             ),
           if (exam.status == ExamStatus.completed && (state.canExport || state.canManageExams || (state.clubFullAccess && own)))
             AppOutlineButton(

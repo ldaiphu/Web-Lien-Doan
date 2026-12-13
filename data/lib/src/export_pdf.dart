@@ -91,9 +91,31 @@ extension ExportTablePdf on ExportTable {
       ],
     );
 
+    // Running text: justified, the first line indented, the lead in bold.
+    pw.Widget para(ExportParagraph p) => pw.Padding(
+          padding: const pw.EdgeInsets.only(bottom: 4),
+          child: pw.SizedBox(
+            width: double.infinity,
+            child: pw.RichText(
+              textAlign: p.center ? pw.TextAlign.center : pw.TextAlign.justify,
+              text: pw.TextSpan(
+                style: pw.TextStyle(fontSize: 12, fontWeight: p.bold ? pw.FontWeight.bold : pw.FontWeight.normal),
+                children: [
+                  if (!p.center) pw.WidgetSpan(child: pw.SizedBox(width: 28)),
+                  if (p.lead case final lead? when lead.isNotEmpty)
+                    pw.TextSpan(text: '$lead ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                  pw.TextSpan(text: p.text),
+                ],
+              ),
+            ),
+          ),
+        );
+
     doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4.landscape,
-      margin: const pw.EdgeInsets.symmetric(horizontal: 45, vertical: 40),
+      pageFormat: portrait ? PdfPageFormat.a4 : PdfPageFormat.a4.landscape,
+      margin: portrait
+          ? const pw.EdgeInsets.fromLTRB(80, 50, 50, 50)
+          : const pw.EdgeInsets.symmetric(horizontal: 45, vertical: 40),
       footer: (ctx) => pw.Align(
         alignment: pw.Alignment.centerRight,
         child: text('Trang ${ctx.pageNumber}/${ctx.pagesCount}', size: 8),
@@ -101,34 +123,49 @@ extension ExportTablePdf on ExportTable {
       build: (ctx) => [
         pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           pw.Expanded(
+            flex: portrait ? 2 : 1,
             child: pw.Column(children: [
               for (var i = 0; i < issuer.length; i++) text(issuer[i], b: i == issuer.length - 1, size: 11, center: true),
+              if (issuerNote case final note? when note.isNotEmpty) ...[pw.SizedBox(height: 6), text(note, size: 11, center: true)],
             ]),
           ),
           pw.Expanded(
+            flex: portrait ? 3 : 1,
             child: pw.Column(children: [
               text('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', b: true, size: 11, center: true),
               text('Độc lập – Tự do – Hạnh phúc', b: true, size: 12, center: true, underline: true),
+              if (headerDate) ...[pw.SizedBox(height: 6), text(placeDate, size: 11, center: true)],
             ]),
           ),
         ]),
         pw.SizedBox(height: 14),
         text(title.toUpperCase(), b: true, size: 15, center: true),
-        if (subtitle != null && subtitle!.isNotEmpty) ...[pw.SizedBox(height: 2), text(subtitle!, size: 11, center: true)],
+        if (subtitle != null && subtitle!.isNotEmpty) ...[pw.SizedBox(height: 2), text(subtitle!, b: headerDate, size: 12, center: true)],
         pw.SizedBox(height: 10),
+        for (final p in preamble) para(p),
+        if (preamble.isNotEmpty) pw.SizedBox(height: 4),
         table,
-        pw.SizedBox(height: 4),
-        text(totalLine, size: 10),
+        if (totalLine.isNotEmpty) ...[pw.SizedBox(height: 4), text(totalLine, size: 10)],
+        if (closing.isNotEmpty) pw.SizedBox(height: 6),
+        for (final p in closing) para(p),
         if (signers.isNotEmpty) ...[
           pw.SizedBox(height: 14),
           pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            if (recipients.isNotEmpty)
+              pw.Expanded(
+                child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                  text('Nơi nhận:', b: true, size: 10),
+                  for (final r in recipients) text(r, size: 9),
+                ]),
+              ),
             for (var i = 0; i < signers.length; i++)
               pw.Expanded(
                 child: pw.Column(children: [
-                  text(i == signers.length - 1 ? 'Lâm Đồng, ngày ..... tháng ..... năm ${createdAt.year}' : '', size: 11, center: true),
+                  if (!headerDate) text(i == signers.length - 1 ? placeDate : '', size: 11, center: true),
                   text(signers[i].toUpperCase(), b: true, size: 11, center: true),
-                  text('(Ký, ghi rõ họ tên)', size: 10, center: true),
-                  pw.SizedBox(height: 50),
+                  text(signNote, size: 10, center: true),
+                  pw.SizedBox(height: 60),
+                  if (signerName(i).isNotEmpty) text(signerName(i), b: true, size: 12, center: true),
                 ]),
               ),
           ]),

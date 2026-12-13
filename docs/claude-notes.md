@@ -323,14 +323,38 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - "Xác thực Trưởng CLB" lists the profiles, clubs and decisions waiting.
   - The old head records ("Danh sách Trưởng CLB", tables `club_head_records` and `club_head_id_cards`) are no longer used. The tables stay, empty.
   - The user's local preview: `presentation/test/preview_club_heads.dart` on port 5601.
+- 2026-12-13: "Chấm kết quả" for belt exams. The user sent two screenshots: clubs send their result file in section 3 of the exam page; staff mark the results in a window, then export the decision recognising them "để lưu và gửi cho đơn vị tổ chức kì thi". No migration.
+  - The window is `ExamGradingDialog` (`screen/exams/exam_grading.dart`). "Chấm kết quả" opens it from two places, for confirmed exams and `canManageExams`:
+    - the admin exam row (`exam-grade:<id>`);
+    - section 3 of the exam page.
+    - In both places it replaces the old "Cập nhật thành tích vào hồ sơ" button.
+  - Inside the window:
+    - the result files the clubs sent;
+    - the candidates, with search and club and result filters;
+    - four result chips per candidate (picking the chosen one again sets it back to pending), and "Đánh dấu Đạt" for those still pending.
+    - Picks are a draft (amber rows, "chưa lưu") until "Lưu n kết quả". `AppState.setExamResults` saves them all, then reloads once.
+    - Steps 2 to 4 need saved results: "Xuất quyết định" (Word / PDF preview), "Gửi quyết định", and "Cập nhật thành tích vào hồ sơ" (`publishExamAndExport`).
+    - A completed exam opens read-only.
+  - The decision (`examDecisionExport`, A4 portrait):
+    - "Số: ……/QĐ", and the dotted date under the motto;
+    - the grounds; "Căn cứ Quyết định số …" appears only when the exam has a decision number;
+    - Điều 1 with the passed members (Thủ khoa / Á khoa under "Ghi chú"), then Điều 2 and 3, and "Nơi nhận";
+    - the signer: title from `federation_info.signer_title` (default "Chủ tịch"), name from `signer_name`. An empty name stays blank, never made up.
+    - `ExportTable` gained `ExportParagraph` (`preamble`, `closing`), `issuerNote`, `headerDate`, `recipients`, `signerNames`, `signNote` and `portrait`. Word, PDF and the page preview print them; the Excel sheet keeps only the table.
+  - "Gửi quyết định" (step 3, and "Gửi quyết định công nhận" in section 4) asks which copy to send. Both are the user's choice:
+    - the signed and stamped scan, which the kế toán picks;
+    - the PDF the site builds, sent at once with "(bản tự tạo, chưa ký)" in its title (`sendGeneratedExamDecision`).
+    - It goes to the club that held the exam, or to every club for a federation exam.
+  - The user's local preview: `presentation/test/preview_exam_grading.dart` on port 5601 (logins `ketoan`, the master and the coach).
 
 ## In progress
-- Belt-exam decisions from a template (asked 2026-12-13: "gửi 1 form giấy quyết định công nhận kết quả thi thăng đai, bạn có thể tự động tạo file quyết định phù hợp với kỳ thi kèm danh sách kết quả?"). It waits for the user to send the federation's form, and the form of "Quyết định tổ chức kỳ thi" if there is one.
-  - Plan put to the user:
-    - masters or the kế toán upload a .docx template on the site and replace it whenever they like, with no code change;
+- Belt-exam decision in the federation's own form. This session owns it; the guide-video session handed it over on 2026-12-13, template included.
+  - **It waits for the user**, who will send the federation's Word form ("note lại tôi sẽ gửi và bạn làm lại sau"), and the form of "Quyết định tổ chức kỳ thi" if there is one.
+  - Until then, `examDecisionExport` prints the built-in layout (History, 2026-12-13 "Chấm kết quả").
+  - Then make the export follow the form. The plan the other session put to the user:
+    - masters or the kế toán upload a .docx template on the site, and replace it whenever they like, with no code change;
     - the template holds placeholders such as `{{TEN_KY_THI}}`, `{{NGAY_THI}}`, `{{DIA_DIEM}}`, `{{CLB}}`, `{{SO_QUYET_DINH}}`, `{{NGAY_QUYET_DINH}}`, `{{SO_THI_SINH}}`, `{{SO_DAT}}`, and `{{BANG_KET_QUA}}`, which becomes the results table;
-    - "Tạo quyết định từ mẫu" in panel 4 of the exam page fills the template for that exam and downloads a Word file;
-    - the kế toán prints, signs and stamps it, then sends the scan with "Gửi quyết định công nhận". The unsigned file is never sent.
+    - the filled template replaces the built-in layout at step 2 "Xuất quyết định" of the grading window, and in the self-made copy that "Gửi quyết định" sends.
   - Claude puts the placeholders into the user's own form. Keeping the template needs a small migration (ask first), and the feature gets a local preview before it ships.
   - Word splits typed text into runs, so merge the runs before matching placeholders. Only .docx works: a .doc must be saved again as .docx, and a PDF can't be filled.
 - **Queued after that, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"). Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").

@@ -853,9 +853,13 @@ class FakeRepository implements LienDoanRepository {
     );
   }
 
+  /// Like the RPC: counts the passed members and completes the exam.
   @override
-  Future<int> publishExamResults(String examId) async =>
-      entryList.where((e) => e.examId == examId && e.result.passes).length;
+  Future<int> publishExamResults(String examId) async {
+    final i = examList.indexWhere((e) => e.id == examId);
+    if (i >= 0) examList[i] = examList[i].copyWith(status: ExamStatus.completed);
+    return entryList.where((e) => e.examId == examId && e.result.passes).length;
+  }
 
   final certificateList = <Certificate>[
     Certificate(
@@ -970,9 +974,25 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<List<ClubDocument>> documents() async => [...documentList];
   @override
-  Future<void> sendDocument(ClubDocument meta, PickedFile file) async {}
+  Future<void> sendDocument(ClubDocument meta, PickedFile file) async => documentList.insert(
+        0,
+        ClubDocument(
+          id: _next('doc'),
+          clubId: meta.clubId,
+          toFederation: meta.toFederation,
+          kind: meta.kind,
+          examId: meta.examId,
+          tournamentId: meta.tournamentId,
+          title: meta.title,
+          filePath: 'documents/${file.name}',
+          fileName: file.name,
+          mimeType: file.mimeType,
+          sizeBytes: file.bytes.length,
+          createdAt: DateTime.now(),
+        ),
+      );
   @override
-  Future<void> deleteDocument(ClubDocument doc) async {}
+  Future<void> deleteDocument(ClubDocument doc) async => documentList.removeWhere((d) => d.id == doc.id);
   @override
   Future<String?> documentUrl(String path) async => null;
 

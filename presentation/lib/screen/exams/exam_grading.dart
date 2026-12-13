@@ -1,0 +1,524 @@
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/exam_widgets.dart';
+import 'package:presentation/screen/exams/exams_page.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
+import 'package:presentation/utils/files.dart';
+import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/athlete_widgets.dart';
+import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/document_widgets.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+/// Opens the grading window of a belt exam. Those who manage exams (kế toán, masters) mark it
+/// while the exam is confirmed; anyone else, or a completed exam, only reads it.
+Future<void> showExamGradingDialog(BuildContext context, BeltExam exam) =>
+    showDialog(context: context, barrierDismissible: false, builder: (_) => ExamGradingDialog(exam: exam));
+
+/// "Chấm kết quả": the result files the clubs sent from the exam venue next to the list of
+/// candidates. Results picked here stay a draft until "Lưu kết quả" saves them all at once. Then the
+/// steps after marking: the recognition decision to print, sign and stamp; sending the signed copy
+/// to the club that held the exam; writing the new belts into the profiles.
+class ExamGradingDialog extends StatefulWidget {
+  final BeltExam exam;
+
+  const ExamGradingDialog({super.key, required this.exam});
+
+  @override
+  State<ExamGradingDialog> createState() => _ExamGradingDialogState();
+}
+
+class _ExamGradingDialogState extends State<ExamGradingDialog> {
+  /// Results picked here and not saved yet, by entry id.
+  final Map<String, ExamResult> _draft = {};
+  final _search = TextEditingController();
+  String? _club;
+  ExamResult? _show;
+  bool _saving = false;
+  String? _error;
+
+  /// The results a candidate can get; picking the chosen one again sets it back to "Chờ kết quả".
+  static const _choices = [ExamResult.passed, ExamResult.failed, ExamResult.top, ExamResult.runnerUp];
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  ExamResult _resultOf(BeltExamEntry e) => _draft[e.id] ?? e.result;
+
+  void _pick(BeltExamEntry e, ExamResult r) => setState(() {
+        if (r == e.result) {
+          _draft.remove(e.id);
+        } else {
+          _draft[e.id!] = r;
+        }
+      });
+
+  Future<void> _save() async {
+    final state = AppScope.read(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final byId = {for (final e in state.examEntries) e.id: e};
+    final changes = {
+      for (final MapEntry(:key, :value) in _draft.entries) ?byId[key]: value,
+    };
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await state.setExamResults(changes);
+      if (!mounted) return;
+      setState(_draft.clear);
+      messenger.showSnackBar(SnackBar(content: Text('Đã lưu ${changes.length} kết quả.')));
+    } catch (e) {
+      if (!mounted) return;
+      // Keep only what did not reach the server: the list was reloaded after the failure.
+      final saved = {for (final x in state.examEntries) x.id: x.result};
+      setState(() {
+        _draft.removeWhere((id, r) => saved[id] == r);
+        _error = AppException.from(e).message;
+      });
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _close() async {
+    if (_draft.isNotEmpty) {
+      final ok = await confirmDialog(
+        context,
+        title: 'Bỏ kết quả chưa lưu',
+        message: 'Có ${_draft.length} kết quả chưa lưu. Đóng cửa sổ và bỏ các kết quả này?',
+        confirmLabel: 'Bỏ và đóng',
+      );
+      if (!ok || !mounted) return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  Widget _heading(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(text, style: AppTextStyle.h3),
+      );
+
+  Widget _filter(ExamResult? value, String label, int count) {
+    final on = _show == value;
+    return ChoiceChip(
+      key: ValueKey('grade-filter:${value?.name ?? 'all'}'),
+      label: Text('$label ($count)', style: AppTextStyle.label.copyWith(color: on ? UIColor.white : UIColor.textLabel)),
+      selected: on,
+      showCheckmark: false,
+      selectedColor: UIColor.ink,
+      backgroundColor: UIColor.white,
+      side: const BorderSide(color: UIColor.line),
+      visualDensity: VisualDensity.compact,
+      onSelected: (_) => setState(() => _show = value),
+    );
+  }
+
+  static Color _tone(ExamResult r) => switch (r) {
+        ExamResult.passed => UIColor.success,
+        ExamResult.failed => UIColor.red,
+        ExamResult.top => UIColor.warning,
+        ExamResult.runnerUp => UIColor.ink,
+        ExamResult.pending => UIColor.textMuted,
+      };
+
+  Widget _choice(BeltExamEntry e, ExamResult r, bool on) => ChoiceChip(
+        key: ValueKey('grade:${e.id}:${r.name}'),
+        label: Text(r.label, style: AppTextStyle.label.copyWith(color: on ? UIColor.white : UIColor.textLabel)),
+        selected: on,
+        showCheckmark: false,
+        selectedColor: _tone(r),
+        backgroundColor: UIColor.white,
+        side: BorderSide(color: on ? _tone(r) : UIColor.fieldLine),
+        visualDensity: VisualDensity.compact,
+        onSelected: (_) => _pick(e, on ? ExamResult.pending : r),
+      );
+
+  Widget _row(AppState state, BeltExamEntry e, {required bool canEdit, required bool wide}) {
+    final r = _resultOf(e);
+    final changed = _draft.containsKey(e.id);
+    final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text(e.fullName, style: AppTextStyle.bodyStrong),
+        if (changed) Text('chưa lưu', style: AppTextStyle.small.copyWith(color: UIColor.deadlineText)),
+      ]),
+      Text(['${e.birthYear}', ?e.gender, state.clubName(e.clubId)].join(' · '), style: AppTextStyle.small),
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        BeltBadge(e.currentBelt),
+        const Icon(Icons.arrow_forward_rounded, size: 14, color: UIColor.iconMuted),
+        BeltBadge(e.targetBelt),
+      ]),
+    ]);
+    final pick = canEdit
+        ? Wrap(spacing: 6, runSpacing: 6, children: [for (final x in _choices) _choice(e, x, r == x)])
+        : ResultPill(r);
+    return Container(
+      key: ValueKey('grade-row:${e.id}'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: changed ? UIColor.deadlineBg : UIColor.white,
+        border: Border.all(color: changed ? UIColor.deadlineLine : UIColor.line),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: wide
+          ? Row(children: [Expanded(child: info), const SizedBox(width: 12), pick])
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, const SizedBox(height: 10), pick]),
+    );
+  }
+
+  /// Steps 2 to 4, which work on saved results only.
+  Widget _steps(AppState state, BeltExam exam, {required int passed, required bool canEdit, required String organizer}) {
+    final dirty = _draft.isNotEmpty;
+    final decisions = state.documents.where((d) => d.kind == DocumentKind.examDecision && d.examId == exam.id).toList();
+    final canSend = state.canManageExams && exam.status != ExamStatus.rejected;
+    const blocked = 'Lưu kết quả trước khi làm các bước sau.';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: UIColor.surfaceSoft,
+        border: Border.all(color: UIColor.line),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _heading('Các bước'),
+        Text(
+          '1. Chấm kết quả từng võ sinh bên dưới, đối chiếu với file câu lạc bộ gửi, rồi bấm "Lưu kết quả".\n'
+          '2. Xuất quyết định công nhận kết quả (Word hoặc PDF), in ra, ký tên và đóng dấu.\n'
+          '3. Gửi quyết định cho $organizer: bản đã ký và đóng dấu, hoặc file tự tạo chưa ký; quyết định hiện ở mục 4 '
+          'trang Thi thăng đai.\n'
+          '4. Cập nhật thành tích vào hồ sơ: ghi đai mới, cấp giấy chứng nhận có mã QR và kết thúc kỳ thi.',
+          style: AppTextStyle.small.copyWith(color: UIColor.textBody),
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          AppOutlineButton(
+            key: const ValueKey('grade-export-decision'),
+            label: '2. Xuất quyết định',
+            icon: Icons.description_outlined,
+            onPressed: dirty || passed == 0
+                ? null
+                : () => showExportPreview(
+                      context,
+                      table: examDecisionExport(state, exam),
+                      fileName: exportFileName(['quyet dinh cong nhan ket qua', exam.name]),
+                      initial: ExportFormat.word,
+                    ),
+          ),
+          if (canSend)
+            AppOutlineButton(
+              key: const ValueKey('grade-send-decision'),
+              label: '3. Gửi quyết định',
+              icon: Icons.upload_file_rounded,
+              onPressed: dirty || passed == 0 ? null : () => showSendExamDecisionDialog(context, exam, clubId: exam.clubId),
+            ),
+          if (canEdit)
+            AppButton(
+              key: const ValueKey('grade-publish'),
+              label: '4. Cập nhật thành tích vào hồ sơ',
+              icon: Icons.upgrade_rounded,
+              onPressed: dirty || passed == 0 ? null : () => publishExamAndExport(context, exam),
+            )
+          else if (exam.status == ExamStatus.completed)
+            AppOutlineButton(
+              label: 'Giấy chứng nhận (QR)',
+              icon: Icons.qr_code_2_rounded,
+              onPressed: () => showExamCertificates(context, exam),
+            ),
+        ]),
+        if (dirty) ...[const SizedBox(height: 8), Text(blocked, style: AppTextStyle.small.copyWith(color: UIColor.deadlineText))]
+        else if (passed == 0) ...[const SizedBox(height: 8), Text('Chưa có võ sinh nào đạt.', style: AppTextStyle.small)],
+        for (final d in decisions) DocumentTile(doc: d),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final exam = state.examById(widget.exam.id) ?? widget.exam;
+    final canEdit = state.canManageExams && exam.status == ExamStatus.confirmed;
+    final all = state.examEntries.where((e) => e.examId == exam.id).toList()
+      ..sort((a, b) {
+        final c = compareVi(state.clubName(a.clubId), state.clubName(b.clubId));
+        return c != 0 ? c : compareVi(a.fullName, b.fullName);
+      });
+    final clubs = {for (final e in all) e.clubId}.toList()..sort((a, b) => compareVi(state.clubName(a), state.clubName(b)));
+    final club = clubs.contains(_club) ? _club : null;
+    final inClub = all.where((e) => club == null || e.clubId == club).toList();
+    final shown = inClub.where((e) => (_show == null || _resultOf(e) == _show) && searchMatches(e.fullName, _search.text)).toList();
+    int count(ExamResult r) => inClub.where((e) => _resultOf(e) == r).length;
+    final passed = all.where((e) => e.result.passes).length;
+    final waiting = shown.where((e) => _resultOf(e) == ExamResult.pending).toList();
+    final files = state.documents.where((d) => d.kind == DocumentKind.examResult && d.examId == exam.id).toList();
+    final organizer = exam.clubId == null ? 'các câu lạc bộ' : state.clubName(exam.clubId);
+    final where = exam.location == null || exam.location!.trim().isEmpty ? '' : ' · ${exam.location!.trim()}';
+    final phone = isPhone(context);
+
+    return AppDialog(
+      title: 'Chấm kết quả thi đai',
+      subtitle: '${exam.name} · Ngày thi ${formatDate(exam.examDate)}$where · '
+          '${exam.clubId == null ? 'Liên đoàn tổ chức' : 'Đơn vị tổ chức: ${state.clubName(exam.clubId)}'}',
+      maxWidth: 920,
+      body: LayoutBuilder(builder: (context, c) {
+        final wide = c.maxWidth >= 620;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (!canEdit) ...[
+            AppNotice(switch (exam.status) {
+              ExamStatus.completed => 'Kỳ thi đã kết thúc: kết quả đã được cập nhật vào hồ sơ và cấp giấy chứng nhận.',
+              _ when !state.canManageExams => 'Chỉ kế toán và quản trị viên chấm kết quả.',
+              _ => 'Chỉ chấm được kết quả khi kỳ thi đã được xác nhận.',
+            }),
+            const SizedBox(height: 14),
+          ],
+          _steps(state, exam, passed: passed, canEdit: canEdit, organizer: organizer),
+          const SizedBox(height: 18),
+          _heading('File kết quả câu lạc bộ gửi (${files.length})'),
+          if (files.isEmpty)
+            Text('Chưa có file kết quả nào. Câu lạc bộ gửi ở mục 3 trang Thi thăng đai.', style: AppTextStyle.muted)
+          else
+            for (final d in files) DocumentTile(doc: d),
+          const SizedBox(height: 18),
+          _heading('Danh sách dự thi (${all.length})'),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            SizedBox(
+              width: phone ? double.infinity : 260,
+              child: AppTextField(
+                controller: _search,
+                hint: 'Tìm theo tên',
+                prefixIcon: Icons.search_rounded,
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            if (clubs.length > 1)
+              SizedBox(
+                width: phone ? double.infinity : 260,
+                child: AppDropdown<String?>(
+                  key: const ValueKey('grade-club'),
+                  value: club,
+                  items: [(null, 'Tất cả câu lạc bộ'), for (final id in clubs) (id, state.clubName(id))],
+                  onChanged: (v) => setState(() => _club = v),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            _filter(null, 'Tất cả', inClub.length),
+            for (final r in [ExamResult.pending, ..._choices])
+              if (count(r) > 0 || _show == r) _filter(r, r.label, count(r)),
+          ]),
+          if (canEdit && waiting.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AppOutlineButton(
+                key: const ValueKey('grade-all-passed'),
+                label: 'Đánh dấu "Đạt" cho ${waiting.length} thí sinh chờ kết quả',
+                icon: Icons.done_all_rounded,
+                compact: true,
+                onPressed: () => setState(() {
+                  for (final e in waiting) {
+                    _draft[e.id!] = ExamResult.passed;
+                  }
+                }),
+              ),
+            ),
+          ],
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                all.isEmpty ? 'Kỳ thi chưa có thí sinh.' : 'Không có thí sinh phù hợp.',
+                style: AppTextStyle.muted,
+                textAlign: TextAlign.center,
+              ),
+            )
+          else
+            for (final e in shown) _row(state, e, canEdit: canEdit, wide: wide),
+          if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
+        ]);
+      }),
+      actions: [
+        AppOutlineButton(label: 'Đóng', onPressed: _saving ? null : _close),
+        if (canEdit)
+          AppButton(
+            key: const ValueKey('grade-save'),
+            label: _draft.isEmpty ? 'Lưu kết quả' : 'Lưu ${_draft.length} kết quả',
+            icon: Icons.save_outlined,
+            loading: _saving,
+            onPressed: _draft.isEmpty ? null : _save,
+          ),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------------ sending the decision
+
+/// What the kế toán sends as the recognition decision.
+enum DecisionCopy {
+  /// A scan or photo of the paper the signer signed and stamped.
+  signed,
+
+  /// The PDF the site builds from the saved results, without signature or stamp.
+  generated,
+}
+
+/// Sends the recognition decision of [exam] to [clubId] (null = every club): the signed copy the
+/// kế toán picks, or the decision the site builds, sent as it is.
+Future<void> showSendExamDecisionDialog(BuildContext context, BeltExam exam, {String? clubId}) =>
+    showDialog(context: context, builder: (_) => _SendDecisionDialog(exam: exam, clubId: clubId));
+
+/// Builds the recognition decision from the saved results as a PDF and sends it, marked unsigned in
+/// its title so clubs can tell it from a signed copy.
+Future<void> sendGeneratedExamDecision(AppState state, BeltExam exam, {String? clubId}) async {
+  final table = examDecisionExport(state, exam);
+  if (table.rows.isEmpty) throw const AppException('Chưa có võ sinh nào đạt, chưa tạo được quyết định.');
+  final pdf = await exportPdf(table);
+  await state.sendDocument(
+    _decisionMeta(exam, clubId, unsigned: true),
+    PickedFile(pdf, '${exportFileName(['quyet dinh cong nhan ket qua', exam.name])}.pdf', kPdfMime),
+  );
+}
+
+ClubDocument _decisionMeta(BeltExam exam, String? clubId, {bool unsigned = false}) => ClubDocument(
+      clubId: clubId,
+      toFederation: false,
+      kind: DocumentKind.examDecision,
+      examId: exam.id,
+      title: 'Quyết định công nhận kết quả thi${unsigned ? ' (bản tự tạo, chưa ký)' : ''} – ${exam.name}',
+      fileName: '',
+    );
+
+class _SendDecisionDialog extends StatefulWidget {
+  final BeltExam exam;
+  final String? clubId;
+
+  const _SendDecisionDialog({required this.exam, this.clubId});
+
+  @override
+  State<_SendDecisionDialog> createState() => _SendDecisionDialogState();
+}
+
+class _SendDecisionDialogState extends State<_SendDecisionDialog> {
+  DecisionCopy _copy = DecisionCopy.signed;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _send() async {
+    final state = AppScope.read(context);
+    final messenger = ScaffoldMessenger.of(context);
+    PickedFile? file;
+    if (_copy == DecisionCopy.signed) {
+      file = await pickFile(accept: kDocumentAccept);
+      if (file == null || !mounted) return;
+      if (file.bytes.length > kDocumentMaxBytes) {
+        setState(() => _error = 'Tệp quá lớn (tối đa 10 MB).');
+        return;
+      }
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (file != null) {
+        await state.sendDocument(_decisionMeta(widget.exam, widget.clubId), file);
+      } else {
+        await sendGeneratedExamDecision(state, widget.exam, clubId: widget.clubId);
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(
+        content: Text(file != null ? 'Đã gửi "${file.name}".' : 'Đã gửi quyết định tự tạo (chưa ký).'),
+      ));
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _option(DecisionCopy value, String title, String note) {
+    final on = _copy == value;
+    return InkWell(
+      key: ValueKey('decision-copy:${value.name}'),
+      borderRadius: BorderRadius.circular(10),
+      onTap: _busy ? null : () => setState(() => _copy = value),
+      child: Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: on ? UIColor.redSoft : UIColor.white,
+          border: Border.all(color: on ? UIColor.red : UIColor.line),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Radio<DecisionCopy>(value: value, enabled: !_busy, activeColor: UIColor.red, visualDensity: VisualDensity.compact),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: AppTextStyle.bodyStrong),
+                const SizedBox(height: 2),
+                Text(note, style: AppTextStyle.small),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final to = widget.clubId == null ? 'tất cả câu lạc bộ' : state.clubName(widget.clubId);
+    return AppDialog(
+      title: 'Gửi quyết định công nhận kết quả',
+      subtitle: '${widget.exam.name} · gửi cho $to',
+      maxWidth: 560,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Chọn bản quyết định sẽ gửi:', style: AppTextStyle.body),
+        RadioGroup<DecisionCopy>(
+          groupValue: _copy,
+          onChanged: (v) => setState(() => _copy = v ?? _copy),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _option(
+              DecisionCopy.signed,
+              'Bản đã ký và đóng dấu',
+              'Chọn file bản quét hoặc ảnh chụp quyết định đã in, ký tên và đóng dấu (PDF, ảnh, Word; tối đa 10 MB). '
+                  'Đây là bản chính thức.',
+            ),
+            _option(
+              DecisionCopy.generated,
+              'File quyết định tự tạo (chưa ký)',
+              'Web tạo file PDF từ kết quả đã lưu và gửi ngay, không có chữ ký và con dấu. Tên văn bản ghi rõ "bản tự tạo, '
+                  'chưa ký".',
+            ),
+          ]),
+        ),
+        if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Hủy', onPressed: _busy ? null : () => Navigator.of(context).pop()),
+        AppButton(
+          key: const ValueKey('decision-send'),
+          label: _copy == DecisionCopy.signed ? 'Chọn file và gửi' : 'Gửi file tự tạo',
+          icon: _copy == DecisionCopy.signed ? Icons.upload_file_rounded : Icons.send_rounded,
+          loading: _busy,
+          onPressed: _send,
+        ),
+      ],
+    );
+  }
+}

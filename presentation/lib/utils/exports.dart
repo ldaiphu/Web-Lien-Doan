@@ -587,3 +587,82 @@ ExportTable examCertificatesExport(AppState s, BeltExam exam) {
     signers: const ['Người lập biểu', 'Liên đoàn Karate tỉnh Lâm Đồng'],
   );
 }
+
+/// The federation's decision recognising the results of a belt exam, with the passed members:
+/// an A4 portrait paper for the signer to sign and stamp, then send to the club that held the exam.
+/// The number and the date stay dotted for the office to fill in; nothing about the federation is
+/// made up (an unknown signer's name stays blank).
+ExportTable examDecisionExport(AppState s, BeltExam exam) {
+  final list = s.examEntries.where((e) => e.examId == exam.id && e.result.passes).toList()
+    ..sort((a, b) {
+      final c = compareVi(s.clubName(a.clubId), s.clubName(b.clubId));
+      return c != 0 ? c : compareVi(a.fullName, b.fullName);
+    });
+  final name = exam.name.trim();
+  final examName = foldVietnamese(name).startsWith('ky thi') ? '${name[0].toLowerCase()}${name.substring(1)}' : 'kỳ thi thăng đai "$name"';
+  final organizer = exam.clubId == null ? 'Liên đoàn Karate tỉnh Lâm Đồng' : s.clubName(exam.clubId!);
+  final signer = s.federation.signerTitle?.trim();
+  final signerTitle = signer == null || signer.isEmpty ? 'Chủ tịch' : signer;
+  final authority = foldVietnamese(signerTitle).contains('lien doan') ? signerTitle : '$signerTitle Liên đoàn Karate tỉnh Lâm Đồng';
+  final top = list.where((e) => e.result == ExamResult.top).length;
+  final runnerUp = list.where((e) => e.result == ExamResult.runnerUp).length;
+  final honors = [if (top > 0) '$top Thủ khoa', if (runnerUp > 0) '$runnerUp Á khoa'];
+  final where = exam.location == null || exam.location!.trim().isEmpty ? '' : ' tại ${exam.location!.trim()}';
+  final decision = exam.decisionNo?.trim() ?? '';
+  return ExportTable(
+    issuer: const [kFederationName],
+    issuerNote: 'Số: ………/QĐ',
+    headerDate: true,
+    title: 'Quyết định',
+    subtitle: 'Về việc công nhận kết quả $examName',
+    preamble: [
+      ExportParagraph(authority.toUpperCase(), bold: true, center: true),
+      const ExportParagraph('Căn cứ Điều lệ Liên đoàn Karate tỉnh Lâm Đồng;'),
+      if (decision.isNotEmpty) ExportParagraph('Căn cứ Quyết định số $decision về việc tổ chức $examName;'),
+      ExportParagraph('Căn cứ kết quả $examName do $organizer tổ chức ngày ${formatDate(exam.examDate)}$where '
+          'và kết quả chấm thi của Liên đoàn,'),
+      const ExportParagraph('QUYẾT ĐỊNH:', bold: true, center: true),
+      ExportParagraph(
+        'Công nhận kết quả thi thăng đai cho ${list.length} võ sinh đạt yêu cầu tại $examName'
+        '${honors.isEmpty ? '' : ', trong đó có ${honors.join(' và ')}'} (danh sách kèm theo).',
+        lead: 'Điều 1.',
+      ),
+    ],
+    columns: const [
+      ExportColumn('STT', width: 6, center: true),
+      ExportColumn('Họ và tên', width: 20),
+      ExportColumn('Năm sinh', width: 8, center: true),
+      ExportColumn('Giới tính', width: 7, center: true),
+      ExportColumn('Câu lạc bộ', width: 16),
+      ExportColumn('Đai trước khi thi', width: 13),
+      ExportColumn('Đai được công nhận', width: 13),
+      ExportColumn('Ghi chú', width: 11, center: true),
+    ],
+    rows: [
+      for (final (i, e) in list.indexed)
+        [
+          i + 1,
+          e.fullName,
+          e.birthYear,
+          e.gender ?? '',
+          s.clubName(e.clubId),
+          e.currentBelt ?? '',
+          e.targetBelt,
+          e.result.isHonor ? e.result.label : '',
+        ],
+    ],
+    summary: 'Tổng cộng: ${list.length} võ sinh được công nhận.',
+    closing: [
+      const ExportParagraph('Võ sinh có tên tại Điều 1 được cấp giấy chứng nhận thăng đai, tra cứu bằng mã QR trên trang '
+          'karatelamdong.com.', lead: 'Điều 2.'),
+      ExportParagraph('Quyết định có hiệu lực kể từ ngày ký. $organizer, các võ sinh có tên tại Điều 1 và các bộ phận liên quan '
+          'chịu trách nhiệm thi hành Quyết định này.', lead: 'Điều 3.'),
+    ],
+    recipients: const ['- Như Điều 3;', '- Lưu: VT.'],
+    signers: [signerTitle],
+    signerNames: [s.federation.signerName ?? ''],
+    signNote: '(Ký tên, đóng dấu)',
+    unit: 'võ sinh',
+    portrait: true,
+  );
+}

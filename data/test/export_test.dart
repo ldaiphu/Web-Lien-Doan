@@ -156,6 +156,67 @@ void main() {
     expect(String.fromCharCodes(pdf.sublist(0, 5)), '%PDF-');
   });
 
+  ExportTable decision() => ExportTable(
+        issuerNote: 'Số: ………/QĐ',
+        headerDate: true,
+        title: 'Quyết định',
+        subtitle: 'Về việc công nhận kết quả kỳ thi thăng đai quý I',
+        preamble: const [
+          ExportParagraph('CHỦ TỊCH LIÊN ĐOÀN', bold: true, center: true),
+          ExportParagraph('Căn cứ Điều lệ;'),
+          ExportParagraph('Công nhận kết quả cho 2 võ sinh <đạt>.', lead: 'Điều 1.'),
+        ],
+        columns: const [ExportColumn('STT', width: 6, center: true), ExportColumn('Họ và tên', width: 26)],
+        rows: const [
+          [1, 'Nguyễn Văn An'],
+          [2, 'Trần Thị Bình'],
+        ],
+        summary: 'Tổng cộng: 2 võ sinh được công nhận.',
+        closing: const [ExportParagraph('Quyết định có hiệu lực kể từ ngày ký.', lead: 'Điều 3.')],
+        recipients: const ['- Như Điều 3;', '- Lưu: VT.'],
+        signers: const ['Chủ tịch'],
+        signerNames: const ['Người Ký Mẫu'],
+        signNote: '(Ký tên, đóng dấu)',
+        portrait: true,
+        createdAt: DateTime(2099, 3, 1),
+      );
+
+  test('a decision: number, date under the motto, running text, recipients and the signer, on A4 portrait', () async {
+    final t = decision();
+    final doc = unzip(t.toDocx())['word/document.xml']!;
+    expect(doc, contains('<w:pgSz w:w="11906" w:h="16838"/>'));
+    expect(doc, isNot(contains('w:orient="landscape"')));
+    expect(doc, contains('w:left="1701"'));
+    expect(doc, contains('<w:tblW w:w="${11906 - 1701 - 1134}" w:type="dxa"/>'));
+    expect(doc, contains('Số: ………/QĐ'));
+    expect(doc, contains('Lâm Đồng, ngày ..... tháng ..... năm 2099'));
+    expect('Lâm Đồng, ngày'.allMatches(doc).length, 1); // under the motto only
+    expect(doc, contains('<w:t xml:space="preserve">Điều 1. </w:t>'));
+    expect(doc, contains('võ sinh &lt;đạt&gt;.'));
+    expect(doc, contains('<w:ind w:firstLine="567"/><w:jc w:val="both"/>'));
+    expect(doc.indexOf('Căn cứ Điều lệ'), lessThan(doc.indexOf('Nguyễn Văn An')));
+    expect(doc.indexOf('Điều 3.'), greaterThan(doc.indexOf('Trần Thị Bình')));
+    for (final s in ['Nơi nhận:', '- Như Điều 3;', '(Ký tên, đóng dấu)', 'Người Ký Mẫu', 'CHỦ TỊCH']) {
+      expect(doc, contains(s));
+    }
+
+    final page = t.toHtml();
+    expect(page, contains('size:A4 portrait'));
+    expect(page, contains('<p class="pa"><b>Điều 1.</b> Công nhận kết quả cho 2 võ sinh &lt;đạt&gt;.</p>'));
+    expect(page, contains('Nơi nhận:'));
+    expect(page, contains('<div class="nm">Người Ký Mẫu</div>'));
+    expect('Lâm Đồng, ngày'.allMatches(page).length, 1);
+
+    final pdf = await t.toPdf(fonts());
+    expect(String.fromCharCodes(pdf.sublist(0, 5)), '%PDF-');
+
+    // An ordinary list keeps its landscape page and the date above the last signature.
+    final list = unzip(sample().toDocx())['word/document.xml']!;
+    expect(list, contains('<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'));
+    expect(list, contains('(Ký, ghi rõ họ tên)'));
+    expect(list, isNot(contains('Nơi nhận')));
+  });
+
   test('writes sample files when EXPORT_DIR is set (manual check in Word/Excel)', () async {
     final dir = Platform.environment['EXPORT_DIR'];
     if (dir == null) return;
@@ -165,5 +226,8 @@ void main() {
     File('$dir/merged.xlsx').writeAsBytesSync(merged().toXlsx());
     File('$dir/merged.docx').writeAsBytesSync(merged().toDocx());
     File('$dir/merged.pdf').writeAsBytesSync(await merged().toPdf(fonts()));
+    File('$dir/decision.docx').writeAsBytesSync(decision().toDocx());
+    File('$dir/decision.pdf').writeAsBytesSync(await decision().toPdf(fonts()));
+    File('$dir/decision.html').writeAsStringSync(decision().toHtml());
   });
 }

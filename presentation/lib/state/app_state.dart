@@ -1611,6 +1611,18 @@ class AppState extends ChangeNotifier {
   Future<void> setExamResult(BeltExamEntry e, ExamResult result) =>
       _run(() => repo.saveBeltExamEntry(e.copyWith(result: result)));
 
+  /// Saves several results at once (the grading window), then reloads once, also after a failure
+  /// so the list shows what was saved before it.
+  Future<void> setExamResults(Map<BeltExamEntry, ExamResult> results) async {
+    try {
+      for (final MapEntry(key: e, value: r) in results.entries) {
+        await repo.saveBeltExamEntry(e.copyWith(result: r));
+      }
+    } finally {
+      await refresh();
+    }
+  }
+
   /// Writes the new belt of passed members, issues QR certificates and completes the exam.
   Future<int> publishExamResults(String examId) async {
     final n = await repo.publishExamResults(examId);
