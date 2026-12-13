@@ -175,8 +175,8 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
   }
 
   /// Undoes "Cập nhật thành tích vào hồ sơ" (a mistake or a test): belts back, certificates revoked,
-  /// and the window opens for grading again. [certified] counts the passes that changed a belt and
-  /// made a certificate (check levels make neither).
+  /// and the window opens for grading again. [certified] counts the exam's valid belt certificates:
+  /// the members the update gave a belt, whatever their result says now (check levels get none).
   Future<void> _unpublish(AppState state, BeltExam exam, int certified) async {
     final ok = await confirmDialog(
       context,
@@ -285,7 +285,8 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
     final shown = inClub.where((e) => (_show == null || _resultOf(e) == _show) && searchMatches(e.fullName, _search.text)).toList();
     int count(ExamResult r) => inClub.where((e) => _resultOf(e) == r).length;
     final passed = all.where((e) => e.result.passes).length;
-    final certified = all.where((e) => e.result.passes && !isExamCheckLevel(e.targetBelt)).length;
+    final ids = {for (final e in all) e.id};
+    final certified = state.certificates.where((c) => c.forBelt && !c.revoked && ids.contains(c.sourceId)).length;
     final waiting = shown.where((e) => _resultOf(e) == ExamResult.pending).toList();
     final files = state.documents.where((d) => d.kind == DocumentKind.examResult && d.examId == exam.id).toList();
     final organizer = exam.clubId == null ? 'các câu lạc bộ' : state.clubName(exam.clubId);

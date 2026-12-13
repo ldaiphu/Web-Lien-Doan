@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthleteDetail;
+import 'package:presentation/screen/exams/exam_grading.dart' show showExamGradingDialog;
 import 'package:presentation/state/app_state.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -99,5 +100,41 @@ void main() {
     expect(await state.unpublishExamResults('e1'), 1);
     expect(state.athleteById('a1')!.beltRank, 'Đai nâu cấp 1');
     expect(state.athleteById('a2')!.beltRank, 'Đai vàng');
+  });
+
+  testWidgets('the undo follows the certificates: results set back to pending after the update still get the belts back',
+      (tester) async {
+    final repo = _graded();
+    repo.athleteList[2] = Athlete.fromJson({...repo.athleteList[2].toJson(), 'id': 'a3', 'belt_rank': 'Đai đỏ'});
+    repo.entryList.add(const BeltExamEntry(id: 'g4', examId: 'e1', clubId: 'c1', athleteId: 'a3', fullName: 'Lê Kiểm Tra',
+        birthYear: 2011, currentBelt: 'Đai đỏ', targetBelt: 'Kiểm tra đai nâu lần 2', result: ExamResult.passed));
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await state.publishExamResults('e1');
+    // a check level gives neither a belt nor a certificate
+    expect(state.athleteById('a3')!.beltRank, 'Đai đỏ');
+    expect(state.certificates.where((c) => c.forBelt), hasLength(2));
+
+    // what happened on the live exam "test": every result back to pending, the belts still new
+    for (final (i, e) in repo.entryList.indexed.toList()) {
+      if (e.examId == 'e1') repo.entryList[i] = e.copyWith(result: ExamResult.pending);
+    }
+    await state.refresh();
+    expect(state.athleteById('a1')!.beltRank, 'Đai đỏ');
+
+    // the confirm counts the two certificates, not the (now pending) passes
+    showExamGradingDialog(tester.element(find.byType(Scaffold).first), state.examById('e1')!);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('grade-unpublish')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cấp đai của 2 võ sinh'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppButton, 'Hủy cập nhật'));
+    await tester.pumpAndSettle();
+
+    expect(state.athleteById('a1')!.beltRank, 'Đai xanh dương');
+    expect(state.athleteById('a2')!.beltRank, 'Đai vàng');
+    expect(state.athleteById('a3')!.beltRank, 'Đai đỏ');
+    expect(state.certificates.where((c) => c.forBelt), isEmpty);
+    expect(state.examById('e1')!.status, ExamStatus.confirmed);
   });
 }

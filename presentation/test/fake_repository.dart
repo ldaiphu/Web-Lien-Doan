@@ -853,14 +853,17 @@ class FakeRepository implements LienDoanRepository {
     );
   }
 
-  /// Like the RPC: writes the new belt of passed members, issues their certificates and completes the exam.
+  /// Like the RPC: writes the new belt of passed members, issues their certificates and completes the
+  /// exam. Check levels give neither, and certificates of other entries are withdrawn.
   @override
   Future<int> publishExamResults(String examId) async {
     final i = examList.indexWhere((e) => e.id == examId);
     if (i < 0) return 0;
     final exam = examList[i];
     examList[i] = exam.copyWith(status: ExamStatus.completed);
-    final passed = entryList.where((e) => e.examId == examId && e.result.passes).toList();
+    final passed = entryList.where((e) => e.examId == examId && e.result.passes && !isExamCheckLevel(e.targetBelt)).toList();
+    final others = {for (final e in entryList) if (e.examId == examId && !passed.contains(e)) e.id};
+    certificateList.removeWhere((c) => c.forBelt && others.contains(c.sourceId));
     for (final e in passed) {
       final a = athleteList.indexWhere((x) => x.id == e.athleteId);
       if (a >= 0) athleteList[a] = athleteList[a].copyWith(beltRank: e.targetBelt);
@@ -890,14 +893,16 @@ class FakeRepository implements LienDoanRepository {
     return passed.length;
   }
 
-  /// Like the RPC: belts back where unchanged since, certificates gone, the exam open again.
+  /// Like the RPC: belts back for entries holding a valid certificate of the exam (whatever their
+  /// result says now) where unchanged since, certificates gone, the exam open again.
   @override
   Future<int> unpublishExamResults(String examId) async {
     final i = examList.indexWhere((e) => e.id == examId);
     if (i < 0 || examList[i].status != ExamStatus.completed) throw Exception('exam_not_completed');
     examList[i] = examList[i].copyWith(status: ExamStatus.confirmed);
     var n = 0;
-    for (final e in entryList.where((e) => e.examId == examId && e.result.passes)) {
+    bool certified(BeltExamEntry e) => certificateList.any((c) => c.forBelt && !c.revoked && c.sourceId == e.id);
+    for (final e in entryList.where((e) => e.examId == examId && !isExamCheckLevel(e.targetBelt) && certified(e)).toList()) {
       final a = athleteList.indexWhere((x) => x.id == e.athleteId && x.beltRank == e.targetBelt);
       if (a >= 0) {
         athleteList[a] = Athlete.fromJson({...athleteList[a].toJson(), 'id': athleteList[a].id, 'belt_rank': e.currentBelt});
