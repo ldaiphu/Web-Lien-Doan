@@ -426,7 +426,11 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - title at 142.5 and 148, signer's name at 174;
       - QR of 22 mm at 42 / 136.
     - The sample used Windows Times New Roman and Arial. The site would bundle metric-compatible free fonts (Tinos, Arimo), but this is not decided yet.
-    - The user saw a local sample on the live tournament with made-up recipients, and their feedback is pending.
+    - The user saw a local sample on the live tournament with made-up recipients.
+    - Their answer, also on 2026-12-13: they will send a different form, together with the tournament name line as it is on the site.
+      - What the site must print is mainly name, unit, achievement and category, in the middle of the page.
+      - It must be movable freely to suit different computers and printers. This confirms the calibration idea above for these fields.
+      - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued after that, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"). Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): item 1 waits for the user's pick, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
