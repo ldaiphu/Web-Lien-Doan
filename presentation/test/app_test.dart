@@ -4,8 +4,10 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
+import 'package:presentation/screen/admin/admin_content.dart' show StaffAdmin;
+import 'package:presentation/screen/admin/admin_events.dart' show ExamsAdmin;
 import 'package:presentation/screen/admin/admin_page.dart';
-import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog;
+import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog, TournamentsAdmin;
 import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthleteDetail;
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/management_page.dart' show attendanceLook;
@@ -1516,6 +1518,60 @@ void main() {
     expect(find.byKey(const ValueKey('tournament-account:u-giai')), findsOneWidget);
   });
 
+  testWidgets('"Việc cần xử lý" lists the exams and fees waiting, each opening its tab', (tester) async {
+    final repo = FakeRepository();
+    repo.examList.add(BeltExam(id: 'e2', name: 'Kỳ thi CLB đề xuất', examDate: DateTime(2099, 4, 1), clubId: 'c1', status: ExamStatus.proposed));
+    repo.entryList.add(const BeltExamEntry(
+        id: 'g1', examId: 'e1', clubId: 'c1', fullName: 'Nguyễn Văn An', birthYear: 2010, currentBelt: 'Đai cam', targetBelt: 'Đai đỏ'));
+    repo.registrationList.add(const Registration(
+        id: 'r1', tournamentId: 't1', clubId: 'c1', fullName: 'Nguyễn Văn An', birthYear: 2010, gender: 'Nam', category: 'Kata cá nhân nam'));
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Quản trị viên');
+    Finder todo(String key) => find.byKey(ValueKey('admin-todo:$key'));
+    expect(todo('exam-proposed'), findsOneWidget);
+    expect(find.text('Kỳ thi CLB đề xuất'), findsOneWidget); // named under the line
+    expect(todo('exam-fees'), findsOneWidget);
+    expect(todo('tournament-fees:t1'), findsOneWidget);
+    expect(todo('exam-results'), findsNothing); // no result file sent yet
+
+    await tester.tap(find.byKey(const ValueKey('admin-todo-open:tournament-fees:t1')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TournamentsAdmin), findsOneWidget);
+    await state.confirmFee(FeeKind.tournament, 't1', 'c1', amount: 200000);
+    await tester.pumpAndSettle();
+    expect(todo('tournament-fees:t1'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('admin-todo-open:exam-proposed')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExamsAdmin), findsOneWidget);
+
+    // the president only views: nothing waits for them
+    await state.signOut();
+    await state.signIn(FakeRepository.presidentLogin, FakeRepository.password);
+    await _openNav(tester, 'Quản trị viên');
+    expect(find.byKey(const ValueKey('admin-todo')), findsNothing);
+    expect(find.byKey(const ValueKey('admin-todo-none')), findsNothing);
+  });
+
+  testWidgets('on a phone the admin tabs wrap onto more lines, all of them in sight', (tester) async {
+    final state = await _pump(tester, FakeRepository(), size: const Size(390, 2400));
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    state.go(AppPage.admin); // phones keep the menu in a drawer
+    await tester.pumpAndSettle();
+    final tabs = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('admin-tab:'));
+    expect(tabs, findsNWidgets(9)); // a master has every tab
+    final rows = <double>{};
+    for (final rect in tabs.evaluate().map((e) => tester.getRect(find.byWidget(e.widget)))) {
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(390));
+      rows.add(rect.top);
+    }
+    expect(rows.length, greaterThan(1));
+    await tester.tap(find.byKey(const ValueKey('admin-tab:Tài khoản quản trị'))); // the last one, no sideways scroll
+    await tester.pumpAndSettle();
+    expect(find.byType(StaffAdmin), findsOneWidget);
+  });
+
   testWidgets('the president views every admin tab but changes nothing', (tester) async {
     final state = await _pump(tester, FakeRepository());
     await state.signIn(FakeRepository.presidentLogin, FakeRepository.password);
@@ -2530,7 +2586,10 @@ void main() {
     await state.signIn('ketoan', FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Quản trị viên');
-    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Xác thực Trưởng CLB')).first);
+    // "Việc cần xử lý" names it and opens its tab
+    expect(find.byKey(const ValueKey('admin-todo:head-profiles')), findsOneWidget);
+    expect(find.text('1 hồ sơ Trưởng CLB chờ xác thực', findRichText: true), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('admin-todo-open:head-profiles')));
     await tester.pumpAndSettle();
     expect(find.text('Hồ sơ Trưởng CLB chờ xác thực (1)'), findsOneWidget);
     expect(find.text('Quyết định thành lập CLB'), findsWidgets); // the papers side by side
@@ -2540,6 +2599,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hồ sơ Trưởng CLB chờ xác thực (0)'), findsOneWidget);
     expect(repo.profiles['u-$head']!.status, ProfileStatus.approved);
+    expect(find.byKey(const ValueKey('admin-todo:head-profiles')), findsNothing);
 
     // The Trưởng CLB adds the first club with the decision sent in the profile.
     await state.signIn('truong.moi', FakeRepository.password);

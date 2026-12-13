@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_content.dart';
 import 'package:presentation/screen/admin/admin_events.dart';
+import 'package:presentation/screen/admin/admin_todo.dart';
 import 'package:presentation/screen/admin/appearance_admin.dart';
 import 'package:presentation/screen/admin/board_admin.dart';
 import 'package:presentation/screen/admin/clubs_admin.dart';
@@ -76,13 +77,13 @@ class _AdminPageState extends State<AdminPage> with KeepOnBack {
         // Trưởng CLB with their clubs, club accounts and tournament accounts, one at a time (kế toán and tổng thư ký:
         // the Trưởng CLB only).
         (Icons.groups_outlined, 'CLB & tài khoản', const ClubsAdmin()),
-      if (state.canViewHeadClubs) (Icons.verified_user_outlined, 'Xác thực Trưởng CLB', const HeadClubsAdmin()),
+      if (state.canViewHeadClubs) (Icons.verified_user_outlined, kAdminTabHeads, const HeadClubsAdmin()),
       if (state.canManageBoard) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
       if (state.isMaster) (Icons.palette_outlined, 'Giao diện & Zalo', const AppearanceAdmin()),
       // Masters and the thư ký giải, or staff granted at least one tournament (the president too).
       if (state.hasTournamentAccess)
-        (Icons.emoji_events_outlined, 'Giải đấu', const Column(children: [TournamentsAdmin(), SizedBox(height: 18), RegistrationsAdmin()])),
-      if (state.canManageExams || president) (Icons.workspace_premium_outlined, 'Thi thăng đai', const ExamsAdmin()),
+        (Icons.emoji_events_outlined, kAdminTabTournaments, const Column(children: [TournamentsAdmin(), SizedBox(height: 18), RegistrationsAdmin()])),
+      if (state.canManageExams || president) (Icons.workspace_premium_outlined, kAdminTabExams, const ExamsAdmin()),
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
       if (state.canExport) (Icons.file_download_outlined, 'Xuất dữ liệu', const ExportAdmin()),
       if (state.canViewAccounts) (Icons.manage_accounts_outlined, 'Tài khoản quản trị', const StaffAdmin()),
@@ -109,33 +110,42 @@ class _AdminPageState extends State<AdminPage> with KeepOnBack {
         trailing: AppOutlineButton(label: 'Đăng xuất', icon: Icons.logout_rounded, onPressed: state.signOut),
       ),
       const SizedBox(height: 20),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(12)),
-          child: Row(children: [
-            for (final (i, (icon, label, _)) in tabs.indexed)
-              Material(
-                color: i == tab ? UIColor.white : UIColor.transparent,
-                elevation: i == tab ? 1 : 0,
-                shadowColor: UIColor.shadow,
+      // what waits for this staff member, each with a button to its tab; the page stays where it is
+      AdminTodoPanel(onOpen: (label) {
+        final i = tabs.indexWhere((t) => t.$2 == label);
+        if (i >= 0) setState(() => _tab = i);
+      }),
+      if (followsAdminTodos(state)) const SizedBox(height: 18),
+      // every tab in sight: they wrap onto more lines instead of scrolling sideways
+      Container(
+        key: const ValueKey('admin-tabs'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(12)),
+        child: Wrap(spacing: 2, runSpacing: 2, children: [
+          for (final (i, (icon, label, _)) in tabs.indexed)
+            Material(
+              key: ValueKey('admin-tab:$label'),
+              color: i == tab ? UIColor.white : UIColor.transparent,
+              elevation: i == tab ? 1 : 0,
+              shadowColor: UIColor.shadow,
+              borderRadius: BorderRadius.circular(9),
+              child: InkWell(
                 borderRadius: BorderRadius.circular(9),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(9),
-                  onTap: () => setState(() => _tab = i),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Row(children: [
-                      Icon(icon, size: 17, color: i == tab ? UIColor.red : UIColor.iconMuted),
-                      const SizedBox(width: 7),
-                      Text(label, style: AppTextStyle.label.copyWith(color: i == tab ? UIColor.ink : UIColor.textMuted)),
-                    ]),
-                  ),
+                onTap: () => setState(() => _tab = i),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: isPhone(context) ? 11 : 14, vertical: isPhone(context) ? 9 : 10),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(icon, size: 17, color: i == tab ? UIColor.red : UIColor.iconMuted),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(label, style: AppTextStyle.label.copyWith(color: i == tab ? UIColor.ink : UIColor.textMuted)),
+                    ),
+                  ]),
                 ),
               ),
-          ]),
-        ),
+            ),
+        ]),
       ),
       const SizedBox(height: 18),
       KeyedSubtree(key: ValueKey(tabs[tab].$2), child: tabs[tab].$3),

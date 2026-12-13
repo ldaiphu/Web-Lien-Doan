@@ -413,6 +413,15 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - Rows that cannot be entered go to the bottom under "Chưa đăng ký được (n)", with the reason: no gender in the profile, lent to another club for this tournament, or no fitting category.
   - "Xem theo nội dung" shows one category at a time, with "Chọn tất cả n người" (`grid-all`).
   - "Đăng ký n lượt" (`grid-save`) sends everything through `saveRegistrations`, using each profile's name, year, gender and portrait. On an error the entries already saved drop out of the ticks.
+- 2026-12-13: "Việc cần xử lý" and wrapped admin tabs, suggestions 10 and 11 of the user review. The user saw the local preview `presentation/test/preview_admin_todo.dart` (port 5604; it starts signed in as the master, other logins `ketoan` and `chutich`) and approved both ("ok"). No migration.
+  - `AdminTodoPanel` (`screen/admin/admin_todo.dart`, key `admin-todo`) sits under the admin page header. Each line (`admin-todo:<key>`) has a count, the names concerned and "Mở" (`admin-todo-open:<key>`), which picks the tab by its label (`kAdminTabHeads`, `kAdminTabTournaments`, `kAdminTabExams`); the page does not scroll.
+  - What it follows (`adminTodos`), each only for the role that acts on it:
+    - for `canReviewHeadClubs` (master, kế toán): Trưởng CLB profiles waiting, clubs typed in and waiting, founding decisions not confirmed;
+    - for `canManageExams`: proposed exams, and confirmed exams that have a result file ("Kết quả thi đai") to grade;
+    - for `canConfirmExamFees`: clubs with candidates in a confirmed or completed exam of the last 60 days (or later) without an exam fee confirmation;
+    - for each tournament with `canConfirmFeesOf` that ended less than 7 days ago or not yet: units with registrations and no fee confirmation.
+  - With nothing waiting it shows a green line (`admin-todo-none`). Roles that follow none of these (chủ tịch, truyền thông, BCH) see no panel (`followsAdminTodos`).
+  - The admin tabs (`admin-tab:<label>`) wrap onto more lines inside their grey box instead of scrolling sideways: a master's 9 tabs take 5 rows on a phone and 2 on a desktop.
 
 ## In progress
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
@@ -471,12 +480,12 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
-  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestion 9 of item 1 are live, 10 and 13 come next, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
+  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9, 10 and 11 of item 1 are live; 12–15 are split between the two sessions (below); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
      - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13, then 9 ("Đăng ký theo bảng") the same day (History). Next is 10, then 13, each after a local preview as always.
      - Split between the two sessions on 2026-12-13 ("chia các việc còn lại thành 2 để làm bên kia luôn cho tôi"). Each session previews each item locally, reports it to the user and waits for the OK before pushing; rebase on `origin/main` right before each push.
-       - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10 (preview waiting for the OK), 11, 15, then item 2 (the video) once every UI item is live, and the certificate printing when the files come. 15 comes last, with an overflow sweep at 390 / 800 / 1440, since it changes `ui_kit` styles everywhere. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
+       - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10 and 11 (live), 15, then item 2 (the video) once every UI item is live, and the certificate printing when the files come. 15 comes last, with an overflow sweep at 390 / 800 / 1440, since it changes `ui_kit` styles everywhere. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
        - Session "Thư mục memory claudecode" (preview port 5601): 13, 14, 12, in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
      - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
@@ -489,8 +498,8 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
        8. Hide "Quản trị viên" from visitors.
      - Bigger changes:
        9. A registration grid (athletes × categories). Done: "Đăng ký theo bảng".
-       10. A "Việc cần xử lý" panel on the admin page.
-       11. Wrap the 9 admin tabs instead of scrolling them sideways.
+       10. A "Việc cần xử lý" panel on the admin page. Done.
+       11. Wrap the 9 admin tabs instead of scrolling them sideways. Done.
        12. Tournament admin: the list first, and a "Tạo giải đấu" form in steps.
        13. Sign-up: the code first, then the name and phone filled in from the invite.
        14. The Trưởng CLB profile in steps, with "Lưu tạm".
