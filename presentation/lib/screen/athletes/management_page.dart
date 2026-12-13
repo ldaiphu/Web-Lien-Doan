@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/tuition_sheet.dart';
+import 'package:presentation/screen/contact/contact_dialogs.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
@@ -36,7 +37,7 @@ Future<void> showVipInfoDialog(BuildContext context) {
 }
 
 /// "Quản lý" of a VIP club, opened from the member page: attendance of the students by the
-/// training schedule ("Quản lý võ sinh") and their tuition ("Học phí", Trưởng CLB and masters).
+/// training schedule ("Điểm danh") and their tuition ("Học phí", Trưởng CLB and masters).
 class ClubManagementView extends StatefulWidget {
   final VoidCallback onBack;
 
@@ -147,7 +148,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
 bool _sameSlots(List<TrainingSlot> a, List<TrainingSlot> b) =>
     a.length == b.length && Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
 
-/// "Quản lý võ sinh | Học phí".
+/// "Điểm danh | Học phí".
 class _TabSwitch extends StatelessWidget {
   final bool tuition;
   final ValueChanged<bool> onChanged;
@@ -182,7 +183,7 @@ class _TabSwitch extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        option(false, Icons.fact_check_outlined, 'Quản lý võ sinh'),
+        option(false, Icons.fact_check_outlined, 'Điểm danh'),
         option(true, Icons.payments_outlined, 'Học phí'),
       ]),
     );
@@ -387,6 +388,11 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
     final counted = [for (final d in days) if (!d.isAfter(_book.today) && !_book.isOff(d)) d];
     final offCount = days.where(_book.isOff).length;
     final canNext = _month.isBefore(_book.currentMonth);
+    // the schedule is set right here by those who edit the club's contact details
+    final contact = state.canEditContact(_book.clubId) ? state.contactFor(_book.clubId) : null;
+    final noSchedule = contact == null
+        ? 'Đặt lịch tập ở trang Liên hệ để các buổi tập hiện sẵn.'
+        : 'Bấm “Đặt lịch tập” để các buổi tập hiện sẵn.';
 
     return AppPanel(
       padding: EdgeInsets.zero,
@@ -406,6 +412,14 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
                   onNext: canNext ? () => _step(1) : null,
                 ),
                 Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (contact != null)
+                    AppOutlineButton(
+                      key: const ValueKey('attendance-schedule'),
+                      label: _book.slots.isEmpty ? 'Đặt lịch tập' : 'Sửa lịch tập',
+                      icon: Icons.event_repeat_rounded,
+                      compact: true,
+                      onPressed: () => showClubScheduleDialog(context, contact),
+                    ),
                   AppOutlineButton(label: 'Thêm buổi tập', icon: Icons.add_rounded, compact: true, onPressed: _addDay),
                   ExportButtons(
                     table: () => attendanceExport(state, _book, _month, only: _picked.isEmpty ? null : _picked),
@@ -426,11 +440,7 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
             ),
             if (_book.slots.isEmpty) ...[
               const SizedBox(height: 12),
-              const AppNotice(
-                'Câu lạc bộ chưa có lịch tập: đặt lịch ở trang Liên hệ (Sửa thông tin câu lạc bộ) để các buổi tập hiện sẵn. '
-                'Trong lúc chờ, dùng “Thêm buổi tập”.',
-                error: true,
-              ),
+              AppNotice('Câu lạc bộ chưa có lịch tập. $noSchedule Trong lúc chờ, dùng “Thêm buổi tập”.', error: true),
             ],
           ]),
         ),
@@ -457,7 +467,7 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
           AppEmptyState(
             icon: Icons.event_busy_outlined,
             title: 'Chưa có buổi tập trong tháng ${monthLabel(_month)}',
-            message: 'Đặt lịch tập ở trang Liên hệ hoặc dùng “Thêm buổi tập”.',
+            message: '$noSchedule Hoặc dùng “Thêm buổi tập”.',
           )
         else
           _grid(context, students, days),

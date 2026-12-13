@@ -134,7 +134,7 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
   late final AccountProfile? _p = _state.myProfile;
   late final _name = TextEditingController(text: _p?.fullName ?? _state.session.memberName ?? _state.session.club?.coachName);
   late final _birthYear = TextEditingController(text: _p?.birthYear?.toString());
-  late final _phone = TextEditingController(text: _p?.phone);
+  late final _phone = TextEditingController(text: _p?.phone ?? _state.session.memberPhone); // the sign-up phone
   late final _ethnicity = TextEditingController(text: _p?.ethnicity);
   late final _religion = TextEditingController(text: _p?.religion);
   late final _education = TextEditingController(text: _p?.education);

@@ -384,6 +384,18 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
     - contact directory;
     - home news.
     - A page added later should use the mixin too.
+- 2026-12-13: quick fixes 1–8 from the user review (queued item 1 below). The user said "tiep tuc di", saw the local preview `presentation/test/preview_quick_fixes.dart` (port 5604, login `truong.clb`, invite `TRDEMO26`) and approved it ("ok"). No migration.
+  - "Quên mật khẩu" (`showForgotPasswordDialog`) first says who resets the password. Trưởng CLB, tournament and staff accounts get "Nhắn Zalo admin" (key `forgot-zalo`, shown once `federation_info.zalo` is filled in) and the office phones. HLV and trợ giảng are told to ask their Trưởng CLB. The email reset link is still there, folded (`forgot-by-email`); it opens at once when a real email was typed.
+  - The club bar shows the username (`loginName`), never `@karatelamdong.test`.
+  - The floating "Liên hệ nhận mã Trưởng CLB" button shows only to visitors. The home "Video hướng dẫn sử dụng website" button shows only when "Tổng quan" has a video, or to masters.
+  - "Tổng quan":
+    - "Tra cứu thành viên" comes first.
+    - The board, "Hồ sơ pháp lý" and the guide videos show only when they have content, or to those who manage them.
+    - Board positions nobody holds are hidden, except for the board keepers (`canManageBoard`). This reverses round 4's "every standard position always has its button" for everyone else.
+  - A new Trưởng CLB's profile starts with the sign-up phone (`SessionInfo.memberPhone`, from `my_member`'s `phone`).
+  - Attendance: the tab is "Điểm danh". "Đặt lịch tập" / "Sửa lịch tập" (key `attendance-schedule`) opens `showClubScheduleDialog`, a schedule-only dialog that saves the rest of the contact unchanged. It shows for those who edit the club's contact.
+  - `AppStatRow` (ui_kit): on phones the figures share one low panel. Used by "Hồ sơ thành viên" (which drops the club-name figure on phones for a single club) and by the profile figures on "Tổng quan".
+  - Visitors don't see "Quản trị viên" in the sidebar. Staff sign in with "Đăng nhập · Đăng ký", or open `/quan-tri`, which still shows the federation sign-in. In tests, open it as a visitor with `state.go(AppPage.admin)`.
 
 ## In progress
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
@@ -442,10 +454,11 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
-  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): item 1 waits for the user's pick, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
+  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 of item 1 are live, the bigger changes (9, 10, 13 first) are not built yet, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
-     - Done 2026-12-13, on the preview data. The user has not picked yet which suggestions to build. The suggested order was 1–8, then 9, 10 and 13, before the video.
-     - Quick fixes:
+     - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
+     - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13 (History). Next is 9, after a local preview as always.
+     - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
        2. The club bar shows the login as `<username>@karatelamdong.test`: show the username only.
        3. The floating "Liên hệ nhận mã Trưởng CLB" button still shows when signed in, and covers content on phones.

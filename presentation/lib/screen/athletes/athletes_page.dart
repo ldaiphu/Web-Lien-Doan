@@ -134,14 +134,16 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
       const SizedBox(height: 20),
       const ClubBar(),
       const SizedBox(height: 20),
-      ResponsiveGrid(columns: phone ? 1 : 3, children: [
+      AppStatRow(stats: [
         AppStatCard(label: 'Tổng hồ sơ', value: '${all.length}', icon: Icons.people_outline_rounded),
-        AppStatCard(
-          label: 'Câu lạc bộ',
-          value: showClub ? '${{for (final a in all) a.clubId}.length}' : state.clubName(state.activeClubId),
-          textValue: !showClub,
-          icon: Icons.apartment_outlined,
-        ),
+        // one club: the club bar above already names it on phones
+        if (showClub || !phone)
+          AppStatCard(
+            label: 'Câu lạc bộ',
+            value: showClub ? '${{for (final a in all) a.clubId}.length}' : state.clubName(state.activeClubId),
+            textValue: !showClub,
+            icon: Icons.apartment_outlined,
+          ),
         AppStatCard(
           label: 'Có chứng nhận cấp đai',
           value: '${all.where((a) => a.isCertified).length}',

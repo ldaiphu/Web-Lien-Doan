@@ -24,11 +24,13 @@ class HomePage extends StatelessWidget {
     final phone = isPhone(context);
     return Stack(children: [
       Positioned.fill(child: _content(context, state)),
-      Positioned(
-        right: phone ? 12 : 24,
-        bottom: phone ? 12 : 22,
-        child: const ContactFederationButton(),
-      ),
+      // asking for a code only concerns visitors; signed in, it would just cover the page
+      if (!state.hasDataAccess)
+        Positioned(
+          right: phone ? 12 : 24,
+          bottom: phone ? 12 : 22,
+          child: const ContactFederationButton(),
+        ),
     ]);
   }
 
@@ -548,8 +550,10 @@ class _CoachGuide extends StatelessWidget {
             ),
             AppOutlineButton(label: 'Đã có tài khoản? Đăng nhập', icon: Icons.login_rounded, onPressed: () => showAccessDialog(context)),
           ],
-          // the guide videos sit on "Tổng quan", below "Hồ sơ pháp lý"
-          if (state.canOpen(AppPage.overview))
+          // the guide videos sit on "Tổng quan", below "Hồ sơ pháp lý"; the section shows only once
+          // there is a video (masters see it to add the first)
+          if (state.canOpen(AppPage.overview) &&
+              (state.guideVideosAt(GuideVideoPlacement.overview).isNotEmpty || state.canManageGuideVideos))
             AppOutlineButton(
               key: const ValueKey('home-guide-videos'),
               label: 'Video hướng dẫn sử dụng website',

@@ -10,6 +10,7 @@ import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthl
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/management_page.dart' show attendanceLook;
 import 'package:presentation/screen/exams/exam_grading.dart' show sendGeneratedExamDecision;
+import 'package:presentation/screen/home/home_page.dart' show ContactFederationButton;
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/screen/overview/board_export.dart';
 import 'package:presentation/screen/profile/own_profile.dart';
@@ -39,6 +40,7 @@ Future<AppState> _pump(WidgetTester tester, FakeRepository repo, {Size size = co
 
 /// Taps a sidebar link (wide layout).
 Future<void> _openNav(WidgetTester tester, String label) async {
+  await tester.pump(); // a sign-in just before changes the links (visitors have no "Quản trị viên")
   await tester.tap(find.descendant(of: find.byType(Sidebar), matching: find.text(label)));
   await tester.pumpAndSettle();
 }
@@ -139,9 +141,17 @@ void main() {
     expect(find.descendant(of: news, matching: find.widgetWithText(ChoiceChip, 'Sự kiện')), findsOneWidget);
     expect(find.text('Lịch sắp tới'), findsOneWidget);
     expect(find.text('Kỳ thi thăng đai quý I/2099'), findsOneWidget);
-    for (final label in ['Trang chủ', 'Tổng quan', 'Giải đấu', 'Thi thăng đai', 'Liên hệ', 'Hồ sơ thành viên', 'Văn bản', 'Quản trị viên']) {
+    for (final label in ['Trang chủ', 'Tổng quan', 'Giải đấu', 'Thi thăng đai', 'Liên hệ', 'Hồ sơ thành viên', 'Văn bản']) {
       expect(find.descendant(of: find.byType(Sidebar), matching: find.text(label)), findsOneWidget);
     }
+    // staff sign in from "Đăng nhập" or at /quan-tri; visitors don't get the link
+    expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Quản trị viên')), findsNothing);
+    // nor the floating "Liên hệ nhận mã Trưởng CLB" once signed in
+    expect(find.byType(ContactFederationButton), findsOneWidget);
+    await AppScope.read(tester.element(find.byType(Sidebar))).signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Quản trị viên')), findsOneWidget);
+    expect(find.byType(ContactFederationButton), findsNothing);
   });
 
   testWidgets('overview shows public numbers without signing in', (tester) async {
@@ -162,6 +172,17 @@ void main() {
     await tester.tap(_button('Đăng nhập'));
     await tester.pumpAndSettle();
     expect(find.text('Tên đăng nhập / email hoặc mật khẩu không đúng.'), findsOneWidget);
+
+    // "Quên mật khẩu?": username accounts get no email, so it first says who resets the password
+    await tester.tap(find.text('Quên mật khẩu?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trưởng CLB, tài khoản giải đấu, cán bộ liên đoàn'), findsOneWidget);
+    expect(find.text('HLV và trợ giảng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('forgot-zalo')), findsNothing); // no Zalo filled in yet
+    expect(find.widgetWithText(AppOutlineButton, 'Gọi 0263 382 2222'), findsOneWidget);
+    expect(find.text('Gửi liên kết'), findsOneWidget); // a real email was typed: the reset link stays
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng').last);
+    await tester.pumpAndSettle();
 
     await tester.enterText(fields.at(1), FakeRepository.password);
     await tester.tap(_button('Đăng nhập'));
@@ -235,6 +256,8 @@ void main() {
     expect(find.textContaining('Liên đoàn cần hồ sơ Trưởng CLB của bạn'), findsOneWidget);
     expect(find.text('Sau khi hồ sơ được xác thực, bạn thêm câu lạc bộ của mình tại đây.'), findsOneWidget);
     expect(find.text('Giấy tờ gửi liên đoàn'), findsOneWidget);
+    // the phone given at sign-up is already in the profile
+    expect(find.widgetWithText(TextFormField, '0909123456'), findsOneWidget);
     await tester.ensureVisible(_button('Gửi hồ sơ'));
     await tester.tap(_button('Gửi hồ sơ'));
     await tester.pumpAndSettle();
@@ -327,7 +350,8 @@ void main() {
 
   testWidgets('federation login: master sees every admin tab, the general secretary only views', (tester) async {
     final state = await _pump(tester, FakeRepository());
-    await _openNav(tester, 'Quản trị viên');
+    state.go(AppPage.admin); // the address /quan-tri: visitors have no link to it
+    await tester.pumpAndSettle();
     expect(find.text('Đăng nhập liên đoàn'), findsOneWidget);
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), FakeRepository.masterEmail);
@@ -1930,11 +1954,11 @@ void main() {
     repo.guideVideoList.add(
       GuideVideo(id: 'v1', title: 'Đăng ký tài khoản CLB', videoUrl: 'https://youtu.be/dQw4w9WgXcQ', createdAt: DateTime(2026, 12, 9)),
     );
-    final state = await _pump(tester, repo, size: const Size(1440, 700));
+    final state = await _pump(tester, repo, size: const Size(1440, 500));
     final header = find.text('Video hướng dẫn sử dụng website');
     // opened from the sidebar, the page starts at the top and the section is below the screen
     await _openNav(tester, 'Tổng quan');
-    expect(tester.getTopLeft(header).dy, greaterThan(700));
+    expect(tester.getTopLeft(header).dy, greaterThan(500));
     await _openNav(tester, 'Trang chủ');
     final button = find.byKey(const ValueKey('home-guide-videos'));
     await tester.ensureVisible(button);
@@ -1942,7 +1966,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.page, AppPage.overview);
     expect(header, findsOneWidget);
-    // scrolled to the section: its title is on screen although the board and the legal files come first
+    // scrolled to the section: its title is on screen although the member search and the board come first
     final top = tester.getTopLeft(header).dy;
     expect(top, inInclusiveRange(0, 250), reason: 'section title at $top');
     expect(state.scrollTarget, isNull);
@@ -2129,9 +2153,12 @@ void main() {
       ]);
     final state = await _pump(tester, repo);
     await _openNav(tester, 'Tổng quan');
-    // one button per position; the accountant's only because someone holds it
-    for (final label in ['CHỦ TỊCH LIÊN ĐOÀN', 'PHÓ CHỦ TỊCH LIÊN ĐOÀN', 'TỔNG THƯ KÝ LIÊN ĐOÀN', 'KẾ TOÁN LIÊN ĐOÀN', 'BAN KIỂM TRA']) {
+    // one button per position someone holds; nobody is vice-president or general secretary yet
+    for (final label in ['CHỦ TỊCH LIÊN ĐOÀN', 'KẾ TOÁN LIÊN ĐOÀN', 'BAN KIỂM TRA']) {
       expect(find.text(label), findsOneWidget);
+    }
+    for (final label in ['PHÓ CHỦ TỊCH LIÊN ĐOÀN', 'TỔNG THƯ KÝ LIÊN ĐOÀN']) {
+      expect(find.text(label), findsNothing);
     }
     expect(find.text('Mai Kế Toán'), findsNothing); // lists open on a click
     await _openBoardGroup(tester, 'KẾ TOÁN LIÊN ĐOÀN');
@@ -2173,6 +2200,9 @@ void main() {
     await state.signIn('ketoan', FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Tổng quan');
+    // those who keep the board see every standard position, held or not
+    expect(find.text('PHÓ CHỦ TỊCH LIÊN ĐOÀN'), findsOneWidget);
+    expect(find.text('TỔNG THƯ KÝ LIÊN ĐOÀN'), findsOneWidget);
     await _openBoardMember(tester, 'Nguyễn Chủ Tịch', group: 'CHỦ TỊCH LIÊN ĐOÀN');
     expect(find.textContaining('0900 000 001', findRichText: true), findsOneWidget);
     expect(find.textContaining('Cử nhân TDTT', findRichText: true), findsOneWidget);
@@ -2724,11 +2754,20 @@ void main() {
     await state.signIn('truong.clb', FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Hồ sơ thành viên');
+    // the club bar names the account by its username, not the address behind it
+    expect(find.textContaining(' · truong.clb'), findsOneWidget);
+    expect(find.textContaining('@$kUsernameDomain'), findsNothing);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý'));
     await tester.pumpAndSettle();
     expect(find.text('Quản lý câu lạc bộ'), findsOneWidget);
     expect(find.textContaining('Câu lạc bộ VIP đến'), findsOneWidget);
     expect(find.text('VÕ SINH (2)'), findsOneWidget);
+    expect(find.text('Điểm danh'), findsWidgets); // the tab, no longer "Quản lý võ sinh"
+    // the schedule is set right here, in a dialog of its own
+    await tapKey('attendance-schedule');
+    expect(find.byWidgetPredicate((w) => w is AppDialog && w.title == 'Lịch tập'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy'));
+    await tester.pumpAndSettle();
     await tapKey('attendance:a1:$today');
     expect(repo.attendanceRows.single.mark, AttendanceMark.present);
     await tapKey('attendance:a1:$today');

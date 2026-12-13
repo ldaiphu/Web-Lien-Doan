@@ -32,6 +32,9 @@ class SessionInfo {
   /// Name of a [clubless] account.
   final String? memberName;
 
+  /// Phone a club account gave at sign-up; its own profile starts with it.
+  final String? memberPhone;
+
   const SessionInfo({
     required this.role,
     this.club,
@@ -40,6 +43,7 @@ class SessionInfo {
     this.staffTournamentId,
     this.clubless = false,
     this.memberName,
+    this.memberPhone,
   });
 
   static const none = SessionInfo(role: SessionRole.none);
@@ -495,13 +499,21 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         final c = member.cast<String, dynamic>();
         if (c['active'] != true) return SessionInfo.none;
         // A Trưởng CLB whose first club is not verified yet
+        final phone = c['phone'] as String?;
         if (c['club_id'] == null) {
-          return SessionInfo(role: SessionRole.club, email: user.email, clubless: true, memberName: c['full_name'] as String?);
+          return SessionInfo(
+            role: SessionRole.club,
+            email: user.email,
+            clubless: true,
+            memberName: c['full_name'] as String?,
+            memberPhone: phone,
+          );
         }
         final full = (c['scope'] ?? 'full') == 'full';
         return SessionInfo(
           role: SessionRole.club,
           email: user.email,
+          memberPhone: phone,
           club: ClubAccess(
             clubId: c['club_id'] as String,
             clubName: c['club_name'] as String,

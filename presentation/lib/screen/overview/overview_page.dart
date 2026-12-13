@@ -85,17 +85,22 @@ class _OverviewPageState extends State<OverviewPage> with KeepOnBack {
       // The shell already shows load errors; avoid repeating the same message.
       if (_error != null && _error != state.loadError) ...[const SizedBox(height: 18), AppNotice(_error!, error: true)],
       const SizedBox(height: 24),
-      const BoardSection(),
-      const SizedBox(height: 34),
-      const LegalDocumentsSection(),
-      const SizedBox(height: 34),
-      const GuideVideosSection(),
-      const SizedBox(height: 34),
+      // what visitors come for first; then the board, papers and videos, each shown once it has
+      // something (or to those who fill it in)
       const MemberSearchSection(),
       const SizedBox(height: 34),
+      if (state.board.isNotEmpty || state.canManageBoard) ...[const BoardSection(), const SizedBox(height: 34)],
+      if (state.legalDocuments.isNotEmpty || state.canManageLegalDocuments) ...[
+        const LegalDocumentsSection(),
+        const SizedBox(height: 34),
+      ],
+      if (state.guideVideosAt(GuideVideoPlacement.overview).isNotEmpty || state.canManageGuideVideos) ...[
+        const GuideVideosSection(),
+        const SizedBox(height: 34),
+      ],
       const AppSectionHeader(title: 'Tổng hợp hồ sơ thành viên', note: 'Số liệu hồ sơ, câu lạc bộ và chứng nhận cấp đai.'),
       const SizedBox(height: 16),
-      ResponsiveGrid(columns: cols, children: [
+      AppStatRow(stats: [
         AppStatCard(label: 'Tổng hồ sơ', value: n(_stats?.athletes), icon: Icons.people_outline_rounded),
         AppStatCard(label: 'Câu lạc bộ', value: n(_stats?.clubs), icon: Icons.apartment_outlined),
         AppStatCard(label: 'Có chứng nhận cấp đai', value: n(_stats?.certified), icon: Icons.workspace_premium_outlined, red: true),

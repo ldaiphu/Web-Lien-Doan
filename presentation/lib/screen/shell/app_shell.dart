@@ -172,11 +172,13 @@ class Sidebar extends StatelessWidget {
       if (inDrawer) Navigator.of(context).pop();
     }
 
+    // Visitors don't see "Quản trị viên": staff sign in from "Đăng nhập" (or /quan-tri still opens).
+    bool listed(AppPage page) => state.canOpen(page) && (page != AppPage.admin || state.hasDataAccess);
     // the profile page stands in for every page until it is filled in
     final groups = [
       if (!state.profileGate)
         for (final (group, items) in _navGroups)
-          if (items.any((i) => state.canOpen(i.$1))) (group, items),
+          if (items.any((i) => listed(i.$1))) (group, items),
     ];
     final column = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
@@ -204,7 +206,7 @@ class Sidebar extends StatelessWidget {
           child: Text(group, style: AppTextStyle.navLabel),
         ),
         for (final (page, icon, label) in items)
-          if (state.canOpen(page)) _NavLink(icon: icon, label: label, active: state.page == page, onTap: () => open(page)),
+          if (listed(page)) _NavLink(icon: icon, label: label, active: state.page == page, onTap: () => open(page)),
       ],
       if (state.profileGate) ...[
         const SizedBox(height: 20),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/club_logo.dart';
@@ -600,7 +601,9 @@ Future<void> showAccessDialog(BuildContext context, {bool register = false}) => 
       ),
     );
 
-/// "Quên mật khẩu": emails a reset link; username accounts ask the federation instead.
+/// "Quên mật khẩu". Username accounts get no email, so the dialog first says who resets the
+/// password: Zalo admin (masters) for Trưởng CLB, tournament and staff accounts, the Trưởng CLB for
+/// its HLV and trợ giảng. Accounts registered with a real email can still ask for a reset link.
 Future<void> showForgotPasswordDialog(BuildContext context, String login) => showDialog(
       context: context,
       builder: (ctx) => _ForgotPasswordDialog(login: login.contains('@') ? login.trim() : ''),
@@ -617,6 +620,8 @@ class _ForgotPasswordDialog extends StatefulWidget {
 
 class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
   late final _email = TextEditingController(text: widget.login);
+  // a real email typed at sign-in opens the email part at once
+  late bool _byEmail = widget.login.isNotEmpty && !widget.login.endsWith('@$kUsernameDomain');
   bool _busy = false;
   bool _sent = false;
   String? _error;
@@ -650,32 +655,80 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
   @override
   Widget build(BuildContext context) {
     final f = AppScope.of(context).federation;
-    final contact = [?f.phone, ?f.zalo == null ? null : 'Zalo ${f.zalo}'].join(' · ');
+    final zalo = federationZaloUrl(f.zalo);
+    final phones = phoneNumbers(f.phone);
+    Widget who(IconData icon, String title, String text, {List<Widget> actions = const []}) => Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(12)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            AppIconBadge(icon, red: true),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: AppTextStyle.bodyStrong),
+                const SizedBox(height: 3),
+                Text(text, style: AppTextStyle.body),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: actions),
+                ],
+              ]),
+            ),
+          ]),
+        );
     return AppDialog(
       title: 'Quên mật khẩu',
-      maxWidth: 480,
+      maxWidth: 520,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        if (_sent)
+        Text('Tài khoản đăng nhập bằng tên tài khoản không nhận được email. Hãy nhờ người quản lý tài khoản đặt lại mật khẩu:',
+            style: AppTextStyle.body),
+        const SizedBox(height: 12),
+        who(
+          Icons.admin_panel_settings_outlined,
+          'Trưởng CLB, tài khoản giải đấu, cán bộ liên đoàn',
+          zalo != null || phones.isNotEmpty
+              ? 'Nhắn quản trị viên liên đoàn, ghi rõ tên tài khoản. Quản trị viên đặt lại và gửi mật khẩu mới cho bạn.'
+              : 'Liên hệ quản trị viên liên đoàn (trang Liên hệ), ghi rõ tên tài khoản. Quản trị viên đặt lại và gửi mật khẩu mới cho bạn.',
+          actions: [
+            if (zalo != null)
+              AppButton(key: const ValueKey('forgot-zalo'), label: 'Nhắn Zalo admin', icon: Icons.chat_outlined, onPressed: () => openUrl(zalo)),
+            for (final p in phones)
+              AppOutlineButton(label: 'Gọi ${formatPhone(p)}', icon: Icons.call_outlined, compact: true, onPressed: () => openUrl(telUrl(p))),
+          ],
+        ),
+        const SizedBox(height: 10),
+        who(
+          Icons.sports_martial_arts_rounded,
+          'HLV và trợ giảng',
+          'Nhờ Trưởng CLB của câu lạc bộ đặt lại mật khẩu trong mục “Câu lạc bộ của tôi”.',
+        ),
+        const SizedBox(height: 14),
+        if (!_byEmail)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('forgot-by-email'),
+              onPressed: () => setState(() => _byEmail = true),
+              child: Text('Tài khoản đăng ký bằng email? Nhận liên kết đặt lại qua email',
+                  style: AppTextStyle.label.copyWith(color: UIColor.redText)),
+            ),
+          )
+        else if (_sent)
           AppNotice('Đã gửi thư đặt lại mật khẩu tới ${_email.text.trim()}. Mở thư và bấm vào liên kết để đặt mật khẩu mới.')
         else ...[
-          Text('Nhập email của tài khoản, liên đoàn sẽ gửi liên kết đặt lại mật khẩu.', style: AppTextStyle.body),
-          const SizedBox(height: 12),
+          Text('Tài khoản đăng ký bằng email: nhập email, liên đoàn gửi liên kết đặt lại mật khẩu.', style: AppTextStyle.small),
+          const SizedBox(height: 8),
           AppTextField(label: 'Email', controller: _email, keyboardType: TextInputType.emailAddress, onSubmitted: (_) => _send()),
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(_error!, style: AppTextStyle.muted.copyWith(color: UIColor.redText)),
           ],
         ],
-        const SizedBox(height: 14),
-        Text(
-          'Tài khoản đăng nhập bằng tên đăng nhập (không có email) hoặc không nhận được thư: '
-          'liên hệ liên đoàn để Master đặt lại mật khẩu${contact.isEmpty ? '' : ' ($contact)'}.',
-          style: AppTextStyle.small,
-        ),
       ]),
       actions: [
         AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
-        if (!_sent) AppButton(label: 'Gửi liên kết', icon: Icons.mail_outline_rounded, loading: _busy, onPressed: _send),
+        if (_byEmail && !_sent)
+          AppOutlineButton(label: 'Gửi liên kết', icon: Icons.mail_outline_rounded, onPressed: _busy ? null : _send),
       ],
     );
   }
@@ -897,7 +950,8 @@ class ClubBar extends StatelessWidget {
               Text(
                 coach != null
                     ? '${club.position?.label ?? (club.fullAccess ? 'HLV' : 'Tài khoản giải đấu')} $coach'
-                        '${state.session.email == null ? '' : ' · ${state.session.email}'}'
+                        // the username, not the technical address behind it
+                        '${state.session.email == null ? '' : ' · ${loginName(state.session.email!)}'}'
                     : 'Mã có hiệu lực đến ${formatDateTime(club.expiresAt)}',
                 style: AppTextStyle.clubBarSub,
               ),

@@ -273,6 +273,69 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
   }
 }
 
+/// The training schedule alone, opened from attendance; it saves the rest of the contact as it is.
+Future<void> showClubScheduleDialog(BuildContext context, ClubContact contact) =>
+    showDialog(context: context, builder: (_) => _ClubScheduleDialog(contact: contact));
+
+class _ClubScheduleDialog extends StatefulWidget {
+  final ClubContact contact;
+
+  const _ClubScheduleDialog({required this.contact});
+
+  @override
+  State<_ClubScheduleDialog> createState() => _ClubScheduleDialogState();
+}
+
+class _ClubScheduleDialogState extends State<_ClubScheduleDialog> {
+  late final _slots = [for (final s in widget.contact.scheduleSlots) TrainingSlotDraft.of(s)];
+  late String? _legacy = widget.contact.scheduleSlots.isEmpty ? widget.contact.schedule : null;
+  String? _error;
+  bool _saving = false;
+
+  Future<void> _save() async {
+    final problem = trainingSlotsProblem(_slots);
+    setState(() => _error = problem);
+    if (problem != null) return;
+    final state = AppScope.read(context);
+    final slots = [for (final d in _slots) d.slot!];
+    setState(() => _saving = true);
+    final ok = await runWithFeedback(
+      context,
+      () => state.saveClubContact(
+        widget.contact.copyWith(schedule: slots.isEmpty ? (_legacy ?? '') : scheduleText(slots), scheduleSlots: slots),
+      ),
+      success: 'Đã lưu lịch tập của ${widget.contact.name}.',
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        title: 'Lịch tập',
+        subtitle: widget.contact.name,
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TrainingScheduleEditor(
+            slots: _slots,
+            legacy: _legacy,
+            onChanged: () => setState(() => _error = null),
+            onClearLegacy: () => setState(() => _legacy = null),
+          ),
+          if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
+          const SizedBox(height: 16),
+          Text(
+            'Các buổi tập theo lịch hiện sẵn trong bảng điểm danh. Lịch cũng hiển thị công khai trên trang Liên hệ.',
+            style: AppTextStyle.small,
+          ),
+        ]),
+        actions: [
+          AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
+          AppButton(label: 'Lưu lịch tập', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
+        ],
+      );
+}
+
 /// Club logo in the contact form: the round result as it will look, upload / remove buttons.
 class _LogoField extends StatelessWidget {
   final String name;

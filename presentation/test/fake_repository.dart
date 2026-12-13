@@ -126,11 +126,14 @@ class FakeRepository implements LienDoanRepository {
       return session = SessionInfo(role: SessionRole.staff, email: email, staffRole: role, staffTournamentId: staffTournaments[email]);
     }
     // a Trưởng CLB whose first club is not verified yet
-    if (clubId == null) return session = SessionInfo(role: SessionRole.club, email: email, clubless: true, memberName: coach);
+    if (clubId == null) {
+      return session = SessionInfo(role: SessionRole.club, email: email, clubless: true, memberName: coach, memberPhone: signUpPhones[email]);
+    }
     final club = clubList.firstWhere((c) => c.id == clubId);
     return session = SessionInfo(
       role: SessionRole.club,
       email: email,
+      memberPhone: signUpPhones[email],
       club: guestTournaments.containsKey(email)
           ? ClubAccess(clubId: club.id, clubName: club.name, coachName: coach, fullAccess: false)
           : ClubAccess(clubId: club.id, clubName: club.name, coachName: coach, position: positions[email] ?? MemberPosition.coach),
@@ -175,6 +178,7 @@ class FakeRepository implements LienDoanRepository {
     }
     if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
     contactEmails[login] = email;
+    signUpPhones[login] = phone?.trim();
     if (invite != null) {
       users[login] = (null, null, fullName);
       positions[login] = MemberPosition.clubHead;
@@ -203,6 +207,9 @@ class FakeRepository implements LienDoanRepository {
   final staffTournaments = <String, String?>{};
   final staffZalo = <String, String?>{};
   final contactEmails = <String, String?>{};
+
+  /// Login → phone given at sign-up (`club_members.phone`, which `my_member` returns).
+  final signUpPhones = <String, String?>{};
 
   @override
   Future<void> signOut() async => session = SessionInfo.none;

@@ -176,6 +176,47 @@ class AppStatCard extends StatelessWidget {
       );
 }
 
+/// A row of [AppStatCard]s; on phones the figures share one low panel instead of stacking
+/// a tall card each.
+class AppStatRow extends StatelessWidget {
+  final List<AppStatCard> stats;
+
+  const AppStatRow({super.key, required this.stats});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isPhone(context)) return ResponsiveGrid(columns: stats.length, children: stats);
+    return AppPanel(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (i, s) in stats.indexed) ...[
+            if (i > 0) const VerticalDivider(width: 1, thickness: 1, color: UIColor.line),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Column(children: [
+                  Icon(s.icon, size: 18, color: s.red ? UIColor.red : UIColor.iconFg),
+                  const SizedBox(height: 4),
+                  Text(
+                    s.value,
+                    textAlign: TextAlign.center,
+                    maxLines: s.textValue ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: s.textValue ? AppTextStyle.statText.copyWith(fontSize: 14) : AppTextStyle.statValue.copyWith(fontSize: 22),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(s.label, textAlign: TextAlign.center, style: AppTextStyle.statLabel),
+                ]),
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
 // ------------------------------------------------------------------ buttons
 
 /// Red filled button (primary action).

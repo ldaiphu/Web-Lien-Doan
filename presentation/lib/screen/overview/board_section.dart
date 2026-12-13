@@ -114,10 +114,14 @@ class _BoardGroupsState extends State<BoardGroups> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    // a position nobody holds is left out, except for those who keep the board: they see every
+    // standard one
+    final every = state.canManageBoard;
     final groups = [
       for (final g in BoardGroup.values)
         (g, state.board.where((m) => m.group == g).toList()..sort(_order)),
-    ].where((e) => e.$1.standard || e.$2.isNotEmpty);
+    ].where((e) => e.$2.isNotEmpty || (every && e.$1.standard));
+
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 660),
