@@ -331,9 +331,6 @@ abstract class LienDoanRepository {
   /// Clubs of the signed-in Trưởng CLB, the current one first.
   Future<List<HeadClub>> myHeadClubs();
 
-  /// Uploads a founding-decision photo into the signed-in account's own folder; returns its path.
-  Future<String> uploadHeadDecision(Uint8List bytes, String mimeType);
-
   /// Asks the federation to add a club typed in by name (waits for a master or the accountant).
   Future<void> requestHeadClub(String name, String decisionPath);
 
@@ -1421,16 +1418,6 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<List<HeadClub>> myHeadClubs() => _guard(() async {
         final rows = await _db.rpc('my_head_clubs') as List;
         return rows.cast<Map<String, dynamic>>().map(HeadClub.fromJson).toList();
-      });
-
-  @override
-  Future<String> uploadHeadDecision(Uint8List bytes, String mimeType) => _guard(() async {
-        final user = _db.auth.currentUser;
-        if (user == null) throw const AppException('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-        // Folder heads/<user id>/ (storage policy athlete_files_head_insert).
-        final path = 'heads/${user.id}/${_randomId()}.${_imageExt(mimeType)}';
-        await _db.storage.from(bucket).uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mimeType));
-        return path;
       });
 
   @override

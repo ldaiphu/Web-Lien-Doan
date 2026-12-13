@@ -1119,7 +1119,6 @@ class FakeRepository implements LienDoanRepository {
 
   /// Every club of every Trưởng CLB; userId is the account's login email.
   final headLinks = <HeadClub>[];
-  final uploadedHeadFiles = <String>[];
 
   /// Adds a Trưởng CLB account working on [clubId] (its club approved).
   void addClubHead(String login, String clubId, String name) {
@@ -1187,14 +1186,6 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<List<HeadClub>> myHeadClubs() async =>
       [for (final h in headLinks) if (h.userId == session.email) _link(h)]..sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0));
-
-  @override
-  Future<String> uploadHeadDecision(Uint8List bytes, String mimeType) async {
-    if (!_isHead) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
-    final path = 'heads/${session.email}/${_next('f')}.jpg';
-    uploadedHeadFiles.add(path);
-    return path;
-  }
 
   @override
   Future<void> requestHeadClub(String name, String decisionPath) async {
