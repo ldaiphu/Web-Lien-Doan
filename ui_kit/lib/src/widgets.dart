@@ -694,7 +694,8 @@ class AppDialog extends StatelessWidget {
                 ]),
               ),
               IconButton(
-                onPressed: () => Navigator.of(context).pop(),
+                // maybePop: a dialog that guards its closing (PopScope) asks first
+                onPressed: () => Navigator.of(context).maybePop(),
                 tooltip: 'Đóng',
                 icon: const Icon(Icons.close_rounded, size: 18, color: UIColor.textMuted),
                 style: IconButton.styleFrom(backgroundColor: UIColor.iconBg, fixedSize: const Size(32, 32)),

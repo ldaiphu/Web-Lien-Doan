@@ -308,6 +308,8 @@ class FakeRepository implements LienDoanRepository {
   Future<List<Tournament>> tournaments() async => [...tournamentList];
   @override
   Future<void> saveTournament(Tournament tournament, {Map<String, String> renames = const {}}) async {
+    // a new tournament gets its id, as the database gives one
+    if (tournament.id == null) tournament = Tournament.fromJson({...tournament.toJson(), 'id': _next('t')});
     tournamentList.removeWhere((t) => t.id == tournament.id);
     tournamentList.add(tournament);
     lastRenames = renames;

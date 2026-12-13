@@ -1423,11 +1423,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: row, matching: find.text('Chỉnh sửa')));
     await tester.pumpAndSettle();
+    // the edit opens on its first step; the categories are the second
+    expect(find.byKey(const ValueKey('tournament-form')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tournament-step:categories')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(InputChip, 'Kata cá nhân nam'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.descendant(of: find.byType(AppDialog), matching: find.byType(TextFormField)).first, 'Kata cá nhân nam U14');
-    await tester.tap(find.descendant(of: find.byType(AppDialog), matching: find.text('Mọi lứa tuổi')));
+    final categoryDialog = find.byType(AppDialog).last;
+    await tester.enterText(find.descendant(of: categoryDialog, matching: find.byType(TextFormField)).first, 'Kata cá nhân nam U14');
+    await tester.tap(find.descendant(of: categoryDialog, matching: find.text('Mọi lứa tuổi')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thiếu niên (12–14 tuổi)').last);
     await tester.pumpAndSettle();
@@ -1444,9 +1449,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('allow-age-up')));
     await tester.pumpAndSettle();
 
+    // an edit saves from any step, and the form closes
     await tester.ensureVisible(_button('Lưu thay đổi'));
     await tester.tap(_button('Lưu thay đổi'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tournament-form')), findsNothing);
     expect(repo.lastRenames, {'Kata cá nhân nam': 'Kata cá nhân nam U14'});
     final saved = repo.tournamentList.singleWhere((t) => t.id == 't1');
     expect(saved.categories, ['Kata cá nhân nam U14', 'Kumite cá nhân nữ']);
@@ -1454,6 +1461,94 @@ void main() {
     expect(saved.categoryGenders, {'Kata cá nhân nam U14': 'Nam'});
     expect(saved.allowAgeUp, isFalse);
     expect(saved.decisionNo, '25/QĐ-LĐ');
+  });
+
+  testWidgets('the tournament tab lists the tournaments first; "Tạo giải đấu" goes through the steps', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
+    await tester.pumpAndSettle();
+    // the list comes first: no form until it is asked for
+    expect(find.byWidgetPredicate((w) => w.runtimeType.toString() == '_TournamentRow'), findsWidgets);
+    expect(find.text('Tên giải đấu *'), findsNothing);
+    final create = find.byKey(const ValueKey('tournament-create'));
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    final form = find.byKey(const ValueKey('tournament-form'));
+    expect(form, findsOneWidget);
+    // a new tournament is saved from the last step only
+    expect(find.descendant(of: form, matching: _button('Tạo giải đấu')), findsNothing);
+
+    Future<void> next() async {
+      await tester.tap(find.descendant(of: form, matching: _button('Tiếp tục')));
+      await tester.pumpAndSettle();
+    }
+
+    // "Tiếp tục" holds a step back while its required items are missing, and names them
+    await next();
+    expect(find.text('Còn thiếu hoặc chưa đúng: Tên giải đấu; Ngày bắt đầu thi đấu.'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(AppTextField, 'Tên giải đấu *'), 'Giải trẻ mùa xuân 2099');
+    await tester.enterText(find.widgetWithText(DateField, 'Ngày bắt đầu thi đấu *'), '15/03/2099');
+    await tester.enterText(find.widgetWithText(DateField, 'Hạn đăng ký (hết ngày)'), '01/03/2099');
+    await tester.pumpAndSettle();
+    await next();
+    expect(find.text('Thêm nội dung: tên, cá nhân / đồng đội, giới tính, lứa tuổi'), findsOneWidget);
+    await next();
+    expect(find.text('Còn thiếu hoặc chưa đúng: Ít nhất một nội dung thi đấu.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('new-category-name')), 'Kata cá nhân nữ');
+    await tester.tap(find.byKey(const ValueKey('new-category-add')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'Kata cá nhân nữ'), findsOneWidget);
+    await next();
+    expect(find.text('Lệ phí thi đấu (đồng; để trống nếu không thu)'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(AppTextField, 'Cá nhân – nội dung thứ 1'), '150.000');
+    await tester.pumpAndSettle();
+    await next();
+    expect(find.text('Phôi thẻ vận động viên'), findsOneWidget);
+    await next();
+
+    // the review: every check passes, and the summary takes each step back
+    expect(find.text('Đã đủ để tạo giải'), findsOneWidget);
+    expect(find.textContaining('15/03/2099'), findsOneWidget);
+    expect(find.textContaining('đến hết 01/03/2099'), findsOneWidget);
+    expect(find.text('1 cá nhân, 0 đồng đội · cho vượt 1 nhóm tuổi'), findsOneWidget);
+    expect(find.textContaining('cá nhân ND 1: 150.000 đ'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tournament-summary:categories:Nội dung')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'Kata cá nhân nữ'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tournament-step:review')));
+    await tester.pumpAndSettle();
+
+    // closing with details typed asks first; "Hủy" in that question keeps the form
+    await tester.tap(find.descendant(of: form, matching: find.widgetWithText(AppOutlineButton, 'Hủy')));
+    await tester.pumpAndSettle();
+    expect(find.text('Bỏ các thay đổi?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy').last);
+    await tester.pumpAndSettle();
+    expect(form, findsOneWidget);
+    expect(find.text('Đã đủ để tạo giải'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: form, matching: _button('Tạo giải đấu')));
+    await tester.pumpAndSettle();
+    expect(form, findsNothing);
+    final saved = repo.tournamentList.singleWhere((t) => t.name == 'Giải trẻ mùa xuân 2099');
+    expect(saved.id, isNotNull);
+    expect(saved.startDate, DateTime(2099, 3, 15));
+    expect(saved.categories, ['Kata cá nhân nữ']);
+    expect(saved.feeIndividual1, 150000);
+    expect(find.text('Đã tạo giải đấu Giải trẻ mùa xuân 2099.'), findsOneWidget);
+
+    // an untouched form closes at once
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Đóng').last);
+    await tester.pumpAndSettle();
+    expect(form, findsNothing);
+    expect(find.text('Bỏ các thay đổi?'), findsNothing);
   });
 
   testWidgets('team categories, fees per club and the card QR page that waits for the fee confirmation', (tester) async {
@@ -2752,7 +2847,11 @@ void main() {
     await tester.tap(find.descendant(of: rows(), matching: find.text('Chỉnh sửa')));
     await tester.pumpAndSettle();
     expect(find.text('Chỉnh sửa giải đấu'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tournament-step:fees')));
+    await tester.pumpAndSettle();
+    expect(find.text('Giấy chứng nhận'), findsOneWidget);
     expect(find.text('Lệ phí thi đấu (đồng; để trống nếu không thu)'), findsNothing);
+    expect(find.text('Lệ phí của giải do Master và thư ký giải đặt.'), findsOneWidget);
     await tester.ensureVisible(_button('Lưu thay đổi'));
     await tester.tap(_button('Lưu thay đổi'));
     await tester.pumpAndSettle();

@@ -475,6 +475,23 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - `MedalTallySection` (key `medal-tally`) under the tournament cards, for everyone once a tournament has results: the tournament picked on the page if it has results, else the latest; a picker (`medal-tally-pick`) when several have results; Excel / Word / PDF (`medalTallyExport`); "Chiếu lên màn hình 2" (`medal-tally-project`) for `canManageTournament`.
     - The "Kết quả" dialog opens on the standings (`results-view:tally`) with "Theo nội dung" (`results-view:categories`) for the medals of each category.
     - The podium screen shows the standings for the category `kPodiumTally` (`/trao-huy/<t>?nd=__tong_sap__`), as many units as fit.
+- 2026-12-14: the admin tab "Giải đấu" lists the tournaments first and opens the form in steps, suggestion 12 of the user review. The user saw the local preview `presentation/test/preview_tournament_admin.dart` (port 5601; it starts signed in as the master on "Quản trị viên", with four demo tournaments, and `tk.giai` and `ketoan` with an edit grant at the bottom left). They asked whether masters still see the fees (yes, only edit grantees don't), then approved it ("ok"). No migration.
+  - `TournamentsAdmin` is only the list now: a search from 4 tournaments up, "Tạo giải đấu" (`tournament-create`, for `canCreateTournaments`) and the rows. "Tạo giải đấu" and "Chỉnh sửa" open `TournamentFormDialog` (key `tournament-form`).
+  - Steps (`tournament-step:<info|categories|fees|media|review>`):
+    1. "Thông tin giải";
+    2. "Nội dung thi đấu";
+    3. "Lệ phí & chứng nhận", or "Giấy chứng nhận" for an edit grantee, who never sees the fees;
+    4. "Ảnh & phôi thẻ";
+    5. "Xem lại & lưu".
+  - How the steps work:
+    - "Tiếp tục" holds a step back while its required items are missing or wrong, and names them above the step. The required items: name, start date, 1–365 days, registration dates, at least one category, and fees typed as digits.
+    - A step shows its tick once its required items are there and it has been opened. When editing, every step has its tick from the start.
+    - The review lists the checks, with "Sửa" next to a failed one (`tournament-fix:…`), then a summary of every step with "Sửa" on each line (`tournament-summary:<step>:<label>`).
+    - A new tournament is saved from the last step only. An edit has "Lưu thay đổi" on every step. Saving closes the dialog.
+  - Closing with changes asks "Bỏ các thay đổi?". This covers "Hủy", the X, Esc and the browser's back (`PopScope`). A tap outside does nothing (`barrierDismissible: false`).
+    - The `AppDialog` X now calls `maybePop`, so any dialog with a `PopScope` asks first; the others close as before.
+  - `StepChip` (`widgets/step_chip.dart`) is shared by this form and "Hồ sơ của tôi".
+  - The fake repository now gives a new tournament an id, as the database does.
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").
@@ -539,13 +556,13 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
       - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
-  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9, 10, 11, 13, 14 and 15 of item 1 are live; 12 is with the other session (below); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
+  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9–15 of item 1 are live (12 since 2026-12-14); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
      - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13, then 9 ("Đăng ký theo bảng") the same day (History). Next is 10, then 13, each after a local preview as always.
      - Split between the two sessions on 2026-12-13 ("chia các việc còn lại thành 2 để làm bên kia luôn cho tôi"). Each session previews each item locally, reports it to the user and waits for the OK before pushing; rebase on `origin/main` right before each push.
        - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10, 11 and 15 (live), then item 2 (the video) once every UI item is live, and the certificate printing when the files come. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
-       - Session "Thư mục memory claudecode" (preview port 5601): 13 and 14 (live), then 12, in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
+       - Session "Thư mục memory claudecode" (preview port 5601): 13, 14 and 12 (all live), in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
      - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
        2. The club bar shows the login as `<username>@karatelamdong.test`: show the username only.
@@ -559,7 +576,7 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
        9. A registration grid (athletes × categories). Done: "Đăng ký theo bảng".
        10. A "Việc cần xử lý" panel on the admin page. Done.
        11. Wrap the 9 admin tabs instead of scrolling them sideways. Done.
-       12. Tournament admin: the list first, and a "Tạo giải đấu" form in steps.
+       12. Tournament admin: the list first, and a "Tạo giải đấu" form in steps. Done.
        13. Sign-up: the code first, then the name and phone filled in from the invite. Done.
        14. The Trưởng CLB profile in steps, with "Lưu tạm". Done.
        15. Small 11 px grey text: raise it to 12–13 px with more contrast. Done.
