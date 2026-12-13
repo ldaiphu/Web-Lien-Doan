@@ -109,6 +109,9 @@ class AppState extends ChangeNotifier {
   /// Every full club account with its profile (staff from kế toán up, the president).
   List<ClubPerson> clubPeople = [];
 
+  /// The federation's own copy of each Trưởng CLB's papers, by account (same viewers).
+  Map<String, HeadPaperCopy> headPaperCopies = {};
+
   /// Personal Trưởng CLB codes the federation issued.
   List<HeadInvite> headInvites = [];
 
@@ -241,6 +244,11 @@ class AppState extends ChangeNotifier {
   /// Trưởng CLB, their clubs, HLV and trợ giảng with their profiles: masters, kế toán, tổng thư
   /// ký and the president (SQL caps club_heads / view_head_records / view_accounts).
   bool get canViewClubPeople => _view({StaffRole.accountant, StaffRole.generalSecretary});
+
+  /// The federation's own copy of the Trưởng CLB papers, to compare with what each person sent:
+  /// kept by masters, the kế toán and the tổng thư ký, viewed by the president (SQL caps
+  /// head_records / view_head_records).
+  bool get canEditHeadPaperCopies => _role({StaffRole.accountant, StaffRole.generalSecretary});
 
   /// Bulk card export of a tournament.
   bool canExportCards(String? tournamentId) => canViewTournament(tournamentId);
@@ -777,6 +785,8 @@ class AppState extends ChangeNotifier {
           _loadMyProfile(),
           canViewHeadInvites ? repo.headInvites().catchError((_) => <HeadInvite>[]) : Future.value(<HeadInvite>[]),
           isClubHead ? repo.myClubStaff().catchError((_) => <ClubPerson>[]) : Future.value(<ClubPerson>[]),
+          // the application, decision and note columns come with migration 20261213150000
+          canViewClubPeople ? repo.headPaperCopies().catchError((_) => <HeadPaperCopy>[]) : Future.value(<HeadPaperCopy>[]),
         ]);
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
@@ -801,6 +811,7 @@ class AppState extends ChangeNotifier {
         myProfileLoaded = own.$2;
         headInvites = data[19] as List<HeadInvite>;
         myClubStaff = (data[20] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
+        headPaperCopies = {for (final c in data[21] as List<HeadPaperCopy>) c.userId: c};
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         imageUrls.clear();
@@ -857,6 +868,7 @@ class AppState extends ChangeNotifier {
     clubPeople = [];
     headInvites = [];
     myClubStaff = [];
+    headPaperCopies = {};
     clubVipUntil = null;
     clubVips = {};
     tournamentGrants = {};
@@ -1442,6 +1454,42 @@ class AppState extends ChangeNotifier {
   /// Master / accountant: verifies a Trưởng CLB profile, or turns it down with [note].
   Future<void> reviewProfile(String userId, {required bool approve, String? note}) =>
       _run(() => repo.reviewProfile(userId, approve: approve, note: note));
+
+  /// Saves the federation's copy of [userId]'s papers: the stored files still wanted ([keep]),
+  /// the new ones ([add], uploaded first) and the [note]. Files no longer used are deleted.
+  Future<void> saveHeadPaperCopy(
+    String userId, {
+    required Map<ProfileFile, String> keep,
+    Map<ProfileFile, PickedFile> add = const {},
+    String? note,
+  }) async {
+    final files = {...keep};
+    final trimmed = note?.trim();
+    note = trimmed == null || trimmed.isEmpty ? null : trimmed;
+    final uploaded = <String>[];
+    try {
+      for (final MapEntry(key: kind, value: file) in add.entries) {
+        final path = await repo.uploadHeadPaperCopyFile(userId, file);
+        uploaded.add(path);
+        files[kind] = path;
+      }
+      await repo.saveHeadPaperCopy(HeadPaperCopy(userId: userId, files: files, note: note));
+    } catch (_) {
+      if (uploaded.isNotEmpty) await repo.removeDocumentFiles(uploaded).catchError((_) {});
+      rethrow;
+    }
+    final unused = [for (final p in headPaperCopies[userId]?.files.values ?? const <String>[]) if (!files.containsValue(p)) p];
+    if (unused.isNotEmpty) await repo.removeDocumentFiles(unused).catchError((_) {});
+    try {
+      headPaperCopies = {for (final c in await repo.headPaperCopies()) c.userId: c};
+    } catch (_) {
+      // saved; the list catches up at the next refresh
+      final copy = HeadPaperCopy(userId: userId, files: files, note: note, updatedAt: clock());
+      headPaperCopies = {...headPaperCopies, userId: copy}..removeWhere((_, c) => c.isEmpty);
+    }
+    await loadImageUrls(files.values);
+    notifyListeners();
+  }
 
   /// The person behind [userId] in the staff's list (null: not a club account).
   ClubPerson? personById(String? userId) => clubPeople.where((p) => p.userId == userId).firstOrNull;

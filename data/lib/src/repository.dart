@@ -381,6 +381,16 @@ abstract class LienDoanRepository {
   /// Verifies a Trưởng CLB profile, or turns it down with [note] (masters, kế toán).
   Future<void> reviewProfile(String userId, {required bool approve, String? note});
 
+  /// The federation's own copies of the Trưởng CLB papers (masters, chủ tịch, kế toán, tổng thư ký).
+  Future<List<HeadPaperCopy>> headPaperCopies();
+
+  /// Uploads a paper of the copy kept for [userId] into `documents/head-records/heads/<user id>/`;
+  /// returns its path (masters, kế toán, tổng thư ký).
+  Future<String> uploadHeadPaperCopyFile(String userId, PickedFile file);
+
+  /// Saves the copy kept for a Trưởng CLB; an empty one is removed.
+  Future<void> saveHeadPaperCopy(HeadPaperCopy copy);
+
   /// Personal Trưởng CLB codes (masters and kế toán issue them, the chủ tịch views them).
   Future<List<HeadInvite>> headInvites();
 
@@ -1511,6 +1521,28 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> reviewProfile(String userId, {required bool approve, String? note}) => _guard(() =>
       _db.rpc('review_account_profile', params: {'p_user': userId, 'p_approve': approve, 'p_note': note?.trim()}));
+
+  @override
+  Future<List<HeadPaperCopy>> headPaperCopies() => _guard(() async {
+        final rows = await _db
+            .from('club_head_id_cards')
+            .select('user_id, id_front_path, id_back_path, application_path, decision_path, note, updated_at');
+        return rows.map(HeadPaperCopy.fromJson).toList();
+      });
+
+  // storage policy documents_head_records_insert (cap head_records)
+  @override
+  Future<String> uploadHeadPaperCopyFile(String userId, PickedFile file) => _uploadDocumentFile('head-records/heads/$userId', file);
+
+  @override
+  Future<void> saveHeadPaperCopy(HeadPaperCopy copy) => _guard(() async {
+        final table = _db.from('club_head_id_cards');
+        if (copy.isEmpty) {
+          await table.delete().eq('user_id', copy.userId);
+        } else {
+          await table.upsert(copy.toJson());
+        }
+      });
 
   @override
   Future<List<HeadInvite>> headInvites() => _guard(() async {

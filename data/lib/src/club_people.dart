@@ -46,9 +46,10 @@ enum ProfileFile {
   const ProfileFile(this.column, this.label, {this.imageOnly = false});
 }
 
-/// Files of profiles and of the founding decisions sent with them live in the documents bucket;
-/// decisions sent before (`heads/<user_id>/…`) are photos in the athlete-files bucket.
-bool isProfileDocumentPath(String path) => path.startsWith('profiles/');
+/// Files of profiles and of the founding decisions sent with them live in the documents bucket,
+/// like the federation's own copies of the papers (`head-records/…`); decisions sent before
+/// (`heads/<user_id>/…`) are photos in the athlete-files bucket.
+bool isProfileDocumentPath(String path) => path.startsWith('profiles/') || path.startsWith('head-records/');
 
 /// The own profile of a club account (Trưởng CLB, HLV, trợ giảng), apart from the club's member
 /// list. It has the fields of a board profile; a Trưởng CLB adds the four [ProfileFile]s.
@@ -285,4 +286,37 @@ class ClubPerson {
   bool get isHead => position == MemberPosition.clubHead;
 
   ProfileState get profileState => ProfileState.of(profile, head: isHead);
+}
+
+/// The federation's own copy of a Trưởng CLB's papers (club_head_id_cards; request of
+/// 2026-12-13): the same four papers as the profile, to compare with what the person sent, and a
+/// note. Masters, the kế toán and the tổng thư ký keep it (SQL cap head_records), the chủ tịch
+/// views it (view_head_records); club accounts never see it. The files live in the documents
+/// bucket under `head-records/heads/<user_id>/`.
+class HeadPaperCopy {
+  final String userId;
+  final Map<ProfileFile, String> files;
+  final String? note;
+  final DateTime? updatedAt;
+
+  const HeadPaperCopy({required this.userId, this.files = const {}, this.note, this.updatedAt});
+
+  factory HeadPaperCopy.fromJson(Map<String, dynamic> j) => HeadPaperCopy(
+        userId: j['user_id'] as String,
+        files: {
+          for (final f in ProfileFile.values) f: ?_blank(j[f.column]),
+        },
+        note: _blank(j['note']),
+        updatedAt: _date(j['updated_at']),
+      );
+
+  /// The row written to club_head_id_cards; a trigger stamps who changed it and when.
+  Map<String, dynamic> toJson() => {
+        'user_id': userId,
+        for (final f in ProfileFile.values) f.column: files[f],
+        'note': _blank(note),
+      };
+
+  /// Nothing kept: the row can go.
+  bool get isEmpty => files.isEmpty && _blank(note) == null;
 }

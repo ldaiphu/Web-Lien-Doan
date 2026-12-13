@@ -4,7 +4,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
-import 'package:presentation/widgets/person_profile.dart';
+import 'package:presentation/widgets/head_paper_copy.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Xác thực Trưởng CLB": Trưởng CLB profiles, typed-in clubs and founding decisions waiting for
@@ -37,8 +37,8 @@ class HeadClubsAdmin extends StatelessWidget {
       section(
         'Hồ sơ Trưởng CLB chờ xác thực (${profiles.length})',
         review
-            ? 'Đối chiếu CCCD, đơn và quyết định thành lập với thông tin khai báo. Hồ sơ được xác thực thì Trưởng CLB thêm '
-                'được câu lạc bộ.'
+            ? 'Đối chiếu CCCD, đơn và quyết định thành lập với thông tin khai báo và với bản liên đoàn lưu. Hồ sơ được xác '
+                'thực thì Trưởng CLB thêm được câu lạc bộ.'
             : 'Chế độ chỉ xem: Master hoặc Kế toán xác thực.',
         [for (final p in profiles) _ProfileCard(person: p)],
         'Không có hồ sơ nào chờ xác thực.',
@@ -92,7 +92,7 @@ class _ProfileCard extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 10),
-        ProfilePapers(p, width: 52),
+        HeadPaperCompare(person, button: false),
         const SizedBox(height: 10),
         Wrap(spacing: 6, runSpacing: 6, children: [
           AppOutlineButton(
@@ -101,6 +101,7 @@ class _ProfileCard extends StatelessWidget {
             compact: true,
             onPressed: () => showPersonProfileDialog(context, person),
           ),
+          if (state.canEditHeadPaperCopies) HeadPaperCopyButton(person),
           if (state.canReviewHeadClubs) ...[
             AppOutlineButton(
               label: 'Xác thực hồ sơ',

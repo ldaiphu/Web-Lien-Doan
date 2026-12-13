@@ -134,6 +134,12 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> reviewProfile(String userId, {required bool approve, String? note}) => _fail();
   @override
+  Future<List<HeadPaperCopy>> headPaperCopies() async => const [];
+  @override
+  Future<String> uploadHeadPaperCopyFile(String userId, PickedFile file) => _fail();
+  @override
+  Future<void> saveHeadPaperCopy(HeadPaperCopy copy) => _fail();
+  @override
   Future<List<HeadInvite>> headInvites() async => const [];
   @override
   Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) => _fail();

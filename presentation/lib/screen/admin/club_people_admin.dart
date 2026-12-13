@@ -12,6 +12,7 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/head_clubs.dart';
+import 'package:presentation/widgets/head_paper_copy.dart';
 import 'package:presentation/widgets/person_profile.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -460,6 +461,8 @@ class _HeadTileState extends State<_HeadTile> {
       if (isPhone(context)) ...[Align(alignment: Alignment.centerLeft, child: portrait), const SizedBox(height: 10), info]
       else
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [portrait, const SizedBox(width: 16), Expanded(child: info)]),
+      const SizedBox(height: 12),
+      HeadPaperCompare(head),
       const SizedBox(height: 12),
       Text('Câu lạc bộ (${clubs.length})', style: AppTextStyle.label),
       if (clubs.isEmpty)

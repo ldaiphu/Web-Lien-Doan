@@ -1575,6 +1575,38 @@ class FakeRepository implements LienDoanRepository {
     profiles[userId] = p.reviewed(approve ? ProfileStatus.approved : ProfileStatus.rejected, note: note, at: DateTime.now());
   }
 
+  /// club_head_id_cards: the federation's copy of each Trưởng CLB's papers, by account.
+  final headPaperCopyMap = <String, HeadPaperCopy>{};
+  final uploadedHeadPaperFiles = <String>[];
+
+  /// SQL cap head_records (view_head_records adds the chủ tịch).
+  bool get _keepsHeadPapers =>
+      const {StaffRole.master, StaffRole.accountant, StaffRole.generalSecretary}.contains(session.staffRole);
+
+  @override
+  Future<List<HeadPaperCopy>> headPaperCopies() async {
+    if (!_staffViewsPeople) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    return [...headPaperCopyMap.values];
+  }
+
+  @override
+  Future<String> uploadHeadPaperCopyFile(String userId, PickedFile file) async {
+    if (!_keepsHeadPapers) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final path = 'head-records/heads/$userId/${_next('f')}-${file.name}';
+    uploadedHeadPaperFiles.add(path);
+    return path;
+  }
+
+  @override
+  Future<void> saveHeadPaperCopy(HeadPaperCopy copy) async {
+    if (!_keepsHeadPapers) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (copy.isEmpty) {
+      headPaperCopyMap.remove(copy.userId);
+    } else {
+      headPaperCopyMap[copy.userId] = HeadPaperCopy(userId: copy.userId, files: copy.files, note: copy.note, updatedAt: DateTime.now());
+    }
+  }
+
   @override
   Future<List<HeadInvite>> headInvites() async {
     if (!_reviewsHeads && session.staffRole != StaffRole.president) throw const AppException('Bạn không có quyền thực hiện thao tác này.');

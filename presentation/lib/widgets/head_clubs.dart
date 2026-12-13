@@ -28,6 +28,12 @@ class PaperPickField extends StatelessWidget {
   /// Drops the file just picked (the stored one stays).
   final VoidCallback onClear;
 
+  /// Drops the stored file (shown while no new file is picked); null: the stored file stays.
+  final VoidCallback? onRemove;
+
+  /// Title of the file when opened whole (default [label]).
+  final String? previewTitle;
+
   const PaperPickField({
     super.key,
     required this.label,
@@ -37,6 +43,8 @@ class PaperPickField extends StatelessWidget {
     required this.onClear,
     this.imageOnly = false,
     this.camera = CameraGuide.documentPortrait,
+    this.onRemove,
+    this.previewTitle,
   });
 
   static String _ext(String mimeType) => switch (mimeType) {
@@ -93,7 +101,7 @@ class PaperPickField extends StatelessWidget {
         child: const Icon(Icons.picture_as_pdf_outlined, color: UIColor.red),
       );
     } else {
-      preview = ProfileFileThumb(path: existingPath, title: label, width: w, height: h);
+      preview = ProfileFileThumb(path: existingPath, title: previewTitle ?? label, width: w, height: h);
     }
     final has = p != null || existingPath != null;
     return Container(
@@ -124,6 +132,8 @@ class PaperPickField extends StatelessWidget {
                 onPressed: () => _file(context),
               ),
               if (p != null) AppOutlineButton(label: 'Bỏ tệp mới', danger: true, compact: true, onPressed: onClear),
+              if (p == null && existingPath != null && onRemove != null)
+                AppOutlineButton(label: 'Gỡ', danger: true, compact: true, onPressed: onRemove),
             ]),
           ),
         ]),
