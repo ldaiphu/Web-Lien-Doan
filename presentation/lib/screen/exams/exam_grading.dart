@@ -174,16 +174,16 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
     );
   }
 
-  /// Steps 2 to 4, which work on saved results only.
   /// Undoes "Cập nhật thành tích vào hồ sơ" (a mistake or a test): belts back, certificates revoked,
-  /// and the window opens for grading again.
-  Future<void> _unpublish(AppState state, BeltExam exam, int passed) async {
+  /// and the window opens for grading again. [certified] counts the passes that changed a belt and
+  /// made a certificate (check levels make neither).
+  Future<void> _unpublish(AppState state, BeltExam exam, int certified) async {
     final ok = await confirmDialog(
       context,
       title: 'Hủy cập nhật vào hồ sơ',
       message: 'Dùng khi cập nhật nhầm hoặc thử nghiệm.\n\n'
-          '• Cấp đai của $passed võ sinh trở về như trước kỳ thi (trừ hồ sơ đã được đổi đai sau đó).\n'
-          '• $passed giấy chứng nhận có mã QR bị thu hồi.\n'
+          '• Cấp đai của $certified võ sinh trở về như trước kỳ thi (trừ hồ sơ đã được đổi đai sau đó).\n'
+          '• $certified giấy chứng nhận có mã QR bị thu hồi.\n'
           '• Kỳ thi mở lại để chấm; sửa xong thì cập nhật lại vào hồ sơ.',
       confirmLabel: 'Hủy cập nhật',
     );
@@ -196,7 +196,9 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
     ));
   }
 
-  Widget _steps(AppState state, BeltExam exam, {required int passed, required bool canEdit, required String organizer}) {
+  /// Steps 2 to 4, which work on saved results only.
+  Widget _steps(AppState state, BeltExam exam,
+      {required int passed, required int certified, required bool canEdit, required String organizer}) {
     final dirty = _draft.isNotEmpty;
     final decisions = state.documents.where((d) => d.kind == DocumentKind.examDecision && d.examId == exam.id).toList();
     final canSend = state.canManageExams && exam.status != ExamStatus.rejected;
@@ -257,7 +259,7 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
               key: const ValueKey('grade-unpublish'),
               label: 'Hủy cập nhật vào hồ sơ',
               icon: Icons.undo_rounded,
-              onPressed: () => _unpublish(state, exam, passed),
+              onPressed: () => _unpublish(state, exam, certified),
             ),
         ]),
         if (dirty) ...[const SizedBox(height: 8), Text(blocked, style: AppTextStyle.small.copyWith(color: UIColor.deadlineText))]
@@ -283,6 +285,7 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
     final shown = inClub.where((e) => (_show == null || _resultOf(e) == _show) && searchMatches(e.fullName, _search.text)).toList();
     int count(ExamResult r) => inClub.where((e) => _resultOf(e) == r).length;
     final passed = all.where((e) => e.result.passes).length;
+    final certified = all.where((e) => e.result.passes && !isExamCheckLevel(e.targetBelt)).length;
     final waiting = shown.where((e) => _resultOf(e) == ExamResult.pending).toList();
     final files = state.documents.where((d) => d.kind == DocumentKind.examResult && d.examId == exam.id).toList();
     final organizer = exam.clubId == null ? 'các câu lạc bộ' : state.clubName(exam.clubId);
@@ -308,7 +311,7 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
             }),
             const SizedBox(height: 14),
           ],
-          _steps(state, exam, passed: passed, canEdit: canEdit, organizer: organizer),
+          _steps(state, exam, passed: passed, certified: certified, canEdit: canEdit, organizer: organizer),
           const SizedBox(height: 18),
           _heading('File kết quả câu lạc bộ gửi (${files.length})'),
           if (files.isEmpty)
