@@ -351,6 +351,25 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
 ## In progress
 - Belt-exam decision in the federation's own form. This session owns it; the guide-video session handed it over on 2026-12-13, template included.
   - **It waits for the user**, who will send the federation's Word form ("note lại tôi sẽ gửi và bạn làm lại sau"), and the form of "Quyết định tổ chức kỳ thi" if there is one.
+  - 2026-12-13: the user sent the form to the guide-video session, which handed it over. It is a 6-page PDF (not .docx) of a real decision.
+    - It lists 108 real children with full birth dates and birthplaces: keep them out of the repo, tests and previews. It is kept only in Claude's uploads folder on the Windows machine.
+    - Page 1, A4 portrait:
+      - header "UBND TỈNH LÂM ĐỒNG / LIÊN ĐOÀN KARATE", "Số:    /QĐ-LĐKRT", the motto, and "Lâm Đồng, ngày    tháng … năm …";
+      - "QUYẾT ĐỊNH / Về việc công nhận kết quả kỳ thi lên đai ngày <date> tại <place>", then "CHỦ TỊCH LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG";
+      - three grounds in italics: the federation's statute decision (fixed text), "Biên bản chấm thi lên đai ngày … tại …", and "Theo đề nghị của Tổng thư ký";
+      - Điều 1 recognises the results of every candidate examined (failures included) and grants a GCN to those who earn one, "(Chi tiết tại phụ lục kèm theo)";
+      - Điều 2 gives a giấy khen to the Thủ khoa of each belt, as a numbered list;
+      - Điều 3 is "hiệu lực kể từ ngày ký", naming the board and the clubs (without the word "Karate");
+      - "Nơi nhận: - Như Điều 3; - Lưu: LĐ." and "CHỦ TỊCH" with the name.
+    - Pages 2–6, A4 landscape, numbered at the top centre: "PHỤ LỤC / KẾT QUẢ KỲ THI LÊN ĐAI NGÀY … TẠI …".
+      - Columns: STT, Họ và tên, Ngày tháng năm sinh, Nơi sinh, Câu lạc bộ, Cấp đai thi, Kết quả (Đạt / Không đạt), Cấp GCN, Tặng Giấy khen.
+      - Every candidate is listed, by belt (highest first), then by club.
+    - Gaps to ask the user about:
+      - black belt is a target there, but `kExamTargetBelts` stops at "Đai nâu cấp 1";
+      - check levels ("kiểm tra đai đỏ", "kiểm tra đai nâu lần 2") pass without a GCN;
+      - full birth date and birthplace: we keep only `birth_year`;
+      - the form says "xanh lục" where our list says "Xanh lá";
+      - `federation_info.signer_name` is empty.
   - Until then, `examDecisionExport` prints the built-in layout (History, 2026-12-13 "Chấm kết quả").
   - Then make the export follow the form. The plan the other session put to the user:
     - masters or the kế toán upload a .docx template on the site, and replace it whenever they like, with no code change;
@@ -387,6 +406,28 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - certificate number right-aligned to end at 56.5 on 277.6, just before "/2026/LĐK";
       - QR of 22 mm, top left at 21 / 236.
     - The user saw a local sample of 5 demo certificates on 2026-12-13, as a print-only PDF and a preview over a faintly drawn form. Build the real feature with a local preview first, as always.
+  - Achievement certificates: on 2026-12-13 the user sent an example "phôi". It is another organisation's certificate printed on paper with a gold dragon frame.
+    - Read as: the paper is only the decorative frame, and the site prints every word inside it.
+    - The site prints:
+      - a logo at the top centre;
+      - the issuer on two lines, the second underlined;
+      - the tournament name, "CHỨNG NHẬN";
+      - "Vận động viên" (name in capitals), "Thuộc đơn vị", "Đạt thành tích", "Nội dung";
+      - the date, the signer's title and name;
+      - the QR code at the bottom left.
+    - The signature and the stamp are done by hand.
+    - The sample layout, in mm on A4 landscape (cap centres):
+      - logo 15 mm centred on 148.5 / 25;
+      - issuer at 40.5 and 47.5, bold serif 16 pt, blue;
+      - tournament name on two lines at 58 and 66.5, 20 pt;
+      - "CHỨNG NHẬN" at 81.5, bold sans 44 pt, red;
+      - the four lines at 97 + 9 n, labels at x 42 and values centred on x 152, bold serif 16 pt;
+      - date centred on x 218 at 135, italic sans 12 pt;
+      - title at 142.5 and 148, signer's name at 174;
+      - QR of 22 mm at 42 / 136.
+    - The sample used Windows Times New Roman and Arial. The site would bundle metric-compatible free fonts (Tinos, Arimo), but this is not decided yet.
+    - The user saw a local sample on the live tournament with made-up recipients, and their feedback is pending.
+    - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued after that, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"). Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): item 1 waits for the user's pick, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
