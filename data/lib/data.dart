@@ -14,6 +14,7 @@ export 'src/export.dart';
 export 'src/export_pdf.dart';
 export 'src/federation_models.dart';
 export 'src/fees.dart';
+export 'src/medal_tally.dart';
 export 'src/models.dart';
 export 'src/tournament_overview.dart';
 export 'src/repository.dart';

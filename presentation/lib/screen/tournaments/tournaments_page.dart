@@ -504,6 +504,8 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
           ]);
         }),
       const SizedBox(height: 26),
+      // medal standings by unit, for everyone once a tournament has results
+      MedalTallySection(preferredId: selected?.id),
       if (state.isStaff && selected != null) ...[
         TournamentLiveStats(tournament: selected),
         const SizedBox(height: 26),

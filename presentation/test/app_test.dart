@@ -1771,6 +1771,56 @@ void main() {
     expect(find.text('Võ đường Bảo Lộc · Kata cá nhân nam, Kumite cá nhân nam'), findsOneWidget);
   });
 
+  testWidgets('"Tổng sắp huy chương" ranks the units of a tournament by gold, then silver, then bronze', (tester) async {
+    final repo = FakeRepository();
+    TournamentResult r(String id, String category, int place, String club, String name) => TournamentResult(
+        id: id, tournamentId: 't1', category: category, place: place, clubId: club, fullName: name,
+        clubName: repo.clubList.firstWhere((c) => c.id == club).name);
+    repo.resultList.addAll([
+      r('x1', 'Kata cá nhân nam', 1, 'c2', 'Lê Văn Cường'),
+      r('x2', 'Kata cá nhân nam', 2, 'c1', 'Nguyễn Văn An'),
+      r('x3', 'Kata cá nhân nam', 3, 'c1', 'Phạm Văn Dũng'),
+      r('x4', 'Kumite cá nhân nữ', 1, 'c1', 'Trần Thị Bình'),
+      r('x5', 'Kumite cá nhân nữ', 3, 'c2', 'Võ Thị Hoa'),
+    ]);
+    final state = await _pump(tester, repo);
+    await _openNav(tester, 'Giải đấu');
+    final section = find.byKey(const ValueKey('medal-tally'));
+    expect(section, findsOneWidget);
+    Iterable<String> rows(Finder within) => [
+          for (final e in find
+              .descendant(
+                  of: within,
+                  matching: find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('medal-tally-row:')))
+              .evaluate())
+            (e.widget.key! as ValueKey<String>).value,
+        ];
+    // both have one gold; Quang Trung Karate also has a silver
+    expect(rows(section), ['medal-tally-row:c1', 'medal-tally-row:c2']);
+    expect(find.descendant(of: find.byKey(const ValueKey('medal-tally-row:c1')), matching: find.text('Quang Trung Karate')), findsOneWidget);
+    expect(find.textContaining('2 nội dung đã có kết quả · 2 đơn vị đoạt huy chương'), findsOneWidget);
+    expect(find.byKey(const ValueKey('medal-tally-project')), findsNothing); // visitors only look and download
+
+    // the results dialog opens on the standings, and lists the medals of each category on demand
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Kết quả').first);
+    await tester.pumpAndSettle();
+    expect(rows(find.byType(Dialog)), ['medal-tally-row:c1', 'medal-tally-row:c2']);
+    await tester.tap(find.byKey(const ValueKey('results-view:categories')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('Phạm Văn Dũng')), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+
+    // whoever runs the tournament can show it on the podium screen
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    expect(find.byKey(const ValueKey('medal-tally-project')), findsOneWidget);
+    await tester.pumpWidget(LienDoanApp(state: state, location: Uri.parse('https://x.dev/trao-huy/t1?nd=$kPodiumTally')));
+    await tester.pumpAndSettle();
+    expect(find.text('TỔNG SẮP HUY CHƯƠNG'), findsOneWidget);
+    expect(rows(find.byType(PodiumScreen)), ['medal-tally-row:c1', 'medal-tally-row:c2']);
+  });
+
   testWidgets('a club\'s tournament code is checked first and makes a tournament-only account', (tester) async {
     final repo = FakeRepository();
     repo.clubList[1] = Club(id: 'c2', name: 'Karate Center', tournamentCode: 'GiaiC2-2099', tournamentCodeExpiresAt: DateTime(2099, 6, 30));

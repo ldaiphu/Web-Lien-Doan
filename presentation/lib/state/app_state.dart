@@ -494,6 +494,17 @@ class AppState extends ChangeNotifier {
       return c != 0 ? c : a.place.compareTo(b.place);
     });
 
+  /// Medal standings of [t] by unit ("tổng sắp huy chương"), under the names units compete under.
+  MedalTally medalTallyOf(Tournament t) => MedalTally.compute(
+        resultsOf(t.id),
+        unitName: (r) {
+          final renamed = r.clubId == null ? null : tournamentUnits['${t.id}|${r.clubId}'];
+          final printed = r.clubName?.trim() ?? '';
+          return renamed ?? (printed.isNotEmpty ? printed : clubName(r.clubId));
+        },
+        compareNames: compareVi,
+      );
+
   /// Members for the club pages, honoring the admin's club picker, in list order
   /// (trưởng CLB, HLV, trợ giảng, võ sinh).
   List<Athlete> get visibleAthletes {

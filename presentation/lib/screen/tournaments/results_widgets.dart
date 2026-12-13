@@ -4,11 +4,12 @@ import 'dart:convert';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
-import 'package:presentation/utils/exports.dart' show siteOrigin;
+import 'package:presentation/utils/exports.dart' show exportFileName, medalTallyExport, siteOrigin;
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/utils/web_frame.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/export_buttons.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Vàng", "Bạc", "Đồng" for places 1–4 (two bronzes).
@@ -94,10 +95,233 @@ Future<void> showResultsDialog(BuildContext context, Tournament t) => showDialog
         title: 'Kết quả thi đấu',
         subtitle: t.name,
         maxWidth: 880,
-        body: ResultsBoard(tournament: t),
+        body: _ResultsView(tournament: t),
         actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(ctx).pop())],
       ),
     );
+
+/// The results dialog: the medal standings first, or the medals of each category.
+class _ResultsView extends StatefulWidget {
+  final Tournament tournament;
+
+  const _ResultsView({required this.tournament});
+
+  @override
+  State<_ResultsView> createState() => _ResultsViewState();
+}
+
+class _ResultsViewState extends State<_ResultsView> {
+  var _tally = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = widget.tournament;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: SegmentedButton<bool>(
+          segments: [
+            ButtonSegment(
+              value: true,
+              icon: const Icon(Icons.leaderboard_outlined, size: 16),
+              label: Text('Tổng sắp huy chương', key: const ValueKey('results-view:tally'), style: AppTextStyle.label),
+            ),
+            ButtonSegment(
+              value: false,
+              icon: const Icon(Icons.military_tech_outlined, size: 16),
+              label: Text('Theo nội dung', key: const ValueKey('results-view:categories'), style: AppTextStyle.label),
+            ),
+          ],
+          selected: {_tally},
+          onSelectionChanged: (v) => setState(() => _tally = v.first),
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (!_tally)
+        ResultsBoard(tournament: t)
+      else ...[
+        MedalTallyTable(tally: state.medalTallyOf(t)),
+        const SizedBox(height: 14),
+        ExportButtons(table: () => medalTallyExport(state, t), fileName: exportFileName(['tong sap huy chuong', t.name])),
+      ],
+    ]);
+  }
+}
+
+// ------------------------------------------------------------------ medal standings
+
+/// Podium screen "category" that shows the medal standings instead of one category.
+const kPodiumTally = '__tong_sap__';
+
+/// "Tổng sắp huy chương" on the tournaments page: the standings of one tournament with results
+/// (the one picked on the page when it has some, else the latest), a picker for the others,
+/// downloads, and for those who run the tournament, the podium screen.
+class MedalTallySection extends StatefulWidget {
+  /// The tournament picked on the page.
+  final String? preferredId;
+
+  const MedalTallySection({super.key, this.preferredId});
+
+  @override
+  State<MedalTallySection> createState() => _MedalTallySectionState();
+}
+
+class _MedalTallySectionState extends State<MedalTallySection> {
+  String? _id;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final withResults = [for (final t in state.tournaments) if (state.resultsOf(t.id).isNotEmpty) t]
+      ..sort((a, b) => b.startDate.compareTo(a.startDate));
+    if (withResults.isEmpty) return const SizedBox.shrink();
+    final t = withResults.where((t) => t.id == _id).firstOrNull ??
+        withResults.where((t) => t.id == widget.preferredId).firstOrNull ??
+        withResults.first;
+    final tally = state.medalTallyOf(t);
+    return Padding(
+      key: const ValueKey('medal-tally'),
+      padding: const EdgeInsets.only(bottom: 26),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AppSectionHeader(
+          title: 'Tổng sắp huy chương',
+          note: '${withResults.length > 1 ? '' : '${t.name} · '}${tally.categories} nội dung đã có kết quả · '
+              '${tally.rows.length} đơn vị đoạt huy chương',
+          trailing: withResults.length < 2
+              ? null
+              : SizedBox(
+                  width: 360,
+                  child: AppDropdown<String>(
+                    key: const ValueKey('medal-tally-pick'),
+                    value: t.id,
+                    items: [for (final x in withResults) (x.id!, x.name)],
+                    onChanged: (id) => setState(() => _id = id),
+                  ),
+                ),
+        ),
+        const SizedBox(height: 14),
+        AppPanel(
+          padding: EdgeInsets.all(isPhone(context) ? 14 : 22),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            MedalTallyTable(tally: tally),
+            const SizedBox(height: 16),
+            Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              ExportButtons(table: () => medalTallyExport(state, t), fileName: exportFileName(['tong sap huy chuong', t.name])),
+              if (state.canManageTournament(t.id))
+                AppOutlineButton(
+                  key: const ValueKey('medal-tally-project'),
+                  label: 'Chiếu lên màn hình 2',
+                  icon: Icons.connected_tv_outlined,
+                  compact: true,
+                  onPressed: () => projectPodium(t.id!, kPodiumTally, open: true),
+                ),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Medal standings as a table: rank, unit, gold, silver, bronze and total, with a total line.
+/// [scale] enlarges it for the podium screen and [onDark] lightens it for its background;
+/// [maxRows] cuts the list there, naming how many units are left out.
+class MedalTallyTable extends StatelessWidget {
+  final MedalTally tally;
+  final double scale;
+  final bool onDark;
+  final int? maxRows;
+
+  const MedalTallyTable({super.key, required this.tally, this.scale = 1, this.onDark = false, this.maxRows});
+
+  @override
+  Widget build(BuildContext context) {
+    if (tally.isEmpty) {
+      return const AppEmptyState(icon: Icons.leaderboard_outlined, title: 'Chưa có huy chương', message: 'Bảng tổng sắp hiện khi có kết quả.');
+    }
+    final narrow = scale == 1 && isPhone(context);
+    final s = scale;
+    final numW = (narrow ? 40.0 : 70.0) * s;
+    final rankW = (narrow ? 44.0 : 54.0) * s;
+    final ink = onDark ? UIColor.onDark : UIColor.ink;
+    final muted = onDark ? UIColor.onDarkMuted : UIColor.textMuted;
+    final line = onDark ? UIColor.onDarkLine : UIColor.lineSoft;
+    final text = AppTextStyle.body.copyWith(fontSize: 13.5 * s, color: ink, height: 1.3);
+    final strong = AppTextStyle.bodyStrong.copyWith(fontSize: 14 * s, color: ink, height: 1.3);
+    final shown = maxRows == null ? tally.rows : tally.rows.take(maxRows!).toList();
+
+    Widget number(int n, {bool bold = false}) => SizedBox(
+          width: numW,
+          child: Text('$n', textAlign: TextAlign.center, style: (bold ? strong : text).copyWith(color: n == 0 ? muted : null)),
+        );
+    Widget medal(int place, String label) => SizedBox(
+          width: numW,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.circle, size: 13 * s, color: placeColor(place)),
+            if (!narrow) Text(label, style: AppTextStyle.label.copyWith(fontSize: 12 * s, color: muted)),
+          ]),
+        );
+    Widget rank(int r) => SizedBox(
+          width: rankW,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: r <= 3
+                ? Container(
+                    width: 26 * s,
+                    height: 26 * s,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: placeColor(r), shape: BoxShape.circle),
+                    child: Text('$r', style: strong.copyWith(color: UIColor.white, fontSize: 13 * s)),
+                  )
+                : Padding(padding: EdgeInsets.only(left: 8 * s), child: Text('$r', style: strong)),
+          ),
+        );
+    Widget row(List<Widget> cells, {Key? key, bool top = true}) => Container(
+          key: key,
+          padding: EdgeInsets.symmetric(vertical: 9 * s),
+          decoration: BoxDecoration(border: top ? Border(top: BorderSide(color: line)) : null),
+          child: Row(children: cells),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      row(top: false, [
+        SizedBox(width: rankW, child: Text('Hạng', style: AppTextStyle.label.copyWith(fontSize: 12 * s, color: muted))),
+        Expanded(child: Text('Đơn vị', style: AppTextStyle.label.copyWith(fontSize: 12 * s, color: muted))),
+        medal(1, 'Vàng'),
+        medal(2, 'Bạc'),
+        medal(3, 'Đồng'),
+        SizedBox(width: numW, child: Text('Tổng', textAlign: TextAlign.center, style: AppTextStyle.label.copyWith(fontSize: 12 * s, color: muted))),
+      ]),
+      for (final r in shown)
+        row(key: ValueKey('medal-tally-row:${r.key}'), [
+          rank(r.rank),
+          Expanded(child: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: strong)),
+          number(r.gold),
+          number(r.silver),
+          number(r.bronze),
+          number(r.total, bold: true),
+        ]),
+      if (shown.length < tally.rows.length)
+        row([
+          SizedBox(width: rankW),
+          Expanded(child: Text('… và ${tally.rows.length - shown.length} đơn vị khác', style: text.copyWith(color: muted))),
+        ]),
+      Container(
+        padding: EdgeInsets.symmetric(vertical: 10 * s),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: onDark ? UIColor.onDarkMuted : UIColor.line, width: 1.5))),
+        child: Row(children: [
+          SizedBox(width: rankW),
+          Expanded(child: Text('Tổng cộng', style: strong)),
+          number(tally.gold, bold: true),
+          number(tally.silver, bold: true),
+          number(tally.bronze, bold: true),
+          number(tally.total, bold: true),
+        ]),
+      ),
+    ]);
+  }
+}
 
 /// Medal table of a tournament: per category, gold, silver and two bronzes.
 class ResultsBoard extends StatelessWidget {
@@ -215,6 +439,7 @@ class _PodiumScreenState extends State<PodiumScreen> {
     final results = state.resultsOf(widget.tournamentId);
     final categories = [for (final c in t?.categories ?? const <String>[]) if (results.any((r) => r.category == c)) c];
     final category = _category ?? categories.firstOrNull;
+    final tally = category == kPodiumTally;
     TournamentResult? at(int place) => results.where((r) => r.category == category && r.place == place).firstOrNull;
     return Scaffold(
       backgroundColor: UIColor.sidebar,
@@ -299,17 +524,21 @@ class _PodiumScreenState extends State<PodiumScreen> {
               ]),
               SizedBox(height: 18 * unit),
               Text(
-                category == null ? 'Chưa có kết quả' : (t?.categoryLabel(category) ?? category).toUpperCase(),
+                tally
+                    ? 'TỔNG SẮP HUY CHƯƠNG'
+                    : (category == null ? 'Chưa có kết quả' : (t?.categoryLabel(category) ?? category).toUpperCase()),
                 textAlign: TextAlign.center,
                 style: AppTextStyle.banner.copyWith(color: UIColor.brandRing, fontSize: 34 * unit),
               ),
               Expanded(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  step(2, 170),
-                  step(1, 220),
-                  step(3, 120),
-                  step(4, 120),
-                ]),
+                child: tally && t != null
+                    ? _PodiumTally(tally: state.medalTallyOf(t), unit: unit)
+                    : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        step(2, 170),
+                        step(1, 220),
+                        step(3, 120),
+                        step(4, 120),
+                      ]),
               ),
             ]),
           );
@@ -317,4 +546,32 @@ class _PodiumScreenState extends State<PodiumScreen> {
       ),
     );
   }
+}
+
+/// The medal standings on the podium screen, as many units as fit the screen.
+class _PodiumTally extends StatelessWidget {
+  final MedalTally tally;
+  final double unit;
+
+  const _PodiumTally({required this.tally, required this.unit});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final scale = 1.8 * unit;
+        // header, total line and a margin, then one line per unit
+        final fit = ((c.maxHeight - 130 * scale) / (42 * scale)).floor();
+        return Padding(
+          padding: EdgeInsets.only(top: 16 * unit),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 1150 * unit),
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                child: MedalTallyTable(tally: tally, scale: scale, onDark: true, maxRows: fit.clamp(1, 99)),
+              ),
+            ),
+          ),
+        );
+      });
 }

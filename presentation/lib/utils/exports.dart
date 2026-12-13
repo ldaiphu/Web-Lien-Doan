@@ -394,6 +394,30 @@ ExportTable tournamentUnitsExport(AppState s, Tournament t) {
   );
 }
 
+/// Medal standings by unit ("tổng sắp huy chương"): gold, then silver, then bronze.
+ExportTable medalTallyExport(AppState s, Tournament t) {
+  final tally = s.medalTallyOf(t);
+  final where = t.location == null ? '' : ' · ${t.location}';
+  return ExportTable(
+    title: 'Bảng tổng sắp huy chương',
+    subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where',
+    columns: const [
+      ExportColumn('Hạng', width: 8, center: true),
+      ExportColumn('Đơn vị', width: 40),
+      ExportColumn('Vàng', width: 10, center: true),
+      ExportColumn('Bạc', width: 10, center: true),
+      ExportColumn('Đồng', width: 10, center: true),
+      ExportColumn('Tổng', width: 10, center: true),
+    ],
+    rows: [for (final r in tally.rows) <Object?>[r.rank, r.name, r.gold, r.silver, r.bronze, r.total]],
+    totalRow: ['', 'Tổng cộng', tally.gold, tally.silver, tally.bronze, tally.total],
+    unit: 'đơn vị',
+    summary: '${tally.rows.length} đơn vị đoạt huy chương, ${tally.categories} nội dung đã có kết quả. '
+        'Xếp hạng theo số huy chương vàng, rồi bạc, rồi đồng; đơn vị bằng nhau cùng hạng.',
+    signers: _signers(null),
+  );
+}
+
 /// Fee summary per club (the accountant's checklist), with the confirmation status.
 ExportTable tournamentFeeSummaryExport(AppState s, Tournament t) {
   final fees = TournamentFees.compute(t, s.registrations);
