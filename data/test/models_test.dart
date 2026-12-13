@@ -1132,6 +1132,19 @@ void main() {
       expect(fn('club_code_retired'), contains('mã riêng'));
       expect(fn('not_club_staff'), isNot(contains('Đã có lỗi')));
     });
+
+    test('a sign-up code is checked before the form asks for the rest (suggestion 13)', () {
+      final head = SignupCode.fromJson({'kind': 'head', 'full_name': 'Lê Thị Mới', 'phone': ' ', 'expires_at': '2099-01-01T00:00:00Z'});
+      expect([head.head, head.fullName, head.phone, head.clubName], [true, 'Lê Thị Mới', null, null]);
+      expect(head.expiresAt, DateTime.utc(2099));
+      final club = SignupCode.fromJson({'kind': 'tournament', 'club_name': 'Karate Center', 'expires_at': null});
+      expect([club.head, club.clubName, club.expiresAt], [false, 'Karate Center', null]);
+      String msg(String m) => AppException.from(PostgrestException(message: m, code: 'P0001')).message;
+      expect(msg('invalid_code'), 'Mã không hợp lệ hoặc đã hết hạn.');
+      expect(msg('invite_used'), 'Mã này đã được dùng để tạo tài khoản.');
+      expect(msg('invite_expired'), contains('hết hạn'));
+      expect(msg('club_code_retired'), contains('mã riêng'));
+    });
   });
 
   group('brief of 2026-12-12 (round 6)', () {

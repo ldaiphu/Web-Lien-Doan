@@ -932,6 +932,9 @@ class AppState extends ChangeNotifier {
     return club;
   }
 
+  /// What a sign-up code opens, checked before the sign-up form asks for the rest.
+  Future<SignupCode> signupCodeInfo(String code) => repo.signupCodeInfo(code);
+
   Future<void> signOut() async {
     await repo.signOut();
     session = SessionInfo.none;

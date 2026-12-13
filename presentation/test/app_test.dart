@@ -207,25 +207,64 @@ void main() {
 
   testWidgets('a Trưởng CLB signs up with a personal code and lands on the profile page', (tester) async {
     final repo = FakeRepository()..requireProfiles = true;
-    repo.headInviteList.add(HeadInvite(id: 'i1', fullName: 'Lê Thị Mới', code: 'TRMOI2026', expiresAt: DateTime(2099)));
+    repo.headInviteList
+      ..add(HeadInvite(id: 'i1', fullName: 'Lê Thị Mới', phone: '0909123456', code: 'TRMOI2026', expiresAt: DateTime(2099)))
+      ..add(HeadInvite(id: 'i0', fullName: 'Người Cũ', code: 'TRCU2025', expiresAt: DateTime(2020)));
     final state = await _pump(tester, repo);
     await tester.tap(find.widgetWithText(AppButton, 'Đăng ký tài khoản').first);
     await tester.pumpAndSettle();
     expect(find.text('Đăng ký tài khoản câu lạc bộ'), findsOneWidget);
     expect(find.text('Chức vụ trong câu lạc bộ *'), findsNothing); // HLV and trợ giảng accounts come from the Trưởng CLB
 
-    // name, phone, username, contact email, password, repeat, code
+    // The code comes first (user review, suggestion 13): nothing else is asked until it is checked.
     final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextFormField));
-    await tester.enterText(fields.at(0), 'Lê Thị Mới');
-    await tester.enterText(fields.at(1), '0909123456');
+    expect(fields, findsOneWidget);
+    expect(find.text('Họ và tên *'), findsNothing);
+    await tester.enterText(fields.at(0), 'WRONG-CODE');
+    await tester.tap(find.byKey(const ValueKey('signup-check-code')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mã không hợp lệ hoặc đã hết hạn.'), findsOneWidget);
+    // the old club codes no longer make accounts
+    await tester.enterText(fields.at(0), FakeRepository.validCode);
+    await tester.tap(_button('Kiểm tra mã'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Mã câu lạc bộ không còn dùng để tạo tài khoản'), findsOneWidget);
+    await tester.enterText(fields.at(0), 'TRCU2025');
+    await tester.testTextInput.receiveAction(TextInputAction.done); // Enter checks the code too
+    await tester.pumpAndSettle();
+    expect(find.text('Mã Trưởng CLB này đã hết hạn. Hãy nhờ liên đoàn gia hạn.'), findsOneWidget);
+    expect(find.text('Họ và tên *'), findsNothing);
+
+    await tester.enterText(fields.at(0), ' trmoi2026 '); // letter case does not matter
+    await tester.tap(_button('Kiểm tra mã'));
+    await tester.pumpAndSettle();
+    expect(repo.checkedCodes, ['WRONG-CODE', FakeRepository.validCode, 'TRCU2025', 'trmoi2026']);
+    expect(find.text('Mã Trưởng CLB TRMOI2026 hợp lệ'), findsOneWidget);
+    expect(find.text('Cấp cho: Lê Thị Mới'), findsOneWidget);
+    expect(find.text('Còn hạn đến 01/01/2099'), findsOneWidget);
+
+    // name, phone, username, contact email, password, repeat: the invite filled in the first three
+    String typed(int i) => tester.widget<TextFormField>(fields.at(i)).controller!.text;
+    expect([typed(0), typed(1), typed(2)], ['Lê Thị Mới', '0909123456', 'le.thi.moi']);
+    expect(find.text('Gợi ý từ họ tên; bạn đổi được (chữ không dấu, số, dấu chấm).'), findsOneWidget);
     await tester.enterText(fields.at(2), 'Có Dấu');
+    await tester.pump();
+    expect(find.text('Gợi ý từ họ tên; bạn đổi được (chữ không dấu, số, dấu chấm).'), findsNothing);
     await tester.enterText(fields.at(3), 'moi@example.com');
     await tester.enterText(fields.at(4), FakeRepository.password);
     await tester.enterText(fields.at(5), FakeRepository.password);
-    await tester.enterText(fields.at(6), 'WRONG-CODE');
     await tester.tap(_button('Tạo tài khoản'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Tên tài khoản gồm 3–32 ký tự'), findsOneWidget);
+
+    // "Đổi mã" goes back to the code; checking it again keeps what was typed
+    await tester.tap(find.byKey(const ValueKey('signup-change-code')));
+    await tester.pumpAndSettle();
+    expect(fields, findsOneWidget);
+    expect(typed(0), ' trmoi2026 ');
+    await tester.tap(_button('Kiểm tra mã'));
+    await tester.pumpAndSettle();
+    expect([typed(0), typed(2), typed(4)], ['Lê Thị Mới', 'Có Dấu', FakeRepository.password]);
 
     await tester.enterText(fields.at(2), 'truong.moi');
     await tester.enterText(fields.at(5), 'khac-mat-khau');
@@ -236,20 +275,10 @@ void main() {
     await tester.enterText(fields.at(5), FakeRepository.password);
     await tester.tap(_button('Tạo tài khoản'));
     await tester.pumpAndSettle();
-    expect(find.text('Mã không đúng hoặc đã hết hạn.'), findsOneWidget);
-    // the old club codes no longer make accounts
-    await tester.enterText(fields.at(6), FakeRepository.validCode);
-    await tester.tap(_button('Tạo tài khoản'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Mã câu lạc bộ không còn dùng để tạo tài khoản'), findsOneWidget);
-
-    await tester.enterText(fields.at(6), 'trmoi2026'); // letter case does not matter
-    await tester.tap(_button('Tạo tài khoản'));
-    await tester.pumpAndSettle();
     expect(state.isClubless, isTrue);
     expect(state.profileGate, isTrue);
     expect(state.session.email, 'truong.moi@$kUsernameDomain');
-    expect(repo.headInviteList.single.used, isTrue);
+    expect(repo.headInviteList.first.used, isTrue);
     expect(repo.contactEmails['truong.moi@$kUsernameDomain'], 'moi@example.com');
 
     // every page gives way to the profile page until a club is verified
@@ -1646,6 +1675,35 @@ void main() {
     expect(find.textContaining('Huy chương Vàng – Kata cá nhân nam · Giải vô địch các CLB năm 2099'), findsOneWidget);
     expect(find.byTooltip('Xem giấy chứng nhận'), findsOneWidget);
     expect(find.text('Võ đường Bảo Lộc · Kata cá nhân nam, Kumite cá nhân nam'), findsOneWidget);
+  });
+
+  testWidgets('a club\'s tournament code is checked first and makes a tournament-only account', (tester) async {
+    final repo = FakeRepository();
+    repo.clubList[1] = Club(id: 'c2', name: 'Karate Center', tournamentCode: 'GiaiC2-2099', tournamentCodeExpiresAt: DateTime(2099, 6, 30));
+    final state = await _pump(tester, repo);
+    await tester.tap(find.widgetWithText(AppButton, 'Đăng ký tài khoản').first);
+    await tester.pumpAndSettle();
+    final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextFormField));
+    await tester.enterText(fields.at(0), 'GiaiC2-2099');
+    await tester.tap(_button('Kiểm tra mã'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đăng ký tài khoản giải đấu'), findsOneWidget);
+    expect(find.text('Mã giải đấu GiaiC2-2099 hợp lệ'), findsOneWidget);
+    expect(find.text('Câu lạc bộ: Karate Center'), findsOneWidget);
+    expect(find.text('Họ và tên người phụ trách *'), findsOneWidget);
+    // nothing to fill in from a tournament code
+    // name, phone, username, contact email, password, repeat
+    expect(tester.widget<TextFormField>(fields.at(0)).controller!.text, isEmpty);
+    await tester.enterText(fields.at(0), 'Võ Phụ Trách');
+    await tester.enterText(fields.at(1), '0912345678');
+    await tester.enterText(fields.at(2), 'center.giai');
+    await tester.enterText(fields.at(4), FakeRepository.password);
+    await tester.enterText(fields.at(5), FakeRepository.password);
+    await tester.tap(_button('Tạo tài khoản'));
+    await tester.pumpAndSettle();
+    expect(state.isCoach, isTrue);
+    expect(state.clubFullAccess, isFalse);
+    expect(state.session.club?.clubName, 'Karate Center');
   });
 
   testWidgets('a unit outside the federation signs up for one tournament without a code', (tester) async {

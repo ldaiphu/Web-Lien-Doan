@@ -84,6 +84,11 @@ abstract class LienDoanRepository {
     String? tournamentId,
     String? unitName,
   });
+
+  /// What a sign-up [code] opens, before the account is made: a personal Trưởng CLB code with
+  /// its name and phone, or a club's tournament code. Throws for a wrong, used, expired or
+  /// retired code.
+  Future<SignupCode> signupCodeInfo(String code);
   Future<void> signOut();
 
   /// New password for the signed-in account.
@@ -599,6 +604,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         });
         // empty for a Trưởng CLB code: the account has no club yet
         return (res.data as Map)['club_name'] as String? ?? '';
+      });
+
+  @override
+  Future<SignupCode> signupCodeInfo(String code) => _guard(() async {
+        final row = await _db.rpc('signup_code_info', params: {'p_code': code.trim()});
+        return SignupCode.fromJson((row as Map).cast<String, dynamic>());
       });
 
   @override

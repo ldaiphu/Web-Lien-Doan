@@ -24,6 +24,15 @@ void main() {
     expect(searchMatches('Trần Thị Bình', 'cuong'), isFalse);
   });
 
+  test('usernameFrom suggests a login from a name', () {
+    expect(usernameFrom('Lê Thị Mới'), 'le.thi.moi');
+    expect(usernameFrom('  Đặng   Văn-Hùng 2 '), 'dang.van.hung.2');
+    expect(usernameFrom('Lê Thị Mới'), 'le.thi.moi'); // combining marks, not NFC
+    expect(usernameFrom('Tôn Nữ Hoàng Phương Thảo Nguyên Khánh'), 'ton.nu.hoang.phuong.thao.nguyen');
+    expect(usernameFrom('An'), ''); // too short
+    expect(usernameFrom(''), '');
+  });
+
   test('coachTitle adds the HLV prefix once, formatBytes is human readable', () {
     expect(coachTitle('Nguyễn An'), 'HLV Nguyễn An');
     expect(coachTitle(' HLV Lê Bình '), 'HLV Lê Bình');

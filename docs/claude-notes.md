@@ -74,6 +74,15 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
     - `20261213130000_belt_certificates_in_profiles.sql`: applied by Claude with `execute_sql` in `begin; … commit;` right after, at the user's request ("làm tiếp tục việc của bên kia"), having told the other session. It changes no existing function. `athletes` has table-level grants, so the new column needs none. Verified read-only (column, check, one overload, grants: `authenticated` yes, `anon` no), then with a rolled-back `do` block on a made-up exam id: a club account and no user get `not_allowed`, the master gets `exam_not_found`.
     - `20261213140000_unpublish_by_certificates.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's "làm đi", having told the other session; the live body matched `20261213130000` right before. Verified read-only (one overload, same grants, `anon` no), then with a `do` block on the live exam "test" that ends in `raise exception 'RESULT …'`: publish, every result set to pending, undo → 8 published, 8 undone, 8 back at their old belt, no valid certificate, exam confirmed; everything rolled back afterwards (checked).
     - `20261213150000_head_paper_copies.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's "ok", having told the other session (it acked). It only adds three columns and their checks to `club_head_id_cards`, which had 0 rows. Verified read-only (columns, checks, RLS on, `authenticated` select / insert / update on the new columns, `anon` none), then with a `do` block ending in `raise exception 'RESULT …'`: kế toán and tổng thư ký write and read, the chủ tịch reads but gets 42501 on write, BCH and a Trưởng CLB see 0 rows and get 42501, a path outside `head-records/` gets 23514.
+    - `20261213160000_signup_code_info.sql`: applied by Claude with `execute_sql` in `begin; … commit;` at the user's "ok", having told the other session. It adds one new function and replaces none.
+      - Checked first that no `signup_code_info` existed.
+      - Verified read-only: one overload, `security definer`, `search_path`, execute for `anon` / `authenticated`, body md5 equal to the file's.
+      - Then a `do` block as `anon` on made-up invites and a made-up club, ending in `raise exception 'RESULT …'`; afterwards 0 test rows were left (checked). Results:
+        - a valid personal code, typed in lower case with spaces, gave its name and phone;
+        - the tournament code gave its club, but the same code in other letter case gave `invalid_code`, as in register-coach;
+        - an expired code gave `invite_expired`, a used one `invite_used`, an old club code `club_code_retired`;
+        - wrong, short and null codes gave `invalid_code`;
+        - `anon` still cannot read `head_invites`.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -422,6 +431,15 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
     - for each tournament with `canConfirmFeesOf` that ended less than 7 days ago or not yet: units with registrations and no fee confirmation.
   - With nothing waiting it shows a green line (`admin-todo-none`). Roles that follow none of these (chủ tịch, truyền thông, BCH) see no panel (`followsAdminTodos`).
   - The admin tabs (`admin-tab:<label>`) wrap onto more lines inside their grey box instead of scrolling sideways: a master's 9 tabs take 5 rows on a phone and 2 on a desktop.
+- 2026-12-13: sign-up asks for the code first, suggestion 13 of the user review (migration `20261213160000_signup_code_info.sql`). The user saw the local preview `presentation/test/preview_signup_code.dart` (port 5601; demo codes printed at the bottom left) and approved it ("ok").
+  - Step 1 of "Đăng ký tài khoản" with "Có mã Trưởng CLB / mã giải" shows only the code (`signup-code`) and "Kiểm tra mã" (`signup-check-code`; Enter works too).
+    - It calls RPC `signup_code_info`, which is public and read-only, and uses the same rules as register-coach v7: a personal code in capitals, unused and not expired; a club's tournament code as typed; club codes retired.
+    - Wrong, expired, used and retired codes are refused here, before anything else is typed (`invite_expired` is new in `errors.dart`).
+  - Step 2 shows the checked code (`signup-checked-code`): who it was issued to (or the club, for a tournament code), until when, and "Đổi mã" (`signup-change-code`), then the rest of the form.
+    - A personal code fills in the name and phone the federation typed for the invite (`SignupCode`), and a login suggested from the name (`usernameFrom`: "Lê Thị Mới" → `le.thi.moi`). Everything stays editable.
+    - A later check replaces only the values the person has not changed.
+    - A tournament code turns the title into "Đăng ký tài khoản giải đấu" and the name field into "Họ và tên người phụ trách".
+  - register-coach still decides at sign-up; the no-code guest unit form is unchanged.
 
 ## In progress
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
@@ -480,13 +498,13 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
-  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9, 10 and 11 of item 1 are live; 12–15 are split between the two sessions (below); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
+  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9, 10, 11 and 13 of item 1 are live; 12, 14 and 15 are split between the two sessions (below); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
      - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13, then 9 ("Đăng ký theo bảng") the same day (History). Next is 10, then 13, each after a local preview as always.
      - Split between the two sessions on 2026-12-13 ("chia các việc còn lại thành 2 để làm bên kia luôn cho tôi"). Each session previews each item locally, reports it to the user and waits for the OK before pushing; rebase on `origin/main` right before each push.
        - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10 and 11 (live), 15, then item 2 (the video) once every UI item is live, and the certificate printing when the files come. 15 comes last, with an overflow sweep at 390 / 800 / 1440, since it changes `ui_kit` styles everywhere. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
-       - Session "Thư mục memory claudecode" (preview port 5601): 13, 14, 12, in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
+       - Session "Thư mục memory claudecode" (preview port 5601): 13 (live), 14, 12, in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
      - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
        2. The club bar shows the login as `<username>@karatelamdong.test`: show the username only.
@@ -501,7 +519,7 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
        10. A "Việc cần xử lý" panel on the admin page. Done.
        11. Wrap the 9 admin tabs instead of scrolling them sideways. Done.
        12. Tournament admin: the list first, and a "Tạo giải đấu" form in steps.
-       13. Sign-up: the code first, then the name and phone filled in from the invite.
+       13. Sign-up: the code first, then the name and phone filled in from the invite. Done.
        14. The Trưởng CLB profile in steps, with "Lưu tạm".
        15. Small 11 px grey text: raise it to 12–13 px with more contrast.
   2. One full guide video for the federation's users, made with the apps on the Windows machine (`presentation/tool/guide_video/`). Tell the user which apps to download if they would make the video better ("cần ứng dụng nào để tối ưu video thì báo để tôi tải về"), for example a Vietnamese voice for narration.

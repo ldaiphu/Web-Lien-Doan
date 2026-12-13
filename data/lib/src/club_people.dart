@@ -234,6 +234,31 @@ class HeadInvite {
   bool expiredAt(DateTime now) => !used && !expiresAt.isAfter(now);
 }
 
+/// What a sign-up code opens, checked before the sign-up form asks for anything else
+/// (RPC signup_code_info, same rules as register-coach).
+class SignupCode {
+  /// A personal Trưởng CLB code (true) or a club's tournament code (false).
+  final bool head;
+
+  /// For a personal code: the name and phone the federation typed for it.
+  final String? fullName;
+  final String? phone;
+
+  /// For a tournament code: the club it belongs to.
+  final String? clubName;
+  final DateTime? expiresAt;
+
+  const SignupCode({required this.head, this.fullName, this.phone, this.clubName, this.expiresAt});
+
+  factory SignupCode.fromJson(Map<String, dynamic> j) => SignupCode(
+        head: j['kind'] == 'head',
+        fullName: _blank(j['full_name']),
+        phone: _blank(j['phone']),
+        clubName: _blank(j['club_name']),
+        expiresAt: _date(j['expires_at']),
+      );
+}
+
 /// Where a club account stands with its profile.
 enum ProfileState {
   missing('Chưa nộp hồ sơ'),

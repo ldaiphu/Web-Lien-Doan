@@ -230,6 +230,11 @@ String? _clubPeopleMessage(String m) {
   if (m.contains('decision_missing')) return 'Câu lạc bộ chưa nộp quyết định thành lập.';
   if (m.contains('invite_not_found')) return 'Không tìm thấy mã Trưởng CLB này (có thể đã bị xóa).';
   if (m.contains('invite_used')) return 'Mã này đã được dùng để tạo tài khoản.';
+  if (m.contains('invite_expired')) return 'Mã Trưởng CLB này đã hết hạn. Hãy nhờ liên đoàn gia hạn.';
+  if (m.contains('club_code_retired')) {
+    return 'Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB nhận mã riêng từ liên đoàn; '
+        'tài khoản HLV và trợ giảng do Trưởng CLB tạo trong "Câu lạc bộ của tôi".';
+  }
   if (m.contains('invalid_invite') || m.contains('head_invites_')) {
     return 'Họ tên Trưởng CLB cần 2–120 ký tự, số điện thoại tối đa 30 ký tự, hiệu lực 1–90 ngày.';
   }

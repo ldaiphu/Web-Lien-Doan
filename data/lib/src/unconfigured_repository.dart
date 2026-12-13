@@ -41,6 +41,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   }) =>
       _fail();
   @override
+  Future<SignupCode> signupCodeInfo(String code) => _fail();
+  @override
   Future<void> signOut() async {}
   @override
   Future<void> changePassword(String password) => _fail();

@@ -56,6 +56,17 @@ String foldVietnamese(String s) {
   return buf.toString();
 }
 
+/// A login suggested from a person's name: "Lê Thị Mới" → "le.thi.moi". Empty when the name
+/// gives no valid login (3–32 characters: letters without accents, digits, dots).
+String usernameFrom(String name) {
+  // names typed with combining marks (not NFC) lose the marks, not the letters
+  final folded = foldVietnamese(name).replaceAll(RegExp('[̀-ͯ]'), '');
+  final words = folded.split(RegExp(r'[^a-z0-9]+')).where((w) => w.isNotEmpty).toList();
+  var login = words.join('.');
+  if (login.length > 32) login = login.substring(0, 32).replaceAll(RegExp(r'\.+$'), '');
+  return RegExp(r'^[a-z0-9][a-z0-9._-]{2,31}$').hasMatch(login) ? login : '';
+}
+
 /// Vietnamese-aware sort key.
 int compareVi(String a, String b) => foldVietnamese(a).compareTo(foldVietnamese(b));
 

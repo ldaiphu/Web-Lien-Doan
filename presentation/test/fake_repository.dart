@@ -200,6 +200,29 @@ class FakeRepository implements LienDoanRepository {
     return club.name;
   }
 
+  /// Codes checked with [signupCodeInfo], in order.
+  final checkedCodes = <String>[];
+
+  @override
+  Future<SignupCode> signupCodeInfo(String code) async {
+    // like signup_code_info: personal codes in capitals, tournament codes as typed
+    final typed = code.trim();
+    checkedCodes.add(typed);
+    if (typed.length < 6 || typed.length > 64) throw const AppException('Mã không hợp lệ hoặc đã hết hạn.');
+    final invite = headInviteList.where((i) => i.code == typed.toUpperCase()).firstOrNull;
+    if (invite != null) {
+      if (invite.used) throw const AppException('Mã này đã được dùng để tạo tài khoản.');
+      if (!invite.expiresAt.isAfter(DateTime.now())) throw const AppException('Mã Trưởng CLB này đã hết hạn. Hãy nhờ liên đoàn gia hạn.');
+      return SignupCode(head: true, fullName: invite.fullName, phone: invite.phone, expiresAt: invite.expiresAt);
+    }
+    final club = clubList.where((c) => c.tournamentCode == typed && c.hasActiveTournamentCode).firstOrNull;
+    if (club != null) return SignupCode(head: false, clubName: club.name, expiresAt: club.tournamentCodeExpiresAt);
+    if (clubList.any((c) => c.accessCode == typed)) {
+      throw const AppException('Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB dùng mã cá nhân do liên đoàn cấp; HLV và trợ giảng do Trưởng CLB tạo.');
+    }
+    throw const AppException('Mã không hợp lệ hoặc đã hết hạn.');
+  }
+
   final registeredPositions = <String, MemberPosition?>{};
 
   /// Login → tournament of a guest unit account / of a bound thư ký giải.

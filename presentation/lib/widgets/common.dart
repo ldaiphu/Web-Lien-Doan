@@ -293,6 +293,15 @@ class _AccessGateState extends State<AccessGate> {
   bool _busy = false;
   String? _error;
 
+  /// Sign-up with a code asks for the code first (user review, suggestion 13): the rest of the
+  /// form shows once the code is checked, with what the federation typed for it filled in.
+  SignupCode? _checked;
+
+  /// The values the last check filled in, replaced by the next check unless the person changed them.
+  String _filledName = '', _filledPhone = '', _filledUsername = '';
+
+  bool get _codeStep => _register && !_noCode && _checked == null;
+
   @override
   void dispose() {
     for (final c in [_email, _username, _password, _confirm, _name, _phone, _code, _unit]) {
@@ -301,7 +310,44 @@ class _AccessGateState extends State<AccessGate> {
     super.dispose();
   }
 
+  /// Checks the code, then shows the rest of the form with the invite's name and phone in it.
+  Future<void> _checkCode() async {
+    final code = _code.text.trim();
+    if (code.length < 6) {
+      setState(() => _error = 'Vui lòng nhập mã Trưởng CLB hoặc mã giải đấu do liên đoàn cấp.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final info = await AppScope.read(context).signupCodeInfo(code);
+      if (!mounted) return;
+      void fill(TextEditingController c, String? value, String previous, void Function(String) remember) {
+        final v = value?.trim() ?? '';
+        if (v.isEmpty || (c.text.trim().isNotEmpty && c.text != previous)) return;
+        c.text = v;
+        remember(v);
+      }
+
+      setState(() {
+        _checked = info;
+        if (info.head) {
+          fill(_name, info.fullName, _filledName, (v) => _filledName = v);
+          fill(_phone, info.phone, _filledPhone, (v) => _filledPhone = v);
+          fill(_username, usernameFrom(info.fullName ?? ''), _filledUsername, (v) => _filledUsername = v);
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _submit() async {
+    if (_codeStep) return _checkCode();
     final email = _email.text.trim(), password = _password.text;
     final username = _username.text.trim().toLowerCase();
     String? problem;
@@ -402,7 +448,9 @@ class _AccessGateState extends State<AccessGate> {
               child: Text(
                 widget.staffOnly
                     ? 'Đăng nhập liên đoàn'
-                    : (_register ? (_noCode ? 'Đăng ký tài khoản giải đấu' : 'Đăng ký tài khoản câu lạc bộ') : 'Đăng nhập để tiếp tục'),
+                    : (_register
+                        ? (_noCode || _checked?.head == false ? 'Đăng ký tài khoản giải đấu' : 'Đăng ký tài khoản câu lạc bộ')
+                        : 'Đăng nhập để tiếp tục'),
                 style: AppTextStyle.h3.copyWith(fontSize: 17),
               ),
             ),
@@ -443,69 +491,108 @@ class _AccessGateState extends State<AccessGate> {
               }),
             ),
             const SizedBox(height: 12),
-            if (_noCode) ...[
-              _OpenTournamentPicker(value: _tournamentId, onChanged: (v) => setState(() => _tournamentId = v)),
+            if (_codeStep) ...[
+              Text(
+                'Bước 1/2: nhập mã liên đoàn gửi cho bạn rồi bấm "Kiểm tra mã". '
+                'Với mã Trưởng CLB, họ tên và số điện thoại liên đoàn đã ghi sẽ tự điền.',
+                style: AppTextStyle.muted,
+              ),
+              const SizedBox(height: 10),
+              AppTextField(
+                key: const ValueKey('signup-code'),
+                label: 'Mã Trưởng CLB / mã giải đấu *',
+                hint: 'ví dụ: TRAB12CD34',
+                controller: _code,
+                maxLength: 64,
+                onSubmitted: (_) => _checkCode(),
+              ),
+            ] else ...[
+              if (!_noCode) ...[
+                _CheckedCode(
+                  // personal codes match in capitals; tournament codes as the federation typed them
+                  code: _checked!.head ? _code.text.trim().toUpperCase() : _code.text.trim(),
+                  info: _checked!,
+                  onChange: _busy
+                      ? null
+                      : () => setState(() {
+                            _checked = null;
+                            _error = null;
+                          }),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (_noCode) ...[
+                _OpenTournamentPicker(value: _tournamentId, onChanged: (v) => setState(() => _tournamentId = v)),
+                const SizedBox(height: 12),
+                AppTextField(label: 'Tên đơn vị / câu lạc bộ *', controller: _unit, maxLength: 120),
+                const SizedBox(height: 12),
+              ],
+              AppTextField(
+                label: _noCode || _checked?.head == false ? 'Họ và tên người phụ trách *' : 'Họ và tên *',
+                controller: _name,
+                maxLength: 120,
+                autofillHints: const [AutofillHints.name],
+              ),
               const SizedBox(height: 12),
-              AppTextField(label: 'Tên đơn vị / câu lạc bộ *', controller: _unit, maxLength: 120),
+              AppTextField(
+                label: 'Số điện thoại *',
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                maxLength: 30,
+                autofillHints: const [AutofillHints.telephoneNumber],
+              ),
               const SizedBox(height: 12),
             ],
-            AppTextField(
-              label: _noCode ? 'Họ và tên người phụ trách *' : 'Họ và tên *',
-              controller: _name,
-              maxLength: 120,
-              autofillHints: const [AutofillHints.name],
-            ),
-            const SizedBox(height: 12),
-            AppTextField(
-              label: 'Số điện thoại *',
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              maxLength: 30,
-              autofillHints: const [AutofillHints.telephoneNumber],
-            ),
-            const SizedBox(height: 12),
           ],
-          if (_register) ...[
-            AppTextField(
-              label: 'Tên tài khoản * (dùng để đăng nhập)',
-              hint: 'ví dụ: hlv.quangtrung',
-              controller: _username,
-              maxLength: 32,
-              autofillHints: const [AutofillHints.newUsername],
-            ),
-            const SizedBox(height: 12),
-            AppTextField(
-              label: 'Email liên hệ (không bắt buộc)',
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-            ),
-          ] else
-            AppTextField(
-              label: 'Tên tài khoản hoặc email',
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.username, AutofillHints.email],
-            ),
-          const SizedBox(height: 12),
-          AppTextField(
-            label: _register ? 'Mật khẩu * (ít nhất 8 ký tự)' : 'Mật khẩu',
-            controller: _password,
-            obscure: true,
-            autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
-            onSubmitted: _register ? null : (_) => _submit(),
-          ),
-          if (_register) ...[
-            const SizedBox(height: 12),
-            AppTextField(
-              label: 'Nhập lại mật khẩu *',
-              controller: _confirm,
-              obscure: true,
-              autofillHints: const [AutofillHints.newPassword],
-            ),
-            if (!_noCode) ...[
+          if (!_codeStep) ...[
+            if (_register) ...[
+              AppTextField(
+                label: 'Tên tài khoản * (dùng để đăng nhập)',
+                hint: 'ví dụ: hlv.quangtrung',
+                controller: _username,
+                maxLength: 32,
+                autofillHints: const [AutofillHints.newUsername],
+              ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _username,
+                builder: (_, v, _) => _filledUsername.isNotEmpty && v.text == _filledUsername
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('Gợi ý từ họ tên; bạn đổi được (chữ không dấu, số, dấu chấm).', style: AppTextStyle.muted),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               const SizedBox(height: 12),
-              AppTextField(label: 'Mã Trưởng CLB / mã giải đấu *', controller: _code, maxLength: 64, onSubmitted: (_) => _submit()),
+              AppTextField(
+                label: 'Email liên hệ (không bắt buộc)',
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+              ),
+            ] else
+              AppTextField(
+                label: 'Tên tài khoản hoặc email',
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.username, AutofillHints.email],
+              ),
+            const SizedBox(height: 12),
+            AppTextField(
+              label: _register ? 'Mật khẩu * (ít nhất 8 ký tự)' : 'Mật khẩu',
+              controller: _password,
+              obscure: true,
+              autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
+              onSubmitted: _register ? null : (_) => _submit(),
+            ),
+            if (_register) ...[
+              const SizedBox(height: 12),
+              AppTextField(
+                label: 'Nhập lại mật khẩu *',
+                controller: _confirm,
+                obscure: true,
+                autofillHints: const [AutofillHints.newPassword],
+                onSubmitted: (_) => _submit(),
+              ),
             ],
           ],
           if (_error != null) ...[
@@ -515,8 +602,11 @@ class _AccessGateState extends State<AccessGate> {
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             AppButton(
-              label: _register ? 'Tạo tài khoản' : 'Đăng nhập',
-              icon: _register ? Icons.person_add_alt_1_outlined : Icons.login_rounded,
+              key: _codeStep ? const ValueKey('signup-check-code') : null,
+              label: _codeStep ? 'Kiểm tra mã' : (_register ? 'Tạo tài khoản' : 'Đăng nhập'),
+              icon: _codeStep
+                  ? Icons.arrow_forward_rounded
+                  : (_register ? Icons.person_add_alt_1_outlined : Icons.login_rounded),
               loading: _busy,
               onPressed: _submit,
             ),
@@ -554,6 +644,56 @@ class _AccountKindSwitch extends StatelessWidget {
       choice(false, 'Có mã Trưởng CLB / mã giải'),
       choice(true, 'Tài khoản giải đấu (không cần mã)'),
     ]);
+  }
+}
+
+/// The checked sign-up code: whom it was issued to (or the club whose tournament code it is),
+/// how long it lasts, and "Đổi mã" to go back to the code.
+class _CheckedCode extends StatelessWidget {
+  final String code;
+  final SignupCode info;
+  final VoidCallback? onChange;
+  const _CheckedCode({required this.code, required this.info, required this.onChange});
+
+  @override
+  Widget build(BuildContext context) {
+    final who = info.head ? 'Cấp cho: ${info.fullName ?? '—'}' : 'Câu lạc bộ: ${info.clubName ?? '—'}';
+    return Container(
+      key: const ValueKey('signup-checked-code'),
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: UIColor.successSoft,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: UIColor.success.withValues(alpha: 0.35)),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Icon(Icons.verified_outlined, size: 18, color: UIColor.success),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${info.head ? 'Mã Trưởng CLB' : 'Mã giải đấu'} $code hợp lệ', style: AppTextStyle.label.copyWith(color: UIColor.success)),
+            const SizedBox(height: 2),
+            Text(who, style: AppTextStyle.body),
+            if (info.expiresAt != null) Text('Còn hạn đến ${formatDate(info.expiresAt!.toLocal())}', style: AppTextStyle.muted),
+            const SizedBox(height: 4),
+            Text(
+              info.head
+                  ? 'Bước 2/2: kiểm tra họ tên, số điện thoại, rồi đặt tên tài khoản và mật khẩu. Mã chỉ dùng 1 lần.'
+                  : 'Bước 2/2: tài khoản này chỉ dùng trang Giải đấu, để đăng ký thi đấu cho câu lạc bộ trên.',
+              style: AppTextStyle.muted,
+            ),
+          ]),
+        ),
+        TextButton(
+          key: const ValueKey('signup-change-code'),
+          onPressed: onChange,
+          child: Text('Đổi mã', style: AppTextStyle.label.copyWith(color: UIColor.redText)),
+        ),
+      ]),
+    );
   }
 }
 
