@@ -325,7 +325,17 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
   - The user's local preview: `presentation/test/preview_club_heads.dart` on port 5601.
 
 ## In progress
-- Nothing.
+- Belt-exam decisions from a template (asked 2026-12-13: "gửi 1 form giấy quyết định công nhận kết quả thi thăng đai, bạn có thể tự động tạo file quyết định phù hợp với kỳ thi kèm danh sách kết quả?"). It waits for the user to send the federation's form, and the form of "Quyết định tổ chức kỳ thi" if there is one.
+  - Plan put to the user:
+    - masters or the kế toán upload a .docx template on the site and replace it whenever they like, with no code change;
+    - the template holds placeholders such as `{{TEN_KY_THI}}`, `{{NGAY_THI}}`, `{{DIA_DIEM}}`, `{{CLB}}`, `{{SO_QUYET_DINH}}`, `{{NGAY_QUYET_DINH}}`, `{{SO_THI_SINH}}`, `{{SO_DAT}}`, and `{{BANG_KET_QUA}}`, which becomes the results table;
+    - "Tạo quyết định từ mẫu" in panel 4 of the exam page fills the template for that exam and downloads a Word file;
+    - the kế toán prints, signs and stamps it, then sends the scan with "Gửi quyết định công nhận". The unsigned file is never sent.
+  - Claude puts the placeholders into the user's own form. Keeping the template needs a small migration (ask first), and the feature gets a local preview before it ships.
+  - Word splits typed text into runs, so merge the runs before matching placeholders. Only .docx works: a .doc must be saved again as .docx, and a PDF can't be filled.
+- **Queued after that, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"). Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
+  1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
+  2. One full guide video for the federation's users, made with the apps on the Windows machine (`presentation/tool/guide_video/`). Tell the user which apps to download if they would make the video better ("cần ứng dụng nào để tối ưu video thì báo để tôi tải về"), for example a Vietnamese voice for narration.
 
 ## Open items (user side)
 - Guide videos: none is on the site. On 2026-12-13 the user had the two lessons of 2026-12-12 deleted ("xóa video hướng dẫn đi, sẽ dựng cái mới sau"): both showed the club-code sign-up or the sign-in before the profile gate. They are in the Windows Recycle Bin.
