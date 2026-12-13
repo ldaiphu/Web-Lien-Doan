@@ -53,6 +53,21 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   bool _askingPassword = false;
 
+  // The page body sits in the sidebar Row on wide screens and in the Scaffold body on narrow ones.
+  // A GlobalKey lets it move between the two with its State (tab, filters, scroll) when the window
+  // crosses the breakpoint; a new key per page visit still opens each visit afresh.
+  (AppPage, int)? _bodyVisit;
+  GlobalKey _bodyKey = GlobalKey();
+  final _profileKey = GlobalKey();
+
+  GlobalKey _keyFor(AppPage page, int visit) {
+    if (_bodyVisit != (page, visit)) {
+      _bodyVisit = (page, visit);
+      _bodyKey = GlobalKey(debugLabel: 'page ${page.name} #$visit');
+    }
+    return _bodyKey;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -90,8 +105,8 @@ class _AppShellState extends State<AppShell> {
     _maybeAskPassword(state);
     // A club account fills its own profile in first; a Trưởng CLB without a verified club stays there.
     final body = state.profileGate
-        ? const OwnProfilePage(key: ValueKey('own-profile'))
-        : KeyedSubtree(key: ValueKey((state.page, state.history.visit)), child: _page(state.page));
+        ? OwnProfilePage(key: _profileKey)
+        : KeyedSubtree(key: _keyFor(state.page, state.history.visit), child: _page(state.page));
     if (isWide(context)) {
       return Scaffold(
         body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

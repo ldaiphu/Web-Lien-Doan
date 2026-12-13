@@ -109,6 +109,34 @@ void main() {
     expect(browser.location, '/');
   });
 
+  testWidgets('resizing the window across the 900 px breakpoint keeps the page as it was', (tester) async {
+    final (state, browser) = await _pump(tester, size: const Size(1440, 900));
+    state.go(AppPage.contact);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(AppTextField, 'Tìm tên CLB, địa chỉ, HLV…'), 'Quang Trung');
+    await tester.pumpAndSettle();
+    expect(find.byType(Sidebar), findsOneWidget);
+
+    // narrow: the sidebar goes into the drawer and the page moves into the Scaffold body
+    tester.view.physicalSize = const Size(800, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(Sidebar), findsNothing);
+    expect(find.widgetWithText(AppTextField, 'Quang Trung'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(Sidebar), findsOneWidget);
+    expect(find.widgetWithText(AppTextField, 'Quang Trung'), findsOneWidget);
+    expect(browser.entries, hasLength(2), reason: 'resizing adds no history entry');
+
+    // a page opened again still starts afresh
+    state.go(AppPage.tournaments);
+    await tester.pumpAndSettle();
+    state.go(AppPage.contact);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppTextField, 'Quang Trung'), findsNothing);
+  });
+
   testWidgets("the browser's back button closes an open dialog first, then changes page", (tester) async {
     final (state, browser) = await _pump(tester);
     state.go(AppPage.contact);
