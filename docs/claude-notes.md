@@ -67,6 +67,7 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
         - every function of the three files matches its file and exists once;
         - RLS is on for the new tables, and the grants are as written.
       - A rolled-back `do` block then ran as every kind of account: master, kế toán, tổng thư ký, chủ tịch, BCH, thư ký giải, a Trưởng CLB, an HLV, a trợ giảng and a tournament account.
+    - `20261213120000_exam_black_belt_and_checks.sql`: applied by Claude with `execute_sql` in `begin; … commit;` after the user's "ok", having told the other session. `publish_exam_results` matched `20261210170000` live right before (md5 of the collapsed body, one overload). Verified read-only: the 9-level check (NOT VALID, as before), one overload, same grants, `security definer`, `search_path`.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -347,36 +348,20 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
     - the PDF the site builds, sent at once with "(bản tự tạo, chưa ký)" in its title (`sendGeneratedExamDecision`).
     - It goes to the club that held the exam, or to every club for a federation exam.
   - The user's local preview: `presentation/test/preview_exam_grading.dart` on port 5601 (logins `ketoan`, the master and the coach).
+- 2026-12-13: the recognition decision in the federation's own form, black belt and check levels (migration `20261213120000_exam_black_belt_and_checks.sql`). The user sent the form, a 6-page PDF of a real decision, saw local samples rebuilt from it, and approved ("ok").
+  - The form lists 108 real children with full birth dates and birthplaces: keep them out of the repo, tests and previews. It stays only in Claude's uploads folder on the Windows machine. Tests use made-up names.
+  - `ExamDecision` (`data/lib/src/exam_decision.dart`) builds the Word file (hand-written OOXML, Times New Roman 14 pt) and the PDF (Tinos, the metric-compatible OFL clone of Times, in `ui_kit/assets/fonts/decision/`). `examDecision(state, exam)` in `utils/exports.dart` fills it. It replaced `examDecisionExport` at step 2 "Xuất quyết định" (`showDecisionPreview`: PDF preview, In, Tải Word, Tải PDF) and in the self-made copy that "Gửi quyết định" sends.
+  - Page 1, A4 portrait, like the form:
+    - "UBND TỈNH LÂM ĐỒNG / LIÊN ĐOÀN KARATE", "Số:    /QĐ-LĐKRT", the motto, "Lâm Đồng, ngày    tháng M năm Y" (day and number left blank for the signer);
+    - the subject "Về việc công nhận kết quả kỳ thi lên đai ngày … tại …" (`exam.location`), the authority line;
+    - three grounds in italics. The first is fixed text, `kFederationRulesGround` ("Quyết định số 03/QĐ-LĐKRT ngày 16/01/2025 … Quy chế tổ chức và hoạt động"): change it there if the federation issues new rules;
+    - Điều 1 recognises every candidate examined and counts the GCNs; Điều 2 lists the Thủ khoa (and Á khoa) per level, highest first; the last article names the board and the clubs, short names without "CLB" / "Karate";
+    - "Nơi nhận", and the signer from `federation_info.signer_title` ("Chủ tịch Liên đoàn …" prints "CHỦ TỊCH") and `signer_name`, which admins fill in on "Liên hệ" → "Sửa thông tin". It was empty on 2026-12-13.
+  - Appendix, A4 landscape (the user tried portrait and went back to landscape), numbered from 2 at the top centre, headings repeated on every page. Every candidate, by level (highest first), then by club in order of first entry. Columns as the form; "Ngày, tháng, năm sinh" prints the birth year and "Nơi sinh" stays empty (the user's choice: the site keeps neither).
+  - Levels (`kExamTargetBelts`): "Huyền đai Nhất đẳng" (printed "Đai đen"), and the check levels "Kiểm tra đai đỏ" (before the red belt) and "Kiểm tra đai nâu lần 2" (for brown-belt holders), `kExamCheckLevels`. A check-level pass reads "Đạt" with no GCN, no certificate and no belt change: `publish_exam_results` skips them and revokes any certificate an earlier run made.
+  - "Xanh lục" in the form is our "Xanh lá"; the user keeps "xanh lá" everywhere, the decision included.
 
 ## In progress
-- Belt-exam decision in the federation's own form. The guide-video session owns it. It handed the work to the certificate session on 2026-12-13, then took it back the same day at the user's request ("làm đi, xuất file local ví dụ cho tôi xem trước rồi mới confim lên web"). That session also asks the user about the gaps listed below.
-  - **It waits for the user**, who will send the federation's Word form ("note lại tôi sẽ gửi và bạn làm lại sau"), and the form of "Quyết định tổ chức kỳ thi" if there is one.
-  - 2026-12-13: the user sent the form to the guide-video session, which handed it over. It is a 6-page PDF (not .docx) of a real decision.
-    - It lists 108 real children with full birth dates and birthplaces: keep them out of the repo, tests and previews. It is kept only in Claude's uploads folder on the Windows machine.
-    - Page 1, A4 portrait:
-      - header "UBND TỈNH LÂM ĐỒNG / LIÊN ĐOÀN KARATE", "Số:    /QĐ-LĐKRT", the motto, and "Lâm Đồng, ngày    tháng … năm …";
-      - "QUYẾT ĐỊNH / Về việc công nhận kết quả kỳ thi lên đai ngày <date> tại <place>", then "CHỦ TỊCH LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG";
-      - three grounds in italics: the federation's statute decision (fixed text), "Biên bản chấm thi lên đai ngày … tại …", and "Theo đề nghị của Tổng thư ký";
-      - Điều 1 recognises the results of every candidate examined (failures included) and grants a GCN to those who earn one, "(Chi tiết tại phụ lục kèm theo)";
-      - Điều 2 gives a giấy khen to the Thủ khoa of each belt, as a numbered list;
-      - Điều 3 is "hiệu lực kể từ ngày ký", naming the board and the clubs (without the word "Karate");
-      - "Nơi nhận: - Như Điều 3; - Lưu: LĐ." and "CHỦ TỊCH" with the name.
-    - Pages 2–6, A4 landscape, numbered at the top centre: "PHỤ LỤC / KẾT QUẢ KỲ THI LÊN ĐAI NGÀY … TẠI …".
-      - Columns: STT, Họ và tên, Ngày tháng năm sinh, Nơi sinh, Câu lạc bộ, Cấp đai thi, Kết quả (Đạt / Không đạt), Cấp GCN, Tặng Giấy khen.
-      - Every candidate is listed, by belt (highest first), then by club.
-    - Gaps to ask the user about:
-      - black belt is a target there, but `kExamTargetBelts` stops at "Đai nâu cấp 1";
-      - check levels ("kiểm tra đai đỏ", "kiểm tra đai nâu lần 2") pass without a GCN;
-      - full birth date and birthplace: we keep only `birth_year`;
-      - the form says "xanh lục" where our list says "Xanh lá";
-      - `federation_info.signer_name` is empty.
-  - Until then, `examDecisionExport` prints the built-in layout (History, 2026-12-13 "Chấm kết quả").
-  - Then make the export follow the form. The plan the other session put to the user:
-    - masters or the kế toán upload a .docx template on the site, and replace it whenever they like, with no code change;
-    - the template holds placeholders such as `{{TEN_KY_THI}}`, `{{NGAY_THI}}`, `{{DIA_DIEM}}`, `{{CLB}}`, `{{SO_QUYET_DINH}}`, `{{NGAY_QUYET_DINH}}`, `{{SO_THI_SINH}}`, `{{SO_DAT}}`, and `{{BANG_KET_QUA}}`, which becomes the results table;
-    - the filled template replaces the built-in layout at step 2 "Xuất quyết định" of the grading window, and in the self-made copy that "Gửi quyết định" sends.
-  - Claude puts the placeholders into the user's own form. Keeping the template needs a small migration (ask first), and the feature gets a local preview before it ships.
-  - Word splits typed text into runs, so merge the runs before matching placeholders. Only .docx works: a .doc must be saved again as .docx, and a PDF can't be filled.
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
   - The user will send them later, each with a keyword: "giấy chứng nhận thăng đai" for the belt certificate, and "giấy chứng nhận thành tích" for the tournament achievement certificate. A message with either keyword picks this work up.
   - The user's answers of 2026-12-13:
@@ -432,7 +417,7 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - It must be movable freely to suit different computers and printers. This confirms the calibration idea above for these fields.
       - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
-- **Queued after that, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"). Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
+- **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): item 1 waits for the user's pick, item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The user has not picked yet which suggestions to build. The suggested order was 1–8, then 9, 10 and 13, before the video.
