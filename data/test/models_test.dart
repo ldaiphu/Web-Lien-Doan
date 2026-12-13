@@ -1145,6 +1145,22 @@ void main() {
       expect(msg('invite_expired'), contains('hết hạn'));
       expect(msg('club_code_retired'), contains('mã riêng'));
     });
+
+    test('a "Lưu tạm" reads like the profile and is offered only when newer (suggestion 14)', () {
+      final d = ProfileDraft.fromRow({
+        'user_id': 'u1',
+        'data': {'full_name': 'Lê Thị Mới', 'birth_year': 1980, 'id_front_path': 'profiles/u1/a.jpg', 'status': 'approved'},
+        'updated_at': '2026-12-13T10:00:00Z',
+      });
+      expect([d.profile.fullName, d.profile.birthYear, d.profile.files[ProfileFile.idFront]], ['Lê Thị Mới', 1980, 'profiles/u1/a.jpg']);
+      expect(d.profile.status, isNull); // a draft is never reviewed
+      expect(ProfileDraft.fromRow({'user_id': 'u1', 'data': null}).profile.fullName, '');
+      AccountProfile sentAt(String? at) => AccountProfile.fromJson({'user_id': 'u1', 'full_name': 'X', 'updated_at': at});
+      expect(d.newerThan(null), isTrue);
+      expect(d.newerThan(sentAt(null)), isTrue);
+      expect(d.newerThan(sentAt('2026-12-13T09:00:00Z')), isTrue);
+      expect(d.newerThan(sentAt('2026-12-13T11:00:00Z')), isFalse); // sent after it: left over
+    });
   });
 
   group('brief of 2026-12-12 (round 6)', () {

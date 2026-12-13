@@ -192,6 +192,29 @@ class AccountProfile {
   bool get approved => status == ProfileStatus.approved;
 }
 
+/// What the account kept with "Lưu tạm" before sending its profile (table account_profile_drafts):
+/// the same fields and files, never seen by the federation.
+class ProfileDraft {
+  final AccountProfile profile;
+
+  /// The server's time of the last "Lưu tạm".
+  final DateTime updatedAt;
+
+  const ProfileDraft(this.profile, this.updatedAt);
+
+  factory ProfileDraft.fromRow(Map<String, dynamic> row) => ProfileDraft(
+        AccountProfile.fromJson({
+          ...((row['data'] as Map?) ?? const {}).cast<String, dynamic>(),
+          'user_id': row['user_id'],
+          'status': null,
+        }),
+        _date(row['updated_at']) ?? DateTime(2000),
+      );
+
+  /// Whether it was kept after [sent] was last saved: an older draft is left over and not offered.
+  bool newerThan(AccountProfile? sent) => sent?.updatedAt == null || updatedAt.isAfter(sent!.updatedAt!);
+}
+
 /// A personal Trưởng CLB code: the federation types the person's name, the code makes one account.
 class HeadInvite {
   final String id;

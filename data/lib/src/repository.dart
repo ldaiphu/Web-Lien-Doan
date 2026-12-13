@@ -380,6 +380,15 @@ abstract class LienDoanRepository {
   /// or papers change. Returns the files no longer used.
   Future<List<String>> saveMyProfile(AccountProfile profile);
 
+  /// The own profile kept with "Lưu tạm" (null: none). Only the account reads it.
+  Future<ProfileDraft?> myProfileDraft();
+
+  /// Keeps [draft] as the own "Lưu tạm", files already uploaded; replaces the previous one.
+  Future<ProfileDraft> saveMyProfileDraft(AccountProfile draft);
+
+  /// Drops the own "Lưu tạm" (after sending the profile, or when the account discards it).
+  Future<void> deleteMyProfileDraft();
+
   /// Every club account with its profile (masters, chủ tịch, kế toán, tổng thư ký).
   Future<List<ClubPerson>> clubPeople();
 
@@ -1521,6 +1530,34 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<List<String>> saveMyProfile(AccountProfile profile) => _guard(() async {
         final unused = await _db.rpc('save_my_profile', params: {'p_profile': profile.toJson()});
         return [for (final p in (unused as List?) ?? const []) p as String];
+      });
+
+  // table account_profile_drafts, the account's own row only (RLS); updated_at is the server's
+  @override
+  Future<ProfileDraft?> myProfileDraft() => _guard(() async {
+        final user = _db.auth.currentUser;
+        if (user == null) return null;
+        final row = await _db.from('account_profile_drafts').select().eq('user_id', user.id).maybeSingle();
+        return row == null ? null : ProfileDraft.fromRow(row);
+      });
+
+  @override
+  Future<ProfileDraft> saveMyProfileDraft(AccountProfile draft) => _guard(() async {
+        final user = _db.auth.currentUser;
+        if (user == null) throw const AppException('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+        final row = await _db
+            .from('account_profile_drafts')
+            .upsert({'user_id': user.id, 'data': draft.toJson()})
+            .select()
+            .single();
+        return ProfileDraft.fromRow(row);
+      });
+
+  @override
+  Future<void> deleteMyProfileDraft() => _guard(() async {
+        final user = _db.auth.currentUser;
+        if (user == null) return;
+        await _db.from('account_profile_drafts').delete().eq('user_id', user.id);
       });
 
   @override

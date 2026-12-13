@@ -132,6 +132,12 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<String>> saveMyProfile(AccountProfile profile) => _fail();
   @override
+  Future<ProfileDraft?> myProfileDraft() async => null;
+  @override
+  Future<ProfileDraft> saveMyProfileDraft(AccountProfile draft) => _fail();
+  @override
+  Future<void> deleteMyProfileDraft() async {}
+  @override
   Future<List<ClubPerson>> clubPeople() async => const [];
   @override
   Future<void> reviewProfile(String userId, {required bool approve, String? note}) => _fail();

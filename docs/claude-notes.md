@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-13. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-14. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -83,6 +83,15 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
         - an expired code gave `invite_expired`, a used one `invite_used`, an old club code `club_code_retired`;
         - wrong, short and null codes gave `invalid_code`;
         - `anon` still cannot read `head_invites`.
+    - `20261213170000_profile_drafts.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-14 at the user's "ok", having told the other session. It adds one new table and changes nothing else.
+      - Verified read-only: RLS on, the one policy, the trigger, the checks, grants (`authenticated` select / insert / update / delete, `anon` none).
+      - Then a `do` block ending in `raise exception 'RESULT …'`, with only INSERT and SELECT; afterwards 0 rows were left (checked). Results:
+        - a club account wrote its own row, and `updated_at` became the server's time even when sent;
+        - another account's row gave 42501;
+        - a second club account and a master saw 0 rows, and the master's own insert gave 42501;
+        - `anon` gave 42501;
+        - there was no tournament account to try.
+      - A first block that also tried UPDATE and DELETE was declined by the MCP, as these notes say; it was not retried.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -440,6 +449,22 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
     - A later check replaces only the values the person has not changed.
     - A tournament code turns the title into "Đăng ký tài khoản giải đấu" and the name field into "Họ và tên người phụ trách".
   - register-coach still decides at sign-up; the no-code guest unit form is unchanged.
+- 2026-12-14: "Hồ sơ của tôi" in steps, with "Lưu tạm", suggestion 14 of the user review (migration `20261213170000_profile_drafts.sql`). The user saw the local preview `presentation/test/preview_profile_steps.dart` (port 5601; it starts signed in as a new Trưởng CLB, other logins at the bottom left) and approved it ("ok").
+  - `OwnProfileForm` (`screen/profile/own_profile.dart`) has steps (`profile-step:<info|skills|papers|review>`): personal details; qualification and portrait; the four papers (Trưởng CLB only); "Xem lại & gửi".
+    - A tap on any step opens it, and a step whose required items are all there shows a green tick.
+    - "Tiếp tục" validates the fields of the first step before going on.
+    - The last step lists the required items with "Điền" (`profile-fix:<label>`) next to the missing ones. "Gửi hồ sơ" with something missing goes to the first gap and names everything missing.
+    - HLV and trợ giảng get three steps and no "Lưu tạm": their profile works as soon as it is saved.
+  - "Lưu tạm" (`profile-keep`, Trưởng CLB only) keeps the form as it is, files included, with nothing required.
+    - Storage: table `account_profile_drafts` (the account's own row under RLS; `data` = `AccountProfile.toJson`, `updated_at` from the server), read as `ProfileDraft`, held in `AppState.myProfileDraft`. Its files are uploaded to `documents/profiles/<uid>/` like the profile's.
+    - The federation never sees a draft.
+    - The form opens from the draft on any device, saying so, with "Bỏ bản lưu tạm" (`profile-draft-discard`). A draft older than the profile sent is left over and not offered (`newerThan`).
+    - With a profile already sent, the profile page shows "Bạn có bản sửa lưu tạm …" and "Tiếp tục sửa" (`profile-draft-open`), and the profile sent stays as it is until "Gửi hồ sơ".
+  - Files:
+    - sending the profile deletes the draft, plus any draft file the profile does not use;
+    - a new "Lưu tạm" deletes the files of the previous draft it no longer uses;
+    - discarding deletes the files only the draft used. Files of the profile sent and the clubs' founding decisions always stay (`_draftOnlyFiles`).
+  - The UPDATE and DELETE paths of the RLS policy were not tried on live, because the MCP declines them. The policy is a single `for all` with `using (user_id = auth.uid())`.
 
 ## In progress
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
@@ -498,13 +523,13 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
       - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
-  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9, 10, 11 and 13 of item 1 are live; 12, 14 and 15 are split between the two sessions (below); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
+  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9, 10, 11, 13 and 14 of item 1 are live; 12 and 15 are split between the two sessions (below); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
      - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13, then 9 ("Đăng ký theo bảng") the same day (History). Next is 10, then 13, each after a local preview as always.
      - Split between the two sessions on 2026-12-13 ("chia các việc còn lại thành 2 để làm bên kia luôn cho tôi"). Each session previews each item locally, reports it to the user and waits for the OK before pushing; rebase on `origin/main` right before each push.
        - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10 and 11 (live), 15, then item 2 (the video) once every UI item is live, and the certificate printing when the files come. 15 comes last, with an overflow sweep at 390 / 800 / 1440, since it changes `ui_kit` styles everywhere. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
-       - Session "Thư mục memory claudecode" (preview port 5601): 13 (live), 14, 12, in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
+       - Session "Thư mục memory claudecode" (preview port 5601): 13 and 14 (live), then 12, in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
      - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
        2. The club bar shows the login as `<username>@karatelamdong.test`: show the username only.
@@ -520,7 +545,7 @@ Last updated 2026-12-13. These notes travel with the repo, so they hold what the
        11. Wrap the 9 admin tabs instead of scrolling them sideways. Done.
        12. Tournament admin: the list first, and a "Tạo giải đấu" form in steps.
        13. Sign-up: the code first, then the name and phone filled in from the invite. Done.
-       14. The Trưởng CLB profile in steps, with "Lưu tạm".
+       14. The Trưởng CLB profile in steps, with "Lưu tạm". Done.
        15. Small 11 px grey text: raise it to 12–13 px with more contrast.
   2. One full guide video for the federation's users, made with the apps on the Windows machine (`presentation/tool/guide_video/`). Tell the user which apps to download if they would make the video better ("cần ứng dụng nào để tối ưu video thì báo để tôi tải về"), for example a Vietnamese voice for narration.
 

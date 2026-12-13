@@ -286,14 +286,28 @@ void main() {
     expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Giải đấu')), findsNothing);
     expect(find.textContaining('Liên đoàn cần hồ sơ Trưởng CLB của bạn'), findsOneWidget);
     expect(find.text('Sau khi hồ sơ được xác thực, bạn thêm câu lạc bộ của mình tại đây.'), findsOneWidget);
-    expect(find.text('Giấy tờ gửi liên đoàn'), findsOneWidget);
+    // The profile comes in steps (user review, suggestion 14); the papers are a step of their own.
+    expect(find.byKey(const ValueKey('profile-step:papers')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-keep')), findsOneWidget);
     // the phone given at sign-up is already in the profile
     expect(find.widgetWithText(TextFormField, '0909123456'), findsOneWidget);
+    // "Tiếp tục" checks the fields of the step first
+    await tester.ensureVisible(_button('Tiếp tục'));
+    await tester.tap(_button('Tiếp tục'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng nhập năm sinh (VD: 1985).'), findsOneWidget);
+    // the last step lists what is missing; "Gửi hồ sơ" goes back to the first gap
+    await tester.tap(find.byKey(const ValueKey('profile-step:review')));
+    await tester.pumpAndSettle();
+    expect(find.text('Còn thiếu 6 mục'), findsOneWidget); // birth year, portrait, the four papers
     await tester.ensureVisible(_button('Gửi hồ sơ'));
     await tester.tap(_button('Gửi hồ sơ'));
     await tester.pumpAndSettle();
-    expect(find.text('Vui lòng thêm ảnh chân dung.'), findsOneWidget);
-    expect(find.text('Vui lòng nhập năm sinh (VD: 1985).'), findsOneWidget);
+    expect(find.textContaining('Còn thiếu: Năm sinh, Ảnh chân dung (3×4), CCCD mặt trước'), findsOneWidget);
+    expect(find.text('Vui lòng nhập năm sinh (VD: 1985).'), findsOneWidget); // back on the first step
+    await tester.tap(find.byKey(const ValueKey('profile-step:papers')));
+    await tester.pumpAndSettle();
+    expect(find.text('Giấy tờ gửi liên đoàn'), findsOneWidget);
 
     // The files come from the camera or the device: send them the way the form does.
     PickedFile file(String name) => PickedFile(Uint8List(4), name, 'image/jpeg');
@@ -314,6 +328,86 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.isClubless, isTrue);
     expect(find.textContaining('Hồ sơ đang chờ Master hoặc Kế toán liên đoàn xác thực'), findsOneWidget);
+  });
+
+  testWidgets('"Lưu tạm" keeps the Trưởng CLB profile, files included, until it is sent', (tester) async {
+    final repo = FakeRepository()..requireProfiles = true;
+    repo.headInviteList.add(HeadInvite(id: 'i1', fullName: 'Lê Thị Mới', phone: '0909123456', code: 'TRMOI2026', expiresAt: DateTime(2099)));
+    final state = await _pump(tester, repo);
+    await state.registerCoach(
+        username: 'truong.moi', password: FakeRepository.password, fullName: 'Lê Thị Mới', phone: '0909123456', clubCode: 'TRMOI2026');
+    await tester.pumpAndSettle();
+    expect(state.profileGate, isTrue);
+    final id = 'u-${loginToEmail('truong.moi')}';
+
+    // Only part of the first step, then "Lưu tạm": nothing is required and nothing is sent.
+    // name, birth year, phone, ethnicity, …
+    final fields = find.descendant(of: find.byType(OwnProfileForm), matching: find.byType(TextFormField));
+    await tester.enterText(fields.at(1), '1980');
+    await tester.enterText(fields.at(3), 'Kinh');
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-keep')));
+    await tester.tap(find.byKey(const ValueKey('profile-keep')));
+    await tester.pumpAndSettle();
+    expect(repo.profileDrafts[id]?.profile.birthYear, 1980);
+    expect(repo.profileDrafts[id]?.profile.ethnicity, 'Kinh');
+    expect(state.myProfile, isNull);
+    expect(state.profileGate, isTrue);
+    expect(find.textContaining('Đang điền tiếp bản lưu tạm lúc'), findsOneWidget);
+
+    // Papers kept later go to the draft; one replaced since is deleted.
+    PickedFile file(String name) => PickedFile(Uint8List(4), name, 'image/jpeg');
+    await state.saveMyProfileDraft(state.myProfileDraft!.profile, papers: {ProfileFile.idFront: file('cccd-1.jpg')});
+    final first = state.myProfileDraft!.profile.files[ProfileFile.idFront]!;
+    await state.saveMyProfileDraft(state.myProfileDraft!.profile, papers: {ProfileFile.idFront: file('cccd-2.jpg')});
+    final second = state.myProfileDraft!.profile.files[ProfileFile.idFront]!;
+    expect(repo.removedDocumentFiles, [first]);
+
+    // The next sign-in, on this device or another, goes on from the draft.
+    await state.signOut();
+    await tester.pumpAndSettle();
+    await state.signIn('truong.moi', FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Đang điền tiếp bản lưu tạm lúc'), findsOneWidget);
+    expect(tester.widget<TextFormField>(fields.at(1)).controller!.text, '1980');
+    await tester.tap(find.byKey(const ValueKey('profile-step:review')));
+    await tester.pumpAndSettle();
+    expect(find.text('Còn thiếu 4 mục'), findsOneWidget); // the portrait and three papers
+
+    // Sending it uses the draft's files and drops the draft.
+    await state.saveMyProfile(
+      state.myProfileDraft!.profile,
+      portrait: PickedImage(Uint8List(4), 'image/jpeg'),
+      papers: {for (final f in ProfileFile.values) if (f != ProfileFile.idFront) f: file('${f.name}.jpg')},
+    );
+    await tester.pumpAndSettle();
+    expect(state.myProfile?.status, ProfileStatus.pending);
+    expect(state.myProfile?.files[ProfileFile.idFront], second);
+    expect(state.myProfile?.ethnicity, 'Kinh');
+    expect(repo.profileDrafts, isEmpty);
+    expect(state.myProfileDraft, isNull);
+    expect(repo.removedDocumentFiles, [first]);
+
+    // A draft of an edit leaves the profile sent as it is, and can be dropped.
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Sửa hồ sơ'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.at(3), 'Tày');
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-keep')));
+    await tester.tap(find.byKey(const ValueKey('profile-keep')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy'));
+    await tester.pumpAndSettle();
+    expect(state.myProfile?.ethnicity, 'Kinh');
+    expect(find.textContaining('Bạn có bản sửa lưu tạm lúc'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('profile-draft-open')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(fields.at(3)).controller!.text, 'Tày');
+    await tester.tap(find.byKey(const ValueKey('profile-draft-discard')));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('Bỏ bản lưu tạm'));
+    await tester.pumpAndSettle();
+    expect(repo.profileDrafts, isEmpty);
+    expect(tester.widget<TextFormField>(fields.at(3)).controller!.text, 'Kinh');
+    expect(repo.removedDocumentFiles, [first]); // the draft shared every file with the profile sent
   });
 
   testWidgets('tournaments are public; registration needs a login and locks after the deadline', (tester) async {
@@ -2858,6 +2952,12 @@ void main() {
     expect(tester.widget<TextFormField>(form.at(0)).controller!.text, 'Trần Trợ Giảng');
     await tester.enterText(form.at(1), '1995');
     await tester.enterText(form.at(2), '0911222333');
+    // three steps without papers, and no "Lưu tạm": the profile works as soon as it is saved
+    expect(find.byKey(const ValueKey('profile-step:papers')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-keep')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('profile-step:review')));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã đủ để gửi'), findsOneWidget);
     await tester.ensureVisible(_button('Lưu hồ sơ'));
     await tester.tap(_button('Lưu hồ sơ'));
     await tester.pumpAndSettle();

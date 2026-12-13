@@ -106,6 +106,9 @@ class AppState extends ChangeNotifier {
   /// Whether [myProfile] was read (the profile page is asked for only then).
   bool myProfileLoaded = false;
 
+  /// The own profile kept with "Lưu tạm" and not sent yet (only when newer than [myProfile]).
+  ProfileDraft? myProfileDraft;
+
   /// Every full club account with its profile (staff from kế toán up, the president).
   List<ClubPerson> clubPeople = [];
 
@@ -806,9 +809,10 @@ class AppState extends ChangeNotifier {
         clubPeople = (data[15] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
         athleteLoans = data[16] as List<AthleteLoan>;
         tournamentUnits = {for (final u in data[17] as List<TournamentUnit>) u.key: u.unitName};
-        final own = data[18] as (AccountProfile?, bool);
+        final own = data[18] as (AccountProfile?, bool, ProfileDraft?);
         myProfile = own.$1;
         myProfileLoaded = own.$2;
+        myProfileDraft = own.$3;
         headInvites = data[19] as List<HeadInvite>;
         myClubStaff = (data[20] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
         headPaperCopies = {for (final c in data[21] as List<HeadPaperCopy>) c.userId: c};
@@ -837,13 +841,15 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// The own profile of a full club account and whether it could be read.
-  Future<(AccountProfile?, bool)> _loadMyProfile() async {
-    if (!keepsOwnProfile) return (null, false);
+  /// The own profile of a full club account, whether it could be read, and its "Lưu tạm" when
+  /// that is newer than the profile sent (a draft that cannot be read is left out).
+  Future<(AccountProfile?, bool, ProfileDraft?)> _loadMyProfile() async {
+    if (!keepsOwnProfile) return (null, false, null);
     try {
-      return (await repo.myProfile(), true);
+      final (profile, draft) = await (repo.myProfile(), repo.myProfileDraft().catchError((_) => null)).wait;
+      return (profile, true, draft != null && draft.newerThan(profile) ? draft : null);
     } catch (_) {
-      return (null, false);
+      return (null, false, null);
     }
   }
 
@@ -865,6 +871,7 @@ class AppState extends ChangeNotifier {
     headClubRequests = [];
     myProfile = null;
     myProfileLoaded = false;
+    myProfileDraft = null;
     clubPeople = [];
     headInvites = [];
     myClubStaff = [];
@@ -1418,33 +1425,93 @@ class AppState extends ChangeNotifier {
     List<PickedFile> addFiles = const [],
   }) async {
     final uploaded = <String>[];
-    Future<String> upload(PickedFile f) async {
-      final path = await repo.uploadProfileFile(f);
-      uploaded.add(path);
-      return path;
-    }
-
     try {
-      final portraitPath = portrait == null
-          ? draft.portraitPath
-          : await upload(PickedFile(portrait.bytes, 'chan-dung.${_portraitExtension(portrait.mimeType)}', portrait.mimeType));
-      final files = {...draft.files};
-      for (final MapEntry(key: kind, value: file) in papers.entries) {
-        files[kind] = await upload(file);
+      final sent = await _uploadProfileFiles(draft, portrait, papers, addFiles, uploaded);
+      final unused = await repo.saveMyProfile(sent);
+      // the "Lưu tạm" is done with: its files the profile does not use go too
+      final kept = myProfileDraft;
+      if (kept != null) {
+        await repo.deleteMyProfileDraft().catchError((_) {});
+        myProfileDraft = null;
       }
-      final quals = [...draft.qualificationPaths];
-      for (final f in addFiles) {
-        if (quals.length >= AccountProfile.maxQualificationFiles) break;
-        quals.add(await upload(f));
-      }
-      final unused = await repo.saveMyProfile(draft.withFiles(portraitPath: portraitPath, files: files, qualificationPaths: quals));
-      if (unused.isNotEmpty) await repo.removeDocumentFiles(unused).catchError((_) {});
+      final gone = {...unused, ..._draftOnlyFiles(kept, sent)};
+      if (gone.isNotEmpty) await repo.removeDocumentFiles([...gone]).catchError((_) {});
     } catch (_) {
       if (uploaded.isNotEmpty) await repo.removeDocumentFiles(uploaded).catchError((_) {});
       rethrow;
     }
     // the account's name follows the profile
     await refresh();
+  }
+
+  /// "Lưu tạm": keeps the own profile as typed so far, files uploaded, without sending it and
+  /// without any required field. The federation does not see it; the form opens from it next time.
+  Future<void> saveMyProfileDraft(
+    AccountProfile draft, {
+    PickedImage? portrait,
+    Map<ProfileFile, PickedFile> papers = const {},
+    List<PickedFile> addFiles = const [],
+  }) async {
+    final uploaded = <String>[];
+    try {
+      final kept = await _uploadProfileFiles(draft, portrait, papers, addFiles, uploaded);
+      final previous = myProfileDraft;
+      myProfileDraft = await repo.saveMyProfileDraft(kept);
+      // files of the previous "Lưu tạm" replaced since
+      final gone = _draftOnlyFiles(previous, kept);
+      if (gone.isNotEmpty) await repo.removeDocumentFiles(gone).catchError((_) {});
+    } catch (_) {
+      if (uploaded.isNotEmpty) await repo.removeDocumentFiles(uploaded).catchError((_) {});
+      rethrow;
+    }
+    notifyListeners();
+  }
+
+  /// Drops the own "Lưu tạm" and the files only it used.
+  Future<void> discardMyProfileDraft() => _run(() async {
+        final kept = myProfileDraft;
+        if (kept == null) return;
+        await repo.deleteMyProfileDraft();
+        myProfileDraft = null;
+        final gone = _draftOnlyFiles(kept, null);
+        if (gone.isNotEmpty) await repo.removeDocumentFiles(gone).catchError((_) {});
+      });
+
+  /// Uploads what was picked in the profile form; returns [draft] with the stored paths.
+  Future<AccountProfile> _uploadProfileFiles(
+    AccountProfile draft,
+    PickedImage? portrait,
+    Map<ProfileFile, PickedFile> papers,
+    List<PickedFile> addFiles,
+    List<String> uploaded,
+  ) async {
+    Future<String> upload(PickedFile f) async {
+      final path = await repo.uploadProfileFile(f);
+      uploaded.add(path);
+      return path;
+    }
+
+    final portraitPath = portrait == null
+        ? draft.portraitPath
+        : await upload(PickedFile(portrait.bytes, 'chan-dung.${_portraitExtension(portrait.mimeType)}', portrait.mimeType));
+    final files = {...draft.files};
+    for (final MapEntry(key: kind, value: file) in papers.entries) {
+      files[kind] = await upload(file);
+    }
+    final quals = [...draft.qualificationPaths];
+    for (final f in addFiles) {
+      if (quals.length >= AccountProfile.maxQualificationFiles) break;
+      quals.add(await upload(f));
+    }
+    return draft.withFiles(portraitPath: portraitPath, files: files, qualificationPaths: quals);
+  }
+
+  /// Files of the "Lưu tạm" [draft] that neither [next] nor the profile sent use, nor a club's
+  /// founding decision.
+  List<String> _draftOnlyFiles(ProfileDraft? draft, AccountProfile? next) {
+    if (draft == null) return const [];
+    final used = {...?next?.filePaths, ...?myProfile?.filePaths, for (final h in headClubs) ?h.decisionPath};
+    return [for (final p in draft.profile.filePaths) if (!used.contains(p)) p];
   }
 
   /// The documents bucket takes JPEG, PNG and WebP pictures.

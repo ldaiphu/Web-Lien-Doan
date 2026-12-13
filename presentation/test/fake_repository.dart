@@ -1561,7 +1561,7 @@ class FakeRepository implements LienDoanRepository {
         old.birthYear == profile.birthYear &&
         ProfileFile.values.every((f) => old.files[f] == files[f]);
     final status = !head ? null : (old?.status == ProfileStatus.approved && same ? ProfileStatus.approved : ProfileStatus.pending);
-    final saved = AccountProfile.fromJson({...profile.toJson(), 'user_id': 'u-$email'})
+    final saved = AccountProfile.fromJson({...profile.toJson(), 'user_id': 'u-$email', 'updated_at': DateTime.now().toIso8601String()})
         .withFiles(portraitPath: profile.portraitPath, files: files, qualificationPaths: profile.qualificationPaths)
         .reviewed(status, note: status == ProfileStatus.approved ? old?.reviewNote : null, at: status == null ? null : old?.reviewedAt);
     profiles['u-$email'] = saved;
@@ -1570,6 +1570,26 @@ class FakeRepository implements LienDoanRepository {
     final used = {...saved.filePaths, for (final h in headLinks) ?h.decisionPath};
     return [for (final p in old?.filePaths ?? const <String>[]) if (!used.contains(p)) p];
   }
+
+  /// "Lưu tạm" by account id (`u-<login>`), like table account_profile_drafts.
+  final profileDrafts = <String, ProfileDraft>{};
+
+  @override
+  Future<ProfileDraft?> myProfileDraft() async => _fullClubAccount ? profileDrafts['u-${session.email}'] : null;
+
+  @override
+  Future<ProfileDraft> saveMyProfileDraft(AccountProfile draft) async {
+    if (!_fullClubAccount) throw const AppException('Chỉ tài khoản câu lạc bộ mới có hồ sơ cá nhân.');
+    final id = 'u-${session.email}';
+    return profileDrafts[id] = ProfileDraft.fromRow({
+      'user_id': id,
+      'data': draft.toJson(),
+      'updated_at': DateTime.now().add(const Duration(milliseconds: 1)).toIso8601String(),
+    });
+  }
+
+  @override
+  Future<void> deleteMyProfileDraft() async => profileDrafts.remove('u-${session.email}');
 
   ClubPerson _person(String email) {
     final (_, club, name) = users[email]!;
