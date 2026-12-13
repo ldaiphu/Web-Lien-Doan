@@ -60,14 +60,14 @@ class AppTextStyle {
   static TextStyle get body => _base(13, FontWeight.w400, UIColor.textBody, height: 1.6);
   static TextStyle get bodyStrong => _base(13, FontWeight.w600, UIColor.ink, height: 1.5);
   static TextStyle get muted => _base(12, FontWeight.w400, UIColor.textMuted, height: 1.6);
-  static TextStyle get small => _base(11, FontWeight.w400, UIColor.textMuted, height: 1.5);
+  static TextStyle get small => _base(12, FontWeight.w400, UIColor.textMuted, height: 1.5);
   static TextStyle get label => _base(12, FontWeight.w700, UIColor.textLabel);
   static TextStyle get input => _base(13, FontWeight.w400, UIColor.ink);
   static TextStyle get hint => _base(13, FontWeight.w400, UIColor.textFaint);
   static TextStyle get meta => _base(11.5, FontWeight.w700, UIColor.red);
 
   /// Table header cell.
-  static TextStyle get th => _base(10.5, FontWeight.w700, UIColor.textFaint, spacing: 0.8);
+  static TextStyle get th => _base(11.5, FontWeight.w700, UIColor.textMuted, spacing: 0.8);
   static TextStyle get td => _base(12, FontWeight.w400, UIColor.textBody, height: 1.4);
 
   /// Number on a stat card.
@@ -81,10 +81,10 @@ class AppTextStyle {
 
   // sidebar
   static TextStyle get brand => _base(13, FontWeight.w700, UIColor.white, height: 1.35, spacing: 0.3);
-  static TextStyle get brandSub => _base(11, FontWeight.w400, UIColor.sidebarMuted, height: 1.3);
-  static TextStyle get navLabel => _base(10, FontWeight.w700, UIColor.sidebarLabel, spacing: 1.3);
+  static TextStyle get brandSub => _base(12, FontWeight.w400, UIColor.sidebarMuted, height: 1.3);
+  static TextStyle get navLabel => _base(11, FontWeight.w700, UIColor.sidebarLabel, spacing: 1.3);
   static TextStyle get nav => _base(13, FontWeight.w600, UIColor.sidebarText);
-  static TextStyle get sideFooter => _base(11, FontWeight.w400, UIColor.sidebarMuted, height: 1.8);
+  static TextStyle get sideFooter => _base(12, FontWeight.w400, UIColor.sidebarMuted, height: 1.8);
 
   // athlete card
   static TextStyle get card => _base(11.5, FontWeight.w400, UIColor.cardInk, height: 1.45);

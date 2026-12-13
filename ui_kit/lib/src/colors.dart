@@ -35,7 +35,7 @@ class UIColor {
   static const text = Color(0xFF183039);
   static const textBody = Color(0xFF56676D);
   static const textLabel = Color(0xFF42575C);
-  static const textMuted = Color(0xFF73818A);
+  static const textMuted = Color(0xFF5E6D75); // at least 4.5:1 on white, the page and iconBg (WCAG AA)
   static const textFaint = Color(0xFF89969B);
   static const iconMuted = Color(0xFF8B999B);
 

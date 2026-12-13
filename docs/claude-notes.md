@@ -465,6 +465,10 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - a new "Lưu tạm" deletes the files of the previous draft it no longer uses;
     - discarding deletes the files only the draft used. Files of the profile sent and the clubs' founding decisions always stay (`_draftOnlyFiles`).
   - The UPDATE and DELETE paths of the RLS policy were not tried on live, because the MCP declines them. The policy is a single `for all` with `using (user_id = auth.uid())`.
+- 2026-12-14: small grey text easier to read, suggestion 15 of the user review. The user saw it on the local preview (port 5604) and approved it ("ok"). Only `ui_kit` changed; no migration.
+  - `AppTextStyle.small` (about 200 uses) 11 → 12 px; `th` 10.5 → 11.5 px and `textMuted` instead of `textFaint`; sidebar `brandSub` and `sideFooter` 11 → 12 px, `navLabel` 10 → 11 px.
+  - `UIColor.textMuted` `#73818A` → `#5E6D75`: at least 4.5:1 (WCAG AA) on white, `page` and `iconBg`; the old one was 4.0 on white. `textFaint` stays faint on purpose (off days, empty tuition months, placeholders).
+  - Checked with the real fonts: every page and admin tab as visitor, Trưởng CLB, HLV, master, kế toán, chủ tịch, thư ký giải and BCH at 390, 800 and 1440, plus the sign-up form, "Hồ sơ của tôi" in steps and the earlier dialogs. No overflow.
 
 ## In progress
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
@@ -523,12 +527,12 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
       - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
     - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
-  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9, 10, 11, 13 and 14 of item 1 are live; 12 and 15 are split between the two sessions (below); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
+  - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9, 10, 11, 13, 14 and 15 of item 1 are live; 12 is with the other session (below); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
      - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13, then 9 ("Đăng ký theo bảng") the same day (History). Next is 10, then 13, each after a local preview as always.
      - Split between the two sessions on 2026-12-13 ("chia các việc còn lại thành 2 để làm bên kia luôn cho tôi"). Each session previews each item locally, reports it to the user and waits for the OK before pushing; rebase on `origin/main` right before each push.
-       - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10 and 11 (live), 15, then item 2 (the video) once every UI item is live, and the certificate printing when the files come. 15 comes last, with an overflow sweep at 390 / 800 / 1440, since it changes `ui_kit` styles everywhere. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
+       - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10, 11 and 15 (live), then item 2 (the video) once every UI item is live, and the certificate printing when the files come. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
        - Session "Thư mục memory claudecode" (preview port 5601): 13 and 14 (live), then 12, in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
      - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.
@@ -546,7 +550,7 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
        12. Tournament admin: the list first, and a "Tạo giải đấu" form in steps.
        13. Sign-up: the code first, then the name and phone filled in from the invite. Done.
        14. The Trưởng CLB profile in steps, with "Lưu tạm". Done.
-       15. Small 11 px grey text: raise it to 12–13 px with more contrast.
+       15. Small 11 px grey text: raise it to 12–13 px with more contrast. Done.
   2. One full guide video for the federation's users, made with the apps on the Windows machine (`presentation/tool/guide_video/`). Tell the user which apps to download if they would make the video better ("cần ứng dụng nào để tối ưu video thì báo để tôi tải về"), for example a Vietnamese voice for narration.
 
 ## Open items (user side)
