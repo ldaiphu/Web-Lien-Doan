@@ -92,6 +92,17 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
         - `anon` gave 42501;
         - there was no tournament account to try.
       - A first block that also tried UPDATE and DELETE was declined by the MCP, as these notes say; it was not retried.
+    - `20261214100000_certificate_print.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-14 at the user's "ok", having told the other session. It adds two columns to `tournaments`, their checks and three storage policies, and replaces no function.
+      - Checked first: neither the columns nor the policies existed, and `can_manage_tournament` and `try_uuid` did.
+      - Verified read-only:
+        - the columns, defaults and both checks (validated);
+        - the three policies;
+        - RLS on;
+        - the column privileges come from the table's grants: `anon` and `authenticated` select, `authenticated` insert / update.
+      - The policy test, per account in one lateral subquery, gave:
+        - masters and the one staff account that manages the newest tournament: yes;
+        - the other staff accounts, club accounts and no user: no.
+        - A folder that is not a uuid admits only masters, who read all of `documents` anyway.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -492,6 +503,36 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - The `AppDialog` X now calls `maybePop`, so any dialog with a `PopScope` asks first; the others close as before.
   - `StepChip` (`widgets/step_chip.dart`) is shared by this form and "Hồ sơ của tôi".
   - The fake repository now gives a new tournament an id, as the database does.
+- 2026-12-14: "In lên phôi", achievement certificates printed onto the organisers' pre-printed forms (migration `20261214100000_certificate_print.sql`). The user sent the form for the tournament of 20/12/2026 ("phôi giấy chứng nhận thành tích giải"), saw the local preview `presentation/test/preview_certificate_print.dart` (port 5601; it starts signed in as the master on "Quản trị viên") and approved it ("ok").
+  - The form image shows a real official's name and a printed signature. It stays only in Claude's uploads folder on the Windows machine: never commit it or put it in a preview. The preview has no form picture; the user picks one with "Tải ảnh phôi".
+  - What the form already has, so the site never prints it: the motto, "GIẤY CHỨNG NHẬN", the organiser and tournament name, "CHỨNG NHẬN", the four labels, the date, the signer and the signature.
+  - The site prints only:
+    - the four values: name, unit, achievement ("Huy chương Vàng/Bạc/Đồng", `Medal.label`) and category;
+    - the QR code bottom left, with "Quét để xác nhận".
+    - The form has no number field.
+  - `CertificatePrintLayout` (`data/lib/src/certificate_print.dart`) holds the layout, and `toPdf` draws it. The standard places were measured on the form's image: A4 landscape, 1014 px wide at 0.293 mm per px.
+    - The values start at x 103 mm, just after the longest label "Đã đạt thành tích:".
+    - Their baselines are name 106.3 (18 pt, in capitals by default), unit 117.5, achievement 128.3 and category 139.5 (16 pt).
+    - The QR is 22 mm, with its top left at 47 / 152.
+    - Text longer than its width (175 mm) shrinks to fit, down to 60 %.
+    - Face: Be Vietnam Pro bold, or Tinos bold (`PrintFaces`, ui_kit). Ink: black, dark blue or dark red.
+  - Kept per tournament on the server: `tournaments.certificate_layout` jsonb (`'{}'` = standard) and `certificate_form_path`, a picture of the blank form shown behind the layout and never printed.
+    - The picture is private: `documents/certificate-forms/<tournament>/`, readable only by `can_manage_tournament`.
+    - The app saves both straight to `tournaments` (`saveCertificateSetup`) and deletes a replaced picture.
+  - Kept per computer: the printer offset in mm, in localStorage `karatelamdong.certificateOffset` (`AppState.certificateOffset`, ±30 mm; `utils/local_store*.dart`).
+  - In the app:
+    - "In lên phôi" (`results-print-forms`) in "Kết quả & trao huy chương" opens `showCertificatePrintDialog` (`screen/tournaments/certificate_print.dart`).
+    - It gives one form per certificate issued, so a team prints one per member, as `publish_tournament_results` issues them. A result not yet written into profiles prints without a QR, with a notice.
+    - A category filter, ticks, "In trang thử" and "In n giấy". The PDF preview is `showPdfPreview` (`widgets/preview_dialog.dart`).
+  - "Căn chỉnh vị trí in" (`certificate-layout-dialog`):
+    - drag a line on the page, or use the buttons or arrow keys (0.5 mm, Shift 2 mm);
+    - size, maximum width, left or centre alignment, "In dòng này";
+    - face, ink, capitals, "Tải ảnh phôi";
+    - the printer offset, saved at once;
+    - "Khôi phục mặc định", and "Lưu cho giải này".
+    - Closing with changes asks "Bỏ các thay đổi?".
+  - The test page has crosses 10 mm from each edge and a box per line. Print at 100 %, A4 landscape, margins "Không".
+  - Steppers must read the current value at the tap, not the value captured at build: two taps can land before the next frame. The widget test found this for the offset.
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").
@@ -500,17 +541,26 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - Kata 2026: one-on-one AKA / AO; each judge scores both 5.0–10.0 in 0.1 and votes for the higher; majority of 5 (elimination) or 7 judges wins; points are not totalled or shown; flags (5 judges) when no electronic system; 35 s from the call to the first move; team medal bouts add Bunkai, 5 min in all; elimination with repechage; Kiken gives the opponent 4 votes.
   - Proposed, in order: (1) the medal standings, done (History); (2) a kumite scoreboard and flag-judged kata on one computer (control window + big-screen window synced like the podium screen, so it works without internet); (3) draws and brackets with results filling "Kết quả & trao huy chương" by themselves; (4) kata judges scoring on their phones (needs Wi-Fi or 4G, Supabase Realtime). Saving bouts needs a migration: ask first.
   - Before step 2, ask the user: plain WKF rules or the federation's own adaptations (bout length per age group, kata by flags or by points), and how many computers and screens each mat has.
-- Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
-  - The user will send them later, each with a keyword: "giấy chứng nhận thăng đai" for the belt certificate, and "giấy chứng nhận thành tích" for the tournament achievement certificate. A message with either keyword picks this work up.
+- Draws and brackets ("tạo phần bốc thăm trước cho tôi, kata đánh loại trực tiếp như kumite, tạo 2 chế độ đồng hạng 3, và đánh repechage. tạo thêm cơ chế sắp xếp trận đấu trong sigma chỉ có Master mới có quyền này, thư ký giải sẽ không có", 2026-12-14).
+  - Read as:
+    - a draw per category;
+    - single elimination for kata and kumite alike;
+    - two modes, two shared bronzes or WKF repechage;
+    - moving entrants in the bracket ("sơ đồ") by hand, for masters only.
+  - Paused for the certificate form, on branch `brackets-wip` (commit 5d86f54, pushed, not merged). It has:
+    - the model and draw (`data/lib/src/bracket.dart`, 13 tests);
+    - migration `20261214090000_tournament_brackets.sql`, **not applied: ask first**;
+    - the repository and `AppState` methods.
+  - Still to do: the bracket screen, the local preview, and the user's answer on whether visitors may see the brackets. When resuming, rebase on main and add `export 'src/bracket.dart';` to `data/lib/data.dart` next to `certificate_print.dart`.
+  - The scoreboard is on branch `scoreboard` (local preview on port 5604). It waits for the user's "ok" before it is rebased and merged.
+- Printing certificates onto the federation's pre-printed forms (phôi). This session owns it.
+  - The achievement certificate is done: "In lên phôi" (History, 2026-12-14).
+  - **The belt certificate waits for the user's files.** A message with the keyword "giấy chứng nhận thăng đai" picks it up. Build it on the same pieces: a layout like `CertificatePrintLayout` (kept per exam or once for the federation: ask), the per-computer offset, the test page and the drag screen.
   - The user's answers of 2026-12-13:
     - the site prints only the fill-in text onto the pre-printed form, never a frame of its own;
     - the QR code goes bottom left, with "Quét để xác nhận";
     - the site numbers the certificates itself, continuing the federation's series ("Số (Number): <n>/2026/LĐK").
-  - The user asked whether the kế toán can move what the site prints to suit each printer. Claude proposed the design below. The user has not confirmed it yet, and said the files will come later:
-    - a "Căn chỉnh vị trí in" screen for the kế toán and masters (the chủ tịch only views);
-    - a whole-page offset in mm, plus each field dragged or nudged 0.5 mm at a time, with its own font size, over a picture of the blank form;
-    - named printer profiles kept on the server (a small migration: ask first), picked when printing, and "Khôi phục mặc định";
-    - "In trang thử" on plain paper, with crosses in the corners, to hold against a real form.
+  - The user asked whether the kế toán can move what the site prints to suit each printer. The achievement version answers it: positions per tournament on the server, the printer offset per computer instead of named printer profiles. For belt forms, the screen would be for the kế toán and masters (the chủ tịch only views).
   - Still to ask:
     - Does the number restart at 1 each year?
     - Is "/2026/LĐK" pre-printed?
@@ -529,32 +579,6 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
       - certificate number right-aligned to end at 56.5 on 277.6, just before "/2026/LĐK";
       - QR of 22 mm, top left at 21 / 236.
     - The user saw a local sample of 5 demo certificates on 2026-12-13, as a print-only PDF and a preview over a faintly drawn form. Build the real feature with a local preview first, as always.
-  - Achievement certificates: on 2026-12-13 the user sent an example "phôi". It is another organisation's certificate printed on paper with a gold dragon frame.
-    - Read as: the paper is only the decorative frame, and the site prints every word inside it.
-    - The site prints:
-      - a logo at the top centre;
-      - the issuer on two lines, the second underlined;
-      - the tournament name, "CHỨNG NHẬN";
-      - "Vận động viên" (name in capitals), "Thuộc đơn vị", "Đạt thành tích", "Nội dung";
-      - the date, the signer's title and name;
-      - the QR code at the bottom left.
-    - The signature and the stamp are done by hand.
-    - The sample layout, in mm on A4 landscape (cap centres):
-      - logo 15 mm centred on 148.5 / 25;
-      - issuer at 40.5 and 47.5, bold serif 16 pt, blue;
-      - tournament name on two lines at 58 and 66.5, 20 pt;
-      - "CHỨNG NHẬN" at 81.5, bold sans 44 pt, red;
-      - the four lines at 97 + 9 n, labels at x 42 and values centred on x 152, bold serif 16 pt;
-      - date centred on x 218 at 135, italic sans 12 pt;
-      - title at 142.5 and 148, signer's name at 174;
-      - QR of 22 mm at 42 / 136.
-    - The sample used Windows Times New Roman and Arial. The site would bundle metric-compatible free fonts (Tinos, Arimo), but this is not decided yet.
-    - The user saw a local sample on the live tournament with made-up recipients.
-    - Their answer, also on 2026-12-13: they will send a different form, together with the tournament name line as it is on the site.
-      - What the site must print is mainly name, unit, achievement and category, in the middle of the page.
-      - It must be movable freely to suit different computers and printers. This confirms the calibration idea above for these fields.
-      - Still to ask when the form comes: does the site also print the tournament name, the date and the QR code, or are they pre-printed?
-    - The example scan shows a real person, a signature and a stamp: never commit it. The preview frame was made from it with every word, the emblem, the signature and the stamp removed, the right half mirrored from the left. It stays local.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9–15 of item 1 are live (12 since 2026-12-14); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.

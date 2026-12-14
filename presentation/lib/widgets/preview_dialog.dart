@@ -36,6 +36,106 @@ Future<DecisionFonts> decisionFonts() async {
 
 Future<Uint8List> decisionPdf(ExamDecision d) async => d.toPdf(await decisionFonts());
 
+CertificatePrintFonts? _printFonts;
+
+/// Bold Be Vietnam Pro and Tinos for the text printed onto certificate forms.
+Future<CertificatePrintFonts> certificatePrintFonts() async => _printFonts ??= CertificatePrintFonts(
+      sans: await rootBundle.load('packages/ui_kit/assets/fonts/be_vietnam_pro_bold.ttf'),
+      serif: await rootBundle.load('packages/ui_kit/assets/fonts/decision/tinos_bold.ttf'),
+    );
+
+/// A PDF made on demand, shown with "In" and "Tải PDF"; [note] goes under the preview.
+Future<void> showPdfPreview(
+  BuildContext context, {
+  required String title,
+  String? subtitle,
+  required Future<Uint8List> Function() build,
+  required String fileName,
+  String? note,
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _PdfPreviewDialog(title: title, subtitle: subtitle, build: build, fileName: fileName, note: note),
+    );
+
+class _PdfPreviewDialog extends StatefulWidget {
+  final String title;
+  final String? subtitle;
+  final Future<Uint8List> Function() build;
+  final String fileName;
+  final String? note;
+
+  const _PdfPreviewDialog({required this.title, this.subtitle, required this.build, required this.fileName, this.note});
+
+  @override
+  State<_PdfPreviewDialog> createState() => _PdfPreviewDialogState();
+}
+
+class _PdfPreviewDialogState extends State<_PdfPreviewDialog> {
+  Uint8List? _pdf;
+  String? _url;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  @override
+  void dispose() {
+    if (_url case final url?) revokeBlobUrl(url);
+    super.dispose();
+  }
+
+  Future<void> _prepare() async {
+    try {
+      final pdf = await widget.build();
+      if (!mounted) return;
+      setState(() {
+        _pdf = pdf;
+        _url = blobUrl(pdf, kPdfMime);
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Không tạo được tệp PDF: ${AppException.from(e).message}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _url;
+    return AppDialog(
+      title: widget.title,
+      subtitle: widget.subtitle,
+      maxWidth: 1100,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_error != null)
+          AppNotice(_error!, error: true)
+        else if (url == null)
+          SizedBox(height: _frameHeight(context), child: const Center(child: CircularProgressIndicator()))
+        else
+          _Frame(url),
+        if (widget.note != null) ...[const SizedBox(height: 8), Text(widget.note!, style: AppTextStyle.small)],
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
+        AppOutlineButton(
+          key: const ValueKey('pdf-print'),
+          label: 'In',
+          icon: Icons.print_outlined,
+          onPressed: url == null ? null : () => printUrl(url),
+        ),
+        AppButton(
+          key: const ValueKey('pdf-download'),
+          label: 'Tải PDF',
+          icon: Icons.download_rounded,
+          onPressed: _pdf == null ? null : () => downloadBytes(_pdf!, '${widget.fileName}.pdf', kPdfMime),
+        ),
+      ],
+    );
+  }
+}
+
 /// Preview of a decision as its PDF, with Word and PDF downloads and print.
 Future<void> showDecisionPreview(BuildContext context, {required ExamDecision decision, required String fileName}) {
   if (decision.rows.isEmpty) {

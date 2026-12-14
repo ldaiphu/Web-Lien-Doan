@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
+import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
@@ -58,6 +59,10 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<String> uploadRegulation(PickedFile file) => _fail();
   @override
   Future<String?> regulationUrl(String path) async => null;
+  @override
+  Future<void> saveCertificateSetup(String tournamentId, CertificatePrintLayout layout, String? formPath) => _fail();
+  @override
+  Future<String> uploadCertificateForm(String tournamentId, PickedFile file) => _fail();
   @override
   Future<List<TournamentResult>> tournamentResults() async => const [];
   @override

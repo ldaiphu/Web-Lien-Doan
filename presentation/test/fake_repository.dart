@@ -369,6 +369,19 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<String> uploadRegulation(PickedFile file) async => 'regulations/x.pdf';
+
+  @override
+  Future<void> saveCertificateSetup(String tournamentId, CertificatePrintLayout layout, String? formPath) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    final i = tournamentList.indexWhere((t) => t.id == tournamentId);
+    tournamentList[i] = tournamentList[i]
+        .copyWith(certificatePrint: layout, certificateFormPath: formPath, clearCertificateForm: formPath == null);
+  }
+
+  @override
+  Future<String> uploadCertificateForm(String tournamentId, PickedFile file) async => 'certificate-forms/$tournamentId/${_next('form')}.jpg';
   @override
   Future<String?> regulationUrl(String path) async => null;
 

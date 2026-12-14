@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
+import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
@@ -136,6 +137,13 @@ abstract class LienDoanRepository {
   /// Regulations file in the public `regulations/` folder; returns its storage path.
   Future<String> uploadRegulation(PickedFile file);
   Future<String?> regulationUrl(String path);
+
+  /// Saves where the site prints on [tournamentId]'s certificate forms, and the picture of the
+  /// blank form (null removes it).
+  Future<void> saveCertificateSetup(String tournamentId, CertificatePrintLayout layout, String? formPath);
+
+  /// Picture of a tournament's blank certificate form (private documents); returns its path.
+  Future<String> uploadCertificateForm(String tournamentId, PickedFile file);
 
   Future<List<TournamentResult>> tournamentResults();
   Future<void> saveTournamentResult(TournamentResult result, {String? id});
@@ -789,6 +797,20 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<String?> regulationUrl(String path) => documentUrl(path);
+
+  @override
+  Future<void> saveCertificateSetup(String tournamentId, CertificatePrintLayout layout, String? formPath) => _guard(() async {
+        final rows = await _db
+            .from('tournaments')
+            .update({'certificate_layout': layout.toJson(), 'certificate_form_path': formPath})
+            .eq('id', tournamentId)
+            .select('id');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<String> uploadCertificateForm(String tournamentId, PickedFile file) =>
+      _uploadDocumentFile('certificate-forms/$tournamentId', file);
 
   @override
   Future<List<TournamentResult>> tournamentResults() => _guard(() async {

@@ -7,6 +7,7 @@ import 'package:presentation/state/page_history.dart';
 import 'package:presentation/utils/activity_store.dart';
 import 'package:presentation/utils/exports.dart' show siteOrigin;
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/utils/local_store.dart';
 import 'package:ui_kit/ui_kit.dart' show UIColor;
 
 /// Pages reachable from the sidebar.
@@ -1308,6 +1309,46 @@ class AppState extends ChangeNotifier {
   }
 
   Future<TournamentStats> tournamentStats(String id) => repo.tournamentStats(id);
+
+  // ------------------------------------------------------------ certificate forms
+
+  static const _printOffsetKey = 'karatelamdong.certificateOffset';
+
+  /// How far this computer's printer shifts the page, in mm to the right and down; kept on the
+  /// computer, since every printer feeds the paper a little differently.
+  (double, double) get certificateOffset {
+    final parts = (readLocal(_printOffsetKey) ?? '').split(';');
+    double read(int i) => parts.length == 2 ? (double.tryParse(parts[i]) ?? 0).clamp(-30.0, 30.0) : 0;
+    return (read(0), read(1));
+  }
+
+  set certificateOffset((double, double) v) {
+    writeLocal(_printOffsetKey, '${v.$1};${v.$2}');
+    notifyListeners();
+  }
+
+  /// Saves where the site prints on [t]'s certificate forms, and the form picture; a picture
+  /// replaced or removed is deleted.
+  Future<void> saveCertificateSetup(Tournament t, CertificatePrintLayout layout, String? formPath) async {
+    await repo.saveCertificateSetup(t.id!, layout, formPath);
+    final old = t.certificateFormPath;
+    if (old != null && old != formPath) await repo.removeDocumentFiles([old]);
+    tournaments = [
+      for (final x in tournaments)
+        x.id == t.id
+            ? x.copyWith(certificatePrint: layout, certificateFormPath: formPath, clearCertificateForm: formPath == null)
+            : x,
+    ];
+    notifyListeners();
+  }
+
+  /// Picture of [t]'s blank certificate form, private; returns its path (saved with the layout).
+  Future<String> uploadCertificateForm(Tournament t, PickedFile file) => repo.uploadCertificateForm(t.id!, file);
+
+  /// Deletes a form picture uploaded but not saved.
+  Future<void> discardCertificateForm(String path) => repo.removeDocumentFiles([path]);
+
+  Future<String?> certificateFormUrl(String path) => repo.documentUrl(path);
 
   // ------------------------------------------------------------ staff, club accounts, board
 

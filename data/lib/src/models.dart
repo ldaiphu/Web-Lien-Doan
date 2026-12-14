@@ -2,6 +2,7 @@
 library;
 
 import 'package:data/src/belts.dart';
+import 'package:data/src/certificate_print.dart';
 
 const String kGenderMale = 'Nam';
 const String kGenderFemale = 'Nữ';
@@ -423,6 +424,12 @@ class Tournament {
   /// Where the details sit on this tournament's printed cards.
   final CardLayout cardLayout;
 
+  /// Where the site prints on this tournament's certificate forms (saved apart from the rest).
+  final CertificatePrintLayout certificatePrint;
+
+  /// Picture of the blank certificate form (private documents, never printed).
+  final String? certificateFormPath;
+
   const Tournament({
     this.id,
     required this.name,
@@ -454,6 +461,8 @@ class Tournament {
     this.certificateIssuer,
     this.feeLate,
     this.cardLayout = CardLayout.standard,
+    this.certificatePrint = CertificatePrintLayout.standard,
+    this.certificateFormPath,
   });
 
   factory Tournament.fromJson(Map<String, dynamic> j) => Tournament(
@@ -495,6 +504,8 @@ class Tournament {
         certificateIssuer: j['certificate_issuer'] as String?,
         feeLate: (j['fee_late'] as num?)?.toInt(),
         cardLayout: CardLayout.fromJson(j['card_layout']),
+        certificatePrint: CertificatePrintLayout.fromJson(j['certificate_layout']),
+        certificateFormPath: j['certificate_form_path'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -544,6 +555,9 @@ class Tournament {
     String? coachCardPath,
     DateTime? registrationDeadline,
     CardLayout? cardLayout,
+    CertificatePrintLayout? certificatePrint,
+    String? certificateFormPath,
+    bool clearCertificateForm = false,
     bool clearRegulation = false,
     bool clearAthleteCard = false,
     bool clearCoachCard = false,
@@ -580,6 +594,8 @@ class Tournament {
         certificateIssuer: certificateIssuer,
         feeLate: feeLate,
         cardLayout: cardLayout ?? this.cardLayout,
+        certificatePrint: certificatePrint ?? this.certificatePrint,
+        certificateFormPath: clearCertificateForm ? null : (certificateFormPath ?? this.certificateFormPath),
       );
 
   CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
+import 'package:presentation/screen/tournaments/certificate_print.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
@@ -1851,6 +1852,14 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
         ],
       ]),
       actions: [
+        // fill-in text and QR codes onto the organisers' printed forms
+        if (results.isNotEmpty)
+          AppOutlineButton(
+            key: const ValueKey('results-print-forms'),
+            label: 'In lên phôi',
+            icon: Icons.print_outlined,
+            onPressed: () => showCertificatePrintDialog(context, t),
+          ),
         if (t.resultsPublishedAt != null)
           AppOutlineButton(label: 'Giấy chứng nhận (QR)', icon: Icons.qr_code_2_rounded, onPressed: () => _certificates(t)),
         AppButton(
