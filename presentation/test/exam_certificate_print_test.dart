@@ -174,4 +174,38 @@ void main() {
     // the other form keeps its standard places
     expect(state.certificateFormOf(CertificateFormKind.beltHonor).layout.kind, CertificateFormKind.beltHonor);
   });
+
+  testWidgets('a completed exam opens again from its admin row and its page, to print; its results no longer change there',
+      (tester) async {
+    final repo = _graded();
+    final state = await _pump(tester, repo);
+    await state.signIn('ketoan', FakeRepository.password);
+    await state.publishExamResults('e1');
+    state.go(AppPage.admin);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('admin-tab:Thi thăng đai')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('exam-grade:e1')));
+    await tester.tap(find.byKey(const ValueKey('exam-grade:e1')));
+    await tester.pumpAndSettle();
+    final print = find.byKey(const ValueKey('grade-print-certs'));
+    expect(print, findsOneWidget);
+    expect(tester.widget<AppOutlineButton>(print).onPressed, isNotNull);
+    expect(find.byKey(const ValueKey('grade-print-honors')), findsOneWidget);
+    Navigator.of(tester.element(print)).pop();
+    await tester.pumpAndSettle();
+
+    // on the exam page: the same window, and the results read only
+    state.openExam('e1');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-grade')), findsOneWidget);
+    expect(find.text('Trần Thị Bình'), findsWidgets);
+    expect(find.byTooltip('Cập nhật kết quả'), findsNothing);
+
+    // a result changed after the certificate was issued (as the old page menu allowed) still prints it
+    final changed = state.examEntries.firstWhere((e) => e.id == 'g2');
+    await state.setExamResult(changed, ExamResult.failed);
+    final belts = examPrintEntries(state, state.examById('e1')!, CertificateFormKind.belt);
+    expect([for (final e in belts) e.entry.fullName], contains('Trần Thị Bình'));
+  });
 }

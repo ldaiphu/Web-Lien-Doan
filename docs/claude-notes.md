@@ -576,6 +576,10 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - Printing gives the next numbers, in print order, to valid belt certificates that have none (`number_belt_certificates`). A reprint keeps its number.
     - `Certificate.serialLabel` ("41/2026/LĐK") shows in the profile, the print list and the certificates export (column "Số giấy").
     - The QR page does not show the number: `verify_certificate` would have to be dropped and created again, so through the SQL Editor.
+  - Fix of 2026-12-15, after the user could not find the print buttons on the live site:
+    - "Chấm kết quả" opened only for confirmed exams, so the buttons (completed exams only) were out of reach once the window closed. A completed exam now has "Kết quả & in giấy" (keys `exam-grade:<id>` on the admin row, `exam-grade` on the exam page) for `canManageExams`; it opens the same window, read-only.
+    - The result menu on the exam page ("Cập nhật kết quả") showed for completed exams too. On the live exam "test" it had turned a published pass into "Không đạt" while its certificate stayed valid. It now shows only while the exam is confirmed; a completed exam changes through "Hủy cập nhật vào hồ sơ".
+    - The print list takes every entry holding a valid belt certificate, whatever its result says now.
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").

@@ -311,6 +311,14 @@ class _ExamsAdminState extends State<ExamsAdmin> {
                 compact: true,
                 onPressed: () => state.openExam(e.id!),
               ),
+            if (e.status == ExamStatus.completed && state.canManageExams)
+              AppOutlineButton(
+                key: ValueKey('exam-grade:${e.id}'),
+                label: 'Kết quả & in giấy',
+                icon: Icons.print_outlined,
+                compact: true,
+                onPressed: () => showExamGradingDialog(context, e),
+              ),
             if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed)
               AppOutlineButton(
                 label: 'Lệ phí thăng đai',

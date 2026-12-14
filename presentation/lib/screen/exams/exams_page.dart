@@ -312,7 +312,11 @@ class _EntriesPanel extends StatelessWidget {
           )
         else
           for (final e in entries)
-            _EntryRow(entry: e, showResult: official, onDelete: canChange ? () => _delete(context, e) : null),
+            _EntryRow(
+              entry: e,
+              showResult: official,
+              grade: state.canManageExams && exam.status == ExamStatus.confirmed,
+              onDelete: canChange ? () => _delete(context, e) : null),
       ]),
     );
   }
@@ -323,9 +327,13 @@ class _EntryRow extends StatelessWidget {
 
   /// False before the federation published the results: the row reads "Chờ kết quả".
   final bool showResult;
+
+  /// True while the exam waits for grading: the result pill becomes a menu. Once the results are in the
+  /// profiles they change only through "Hủy cập nhật vào hồ sơ", so the certificates stay in step.
+  final bool grade;
   final VoidCallback? onDelete;
 
-  const _EntryRow({required this.entry, required this.showResult, this.onDelete});
+  const _EntryRow({required this.entry, required this.showResult, this.grade = false, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -369,7 +377,7 @@ class _EntryRow extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 8),
-        if (state.canManageExams)
+        if (grade)
           PopupMenuButton<ExamResult>(
             tooltip: 'Cập nhật kết quả',
             onSelected: (r) => runWithFeedback(context, () => AppScope.read(context).setExamResult(e, r)),
@@ -860,6 +868,13 @@ class _ResultFilePanel extends StatelessWidget {
               key: const ValueKey('exam-grade'),
               label: 'Chấm kết quả',
               icon: Icons.fact_check_outlined,
+              onPressed: () => showExamGradingDialog(context, exam),
+            ),
+          if (state.canManageExams && exam.status == ExamStatus.completed)
+            AppOutlineButton(
+              key: const ValueKey('exam-grade'),
+              label: 'Kết quả & in giấy',
+              icon: Icons.print_outlined,
               onPressed: () => showExamGradingDialog(context, exam),
             ),
           if (exam.status == ExamStatus.completed && (state.canExport || state.canManageExams || (state.clubFullAccess && own)))

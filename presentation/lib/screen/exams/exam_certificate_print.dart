@@ -14,13 +14,16 @@ typedef ExamPrintEntry = ({String key, BeltExamEntry entry, Certificate? certifi
 
 /// Who gets [kind] for [exam]: the belt certificate for every pass that gives a belt (check levels
 /// give none), the certificate of merit for every Thủ khoa. Highest level first, then by club and
-/// name: the order the numbers are given in.
+/// name: the order the numbers are given in. An entry holding a valid belt certificate is printed even
+/// when its result was changed after the certificate was issued: the certificate is what counts.
 List<ExamPrintEntry> examPrintEntries(AppState s, BeltExam exam, CertificateFormKind kind) {
   final entries = [
     for (final e in s.examEntries)
       if (e.examId == exam.id &&
           !isExamCheckLevel(e.targetBelt) &&
-          (kind == CertificateFormKind.beltHonor ? e.result == ExamResult.top : e.result.passes))
+          (kind == CertificateFormKind.beltHonor
+              ? e.result == ExamResult.top
+              : e.result.passes || s.certificateFor(forBelt: true, sourceId: e.id)?.revoked == false))
         e,
   ];
   int level(BeltExamEntry e) => kExamTargetBelts.indexOf(e.targetBelt);
