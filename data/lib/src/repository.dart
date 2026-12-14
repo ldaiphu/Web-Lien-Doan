@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
+import 'package:data/src/bracket.dart';
 import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
@@ -267,6 +268,26 @@ abstract class LienDoanRepository {
 
   /// "Bỏ đánh dấu đã in": [keys] read as not printed again.
   Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys);
+
+  /// Every bracket without its entrants and bouts (which tournaments have draws).
+  Future<List<BracketInfo>> bracketInfos();
+
+  /// The brackets of one tournament, with entrants and bouts (public).
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId);
+
+  /// Draws [category] (again): the server takes the entrants and the random seed. Returns the
+  /// bracket's id.
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode);
+
+  /// A master's own first-round positions; null goes back to the draw.
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots);
+
+  /// Records bout [bout]; null clears it.
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result);
+  Future<void> setBracketMode(String bracketId, BracketMode mode);
+
+  /// Masters only.
+  Future<void> deleteBracket(String bracketId);
 
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
@@ -1384,6 +1405,48 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         if (keys.isEmpty) return;
         await _db.from('certificate_prints').delete().eq('tournament_id', tournamentId).inFilter('print_key', keys.toList());
       });
+
+  // ------------------------------------------------------------ brackets
+
+  /// The public columns of tournament_brackets (the *_by columns are not granted).
+  static const _bracketColumns =
+      'id,tournament_id,category,mode,entrants,seed,slots,results,draw_no,drawn_at,arranged_at,updated_at';
+
+  @override
+  Future<List<BracketInfo>> bracketInfos() => _guard(() async {
+        final rows = await _db.from('tournament_brackets').select('id,tournament_id,category');
+        return rows.map(BracketInfo.fromJson).toList();
+      });
+
+  @override
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId) => _guard(() async {
+        final rows = await _db.from('tournament_brackets').select(_bracketColumns).eq('tournament_id', tournamentId);
+        return rows.map(TournamentBracket.fromJson).toList();
+      });
+
+  @override
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode) => _guard(() async =>
+      await _db.rpc('draw_bracket', params: {'p_tournament': tournamentId, 'p_category': category, 'p_mode': mode.value}) as String);
+
+  @override
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots) =>
+      _guard(() => _db.rpc('arrange_bracket', params: {'p_bracket': bracketId, 'p_slots': slots}));
+
+  @override
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) => _guard(() => _db.rpc('set_bracket_bout', params: {
+        'p_bracket': bracketId,
+        'p_bout': bout,
+        'p_winner': result?.winner,
+        'p_loser': result?.loser,
+        'p_score': result?.score,
+      }));
+
+  @override
+  Future<void> setBracketMode(String bracketId, BracketMode mode) =>
+      _guard(() => _db.rpc('set_bracket_mode', params: {'p_bracket': bracketId, 'p_mode': mode.value}));
+
+  @override
+  Future<void> deleteBracket(String bracketId) => _guard(() => _db.rpc('delete_bracket', params: {'p_bracket': bracketId}));
 
   // ------------------------------------------------------------ registrations
 
