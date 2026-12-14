@@ -85,11 +85,11 @@ class _OverviewPageState extends State<OverviewPage> with KeepOnBack {
       // The shell already shows load errors; avoid repeating the same message.
       if (_error != null && _error != state.loadError) ...[const SizedBox(height: 18), AppNotice(_error!, error: true)],
       const SizedBox(height: 24),
-      // what visitors come for first; then the board, papers and videos, each shown once it has
-      // something (or to those who fill it in)
+      // the board first, then the member search (the user's order of 2026-12-14); the board, papers
+      // and videos each show once they have something (or to those who fill them in)
+      if (state.board.isNotEmpty || state.canManageBoard) ...[const BoardSection(), const SizedBox(height: 34)],
       const MemberSearchSection(),
       const SizedBox(height: 34),
-      if (state.board.isNotEmpty || state.canManageBoard) ...[const BoardSection(), const SizedBox(height: 34)],
       if (state.legalDocuments.isNotEmpty || state.canManageLegalDocuments) ...[
         const LegalDocumentsSection(),
         const SizedBox(height: 34),

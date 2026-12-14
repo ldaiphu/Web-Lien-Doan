@@ -411,7 +411,7 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
   - The club bar shows the username (`loginName`), never `@karatelamdong.test`.
   - The floating "Liên hệ nhận mã Trưởng CLB" button shows only to visitors. The home "Video hướng dẫn sử dụng website" button shows only when "Tổng quan" has a video, or to masters.
   - "Tổng quan":
-    - "Tra cứu thành viên" comes first.
+    - "Tra cứu thành viên" came first. Since 2026-12-14 it sits right below the board, at the user's request ("để phần tra cứu thành viên xuống dưới phần ban chấp hành").
     - The board, "Hồ sơ pháp lý" and the guide videos show only when they have content, or to those who manage them.
     - Board positions nobody holds are hidden, except for the board keepers (`canManageBoard`). This reverses round 4's "every standard position always has its button" for everyone else.
   - A new Trưởng CLB's profile starts with the sign-up phone (`SessionInfo.memberPhone`, from `my_member`'s `phone`).
