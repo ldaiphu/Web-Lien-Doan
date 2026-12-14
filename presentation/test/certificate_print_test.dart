@@ -74,10 +74,10 @@ void main() {
     await tester.pumpAndSettle();
     final entries = certificatePrintEntries(state, state.tournamentById(_t)!);
     expect([for (final e in entries) e.key], ['PRT001', 'result:r3', 'PRT003', 'PRT002']);
-    expect(entries.first.row.achievement, 'Huy chương Vàng');
+    expect(entries.first.row[CertificateSlot.achievement], 'Huy chương Vàng');
     expect(entries.first.row.qrLink, endsWith('/xac-nhan/PRT001'));
     expect(entries[2].row.name, 'Lê Văn An');
-    expect(entries[2].row.achievement, 'Huy chương Bạc');
+    expect(entries[2].row[CertificateSlot.achievement], 'Huy chương Bạc');
     expect(entries[1].row.qrLink, isNull);
 
     state.go(AppPage.admin);

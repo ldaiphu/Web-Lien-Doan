@@ -382,6 +382,106 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) async => 'certificate-forms/$tournamentId/${_next('form')}.jpg';
+
+  /// The federation's forms as saved, and the next certificate number per year.
+  final certificateFormMap = <CertificateFormKind, CertificateFormSetting>{};
+  final certificateSeries = <int, int>{};
+  bool get _managesExams => session.staffRole == StaffRole.master || session.staffRole == StaffRole.accountant;
+  bool get _viewsExams => _managesExams || const {StaffRole.generalSecretary, StaffRole.president}.contains(session.staffRole);
+  static const _notAllowed = AppException('Bạn không có quyền thực hiện thao tác này.');
+
+  @override
+  Future<List<CertificateFormSetting>> certificateForms() async => _viewsExams ? [...certificateFormMap.values] : const [];
+
+  @override
+  Future<void> saveCertificateForm(CertificateFormKind kind, CertificatePrintLayout layout, String? formPath) async {
+    if (!_managesExams) throw _notAllowed;
+    certificateFormMap[kind] = CertificateFormSetting(kind: kind, layout: layout, formPath: formPath);
+  }
+
+  @override
+  Future<String> uploadFederationCertificateForm(CertificateFormKind kind, PickedFile file) async =>
+      '${kind.folder}/${_next('form')}.png';
+
+  @override
+  Future<int?> certificateSeriesNext(int year) async => _viewsExams ? certificateSeries[year] : null;
+
+  @override
+  Future<void> setCertificateSeries(int year, int next) async {
+    if (!_managesExams) throw _notAllowed;
+    var used = 0;
+    for (final c in certificateList) {
+      if (c.serialYear == year && c.serialNo! > used) used = c.serialNo!;
+    }
+    if (next <= used) throw AppException('Số này đã được dùng trong năm (số lớn nhất đã cấp: $used): số tiếp theo phải lớn hơn.');
+    certificateSeries[year] = next;
+  }
+
+  /// Like the RPC: the next numbers of [year] to the valid belt certificates without one, in order.
+  @override
+  Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) async {
+    if (!_managesExams) throw _notAllowed;
+    var n = certificateSeries[year];
+    for (final code in codes) {
+      final i = certificateList.indexWhere((c) => c.code == code && c.forBelt && !c.revoked && c.serialNo == null);
+      if (i < 0) continue;
+      if (n == null) {
+        throw const AppException(
+            'Chưa có số tiếp theo của sổ cấp giấy chứng nhận năm này: bấm "Đặt số tiếp theo" và nhập số kế tiếp trong sổ của liên đoàn.');
+      }
+      final c = certificateList[i];
+      certificateList[i] = Certificate(
+        code: c.code,
+        forBelt: c.forBelt,
+        sourceId: c.sourceId,
+        athleteId: c.athleteId,
+        clubId: c.clubId,
+        fullName: c.fullName,
+        gender: c.gender,
+        birthYear: c.birthYear,
+        clubName: c.clubName,
+        portraitPath: c.portraitPath,
+        eventName: c.eventName,
+        eventDate: c.eventDate,
+        detail: c.detail,
+        issuer: c.issuer,
+        issuedOn: c.issuedOn,
+        signerName: c.signerName,
+        signerTitle: c.signerTitle,
+        revoked: c.revoked,
+        feePending: c.feePending,
+        resultId: c.resultId,
+        serialNo: n,
+        serialYear: year,
+      );
+      n++;
+    }
+    if (n != null) certificateSeries[year] = n;
+    return {for (final c in certificateList) if (codes.contains(c.code) && c.forBelt && c.serialNo != null) c.code: c.serialNo!};
+  }
+
+  @override
+  Future<void> saveExamRecognition(String examId, String? number, DateTime? date) async {
+    if (!_managesExams) throw _notAllowed;
+    final i = examList.indexWhere((e) => e.id == examId);
+    final e = examList[i];
+    examList[i] = BeltExam(
+      id: e.id,
+      name: e.name,
+      examDate: e.examDate,
+      location: e.location,
+      decisionNo: e.decisionNo,
+      registrationDeadline: e.registrationDeadline,
+      note: e.note,
+      clubId: e.clubId,
+      status: e.status,
+      resultsDue: e.resultsDue,
+      confirmedAt: e.confirmedAt,
+      adminNote: e.adminNote,
+      recognitionNo: number,
+      recognitionDate: date,
+    );
+  }
   @override
   Future<String?> regulationUrl(String path) async => null;
 

@@ -1350,6 +1350,74 @@ class AppState extends ChangeNotifier {
 
   Future<String?> certificateFormUrl(String path) => repo.documentUrl(path);
 
+  /// The federation's own forms as saved (belt certificate, Thủ khoa certificate of merit).
+  Map<CertificateFormKind, CertificateFormSetting> certificateForms = {};
+
+  CertificateFormSetting certificateFormOf(CertificateFormKind kind) =>
+      certificateForms[kind] ?? CertificateFormSetting.standard(kind);
+
+  /// Reads the federation's forms; called when a print window opens.
+  Future<void> loadCertificateForms() async {
+    certificateForms = {for (final f in await repo.certificateForms()) f.kind: f};
+    notifyListeners();
+  }
+
+  /// Saves where the site prints on one of the federation's forms, and its picture; a picture
+  /// replaced or removed is deleted.
+  Future<void> saveCertificateForm(CertificateFormKind kind, CertificatePrintLayout layout, String? formPath) async {
+    await repo.saveCertificateForm(kind, layout, formPath);
+    final old = certificateFormOf(kind).formPath;
+    if (old != null && old != formPath) await repo.removeDocumentFiles([old]);
+    certificateForms = {...certificateForms, kind: CertificateFormSetting(kind: kind, layout: layout, formPath: formPath)};
+    notifyListeners();
+  }
+
+  Future<String> uploadFederationCertificateForm(CertificateFormKind kind, PickedFile file) =>
+      repo.uploadFederationCertificateForm(kind, file);
+
+  /// Next number of the federation's belt certificate series in [year] (null: not set yet).
+  Future<int?> certificateSeriesNext(int year) => repo.certificateSeriesNext(year);
+
+  Future<void> setCertificateSeries(int year, int next) => repo.setCertificateSeries(year, next);
+
+  /// Numbers the belt certificates [codes] printed for the first time, in that order; returns the
+  /// number of every code, and reloads the certificates.
+  Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) async {
+    final numbers = await repo.numberBeltCertificates(codes, year);
+    certificates = await repo.certificates();
+    notifyListeners();
+    return numbers;
+  }
+
+  /// The decision recognising [exam]'s results, as printed on its certificates.
+  Future<void> saveExamRecognition(BeltExam exam, String? number, DateTime? date) async {
+    final no = number?.trim();
+    if ((no ?? '') == (exam.recognitionNo ?? '') && date == exam.recognitionDate) return;
+    await repo.saveExamRecognition(exam.id!, no, date);
+    beltExams = [
+      for (final e in beltExams)
+        e.id == exam.id
+            ? BeltExam(
+                id: e.id,
+                name: e.name,
+                examDate: e.examDate,
+                location: e.location,
+                decisionNo: e.decisionNo,
+                registrationDeadline: e.registrationDeadline,
+                note: e.note,
+                clubId: e.clubId,
+                status: e.status,
+                resultsDue: e.resultsDue,
+                confirmedAt: e.confirmedAt,
+                adminNote: e.adminNote,
+                recognitionNo: no == null || no.isEmpty ? null : no,
+                recognitionDate: date,
+              )
+            : e,
+    ];
+    notifyListeners();
+  }
+
   // ------------------------------------------------------------ staff, club accounts, board
 
   Future<void> createStaff(String login, String password, StaffRole role, {String? zalo, String? tournamentId}) =>

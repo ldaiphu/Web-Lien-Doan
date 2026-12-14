@@ -60,6 +60,14 @@ class AppException implements Exception {
       if (m.contains('loan_in_use')) {
         return const AppException('CLB mượn đã đăng ký võ sinh này; hãy xóa các đăng ký đó trước khi hủy phiếu mượn.');
       }
+      if (m.contains('series_not_set')) {
+        return const AppException(
+            'Chưa có số tiếp theo của sổ cấp giấy chứng nhận năm này: bấm "Đặt số tiếp theo" và nhập số kế tiếp trong sổ của liên đoàn.');
+      }
+      if (m.contains('series_taken')) {
+        final used = error.details is String && (error.details as String).isNotEmpty ? ' (số lớn nhất đã cấp: ${error.details})' : '';
+        return AppException('Số này đã được dùng trong năm$used: số tiếp theo phải lớn hơn.');
+      }
       if (m.contains('athlete_not_found')) return const AppException('Không tìm thấy hồ sơ võ sinh.');
       if (m.contains('tournament_closed')) return const AppException('Giải đấu này chưa mở hoặc đã hết hạn đăng ký.');
       if (m.contains('result_admin_only')) return const AppException('Chỉ liên đoàn mới được nhập kết quả thi.');

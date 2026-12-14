@@ -64,6 +64,20 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) => _fail();
   @override
+  Future<List<CertificateFormSetting>> certificateForms() async => const [];
+  @override
+  Future<void> saveCertificateForm(CertificateFormKind kind, CertificatePrintLayout layout, String? formPath) => _fail();
+  @override
+  Future<String> uploadFederationCertificateForm(CertificateFormKind kind, PickedFile file) => _fail();
+  @override
+  Future<int?> certificateSeriesNext(int year) async => null;
+  @override
+  Future<void> setCertificateSeries(int year, int next) => _fail();
+  @override
+  Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) => _fail();
+  @override
+  Future<void> saveExamRecognition(String examId, String? number, DateTime? date) => _fail();
+  @override
   Future<List<TournamentResult>> tournamentResults() async => const [];
   @override
   Future<void> saveTournamentResult(TournamentResult result, {String? id}) => _fail();

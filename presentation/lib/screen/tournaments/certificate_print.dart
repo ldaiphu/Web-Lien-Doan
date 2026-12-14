@@ -21,7 +21,7 @@ List<CertificatePrintEntry> certificatePrintEntries(AppState s, Tournament t) {
     CertificatePrintEntry entry(Certificate? c) => (
           key: c?.code ?? 'result:${r.id}',
           result: r,
-          row: CertificatePrintRow(
+          row: CertificatePrintRow.achievement(
             name: c?.fullName ?? r.fullName,
             unit: (r.clubName?.trim().isNotEmpty ?? false) ? r.clubName!.trim() : (c?.clubName ?? s.clubName(r.clubId)),
             achievement: r.medal.label,
@@ -40,7 +40,9 @@ List<CertificatePrintEntry> certificatePrintEntries(AppState s, Tournament t) {
   return out;
 }
 
-const _printNote = 'Khi in: khổ A4 ngang, tỉ lệ 100% (Kích thước thực / Actual size, không chọn "Vừa trang"), '
+/// How to print onto a form of that orientation.
+String certificatePrintNote({required bool landscape}) =>
+    'Khi in: khổ A4 ${landscape ? 'ngang' : 'dọc'}, tỉ lệ 100% (Kích thước thực / Actual size, không chọn "Vừa trang"), '
     'lề "Không". Đặt phôi vào khay đúng chiều, in thử một tờ trước khi in cả xấp.';
 
 String _mm(double v) => '${v >= 0 ? '+' : ''}${v.toStringAsFixed(1).replaceAll('.', ',')} mm';
@@ -73,7 +75,7 @@ class _PrintDialogState extends State<_PrintDialog> {
           ? 'Đặt tờ in chồng lên phôi, soi trước ánh sáng để xem chữ có vào đúng dòng không.'
           : 'Chỉ có chữ và mã QR, không có khung: in thẳng lên phôi của giải.',
       fileName: exportFileName([test ? 'trang thu phoi' : 'giay chung nhan', t.name]),
-      note: _printNote,
+      note: certificatePrintNote(landscape: layout.landscape),
       build: () async => layout.toPdf(rows, await certificatePrintFonts(), dx: dx, dy: dy, test: test),
     );
   }
@@ -107,7 +109,7 @@ class _PrintDialogState extends State<_PrintDialog> {
               'Nội dung đồng đội được in cho từng thành viên sau khi cập nhật.',
             ),
           const SizedBox(height: 12),
-          _OffsetLine(dx: dx, dy: dy, onLayout: () => showCertificateLayoutDialog(context, t)),
+          CertificateOffsetLine(dx: dx, dy: dy, onLayout: () => showCertificateLayoutDialog(context, t)),
           const SizedBox(height: 14),
           AppDropdown<String?>(
             label: 'Nội dung',
@@ -141,7 +143,12 @@ class _PrintDialogState extends State<_PrintDialog> {
               onChanged: (v) => setState(() => _picked = v == true ? {...picked, e.key} : ({...picked}..remove(e.key))),
               title: Text(e.row.name, style: AppTextStyle.bodyStrong),
               subtitle: Text(
-                '${e.row.unit} · ${e.row.achievement} · ${e.row.category}${e.row.qrLink == null ? ' · chưa có mã QR' : ''}',
+                [
+                  e.row[CertificateSlot.unit],
+                  e.row[CertificateSlot.achievement],
+                  e.row[CertificateSlot.category],
+                  if (e.row.qrLink == null) 'chưa có mã QR',
+                ].join(' · '),
                 style: AppTextStyle.small,
               ),
               secondary: Icon(Icons.military_tech_rounded, color: placeColor(e.result.place)),
@@ -173,12 +180,12 @@ class _PrintDialogState extends State<_PrintDialog> {
 }
 
 /// This computer's printer offset, with a way to the layout screen.
-class _OffsetLine extends StatelessWidget {
+class CertificateOffsetLine extends StatelessWidget {
   final double dx;
   final double dy;
   final VoidCallback onLayout;
 
-  const _OffsetLine({required this.dx, required this.dy, required this.onLayout});
+  const CertificateOffsetLine({super.key, required this.dx, required this.dy, required this.onLayout});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -202,27 +209,69 @@ class _OffsetLine extends StatelessWidget {
 
 // ------------------------------------------------------------------ layout screen
 
+/// What the layout window edits: one form's layout and picture, and how they are kept.
+class CertificateFormSetup {
+  /// Shown under the title: the tournament, or the federation's form.
+  final String name;
+  final CertificatePrintLayout layout;
+  final String? formPath;
+
+  /// The text shown on the page while moving the lines.
+  final CertificatePrintRow sample;
+  final String saveLabel;
+  final Future<void> Function(CertificatePrintLayout layout, String? formPath) save;
+  final Future<String> Function(PickedFile file) upload;
+
+  const CertificateFormSetup({
+    required this.name,
+    required this.layout,
+    required this.formPath,
+    required this.sample,
+    required this.saveLabel,
+    required this.save,
+    required this.upload,
+  });
+}
+
+/// "Căn chỉnh vị trí in" for [t]'s achievement certificates: the layout is kept per tournament.
+Future<void> showCertificateLayoutDialog(BuildContext context, Tournament t) {
+  final state = AppScope.read(context);
+  final entries = certificatePrintEntries(state, t);
+  return showCertificateFormLayout(
+    context,
+    CertificateFormSetup(
+      name: t.name,
+      layout: t.certificatePrint,
+      formPath: t.certificateFormPath,
+      sample: entries.isEmpty ? CertificateFormKind.achievement.sample : entries.first.row,
+      saveLabel: 'Lưu cho giải này',
+      save: (layout, path) => state.saveCertificateSetup(state.tournamentById(t.id) ?? t, layout, path),
+      upload: (file) => state.uploadCertificateForm(t, file),
+    ),
+  );
+}
+
 /// "Căn chỉnh vị trí in": moves each line and the QR code over a picture of the blank form, saved
-/// for the tournament, and sets this computer's printer offset, kept on the computer.
-Future<void> showCertificateLayoutDialog(BuildContext context, Tournament t) => showDialog(
+/// with [setup], and sets this computer's printer offset, kept on the computer.
+Future<void> showCertificateFormLayout(BuildContext context, CertificateFormSetup setup) => showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _LayoutDialog(tournamentId: t.id!),
+      builder: (_) => _LayoutDialog(setup: setup),
     );
 
 class _LayoutDialog extends StatefulWidget {
-  final String tournamentId;
+  final CertificateFormSetup setup;
 
-  const _LayoutDialog({required this.tournamentId});
+  const _LayoutDialog({required this.setup});
 
   @override
   State<_LayoutDialog> createState() => _LayoutDialogState();
 }
 
 class _LayoutDialogState extends State<_LayoutDialog> {
-  late final Tournament _t = AppScope.read(context).tournamentById(widget.tournamentId)!;
-  late CertificatePrintLayout _layout = _t.certificatePrint;
-  late String? _formPath = _t.certificateFormPath;
+  CertificateFormSetup get _s => widget.setup;
+  late CertificatePrintLayout _layout = _s.layout;
+  late String? _formPath = _s.formPath;
   String? _formUrl;
 
   /// A picture uploaded here and not saved yet (deleted when the dialog closes unsaved).
@@ -232,7 +281,7 @@ class _LayoutDialogState extends State<_LayoutDialog> {
   bool _uploading = false;
   final _focus = FocusNode();
 
-  bool get _dirty => _layout.toJson().toString() != _t.certificatePrint.toJson().toString() || _formPath != _t.certificateFormPath;
+  bool get _dirty => _layout.toJson().toString() != _s.layout.toJson().toString() || _formPath != _s.formPath;
 
   @override
   void initState() {
@@ -255,10 +304,7 @@ class _LayoutDialogState extends State<_LayoutDialog> {
     if (mounted && path == _formPath) setState(() => _formUrl = url);
   }
 
-  CertificatePrintRow get _sample {
-    final entries = certificatePrintEntries(AppScope.read(context), _t);
-    return entries.isEmpty ? CertificatePrintRow.sample : entries.first.row;
-  }
+  CertificatePrintRow get _sample => _s.sample;
 
   void _set(CertificatePrintLayout l) => setState(() => _layout = l);
 
@@ -277,7 +323,7 @@ class _LayoutDialogState extends State<_LayoutDialog> {
     setState(() => _uploading = true);
     final state = AppScope.read(context);
     final ok = await runWithFeedback(context, () async {
-      final path = await state.uploadCertificateForm(_t, file);
+      final path = await _s.upload(file);
       if (_uploaded != null) await state.discardCertificateForm(_uploaded!);
       _uploaded = path;
       _formPath = path;
@@ -301,8 +347,8 @@ class _LayoutDialogState extends State<_LayoutDialog> {
     setState(() => _saving = true);
     final ok = await runWithFeedback(
       context,
-      () => AppScope.read(context).saveCertificateSetup(_t, _layout, _formPath),
-      success: 'Đã lưu vị trí in cho giải này.',
+      () => _s.save(_layout, _formPath),
+      success: 'Đã lưu vị trí in.',
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -335,8 +381,8 @@ class _LayoutDialogState extends State<_LayoutDialog> {
       context,
       title: 'Trang thử: in trên giấy trắng',
       subtitle: 'Theo vị trí đang chỉnh (kể cả khi chưa lưu) và độ lệch máy in của máy này.',
-      fileName: exportFileName(['trang thu phoi', _t.name]),
-      note: _printNote,
+      fileName: exportFileName(['trang thu phoi', _s.name]),
+      note: certificatePrintNote(landscape: layout.landscape),
       build: () async => layout.toPdf([sample], await certificatePrintFonts(), dx: dx, dy: dy, test: true),
     );
   }
@@ -359,21 +405,29 @@ class _LayoutDialogState extends State<_LayoutDialog> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final wide = MediaQuery.sizeOf(context).width >= 980;
+    final screen = MediaQuery.sizeOf(context);
+    final wide = screen.width >= 980;
+    // a portrait form stays within about three quarters of the window's height
+    final maxCanvas = _layout.landscape ? double.infinity : screen.height * 0.75 * _layout.pageWidth / _layout.pageHeight;
     final canvas = Focus(
       focusNode: _focus,
       onKeyEvent: _key,
-      child: _FormCanvas(
-        key: const ValueKey('certificate-canvas'),
-        layout: _layout,
-        row: _sample,
-        formUrl: _formUrl,
-        selected: _slot,
-        onSelect: (s) {
-          _focus.requestFocus();
-          setState(() => _slot = s);
-        },
-        onDrag: (s, dx, dy) => _move(s, dx, dy),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxCanvas),
+          child: _FormCanvas(
+            key: const ValueKey('certificate-canvas'),
+            layout: _layout,
+            row: _sample,
+            formUrl: _formUrl,
+            selected: _slot,
+            onSelect: (s) {
+              _focus.requestFocus();
+              setState(() => _slot = s);
+            },
+            onDrag: (s, dx, dy) => _move(s, dx, dy),
+          ),
+        ),
       ),
     );
     final controls = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
@@ -400,8 +454,8 @@ class _LayoutDialogState extends State<_LayoutDialog> {
       },
       child: AppDialog(
         key: const ValueKey('certificate-layout-dialog'),
-        title: 'Căn chỉnh vị trí in giấy chứng nhận',
-        subtitle: '${_t.name} · bấm vào một dòng rồi kéo, hoặc dùng các nút / phím mũi tên (0,5 mm; giữ Shift: 2 mm)',
+        title: 'Căn chỉnh vị trí in ${_layout.kind == CertificateFormKind.beltHonor ? 'giấy khen' : 'giấy chứng nhận'}',
+        subtitle: '${_s.name} · bấm vào một dòng rồi kéo, hoặc dùng các nút / phím mũi tên (0,5 mm; giữ Shift: 2 mm)',
         maxWidth: 1240,
         body: wide
             ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -415,7 +469,7 @@ class _LayoutDialogState extends State<_LayoutDialog> {
             key: const ValueKey('certificate-layout-reset'),
             label: 'Khôi phục mặc định',
             icon: Icons.restart_alt_rounded,
-            onPressed: () => _set(CertificatePrintLayout.standard),
+            onPressed: () => _set(CertificatePrintLayout.standardFor(_layout.kind)),
           ),
           AppOutlineButton(
             key: const ValueKey('certificate-layout-test'),
@@ -426,7 +480,7 @@ class _LayoutDialogState extends State<_LayoutDialog> {
           AppOutlineButton(label: 'Hủy', onPressed: _close),
           AppButton(
             key: const ValueKey('certificate-layout-save'),
-            label: 'Lưu cho giải này',
+            label: _s.saveLabel,
             icon: Icons.save_outlined,
             loading: _saving,
             onPressed: _saving || _uploading ? null : _save,
@@ -437,7 +491,7 @@ class _LayoutDialogState extends State<_LayoutDialog> {
   }
 
   Widget _slotPicker() => Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final s in CertificateSlot.values)
+        for (final s in _layout.slots)
           ChoiceChip(
             key: ValueKey('certificate-slot:${s.value}'),
             label: Text(s.label, style: AppTextStyle.label),
@@ -480,7 +534,13 @@ class _LayoutDialogState extends State<_LayoutDialog> {
     // steppers change the place as it is at the tap, not at the build
     void change(CertificatePlace Function(CertificatePlace now) f) => _set(_layout.withPlace(s, f(_layout.place(s))));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _stepper(s.isText && p.align == CertificateAlign.center ? 'Tâm dòng, cách mép trái' : 'Cách mép trái', n(p.x),
+      _stepper(
+          switch (s.isText ? p.align : CertificateAlign.left) {
+            CertificateAlign.left => 'Cách mép trái',
+            CertificateAlign.center => 'Tâm dòng, cách mép trái',
+            CertificateAlign.right => 'Cuối dòng, cách mép trái',
+          },
+          n(p.x),
           () => _move(s, -0.5, 0), () => _move(s, 0.5, 0),
           keyName: 'certificate-x'),
       _stepper(s.isText ? 'Chân chữ, cách mép trên' : 'Mép trên, cách mép trên giấy', n(p.y), () => _move(s, 0, -0.5),
@@ -490,8 +550,10 @@ class _LayoutDialogState extends State<_LayoutDialog> {
         _stepper('Cỡ chữ', n(p.size, 'pt'), () => change((q) => q.copyWith(size: (q.size - 0.5).clamp(6, 48))),
             () => change((q) => q.copyWith(size: (q.size + 0.5).clamp(6, 48))),
             keyName: 'certificate-size'),
-        _stepper('Dài tối đa (chữ tự co)', n(p.width), () => change((q) => q.copyWith(width: (q.width - 5).clamp(20, 400))),
-            () => change((q) => q.copyWith(width: (q.width + 5).clamp(20, 400)))),
+        // 1 mm steps for the short lines (day, month), 5 mm for the others
+        _stepper('Dài tối đa (chữ tự co)', n(p.width),
+            () => change((q) => q.copyWith(width: (q.width - (q.width <= 20 ? 1 : 5)).clamp(2, 400))),
+            () => change((q) => q.copyWith(width: (q.width + (q.width < 20 ? 1 : 5)).clamp(2, 400)))),
         const SizedBox(height: 4),
         SegmentedButton<CertificateAlign>(
           segments: [
@@ -500,8 +562,13 @@ class _LayoutDialogState extends State<_LayoutDialog> {
           selected: {p.align},
           showSelectedIcon: false,
           onSelectionChanged: (v) {
-            // keep the line where it is on the page when the alignment changes
-            final x = v.first == CertificateAlign.center ? p.x + p.width / 2 : p.x - p.width / 2;
+            // keep the line's room where it is on the page when the alignment changes
+            final left = p.align.leftOf(p.x, p.width);
+            final x = switch (v.first) {
+              CertificateAlign.left => left,
+              CertificateAlign.center => left + p.width / 2,
+              CertificateAlign.right => left + p.width,
+            };
             put(p.copyWith(align: v.first, x: x.clamp(0, _layout.pageWidth)));
           },
         ),
@@ -633,7 +700,7 @@ class _FormCanvasState extends State<_FormCanvas> {
         final h = layout.pageHeight * scale;
         final boxes = _boxes(layout, row, scale);
         CertificateSlot? hit(Offset at) {
-          for (final s in [selected, ...CertificateSlot.values]) {
+          for (final s in [selected, ...layout.slots]) {
             if (boxes[s]?.inflate(4).contains(at) ?? false) return s;
           }
           return null;
@@ -663,8 +730,9 @@ class _FormCanvasState extends State<_FormCanvas> {
               ),
               clipBehavior: Clip.hardEdge,
               child: Stack(fit: StackFit.expand, children: [
+                // kept in proportion, as a printer's "fit to page" puts a design a little off A4 onto A4
                 if (formUrl != null)
-                  Image.network(formUrl, fit: BoxFit.fill, errorBuilder: (_, _, _) => const SizedBox())
+                  Image.network(formUrl, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox())
                 else
                   CustomPaint(painter: _GridPainter(scale)),
                 CustomPaint(painter: _FieldsPainter(layout: layout, row: row, scale: scale, selected: selected, boxes: boxes)),
@@ -703,7 +771,7 @@ TextPainter _text(CertificatePrintLayout layout, CertificatePrintRow row, Certif
 /// Where each shown line or the QR code sits on the canvas.
 Map<CertificateSlot, Rect> _boxes(CertificatePrintLayout layout, CertificatePrintRow row, double scale) {
   final out = <CertificateSlot, Rect>{};
-  for (final s in CertificateSlot.values) {
+  for (final s in layout.slots) {
     final p = layout.place(s);
     if (!s.isText) {
       out[s] = Rect.fromLTWH(p.x * scale, p.y * scale, p.size * scale, p.size * scale);
@@ -711,7 +779,7 @@ Map<CertificateSlot, Rect> _boxes(CertificatePrintLayout layout, CertificatePrin
     }
     final tp = _text(layout, row, s, scale);
     final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    final left = p.align == CertificateAlign.center ? p.x * scale - tp.width / 2 : p.x * scale;
+    final left = p.align.leftOf(p.x * scale, tp.width);
     out[s] = Rect.fromLTWH(left, p.y * scale - base, tp.width, tp.height);
     tp.dispose();
   }
@@ -751,7 +819,7 @@ class _FieldsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (final s in CertificateSlot.values) {
+    for (final s in layout.slots) {
       final p = layout.place(s);
       final box = boxes[s]!;
       if (s.isText) {
@@ -769,7 +837,7 @@ class _FieldsPainter extends CustomPainter {
         canvas.drawRect(box.inflate(3), frame);
         if (s == selected && s.isText) {
           // the room the line may take before it shrinks
-          final left = p.align == CertificateAlign.center ? (p.x - p.width / 2) * scale : p.x * scale;
+          final left = p.align.leftOf(p.x, p.width) * scale;
           final y = p.y * scale + 3;
           canvas.drawLine(Offset(left, y), Offset(left + p.width * scale, y), Paint()..color = UIColor.redLine);
         }

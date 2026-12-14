@@ -103,6 +103,19 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
         - masters and the one staff account that manages the newest tournament: yes;
         - the other staff accounts, club accounts and no user: no.
         - A folder that is not a uuid admits only masters, who read all of `documents` anyway.
+    - `20261214140000_belt_certificate_forms.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-14 at the user's "còn lại đã ok", having told the other session (it acked). It adds columns, two tables, two new RPCs and three storage policies, and replaces no function.
+      - Checked first: none of its objects existed.
+      - Verified read-only:
+        - the columns, both checks (validated) and the unique index;
+        - RLS on, and the seven policies;
+        - both RPCs `security definer` with `search_path`, execute for `authenticated` only;
+        - the table grants.
+      - Then `do` blocks per account ending in `raise exception 'RESULT …'`; afterwards both tables had 0 rows and no certificate had a number (checked). Results:
+        - masters and the kế toán set the series, number, write and read the forms;
+        - the chủ tịch and the tổng thư ký only read;
+        - BCH, thư ký giải and a club account see 0 rows and get 42501;
+        - `anon` gets 42501 everywhere.
+      - Staff roles live in `admins.duty`; `admins.role` is only `master` or `viewer`, plus the `president` flag.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -533,6 +546,36 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - Closing with changes asks "Bỏ các thay đổi?".
   - The test page has crosses 10 mm from each edge and a box per line. Print at 100 %, A4 landscape, margins "Không".
   - Steppers must read the current value at the tap, not the value captured at build: two taps can land before the next frame. The widget test found this for the offset.
+- 2026-12-14: the federation's belt certificate and its Thủ khoa certificate of merit printed onto its forms (migration `20261214140000_belt_certificate_forms.sql`). The user sent both forms as PDFs and saw the local preview `presentation/test/preview_belt_certificates.dart` (port 5601; it starts signed in as the kế toán). They answered the questions, then approved the rest ("còn lại đã ok").
+  - Both PDFs carry the printed stamp, a signature and the chairman's name. They stay only in Claude's uploads folder on the Windows machine: never commit them or put them in a preview.
+  - The user's answers:
+    - "Tại (at)" is "Lâm Đồng" by default, for the birthplace and the venue, and can be changed per print run;
+    - the decision number comes from the recognition decision itself;
+    - there is no Á khoa form: Á khoa get only the "Danh hiệu: Á khoa" line on the belt certificate;
+    - the birth year is enough for "Sinh ngày";
+    - the real forms are A4, although the PDFs are 210 × 300 and 297 × 211 mm;
+    - "/2026/LĐK" is pre-printed and changes each year. The site prints only the number, and shows the full "n/year/LĐK" in profiles, with the year of the series.
+  - Data (`data/lib/src/certificate_print.dart`):
+    - `CertificateFormKind` (achievement, belt, beltHonor) gives each form its `standardPlaces`, `slots` and `sample`; `CertificatePrintLayout.standardFor(kind)`. `CertificatePrintRow` is a map of `CertificateSlot` values.
+    - Places were measured on the PDFs, then shrunk to fit A4 as "fit to page" does: belt × 0.99 and 1.05 mm in from the left, honour × 210/211 and 0.7 mm in. The form picture shows in proportion (`BoxFit.contain`).
+    - "Quyết định số: /QĐ-LĐKRT" on the belt form leaves about 1 mm. The number ends just before "/QĐ" and covers "số:" until the print shop leaves room; then move it in "Căn chỉnh vị trí in".
+    - Positions are kept once for the federation in `certificate_forms` (`kind` belt / belt_honor, `layout`, `form_path` under `documents/certificate-forms/belt|belt-honor/`). The per-computer printer offset is the one "In lên phôi" uses.
+  - App:
+    - In "Chấm kết quả" of a completed exam, for `canManageExams`: "5. In giấy chứng nhận" (`grade-print-certs`) and "In giấy khen thủ khoa" (`grade-print-honors`, when there is a Thủ khoa) open `showExamCertificatePrintDialog` (`screen/exams/exam_certificate_print.dart`).
+    - Who is printed: every pass except check levels; for the certificate of merit, every Thủ khoa. Highest level first, then club, then name.
+    - The dialog has:
+      - the recognition decision's number and date;
+      - the issue date for "Lâm Đồng, ngày … tháng … năm …" (days under 10 and months 1–2 get a leading 0);
+      - "Tại (at)" and the series line;
+      - a level filter and ticks;
+      - "Căn chỉnh vị trí in" (saved with "Lưu cho liên đoàn"), "In trang thử" and "In n giấy (k cấp số mới)".
+    - "Gửi quyết định" with the signed copy asks for the number and the signing date written on it (`decision-no`, `decision-date`). They are kept on the exam in `belt_exams.recognition_no` / `recognition_date` by `saveExamRecognition`, never through `BeltExam.toJson`.
+    - The print dialog starts from those values. The profile shows the recognition number, or the exam's own number when there is none.
+  - Numbers:
+    - `certificate_series` keeps the next number of each year. The kế toán sets it once from the federation's book with "Đặt số tiếp theo" (RPC `set_certificate_series`, which refuses a number at or below one already used with `series_taken`).
+    - Printing gives the next numbers, in print order, to valid belt certificates that have none (`number_belt_certificates`). A reprint keeps its number.
+    - `Certificate.serialLabel` ("41/2026/LĐK") shows in the profile, the print list and the certificates export (column "Số giấy").
+    - The QR page does not show the number: `verify_certificate` would have to be dropped and created again, so through the SQL Editor.
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").
@@ -553,39 +596,13 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - the repository and `AppState` methods.
   - Still to do: the bracket screen, the local preview, and the user's answer on whether visitors may see the brackets. When resuming, rebase on main and add `export 'src/bracket.dart';` to `data/lib/data.dart` next to `certificate_print.dart`.
   - The scoreboard is on branch `scoreboard` (local preview on port 5604). It waits for the user's "ok" before it is rebased and merged.
-- Printing certificates onto the federation's pre-printed forms (phôi). This session owns it.
-  - The achievement certificate is done: "In lên phôi" (History, 2026-12-14).
-  - **The belt certificate waits for the user's files.** A message with the keyword "giấy chứng nhận thăng đai" picks it up. Build it on the same pieces: a layout like `CertificatePrintLayout` (kept per exam or once for the federation: ask), the per-computer offset, the test page and the drag screen.
-  - The user's answers of 2026-12-13:
-    - the site prints only the fill-in text onto the pre-printed form, never a frame of its own;
-    - the QR code goes bottom left, with "Quét để xác nhận";
-    - the site numbers the certificates itself, continuing the federation's series ("Số (Number): <n>/2026/LĐK").
-  - The user asked whether the kế toán can move what the site prints to suit each printer. The achievement version answers it: positions per tournament on the server, the printer offset per computer instead of named printer profiles. For belt forms, the screen would be for the kế toán and masters (the chủ tịch only views).
-  - Still to ask:
-    - Does the number restart at 1 each year?
-    - Is "/2026/LĐK" pre-printed?
-    - Are "Quyết định số:", "Ngày" and "Số (Number):" pre-printed?
-    - A scan of each blank form, used as the background of the calibration screen.
-    - Data gaps: profiles keep only the birth year while the form says "Sinh ngày", birthplace has no field (hometown, or "Lâm Đồng"?), and `BeltExam` has `decisionNo` but no decision date.
-  - Belt form positions, measured from a filled-in scan. The scan shows a real member, the chairman's signature and the stamp: never commit it, and never reproduce the signature or the stamp.
-    - Positions are in mm from the top left of A4 portrait, as x / y, where y is the line the text sits on:
-      - name 86.5 / 122.4, in a script font at 26 pt;
-      - birth 77 / 134.2, birthplace 126.5 / 134.2;
-      - unit 61 / 145.8, with a spare line at 157.5;
-      - exam date 153 / 168.8, venue 37.6 / 180.5;
-      - belt 106.4 / 192.4, honour ("Danh hiệu: Thủ khoa") 21.5 / 204;
-      - "Lâm Đồng, ngày … tháng … năm …" on 215, with day at 134.5, month at 153.5 and year at 177.5;
-      - decision number 39 / 268.4, decision date 27.2 / 273;
-      - certificate number right-aligned to end at 56.5 on 277.6, just before "/2026/LĐK";
-      - QR of 22 mm, top left at 21 / 236.
-    - The user saw a local sample of 5 demo certificates on 2026-12-13, as a print-only PDF and a preview over a faintly drawn form. Build the real feature with a local preview first, as always.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (History) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9–15 of item 1 are live (12 since 2026-12-14); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
      - Done 2026-12-13, on the preview data. The suggested order was 1–8, then 9, 10 and 13, before the video.
      - The user said "tiep tuc di": quick fixes 1–8 shipped on 2026-12-13, then 9 ("Đăng ký theo bảng") the same day (History). Next is 10, then 13, each after a local preview as always.
      - Split between the two sessions on 2026-12-13 ("chia các việc còn lại thành 2 để làm bên kia luôn cho tôi"). Each session previews each item locally, reports it to the user and waits for the OK before pushing; rebase on `origin/main` right before each push.
-       - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10, 11 and 15 (live), then item 2 (the video) once every UI item is live, and the certificate printing when the files come. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
+       - Session "Video hướng dẫn sử dụng web" (preview port 5604): 10, 11 and 15 (live), then item 2 (the video) once every UI item is live. It owns `admin_page.dart`, `admin_todo.dart` and `ui_kit/lib/src/text_style.dart`.
        - Session "Thư mục memory claudecode" (preview port 5601): 13, 14 and 12 (all live), in that order (sign-up, then the Trưởng CLB profile, then tournament admin). It owns the sign-up form in `widgets/common.dart`, `own_profile.dart` and `tournament_admin.dart`.
      - Quick fixes (done):
        1. "Quên mật khẩu" sends emails that username accounts never get: make "Nhắn Zalo admin" the main action, and tell HLV and trợ giảng to ask their Trưởng CLB.

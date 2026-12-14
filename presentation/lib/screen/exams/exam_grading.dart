@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/exam_certificate_print.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/screen/exams/exams_page.dart';
 import 'package:presentation/state/app_state.dart';
@@ -196,7 +197,7 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
     ));
   }
 
-  /// Steps 2 to 4, which work on saved results only.
+  /// Steps 2 to 5, which work on saved results only.
   Widget _steps(AppState state, BeltExam exam,
       {required int passed, required int certified, required bool canEdit, required String organizer}) {
     final dirty = _draft.isNotEmpty;
@@ -217,7 +218,8 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
           '2. Xuất quyết định công nhận kết quả (Word hoặc PDF), in ra, ký tên và đóng dấu.\n'
           '3. Gửi quyết định cho $organizer: bản đã ký và đóng dấu, hoặc file tự tạo chưa ký; quyết định hiện ở mục 4 '
           'trang Thi thăng đai.\n'
-          '4. Cập nhật thành tích vào hồ sơ: ghi đai mới, cấp giấy chứng nhận có mã QR và kết thúc kỳ thi.',
+          '4. Cập nhật thành tích vào hồ sơ: ghi đai mới, cấp giấy chứng nhận có mã QR và kết thúc kỳ thi.\n'
+          '5. In giấy chứng nhận thăng đai và giấy khen thủ khoa lên phôi của liên đoàn.',
           style: AppTextStyle.small.copyWith(color: UIColor.textBody),
         ),
         const SizedBox(height: 12),
@@ -261,6 +263,21 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
               icon: Icons.undo_rounded,
               onPressed: () => _unpublish(state, exam, certified),
             ),
+          if (exam.status == ExamStatus.completed && state.canManageExams) ...[
+            AppOutlineButton(
+              key: const ValueKey('grade-print-certs'),
+              label: '5. In giấy chứng nhận',
+              icon: Icons.print_outlined,
+              onPressed: certified == 0 ? null : () => showExamCertificatePrintDialog(context, exam, CertificateFormKind.belt),
+            ),
+            if (state.examEntries.any((e) => e.examId == exam.id && e.result == ExamResult.top))
+              AppOutlineButton(
+                key: const ValueKey('grade-print-honors'),
+                label: 'In giấy khen thủ khoa',
+                icon: Icons.emoji_events_outlined,
+                onPressed: () => showExamCertificatePrintDialog(context, exam, CertificateFormKind.beltHonor),
+              ),
+          ],
         ]),
         if (dirty) ...[const SizedBox(height: 8), Text(blocked, style: AppTextStyle.small.copyWith(color: UIColor.deadlineText))]
         else if (passed == 0) ...[const SizedBox(height: 8), Text('Chưa có võ sinh nào đạt.', style: AppTextStyle.small)],
@@ -446,12 +463,27 @@ class _SendDecisionDialogState extends State<_SendDecisionDialog> {
   DecisionCopy _copy = DecisionCopy.signed;
   bool _busy = false;
   String? _error;
+  final _form = GlobalKey<FormState>();
+
+  /// The number and date written on the signed decision: kept with the exam, they fill in "Quyết
+  /// định số" and "Ngày" on the belt certificates and show in the members' profiles.
+  late final BeltExam _exam = AppScope.read(context).examById(widget.exam.id) ?? widget.exam;
+  late final _number = TextEditingController(text: _exam.recognitionNo ?? '');
+  late final _date = TextEditingController(text: _exam.recognitionDate == null ? '' : formatDate(_exam.recognitionDate));
+
+  @override
+  void dispose() {
+    _number.dispose();
+    _date.dispose();
+    super.dispose();
+  }
 
   Future<void> _send() async {
     final state = AppScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
     PickedFile? file;
     if (_copy == DecisionCopy.signed) {
+      if (!_form.currentState!.validate()) return;
       file = await pickFile(accept: kDocumentAccept);
       if (file == null || !mounted) return;
       if (file.bytes.length > kDocumentMaxBytes) {
@@ -466,6 +498,7 @@ class _SendDecisionDialogState extends State<_SendDecisionDialog> {
     try {
       if (file != null) {
         await state.sendDocument(_decisionMeta(widget.exam, widget.clubId), file);
+        await state.saveExamRecognition(_exam, _number.text.trim(), parseDate(_date.text));
       } else {
         await sendGeneratedExamDecision(state, widget.exam, clubId: widget.clubId);
       }
@@ -541,6 +574,39 @@ class _SendDecisionDialogState extends State<_SendDecisionDialog> {
             ),
           ]),
         ),
+        if (_copy == DecisionCopy.signed) ...[
+          const SizedBox(height: 14),
+          Form(
+            key: _form,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(
+                'Số và ngày ghi trên bản đã ký: web tự điền vào "Quyết định số" và "Ngày" khi in giấy chứng nhận thăng đai, '
+                'và hiện trong hồ sơ võ sinh.',
+                style: AppTextStyle.small.copyWith(color: UIColor.textBody),
+              ),
+              const SizedBox(height: 10),
+              Wrap(spacing: 12, runSpacing: 12, children: [
+                SizedBox(
+                  width: 220,
+                  child: AppField(
+                    label: 'Số quyết định',
+                    child: TextFormField(
+                      key: const ValueKey('decision-no'),
+                      controller: _number,
+                      style: AppTextStyle.input,
+                      maxLength: 40,
+                      decoration: const InputDecoration(counterText: '', hintText: 'VD: 125'),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 220,
+                  child: DateField(key: const ValueKey('decision-date'), label: 'Ngày ký', controller: _date),
+                ),
+              ]),
+            ]),
+          ),
+        ],
         if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
       ]),
       actions: [

@@ -1,7 +1,8 @@
-/// Printing tournament achievement certificates onto the forms the organisers had printed
-/// ("phôi"): the site prints only the fill-in text and the QR code, never a frame, a signature or
-/// a stamp. Where each line goes is kept per tournament; how far this computer's printer shifts
-/// the page is kept on the computer.
+/// Printing certificates onto the forms the federation and the organisers had printed ("phôi"):
+/// the site prints only the fill-in text and the QR code, never a frame, a signature or a stamp.
+/// Three forms: a tournament's achievement certificate (its layout kept per tournament), and the
+/// federation's belt certificate and Thủ khoa certificate of merit (kept once for the federation).
+/// How far a computer's printer shifts the page is kept on that computer.
 library;
 
 import 'dart:math' as math;
@@ -10,12 +11,24 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-/// What the site prints on a certificate form.
+/// What the site may print on a certificate form.
 enum CertificateSlot {
-  name('name', 'Họ tên VĐV'),
+  name('name', 'Họ tên'),
+  birthYear('birth_year', 'Năm sinh'),
+  birthplace('birthplace', 'Nơi sinh'),
   unit('unit', 'Đơn vị'),
   achievement('achievement', 'Thành tích'),
   category('category', 'Nội dung'),
+  examDate('exam_date', 'Ngày thi'),
+  venue('venue', 'Nơi thi'),
+  belt('belt', 'Cấp đai'),
+  honor('honor', 'Danh hiệu'),
+  day('day', 'Ngày cấp'),
+  month('month', 'Tháng cấp'),
+  year('year', 'Năm cấp'),
+  decisionNo('decision_no', 'Số quyết định'),
+  decisionDate('decision_date', 'Ngày quyết định'),
+  number('number', 'Số giấy'),
   qr('qr', 'Mã QR');
 
   final String value;
@@ -27,8 +40,9 @@ enum CertificateSlot {
 }
 
 enum CertificateAlign {
-  left('left', 'Căn trái'),
-  center('center', 'Căn giữa');
+  left('left', 'Trái'),
+  center('center', 'Giữa'),
+  right('right', 'Phải');
 
   final String value;
   final String label;
@@ -36,7 +50,118 @@ enum CertificateAlign {
   const CertificateAlign(this.value, this.label);
 
   static CertificateAlign parse(Object? v) => values.firstWhere((a) => a.value == v, orElse: () => left);
+
+  /// Left edge of a run of [width] placed at [x] with this alignment.
+  double leftOf(double x, double width) => switch (this) {
+        left => x,
+        center => x - width / 2,
+        right => x - width,
+      };
 }
+
+/// The forms the site prints on.
+enum CertificateFormKind {
+  achievement('achievement', 'Giấy chứng nhận thành tích', landscape: true),
+  belt('belt', 'Giấy chứng nhận thăng đai', landscape: false),
+  beltHonor('belt_honor', 'Giấy khen thủ khoa', landscape: true);
+
+  final String value;
+  final String label;
+
+  /// A4 landscape, or portrait.
+  final bool landscape;
+
+  const CertificateFormKind(this.value, this.label, {required this.landscape});
+
+  static CertificateFormKind? parse(Object? v) => values.where((k) => k.value == v).firstOrNull;
+
+  /// Where the form picture of a federation form is kept in the documents bucket.
+  String get folder => 'certificate-forms/${value.replaceAll('_', '-')}';
+
+  List<CertificateSlot> get slots => [...standardPlaces.keys];
+
+  /// Measured on each form: the text sits on the dotted line (baseline), the QR code in an empty
+  /// corner at the bottom left.
+  Map<CertificateSlot, CertificatePlace> get standardPlaces => switch (this) {
+        // the organisers' form of 2026-12: after "Vận động viên:", "Đơn vị:", "Đã đạt thành tích:",
+        // "Nội dung:"
+        achievement => const {
+            CertificateSlot.name: CertificatePlace(x: 103, y: 106.3, size: 18, width: 175),
+            CertificateSlot.unit: CertificatePlace(x: 103, y: 117.5, size: 16, width: 175),
+            CertificateSlot.achievement: CertificatePlace(x: 103, y: 128.3, size: 16, width: 175),
+            CertificateSlot.category: CertificatePlace(x: 103, y: 139.5, size: 16, width: 175),
+            CertificateSlot.qr: CertificatePlace(x: 47, y: 152, size: 22),
+          },
+        // the federation's "GIẤY CHỨNG NHẬN / CERTIFICATE" of 2026-12 (portrait). Its design is 210 x 300
+        // mm and the real forms are A4: the places are those measured on the design, shrunk to fit A4
+        // (x 0.99, centred across), as a printer's "fit to page" does. The spare dotted line under
+        // "Được mang cấp đai" takes the honour. "Quyết định số: /QĐ-LĐKRT" leaves about 1 mm: the
+        // number ends just before "/QĐ" and covers "số:" until the forms leave room for it.
+        belt => const {
+            CertificateSlot.name: CertificatePlace(x: 85.2, y: 114.4, size: 18, width: 98),
+            CertificateSlot.birthYear: CertificatePlace(x: 92.1, y: 125.8, size: 14, width: 32.7, align: CertificateAlign.center),
+            CertificateSlot.birthplace: CertificatePlace(x: 127.3, y: 125.8, size: 14, width: 56.4),
+            CertificateSlot.unit: CertificatePlace(x: 61.4, y: 137.1, size: 14, width: 121.8),
+            CertificateSlot.examDate: CertificatePlace(x: 152.5, y: 159.8, size: 14, width: 30.7),
+            CertificateSlot.venue: CertificatePlace(x: 39.2, y: 171.2, size: 14, width: 144.5),
+            CertificateSlot.belt: CertificatePlace(x: 103, y: 182.6, size: 14, width: 80.2),
+            CertificateSlot.honor: CertificatePlace(x: 22.3, y: 193.9, size: 14, width: 161.4),
+            CertificateSlot.day: CertificatePlace(x: 134.3, y: 205.2, size: 13, width: 9.9, align: CertificateAlign.center),
+            CertificateSlot.month: CertificatePlace(x: 155.8, y: 205.2, size: 13, width: 9.9, align: CertificateAlign.center),
+            CertificateSlot.year: CertificatePlace(x: 177.1, y: 205.2, size: 13, width: 12.9, align: CertificateAlign.center),
+            CertificateSlot.decisionNo: CertificatePlace(x: 43.2, y: 254.7, size: 11, width: 12, align: CertificateAlign.right),
+            CertificateSlot.decisionDate: CertificatePlace(x: 30.3, y: 259.5, size: 11, width: 39.6),
+            CertificateSlot.number: CertificatePlace(x: 55, y: 263.6, size: 11, width: 15.8, align: CertificateAlign.right),
+            CertificateSlot.qr: CertificatePlace(x: 21.8, y: 220.8, size: 22),
+          },
+        // the federation's "GIẤY KHEN" for Thủ khoa of 2026-12 (landscape): designed 297 x 211 mm,
+        // shrunk to fit A4 like the belt certificate
+        beltHonor => const {
+            CertificateSlot.name: CertificatePlace(x: 121.1, y: 104.1, size: 22, width: 149.3),
+            CertificateSlot.birthYear: CertificatePlace(x: 128.1, y: 113.2, size: 14, width: 11.9, align: CertificateAlign.center),
+            CertificateSlot.birthplace: CertificatePlace(x: 153, y: 113.2, size: 14, width: 19.9, align: CertificateAlign.center),
+            CertificateSlot.unit: CertificatePlace(x: 206.7, y: 113.2, size: 14, width: 65.7),
+            CertificateSlot.examDate: CertificatePlace(x: 140.5, y: 127.9, size: 13, width: 23.4),
+            CertificateSlot.venue: CertificatePlace(x: 176.9, y: 127.9, size: 13, width: 94.5),
+            CertificateSlot.day: CertificatePlace(x: 212.4, y: 136.9, size: 12, width: 3.2, align: CertificateAlign.center),
+            CertificateSlot.month: CertificatePlace(x: 227.7, y: 136.9, size: 12, width: 3.2, align: CertificateAlign.center),
+            CertificateSlot.year: CertificatePlace(x: 240.1, y: 136.9, size: 12, width: 13.9),
+            CertificateSlot.decisionNo: CertificatePlace(x: 61.4, y: 172.9, size: 11, width: 23.9),
+            CertificateSlot.decisionDate: CertificatePlace(x: 55.9, y: 178.2, size: 11, width: 29.9),
+            CertificateSlot.qr: CertificatePlace(x: 36.5, y: 139.3, size: 22),
+          },
+      };
+
+  /// Made-up text for the test page and the layout screen.
+  CertificatePrintRow get sample => switch (this) {
+        achievement => CertificatePrintRow.achievement(
+            name: 'Nguyễn Văn Mẫu',
+            unit: 'CLB Karate Mẫu',
+            achievement: 'Huy chương Vàng',
+            category: 'Kumite nam – lứa tuổi 12–14, hạng cân 45 kg',
+            qrLink: 'https://karatelamdong.com/xac-nhan/MAU0000',
+          ),
+        belt || beltHonor => CertificatePrintRow({
+            CertificateSlot.name: 'Nguyễn Văn Mẫu',
+            CertificateSlot.birthYear: '2012',
+            CertificateSlot.birthplace: kCertificatePlaceDefault,
+            CertificateSlot.unit: 'CLB Karate Mẫu',
+            CertificateSlot.examDate: '15/11/2026',
+            CertificateSlot.venue: kCertificatePlaceDefault,
+            CertificateSlot.belt: 'Đai xanh lá',
+            CertificateSlot.honor: 'Danh hiệu: Thủ khoa',
+            CertificateSlot.day: '20',
+            CertificateSlot.month: '11',
+            CertificateSlot.year: '2026',
+            CertificateSlot.decisionNo: '125',
+            CertificateSlot.decisionDate: '18/11/2026',
+            CertificateSlot.number: '125',
+          }, qrLink: 'https://karatelamdong.com/xac-nhan/MAU0000'),
+      };
+}
+
+/// What the federation's forms print after "Tại (at):" unless told otherwise (the user's choice).
+const kCertificatePlaceDefault = 'Lâm Đồng';
 
 /// Bold face of the printed text.
 enum CertificateFace {
@@ -123,7 +248,7 @@ class CertificatePlace {
       x: read('x', fallback.x, 0, 420),
       y: read('y', fallback.y, 0, 420),
       size: qr ? read('size', fallback.size, 12, 50) : read('size', fallback.size, 6, 48),
-      width: read('width', fallback.width, 20, 400),
+      width: read('width', fallback.width, 2, 400),
       align: v['align'] == null ? fallback.align : CertificateAlign.parse(v['align']),
       shown: v['shown'] is bool ? v['shown'] as bool : fallback.shown,
     );
@@ -132,40 +257,41 @@ class CertificatePlace {
   static double _round(double v) => (v * 10).roundToDouble() / 10;
 }
 
-/// One certificate to print.
+/// One certificate to print: the text of each line, and the address behind the QR code.
 class CertificatePrintRow {
-  final String name;
-  final String unit;
-  final String achievement;
-  final String category;
+  final Map<CertificateSlot, String> values;
 
   /// Address behind the QR code (null: printed without one).
   final String? qrLink;
 
-  const CertificatePrintRow({
-    required this.name,
-    required this.unit,
-    required this.achievement,
-    required this.category,
-    this.qrLink,
-  });
+  const CertificatePrintRow(this.values, {this.qrLink});
+
+  /// A tournament achievement certificate.
+  factory CertificatePrintRow.achievement({
+    required String name,
+    required String unit,
+    required String achievement,
+    required String category,
+    String? qrLink,
+  }) =>
+      CertificatePrintRow({
+        CertificateSlot.name: name,
+        CertificateSlot.unit: unit,
+        CertificateSlot.achievement: achievement,
+        CertificateSlot.category: category,
+      }, qrLink: qrLink);
+
+  String operator [](CertificateSlot slot) => values[slot] ?? '';
+
+  String get name => this[CertificateSlot.name];
 
   String text(CertificateSlot slot, {bool nameUpper = false}) => switch (slot) {
-        CertificateSlot.name => nameUpper ? upperVi(name) : name,
-        CertificateSlot.unit => unit,
-        CertificateSlot.achievement => achievement,
-        CertificateSlot.category => category,
         CertificateSlot.qr => qrLink ?? '',
+        CertificateSlot.name when nameUpper => upperVi(name),
+        _ => this[slot],
       };
 
-  /// Made-up text for the test page and the layout screen.
-  static const sample = CertificatePrintRow(
-    name: 'Nguyễn Văn Mẫu',
-    unit: 'CLB Karate Mẫu',
-    achievement: 'Huy chương Vàng',
-    category: 'Kumite nam – lứa tuổi 12–14, hạng cân 45 kg',
-    qrLink: 'https://karatelamdong.com/xac-nhan/MAU0000',
-  );
+  CertificatePrintRow withValues(Map<CertificateSlot, String> more) => CertificatePrintRow({...values, ...more}, qrLink: qrLink);
 }
 
 /// Capitals with Vietnamese letters ("đ" → "Đ" included).
@@ -179,81 +305,83 @@ class CertificatePrintFonts {
   const CertificatePrintFonts({required this.sans, required this.serif});
 }
 
-/// Where the lines of a tournament's certificate form go, and how they look.
+/// Where the lines of a certificate form go, and how they look.
 class CertificatePrintLayout {
+  final CertificateFormKind kind;
+
+  /// Places moved from the form's standard ones.
   final Map<CertificateSlot, CertificatePlace> places;
   final CertificateFace face;
   final CertificateInk ink;
 
-  /// The athlete's name in capitals.
+  /// The name in capitals.
   final bool nameUpper;
 
-  /// A4 landscape (the federation's forms) or portrait.
-  final bool landscape;
-
   const CertificatePrintLayout({
-    this.places = _standardPlaces,
+    this.kind = CertificateFormKind.achievement,
+    this.places = const {},
     this.face = CertificateFace.sans,
     this.ink = CertificateInk.black,
     this.nameUpper = true,
-    this.landscape = true,
   });
 
-  /// Measured on the organisers' form of 2026-12: the four lines after "Vận động viên:", "Đơn vị:",
-  /// "Đã đạt thành tích:" and "Nội dung:", and the QR code in the empty bottom left corner.
-  static const _standardPlaces = {
-    CertificateSlot.name: CertificatePlace(x: 103, y: 106.3, size: 18, width: 175),
-    CertificateSlot.unit: CertificatePlace(x: 103, y: 117.5, size: 16, width: 175),
-    CertificateSlot.achievement: CertificatePlace(x: 103, y: 128.3, size: 16, width: 175),
-    CertificateSlot.category: CertificatePlace(x: 103, y: 139.5, size: 16, width: 175),
-    CertificateSlot.qr: CertificatePlace(x: 47, y: 152, size: 22),
-  };
-
+  /// The tournament achievement form's standard layout.
   static const standard = CertificatePrintLayout();
 
+  /// Each form's standard layout: the federation's forms are printed in navy Times on the belt
+  /// certificate and black on the certificate of merit, so the fill-in text matches.
+  static CertificatePrintLayout standardFor(CertificateFormKind kind) => switch (kind) {
+        CertificateFormKind.achievement => standard,
+        CertificateFormKind.belt =>
+          const CertificatePrintLayout(kind: CertificateFormKind.belt, face: CertificateFace.serif, ink: CertificateInk.navy),
+        CertificateFormKind.beltHonor => const CertificatePrintLayout(kind: CertificateFormKind.beltHonor, face: CertificateFace.serif),
+      };
+
+  bool get landscape => kind.landscape;
   double get pageWidth => landscape ? 297 : 210;
   double get pageHeight => landscape ? 210 : 297;
+  List<CertificateSlot> get slots => kind.slots;
 
-  CertificatePlace place(CertificateSlot slot) => places[slot] ?? _standardPlaces[slot]!;
+  CertificatePlace place(CertificateSlot slot) =>
+      places[slot] ?? kind.standardPlaces[slot] ?? const CertificatePlace(x: 20, y: 20, size: 12, shown: false);
 
   CertificatePrintLayout copyWith({
     Map<CertificateSlot, CertificatePlace>? places,
     CertificateFace? face,
     CertificateInk? ink,
     bool? nameUpper,
-    bool? landscape,
   }) =>
       CertificatePrintLayout(
+        kind: kind,
         places: places ?? this.places,
         face: face ?? this.face,
         ink: ink ?? this.ink,
         nameUpper: nameUpper ?? this.nameUpper,
-        landscape: landscape ?? this.landscape,
       );
 
   CertificatePrintLayout withPlace(CertificateSlot slot, CertificatePlace p) => copyWith(places: {...places, slot: p});
 
-  factory CertificatePrintLayout.fromJson(Object? v) {
-    if (v is! Map || v.isEmpty) return standard;
+  factory CertificatePrintLayout.fromJson(Object? v, {CertificateFormKind kind = CertificateFormKind.achievement}) {
+    final base = standardFor(kind);
+    if (v is! Map || v.isEmpty) return base;
     final saved = v['places'];
     return CertificatePrintLayout(
+      kind: kind,
       places: {
-        for (final s in CertificateSlot.values)
-          s: CertificatePlace.fromJson(saved is Map ? saved[s.value] : null, _standardPlaces[s]!, qr: s == CertificateSlot.qr),
+        for (final s in kind.slots)
+          s: CertificatePlace.fromJson(saved is Map ? saved[s.value] : null, kind.standardPlaces[s]!, qr: s == CertificateSlot.qr),
       },
-      face: CertificateFace.parse(v['face']),
-      ink: CertificateInk.parse(v['ink']),
-      nameUpper: v['name_upper'] is bool ? v['name_upper'] as bool : true,
-      landscape: v['landscape'] is bool ? v['landscape'] as bool : true,
+      face: v['face'] == null ? base.face : CertificateFace.parse(v['face']),
+      ink: v['ink'] == null ? base.ink : CertificateInk.parse(v['ink']),
+      nameUpper: v['name_upper'] is bool ? v['name_upper'] as bool : base.nameUpper,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'places': {for (final s in CertificateSlot.values) s.value: place(s).toJson()},
+        'places': {for (final s in slots) s.value: place(s).toJson()},
         'face': face.value,
         'ink': ink.value,
         'name_upper': nameUpper,
-        'landscape': landscape,
       };
 
   static const double _pt = PdfPageFormat.mm;
@@ -268,7 +396,7 @@ class CertificatePrintLayout {
     double dy = 0,
     bool test = false,
   }) async {
-    final doc = pw.Document(title: test ? 'Trang thử in giấy chứng nhận' : 'Giấy chứng nhận', author: 'karatelamdong.com');
+    final doc = pw.Document(title: test ? 'Trang thử in ${kind.label.toLowerCase()}' : kind.label, author: 'karatelamdong.com');
     final textFont = PdfTtfFont(doc.document, face == CertificateFace.serif ? fonts.serif : fonts.sans);
     final noteFont = PdfTtfFont(doc.document, fonts.sans);
     final format = landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4;
@@ -278,19 +406,19 @@ class CertificatePrintLayout {
     double px(double x) => (x + dx) * _pt;
     double py(double y) => h - (y + dy) * _pt;
 
-    for (final row in test ? [rows.firstOrNull ?? CertificatePrintRow.sample] : rows) {
+    for (final row in test ? [rows.firstOrNull ?? kind.sample] : rows) {
       doc.addPage(pw.Page(
         pageFormat: format,
         margin: pw.EdgeInsets.zero,
         build: (_) {
           final qr = place(CertificateSlot.qr);
-          final link = test ? (row.qrLink ?? CertificatePrintRow.sample.qrLink) : row.qrLink;
+          final link = test ? (row.qrLink ?? kind.sample.qrLink) : row.qrLink;
           return pw.Stack(children: [
             pw.CustomPaint(
               size: PdfPoint(w, h),
               painter: (canvas, _) {
                 if (test) _testMarks(canvas, noteFont, w, h, dx, dy, px, py);
-                for (final slot in CertificateSlot.values.where((s) => s.isText)) {
+                for (final slot in slots.where((s) => s.isText)) {
                   final p = place(slot);
                   if (!p.shown) continue;
                   final text = row.text(slot, nameUpper: nameUpper).trim();
@@ -300,9 +428,9 @@ class CertificatePrintLayout {
                   final room = p.width * _pt;
                   if (natural > room && natural > 0) size = math.max(size * room / natural, size * 0.6);
                   final width = textFont.stringMetrics(text).advanceWidth * size;
-                  final left = p.align == CertificateAlign.center ? px(p.x) - width / 2 : px(p.x);
+                  final left = p.align.leftOf(px(p.x), width);
                   if (test) {
-                    final boxLeft = p.align == CertificateAlign.center ? px(p.x) - room / 2 : px(p.x);
+                    final boxLeft = p.align.leftOf(px(p.x), room);
                     canvas
                       ..setStrokeColor(PdfColors.grey500)
                       ..setLineWidth(0.4)
@@ -317,7 +445,7 @@ class CertificatePrintLayout {
                     ..drawString(textFont, size, text, left, py(p.y));
                 }
                 if (qr.shown && link != null) {
-                  final caption = 'Quét để xác nhận';
+                  const caption = 'Quét để xác nhận';
                   const size = 6.5;
                   final cw = noteFont.stringMetrics(caption).advanceWidth * size;
                   canvas
@@ -386,5 +514,28 @@ class CertificatePrintLayout {
         ..setFillColor(PdfColors.grey700)
         ..drawString(font, 7.5, line, px(18), py(18 + i * 4.2));
     }
+  }
+}
+
+/// The layout and form picture the federation keeps for one of its own forms.
+class CertificateFormSetting {
+  final CertificateFormKind kind;
+  final CertificatePrintLayout layout;
+
+  /// Picture of the blank form (documents bucket), shown behind the layout and never printed.
+  final String? formPath;
+
+  const CertificateFormSetting({required this.kind, required this.layout, this.formPath});
+
+  factory CertificateFormSetting.standard(CertificateFormKind kind) =>
+      CertificateFormSetting(kind: kind, layout: CertificatePrintLayout.standardFor(kind));
+
+  factory CertificateFormSetting.fromJson(Map<String, dynamic> j) {
+    final kind = CertificateFormKind.parse(j['kind']) ?? CertificateFormKind.belt;
+    return CertificateFormSetting(
+      kind: kind,
+      layout: CertificatePrintLayout.fromJson(j['layout'], kind: kind),
+      formPath: j['form_path'] as String?,
+    );
   }
 }

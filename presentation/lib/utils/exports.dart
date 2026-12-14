@@ -586,6 +586,7 @@ ExportTable examCertificatesExport(AppState s, BeltExam exam) {
       ExportColumn('Câu lạc bộ', width: 18),
       ExportColumn('Đai được cấp', width: 18),
       ExportColumn('Danh hiệu', width: 12, center: true),
+      ExportColumn('Số giấy', width: 14, center: true),
       ExportColumn('Mã chứng nhận', width: 16, center: true),
     ],
     rows: [
@@ -597,6 +598,7 @@ ExportTable examCertificatesExport(AppState s, BeltExam exam) {
           s.clubName(e.clubId),
           e.targetBelt,
           e.result.isHonor ? e.result.label : '',
+          s.certificateFor(forBelt: true, sourceId: e.id)?.serialLabel ?? '',
           s.certificateFor(forBelt: true, sourceId: e.id)?.code ?? 'Chưa cấp',
         ],
     ],

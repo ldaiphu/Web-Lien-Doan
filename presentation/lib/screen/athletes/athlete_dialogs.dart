@@ -1129,7 +1129,8 @@ class _IssuedCertificate extends StatelessWidget {
     final exam = entry == null ? null : state.examById(entry.examId);
     final honor = _honorOf(state, c);
     final belt = _beltOf(c);
-    final decisionNo = exam?.decisionNo?.trim() ?? '';
+    // the decision recognising the results, which the certificate rests on; else the exam's own
+    final decisionNo = (exam?.recognitionNo?.trim().isNotEmpty ?? false) ? exam!.recognitionNo!.trim() : exam?.decisionNo?.trim() ?? '';
     final decisions = exam == null
         ? const <ClubDocument>[]
         : state.documents.where((d) => d.kind == DocumentKind.examDecision && d.examId == exam.id).toList();
@@ -1156,7 +1157,10 @@ class _IssuedCertificate extends StatelessWidget {
               Text(c.eventName, style: AppTextStyle.small),
               const SizedBox(height: 2),
               Text(
-                [if (decisionNo.isNotEmpty) 'Quyết định số $decisionNo', 'Ngày cấp ${formatDate(c.issuedOn)}', 'Mã ${c.code}'].join(' · '),
+                [
+                  if (c.serialLabel case final no?) 'Số $no',
+                  if (decisionNo.isNotEmpty) 'Quyết định số $decisionNo',
+                  'Ngày cấp ${formatDate(c.issuedOn)}', 'Mã ${c.code}'].join(' · '),
                 style: AppTextStyle.small.copyWith(color: UIColor.textBody),
               ),
             ]),

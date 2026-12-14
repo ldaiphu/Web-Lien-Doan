@@ -145,6 +145,25 @@ abstract class LienDoanRepository {
   /// Picture of a tournament's blank certificate form (private documents); returns its path.
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file);
 
+  /// The federation's own forms (belt certificate, Thủ khoa certificate of merit) as saved; a form
+  /// never saved is not listed.
+  Future<List<CertificateFormSetting>> certificateForms();
+  Future<void> saveCertificateForm(CertificateFormKind kind, CertificatePrintLayout layout, String? formPath);
+
+  /// Picture of one of the federation's blank forms (private documents); returns its path.
+  Future<String> uploadFederationCertificateForm(CertificateFormKind kind, PickedFile file);
+
+  /// Next number of the federation's belt certificate series in [year] (null: not set yet).
+  Future<int?> certificateSeriesNext(int year);
+  Future<void> setCertificateSeries(int year, int next);
+
+  /// Numbers the belt certificates among [codes] that have no number yet, in that order, from
+  /// [year]'s series; returns the number of every code that has one.
+  Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year);
+
+  /// The decision recognising an exam's results, as printed on its certificates.
+  Future<void> saveExamRecognition(String examId, String? number, DateTime? date);
+
   Future<List<TournamentResult>> tournamentResults();
   Future<void> saveTournamentResult(TournamentResult result, {String? id});
   Future<void> deleteTournamentResult(String id);
@@ -811,6 +830,52 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) =>
       _uploadDocumentFile('certificate-forms/$tournamentId', file);
+
+  @override
+  Future<List<CertificateFormSetting>> certificateForms() => _guard(() async {
+        final rows = await _db.from('certificate_forms').select();
+        return rows.map(CertificateFormSetting.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveCertificateForm(CertificateFormKind kind, CertificatePrintLayout layout, String? formPath) => _guard(() async {
+        final rows = await _db
+            .from('certificate_forms')
+            .upsert({'kind': kind.value, 'layout': layout.toJson(), 'form_path': formPath})
+            .select('kind');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<String> uploadFederationCertificateForm(CertificateFormKind kind, PickedFile file) =>
+      _uploadDocumentFile(kind.folder, file);
+
+  @override
+  Future<int?> certificateSeriesNext(int year) => _guard(() async {
+        final row = await _db.from('certificate_series').select('next_no').eq('year', year).maybeSingle();
+        return (row?['next_no'] as num?)?.toInt();
+      });
+
+  @override
+  Future<void> setCertificateSeries(int year, int next) =>
+      _guard(() => _db.rpc('set_certificate_series', params: {'p_year': year, 'p_next': next}));
+
+  @override
+  Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) => _guard(() async {
+        final rows = await _db.rpc('number_belt_certificates', params: {'p_codes': codes, 'p_year': year}) as List;
+        return {for (final r in rows.cast<Map<String, dynamic>>()) r['code'] as String: (r['serial_no'] as num).toInt()};
+      });
+
+  @override
+  Future<void> saveExamRecognition(String examId, String? number, DateTime? date) => _guard(() async {
+        final no = number?.trim();
+        final rows = await _db
+            .from('belt_exams')
+            .update({'recognition_no': no == null || no.isEmpty ? null : no, 'recognition_date': date == null ? null : toSqlDate(date)})
+            .eq('id', examId)
+            .select('id');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
 
   @override
   Future<List<TournamentResult>> tournamentResults() => _guard(() async {

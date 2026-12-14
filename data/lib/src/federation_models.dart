@@ -420,6 +420,11 @@ class BeltExam {
   /// Federation's reply to the club (e.g. why a proposal was not approved).
   final String? adminNote;
 
+  /// The decision recognising the results, as printed on the certificates ("Quyết định số", "Ngày").
+  /// Written only by those who manage exams, straight to its two columns, never by [toJson].
+  final String? recognitionNo;
+  final DateTime? recognitionDate;
+
   const BeltExam({
     this.id,
     required this.name,
@@ -433,6 +438,8 @@ class BeltExam {
     this.resultsDue,
     this.confirmedAt,
     this.adminNote,
+    this.recognitionNo,
+    this.recognitionDate,
   });
 
   factory BeltExam.fromJson(Map<String, dynamic> j) => BeltExam(
@@ -448,6 +455,8 @@ class BeltExam {
         resultsDue: _date(j['results_due']),
         confirmedAt: _date(j['confirmed_at']),
         adminNote: j['admin_note'] as String?,
+        recognitionNo: j['recognition_no'] as String?,
+        recognitionDate: _date(j['recognition_date']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -463,7 +472,15 @@ class BeltExam {
         'admin_note': _blank(adminNote),
       };
 
-  BeltExam copyWith({ExamStatus? status, DateTime? resultsDue, String? adminNote, String? decisionNo}) => BeltExam(
+  BeltExam copyWith({
+    ExamStatus? status,
+    DateTime? resultsDue,
+    String? adminNote,
+    String? decisionNo,
+    String? recognitionNo,
+    DateTime? recognitionDate,
+  }) =>
+      BeltExam(
         id: id,
         name: name,
         examDate: examDate,
@@ -476,6 +493,8 @@ class BeltExam {
         resultsDue: resultsDue ?? this.resultsDue,
         confirmedAt: confirmedAt,
         adminNote: adminNote ?? this.adminNote,
+        recognitionNo: recognitionNo ?? this.recognitionNo,
+        recognitionDate: recognitionDate ?? this.recognitionDate,
       );
 
   bool get isClubExam => clubId != null;
@@ -1382,6 +1401,11 @@ class Certificate {
   /// Tournament result row (a team's row for every member of the team).
   final String? resultId;
 
+  /// Number of a belt certificate in the federation's series ("Số (Number): n/year/LĐK"),
+  /// given the first time it is printed onto the form.
+  final int? serialNo;
+  final int? serialYear;
+
   const Certificate({
     required this.code,
     required this.forBelt,
@@ -1403,6 +1427,8 @@ class Certificate {
     this.revoked = false,
     this.feePending = false,
     this.resultId,
+    this.serialNo,
+    this.serialYear,
   });
 
   factory Certificate.fromJson(Map<String, dynamic> j) => Certificate(
@@ -1426,8 +1452,17 @@ class Certificate {
         revoked: j['revoked'] as bool? ?? false,
         feePending: j['fee_pending'] as bool? ?? false,
         resultId: j['result_id'] as String?,
+        serialNo: (j['serial_no'] as num?)?.toInt(),
+        serialYear: (j['serial_year'] as num?)?.toInt(),
       );
+
+  /// The number as the certificate reads in full, "41/2026/LĐK": the year is the series' own, so it
+  /// follows each year by itself. The forms carry "/year/LĐK" pre-printed: only [serialNo] is printed.
+  String? get serialLabel => serialNo == null ? null : '$serialNo/$serialYear/$kCertificateSeriesCode';
 }
+
+/// The code after the year in a belt certificate's number ("Số (Number): 41/2026/LĐK").
+const kCertificateSeriesCode = 'LĐK';
 
 /// Kind of fee the federation confirms per club.
 enum FeeKind {
