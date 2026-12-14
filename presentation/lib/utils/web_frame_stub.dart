@@ -30,3 +30,21 @@ void Function() listenPodium(void Function(String message) onMessage) => () {};
 
 /// Opens [url] in a separate window (the second screen).
 void openWindow(String url, String name) {}
+
+/// Sends the scoreboard to the big screens (other windows of this browser).
+void broadcastScoreboard(String message) {}
+
+/// Listens for scoreboard messages; returns a function that stops listening.
+void Function() listenScoreboard(void Function(String message) onMessage) => () {};
+
+/// A buzzer: [count] short beeps (web only; the browser plays sound after a click on the page).
+void beep({int count = 1, int ms = 260}) {}
+
+/// Keeps a small text in this browser (localStorage), or removes it with null.
+void keepLocal(String key, String? value) {}
+
+/// A text kept by [keepLocal].
+String? readLocal(String key) => null;
+
+/// Puts the page in full screen, or back (a click on the page must start it).
+void toggleFullscreen() {}

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
+import 'package:presentation/screen/scoreboard/scoreboard_control.dart';
+import 'package:presentation/screen/scoreboard/scoreboard_display.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/verify/certificate_page.dart';
 import 'package:presentation/state/app_state.dart';
@@ -8,8 +10,9 @@ import 'package:presentation/widgets/idle_guard.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Stand-alone pages opened by link instead of the app shell:
-/// `/xac-nhan/<code>` (certificate QR code), `/the/<code>` (tournament card QR code) and
-/// `/trao-huy/<tournament>?nd=<category>` (podium on a second screen).
+/// `/xac-nhan/<code>` (certificate QR code), `/the/<code>` (tournament card QR code),
+/// `/trao-huy/<tournament>?nd=<category>` (podium on a second screen),
+/// `/bang-diem?giai=<tournament>` (a mat's scoreboard control) and `/bang-diem/man-hinh[?doi-ben=1]` (its big screens).
 /// `?xac-nhan=` / `?the=` / `?trao-huy=` work too on hosts without SPA fallback.
 /// Any other address opens the shell, on the page it names (`/giai-dau`, see [AppState.pageAt]).
 Widget homeFor(Uri uri) {
@@ -21,6 +24,10 @@ Widget homeFor(Uri uri) {
     return (q == null || q.isEmpty) ? null : q;
   }
 
+  if (parts.firstOrNull == 'bang-diem') {
+    if (parts.length > 1 && parts[1] == 'man-hinh') return ScoreboardDisplay(swap: uri.queryParameters['doi-ben'] == '1');
+    return ScoreboardControl(tournamentId: uri.queryParameters['giai']);
+  }
   final code = param('xac-nhan');
   if (code != null) return CertificatePage(code: code);
   final card = param('the');

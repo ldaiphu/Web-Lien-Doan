@@ -499,7 +499,23 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - Kumite: Yuko 1 (tsuki/uchi), Waza-ari 2 (chudan kick), Ippon 3 (jodan kick, or a technique on a fallen opponent); 3 min seniors and U21, 2 min cadets and juniors, 1.5 min under 14, clock stops at each "Yame", buzzer at 15 s left; win by an 8-point lead, more points at time-up, then Senshu (lost for an avoidance penalty in the last 15 s), then more Ippon, more Waza-ari, then Hantei; penalties Chui 1–3, Hansoku-chui, Hansoku, Shikkaku; teams by bouts won, then points, then an extra bout; elimination with repechage, two bronzes.
     - Kata 2026: one-on-one AKA / AO; each judge scores both 5.0–10.0 in 0.1 and votes for the higher; majority of 5 (elimination) or 7 judges wins; points are not totalled or shown; flags (5 judges) when no electronic system; 35 s from the call to the first move; team medal bouts add Bunkai, 5 min in all; elimination with repechage; Kiken gives the opponent 4 votes.
   - Proposed, in order: (1) the medal standings, done (History); (2) a kumite scoreboard and flag-judged kata on one computer (control window + big-screen window synced like the podium screen, so it works without internet); (3) draws and brackets with results filling "Kết quả & trao huy chương" by themselves; (4) kata judges scoring on their phones (needs Wi-Fi or 4G, Supabase Realtime). Saving bouts needs a migration: ask first.
-  - Before step 2, ask the user: plain WKF rules or the federation's own adaptations (bout length per age group, kata by flags or by points), and how many computers and screens each mat has.
+  - Step 2 is built on branch `scoreboard`, not merged yet. On 2026-12-14 the user handed it from session "Video hướng dẫn sử dụng web" to session "Thư mục memory claudecode" ("đẩy việc này sang bên kia để cùng làm chung việc bên đó"), which owns it now.
+    - The user's answers:
+      - the bout length is set freely;
+      - kata is judged by flags;
+      - each mat has one laptop and 1–2 screens.
+    - After the first preview the user asked for:
+      - team kumite: the next bout keeps the earlier results, and the overall winner is declared;
+      - a kata dropdown with the WKF official list;
+      - the WKF no-repeat rule, adjustable per tournament.
+    - Both are built. The user has not approved the second preview yet: get the OK before merging into `main`.
+    - Routes: `/bang-diem?giai=<t>` (control) and `/bang-diem/man-hinh[?doi-ben=1]` (big screen). The two windows talk over BroadcastChannel `karate-lam-dong-scoreboard`, so no internet is needed during a bout. "Bảng điểm thi đấu" on "Giải đấu" (`ScoreboardLauncher`) is shown to `canManageTournament`.
+    - Code:
+      - `data/lib/src/scoreboard.dart`: `KumiteBout`, `KataBout`, `BoutClock`, `TeamBout` / `TeamMatch` (WKF Kumite art. 12.5), `KataRule` (WKF Kata 2026 art. 5.2), `ScoreboardFrame`;
+      - `data/lib/src/wkf_kata.dart`: the 102 official kata, numbered as in WKF Appendix 1;
+      - `presentation/lib/screen/scoreboard/`.
+    - Local preview: `cd presentation && flutter run -d web-server --web-port <port> -t test/preview_scoreboard.dart`, then open `/bang-diem?giai=t1`.
+    - Open question for the user: the repeat rule and the log of kata performed live only in the laptop's localStorage (`karatelamdong.kataRules`, `karatelamdong.kataLog`), so two laptops running one kata category don't share them. Keeping the rule in the tournament form and the log on the server needs a migration: ask first.
 - Printing certificates onto the federation's pre-printed forms (phôi). This session owns it. **It waits for the user's files.**
   - The user will send them later, each with a keyword: "giấy chứng nhận thăng đai" for the belt certificate, and "giấy chứng nhận thành tích" for the tournament achievement certificate. A message with either keyword picks this work up.
   - The user's answers of 2026-12-13:

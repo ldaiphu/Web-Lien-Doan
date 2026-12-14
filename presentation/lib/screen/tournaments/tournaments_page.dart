@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/overview/guide_videos_section.dart';
+import 'package:presentation/screen/scoreboard/scoreboard_control.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
@@ -506,6 +507,10 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       const SizedBox(height: 26),
       // medal standings by unit, for everyone once a tournament has results
       MedalTallySection(preferredId: selected?.id),
+      if (selected != null && state.canManageTournament(selected.id)) ...[
+        ScoreboardLauncher(tournament: selected),
+        const SizedBox(height: 26),
+      ],
       if (state.isStaff && selected != null) ...[
         TournamentLiveStats(tournament: selected),
         const SizedBox(height: 26),

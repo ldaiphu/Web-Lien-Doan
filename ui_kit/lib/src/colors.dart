@@ -106,6 +106,20 @@ class UIColor {
   static const homeBlackSoft = Color(0xFF23282B);
   static const homeLine = Color(0x33FFFFFF);
 
+  // mat scoreboards: AKA (red) and AO (blue) corners on a black screen
+  static const scoreBg = Color(0xFF0A0D0F);
+  static const scoreBar = Color(0xFF181D20);
+  static const scoreAka = Color(0xFFD7261E);
+  static const scoreAkaDeep = Color(0xFF7A110C);
+  static const scoreAo = Color(0xFF1D5FD0);
+  static const scoreAoDeep = Color(0xFF0C2D6B);
+  static const scoreAkaLight = Color(0xFFFF7A70); // AKA text on the black screen
+  static const scoreAoLight = Color(0xFF7DB2FF); // AO text on the black screen
+  static const scoreDim = Color(0x99FFFFFF);
+  static const scoreOff = Color(0x33FFFFFF);
+  static const scoreWarn = Color(0xFFFFC53D);
+  static const scoreAlarm = Color(0xFFFF5A4E);
+
   // karate belts (kyu / dan)
   static const beltWhite = Color(0xFFF3F1EA);
   static const beltYellow = Color(0xFFE9C243);

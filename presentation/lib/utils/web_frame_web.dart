@@ -134,3 +134,65 @@ void Function() listenPodium(void Function(String message) onMessage) {
 void openWindow(String url, String name) {
   web.window.open(url, name, 'popup=yes,width=1280,height=760');
 }
+
+const _scoreboardChannel = 'karate-lam-dong-scoreboard';
+
+void broadcastScoreboard(String message) {
+  final channel = web.BroadcastChannel(_scoreboardChannel);
+  channel.postMessage(message.toJS);
+  channel.close();
+}
+
+void Function() listenScoreboard(void Function(String message) onMessage) {
+  final channel = web.BroadcastChannel(_scoreboardChannel);
+  channel.onmessage = ((web.MessageEvent e) {
+    final data = e.data;
+    if (data.isA<JSString>()) onMessage((data as JSString).toDart);
+  }).toJS;
+  return () => channel.close();
+}
+
+web.AudioContext? _audio;
+
+void beep({int count = 1, int ms = 260}) {
+  try {
+    final ctx = _audio ??= web.AudioContext();
+    if (ctx.state == 'suspended') ctx.resume();
+    for (var i = 0; i < count; i++) {
+      final osc = ctx.createOscillator();
+      final gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = 880;
+      gain.gain.value = 0.25;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      final at = ctx.currentTime + i * (ms + 140) / 1000;
+      osc.start(at);
+      osc.stop(at + ms / 1000);
+    }
+  } catch (_) {}
+}
+
+void keepLocal(String key, String? value) {
+  try {
+    value == null ? web.window.localStorage.removeItem(key) : web.window.localStorage.setItem(key, value);
+  } catch (_) {}
+}
+
+String? readLocal(String key) {
+  try {
+    return web.window.localStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+void toggleFullscreen() {
+  try {
+    if (web.document.fullscreenElement != null) {
+      web.document.exitFullscreen();
+    } else {
+      web.document.documentElement?.requestFullscreen();
+    }
+  } catch (_) {}
+}
