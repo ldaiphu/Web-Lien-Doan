@@ -396,6 +396,149 @@ class FakeRepository implements LienDoanRepository {
   Future<int> publishTournamentResults(String tournamentId) async =>
       resultList.where((r) => r.tournamentId == tournamentId).length;
 
+  // brackets: mirrors SQL draw_bracket(), arrange_bracket(), set_bracket_bout()
+  final bracketList = <TournamentBracket>[];
+
+  /// Seeds for the next draws (random once these run out); previews set them for a known draw.
+  final bracketSeeds = <int>[];
+
+  /// Mirrors SQL can_manage_tournament().
+  bool _managesTournament(String? id) => _ownsTournament(id) || _grant(id) == TournamentAccessLevel.edit;
+
+  String? _unitOf(String tournamentId, String clubId) =>
+      unitList.where((u) => u.tournamentId == tournamentId && u.clubId == clubId).firstOrNull?.unitName ??
+      clubList.where((c) => c.id == clubId).firstOrNull?.name;
+
+  /// Mirrors SQL bracket_entrants().
+  List<BracketEntrant> bracketEntrantsOf(Tournament t, String category) {
+    final regs = registrationList.where((r) => r.tournamentId == t.id && r.category == category && !r.isCoach).toList();
+    if (!t.isTeam(category)) {
+      return [
+        for (final r in regs)
+          BracketEntrant(registrationId: r.id, registrationIds: [?r.id], clubId: r.clubId, name: r.fullName, unit: _unitOf(t.id!, r.clubId)),
+      ];
+    }
+    final teams = <String, List<Registration>>{};
+    for (final r in regs) {
+      teams.putIfAbsent(r.teamKey, () => []).add(r);
+    }
+    return [
+      for (final members in teams.values)
+        BracketEntrant(
+          registrationId: members.first.id,
+          registrationIds: [for (final m in members) ?m.id],
+          clubId: members.first.clubId,
+          name: 'Đồng đội ${_unitOf(t.id!, members.first.clubId) ?? ''}'
+              '${(members.first.teamNo ?? 1) > 1 ? ' (đội ${members.first.teamNo})' : ''}',
+          unit: _unitOf(t.id!, members.first.clubId),
+          teamNo: members.first.teamNo ?? 1,
+          members: [for (final m in members) m.fullName],
+        ),
+    ];
+  }
+
+  TournamentBracket _bracket(String id) =>
+      bracketList.where((b) => b.id == id).firstOrNull ?? (throw const AppException('Sơ đồ không còn tồn tại. Hãy tải lại trang.'));
+
+  void _putBracket(TournamentBracket b) {
+    final i = bracketList.indexWhere((x) => x.id == b.id);
+    if (i < 0) {
+      bracketList.add(b);
+    } else {
+      bracketList[i] = b;
+    }
+  }
+
+  @override
+  Future<List<BracketInfo>> bracketInfos() async =>
+      [for (final b in bracketList) BracketInfo(id: b.id, tournamentId: b.tournamentId, category: b.category)];
+
+  @override
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId) async =>
+      bracketList.where((b) => b.tournamentId == tournamentId).toList();
+
+  @override
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode) async {
+    if (!_managesTournament(tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final t = tournamentList.firstWhere((t) => t.id == tournamentId);
+    if (!t.categories.contains(category)) throw const AppException('Nội dung thi đấu không thuộc giải đấu đã chọn.');
+    final entrants = bracketEntrantsOf(t, category);
+    if (entrants.isEmpty) throw const AppException('Nội dung này chưa có VĐV nào đăng ký, chưa bốc thăm được.');
+    final old = bracketList.where((b) => b.tournamentId == tournamentId && b.category == category).firstOrNull;
+    if (old != null && session.staffRole != StaffRole.master) {
+      if (old.results.isNotEmpty) throw const AppException('Sơ đồ đã có kết quả trận đấu: chỉ Master mới bốc thăm lại được.');
+      Set<String> regs(List<BracketEntrant> list) => {for (final e in list) ...e.registrationIds};
+      final a = regs(old.entrants);
+      final b = regs(entrants);
+      if (a.length == b.length && a.containsAll(b)) {
+        throw const AppException('Danh sách VĐV không đổi từ lần bốc thăm trước: chỉ Master mới bốc thăm lại được.');
+      }
+    }
+    final seed = bracketSeeds.isNotEmpty ? bracketSeeds.removeAt(0) : 1 + DateTime.now().microsecondsSinceEpoch % 2147483646;
+    final b = TournamentBracket(
+      id: old?.id ?? _next('br'),
+      tournamentId: tournamentId,
+      category: category,
+      mode: mode,
+      entrants: entrants,
+      seed: seed,
+      drawNo: (old?.drawNo ?? 0) + 1,
+      drawnAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+    _putBracket(b);
+    return b.id;
+  }
+
+  @override
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots) async {
+    if (session.staffRole != StaffRole.master) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final b = _bracket(bracketId);
+    if (slots != null && checkSlots(slots, b.entrants.length) != null) {
+      throw const AppException('Sắp xếp chưa hợp lệ: mỗi VĐV đúng một vị trí và không có cặp hai vị trí miễn đấu.');
+    }
+    _putBracket(TournamentBracket(
+      id: b.id,
+      tournamentId: b.tournamentId,
+      category: b.category,
+      mode: b.mode,
+      entrants: b.entrants,
+      seed: b.seed,
+      slots: slots,
+      results: b.results,
+      drawNo: b.drawNo,
+      drawnAt: b.drawnAt,
+      arrangedAt: slots == null ? null : DateTime.now(),
+      updatedAt: DateTime.now(),
+    ));
+  }
+
+  @override
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) async {
+    final b = _bracket(bracketId);
+    if (!_managesTournament(b.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final results = {...b.results};
+    if (result == null) {
+      results.remove(bout);
+    } else {
+      results[bout] = result;
+    }
+    _putBracket(b.copyWith(results: results, updatedAt: DateTime.now()));
+  }
+
+  @override
+  Future<void> setBracketMode(String bracketId, BracketMode mode) async {
+    final b = _bracket(bracketId);
+    if (!_managesTournament(b.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    _putBracket(b.copyWith(mode: mode, updatedAt: DateTime.now()));
+  }
+
+  @override
+  Future<void> deleteBracket(String bracketId) async {
+    if (session.staffRole != StaffRole.master) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    bracketList.removeWhere((b) => b.id == bracketId);
+  }
+
   @override
   Future<List<Registration>> registrations({String? clubId}) async =>
       registrationList.where((r) => (_staff && _viewsTournament(r.tournamentId)) || r.clubId == _club).toList();

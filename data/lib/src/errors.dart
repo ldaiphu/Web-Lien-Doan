@@ -143,6 +143,8 @@ class AppException implements Exception {
           'Câu lạc bộ chưa được kích hoạt VIP hoặc đã hết hạn VIP, hoặc tài khoản không có quyền với mục này.',
         );
       }
+      final bracket = _bracketMessage(m);
+      if (bracket != null) return AppException(bracket);
       final head = _headClubMessage(m);
       if (head != null) return AppException(head);
       if (m.contains('not_allowed')) return const AppException('Bạn không có quyền thực hiện thao tác này.');
@@ -281,4 +283,24 @@ String _functionMessage(FunctionException e) {
     'too_many_units' => 'Giải đấu đã đủ số đơn vị đăng ký không cần mã. Hãy liên hệ liên đoàn.',
     _ => 'Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại.',
   };
+}
+
+/// Errors of the draws and brackets.
+String? _bracketMessage(String m) {
+  if (m.contains('bracket_no_entrants')) return 'Nội dung này chưa có VĐV nào đăng ký, chưa bốc thăm được.';
+  if (m.contains('bracket_too_large')) return 'Nội dung này có hơn 512 VĐV, quá lớn cho một sơ đồ.';
+  if (m.contains('bracket_has_results')) {
+    return 'Sơ đồ đã có kết quả trận đấu: chỉ Master mới bốc thăm lại được.';
+  }
+  if (m.contains('bracket_unchanged')) {
+    return 'Danh sách VĐV không đổi từ lần bốc thăm trước: chỉ Master mới bốc thăm lại được.';
+  }
+  if (m.contains('bracket_not_found')) return 'Sơ đồ không còn tồn tại. Hãy tải lại trang.';
+  if (m.contains('invalid_bracket_mode')) return 'Cách trao huy chương đồng không hợp lệ.';
+  if (m.contains('invalid_bracket_slots')) {
+    return 'Sắp xếp chưa hợp lệ: mỗi VĐV đúng một vị trí và không có cặp hai vị trí miễn đấu.';
+  }
+  if (m.contains('invalid_bracket_bout')) return 'Kết quả trận không hợp lệ. Hãy tải lại sơ đồ rồi ghi lại.';
+  if (m.contains('invalid_bracket_score')) return 'Tỉ số hoặc ghi chú của trận tối đa 40 ký tự.';
+  return null;
 }

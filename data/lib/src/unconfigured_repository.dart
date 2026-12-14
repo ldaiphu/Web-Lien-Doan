@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
+import 'package:data/src/bracket.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
@@ -66,6 +67,20 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> deleteTournamentResult(String id) => _fail();
   @override
   Future<int> publishTournamentResults(String tournamentId) => _fail();
+  @override
+  Future<List<BracketInfo>> bracketInfos() async => const [];
+  @override
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId) async => const [];
+  @override
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode) => _fail();
+  @override
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots) => _fail();
+  @override
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) => _fail();
+  @override
+  Future<void> setBracketMode(String bracketId, BracketMode mode) => _fail();
+  @override
+  Future<void> deleteBracket(String bracketId) => _fail();
   @override
   Future<void> resetPassword(String userId, String password) => _fail();
   @override
