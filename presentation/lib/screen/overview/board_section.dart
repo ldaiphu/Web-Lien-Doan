@@ -336,7 +336,7 @@ class _MemberProfile extends StatelessWidget {
     final m = state.canSeeBoardDetails ? member : (state.canSeeBoardPhone ? member.phoneView : member.publicView);
     final phones = phoneNumbers(m.phone);
     final rows = <(String, String)>[
-      if (m.title != null) ('Chức vụ', m.title!),
+      if (m.titleLabel != null) ('Chức vụ', m.titleLabel!),
       if (m.birthYear != null) ('Năm sinh', '${m.birthYear}'),
       if (m.ethnicity != null) ('Dân tộc', m.ethnicity!),
       if (m.religion != null) ('Tôn giáo', m.religion!),

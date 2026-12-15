@@ -27,7 +27,7 @@ enum BoardExportField {
   const BoardExportField(this.label, this.width, {this.center = false});
 
   Object? of(BoardMember m) => switch (this) {
-        title => m.title ?? '',
+        title => m.titleLabel ?? '',
         birthYear => m.birthYear ?? '',
         ethnicity => m.ethnicity ?? '',
         religion => m.religion ?? '',

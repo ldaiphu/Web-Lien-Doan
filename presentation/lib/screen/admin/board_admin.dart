@@ -63,7 +63,7 @@ class BoardAdmin extends StatelessWidget {
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(m.fullName, style: AppTextStyle.bodyStrong),
-                    if (m.title != null) Text(m.title!, style: AppTextStyle.small),
+                    if (m.titleLabel != null) Text(m.titleLabel!, style: AppTextStyle.small),
                     if (m.birthYear != null || m.residence != null)
                       Text([if (m.birthYear != null) 'Năm sinh ${m.birthYear}', ?m.residence].join(' · '), style: AppTextStyle.small),
                   ]),
@@ -140,6 +140,7 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
   late final _occupation = TextEditingController(text: widget.member?.occupation);
   late String? _hometown = widget.member?.hometown;
   late String? _residence = widget.member?.residence;
+  late bool _standing = widget.member?.standingCommittee ?? false;
   late final List<String> _files = [...?widget.member?.qualificationPaths];
   final List<PickedFile> _newFiles = [];
   static const _maxFiles = 5;
@@ -176,6 +177,7 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
       hometown: _hometown,
       education: _education.text,
       occupation: _occupation.text,
+      standingCommittee: _standing,
     );
     setState(() => _saving = true);
     final ok = await runWithFeedback(
@@ -217,6 +219,28 @@ class _BoardMemberDialogState extends State<_BoardMemberDialog> {
               onChanged: (v) => setState(() => _title.text = v ?? ''),
             ),
             AppTextField(label: 'Thứ tự hiển thị', controller: _order, keyboardType: TextInputType.number, maxLength: 4),
+          ]),
+          const SizedBox(height: 6),
+          // a plain row: a SwitchListTile would paint under the dialog's background
+          Row(children: [
+            Switch(
+              key: const ValueKey('board-standing'),
+              value: _standing,
+              activeTrackColor: UIColor.red,
+              onChanged: (v) => setState(() => _standing = v),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Thuộc Ban Thường vụ', style: AppTextStyle.label),
+                Text(
+                  _standing
+                      ? 'Cửa sổ thông tin ghi chức vụ: ${BoardMember(fullName: '', title: _title.text, standingCommittee: true).titleLabel}.'
+                      : 'Bật nếu thành viên này cũng ở Ban Thường vụ: chức vụ sẽ ghi thêm “– Ban Thường vụ”.',
+                  style: AppTextStyle.small,
+                ),
+              ]),
+            ),
           ]),
           const SizedBox(height: 14),
           FormRow(children: [

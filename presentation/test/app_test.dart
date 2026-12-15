@@ -2776,9 +2776,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Phường Xuân Hương - Đà Lạt'));
     await tester.pumpAndSettle();
+    // "Ban Thường vụ" is joined to the title, and the switch says how it will read
+    final standing = find.byKey(const ValueKey('board-standing'));
+    await tester.ensureVisible(standing);
+    await tester.tap(standing);
+    await tester.pumpAndSettle();
+    expect(find.text('Cửa sổ thông tin ghi chức vụ: Phó Chủ tịch Liên đoàn – Ban Thường vụ.'), findsOneWidget);
     await tester.tap(find.descendant(of: dialog, matching: _button('Lưu')));
     await tester.pumpAndSettle();
     final saved = repo.boardList.single;
+    expect(saved.standingCommittee, isTrue);
     expect(saved.birthYear, 1972);
     expect(saved.hometown, 'Tỉnh Nghệ An');
     expect(saved.residence, 'Phường Xuân Hương - Đà Lạt');
@@ -2796,6 +2803,7 @@ void main() {
     expect(find.textContaining('Xuân Hương'), findsNothing);
     await _openBoardMember(tester, 'Trần Phó Chủ Tịch');
     expect(find.textContaining('Kinh', findRichText: true), findsNothing);
+    expect(find.textContaining('Phó Chủ tịch Liên đoàn – Ban Thường vụ', findRichText: true), findsOneWidget);
     expect(find.text('Xuất danh sách'), findsNothing);
     await _closeDialog(tester);
 

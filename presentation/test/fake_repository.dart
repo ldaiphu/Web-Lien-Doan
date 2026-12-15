@@ -788,6 +788,7 @@ class FakeRepository implements LienDoanRepository {
             hometown: _seesBoard ? b.hometown : null,
             education: _seesBoard ? b.education : null,
             occupation: _seesBoard ? b.occupation : null,
+            standingCommittee: b.standingCommittee,
           ),
       ];
 

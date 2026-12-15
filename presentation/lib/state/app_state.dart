@@ -1879,6 +1879,7 @@ class AppState extends ChangeNotifier {
           hometown: m.hometown,
           education: m.education,
           occupation: m.occupation,
+          standingCommittee: m.standingCommittee,
         )));
     await repo.removeDocumentFiles([for (final p in before) if (!m.qualificationPaths.contains(p)) p]);
   }

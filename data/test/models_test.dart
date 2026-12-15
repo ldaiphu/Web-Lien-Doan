@@ -869,6 +869,26 @@ void main() {
       expect(j['religion'], isNull);
     });
 
+    test('"Ban Thường vụ" joins the title with a dash, stays public and round-trips', () {
+      final m = BoardMember.fromJson({
+        'id': 'b2',
+        'full_name': 'Trần Văn B',
+        'title': 'Phó Chủ tịch Liên đoàn',
+        'phone': '0900 000 002',
+        'standing_committee': true,
+      });
+      expect(m.standingCommittee, isTrue);
+      expect(m.titleLabel, 'Phó Chủ tịch Liên đoàn – Ban Thường vụ');
+      expect(m.group, BoardGroup.viceChairman); // the button stays the title's
+      expect(m.toJson()['standing_committee'], isTrue);
+      expect(m.publicView.titleLabel, 'Phó Chủ tịch Liên đoàn – Ban Thường vụ');
+      expect(m.phoneView.standingCommittee, isTrue);
+      expect(const BoardMember(fullName: 'C', standingCommittee: true).titleLabel, 'Ban Thường vụ');
+      expect(const BoardMember(fullName: 'D', title: 'Kế toán').titleLabel, 'Kế toán');
+      // rows of board_list before the column existed
+      expect(BoardMember.fromJson({'id': 'b3', 'full_name': 'E'}).standingCommittee, isFalse);
+    });
+
     test('titles fall into the buttons of the board', () {
       expect(BoardGroup.of('Chủ tịch Liên đoàn'), BoardGroup.chairman);
       expect(BoardGroup.of('Phó Chủ tịch thường trực'), BoardGroup.viceChairman);

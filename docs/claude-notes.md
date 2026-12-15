@@ -137,6 +137,17 @@ Last updated 2026-12-15. These notes travel with the repo, so they hold what the
         - a Trưởng CLB account gets `not_allowed` everywhere and 42501 on the table;
         - a used record gives `head_already_registered`, and deleting the account's `club_members` row frees it with its papers.
       - Afterwards: 0 test rows, the 5 records and 10 Trưởng CLB accounts as before.
+    - `20261215120000_board_standing_committee.sql`: the user ran it in the SQL Editor on 2026-12-15, because it drops and creates `board_list` again; the other session acked first. It adds one column and gives `board_list` one more output column.
+      - Checked first: the live `board_list` body matched `20261211120000`, nothing depended on it, and the column did not exist.
+      - Verified read-only:
+        - the column: boolean, not null, default false;
+        - `board_list`: one overload with the new column, `security definer`, `search_path`, execute for `anon`, `authenticated` and `service_role`;
+        - RLS on; `authenticated` inserts and updates the column through the table grants, `anon` has none.
+      - Then a `do` loop per account ending in `raise exception 'RESULT …'` (30 members):
+        - visitors and a tournament account: no phone, no details;
+        - BCH and a club account: phones only;
+        - masters, kế toán, tổng thư ký and chủ tịch: everything.
+      - A lateral `public.board_list()` that does not refer to the claims subquery runs once, before any claims are set, so every account got the visitor's answer. A function without arguments needs a `do` loop for per-account checks.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -640,6 +651,12 @@ Last updated 2026-12-15. These notes travel with the repo, so they hold what the
   - Removing an account ("Gỡ", or deleting its login) frees its record with the papers (trigger `club_members_free_head_invite`), so the right person can sign up when someone else took the name and phone.
   - Texts that spoke of codes now speak of the list. The home button reads "Liên hệ đăng ký Trưởng CLB".
   - `head_invites_list`, `create_head_invite` and `renew_head_invite` stay for browsers still on the old version; the app no longer calls them.
+- 2026-12-15: "Ban Thường vụ" for board members (the user: "thêm 1 trường chọn Ban thường vụ, khi chọn sẽ gạch nối với chức vụ hiện tại trên cửa sổ thông tin của thành viên đó"). Migration `20261215120000_board_standing_committee.sql`. The user saw the local preview `presentation/test/preview_board_standing.dart` (port 5601; it starts signed in as the master on "Tổng quan"), then ran the migration.
+  - `board_members.standing_committee` is public, like the title, and `board_list` returns it. `BoardMember.standingCommittee` is in `publicView` and `phoneView` too.
+  - `BoardMember.titleLabel` reads "Phó Chủ tịch Liên đoàn – Ban Thường vụ" (`kStandingCommittee`), or just "Ban Thường vụ" without a title.
+  - The board form has a switch "Thuộc Ban Thường vụ" (key `board-standing`) under the title, which says how the title will read.
+  - The joined title shows in the member's dialog on "Tổng quan" ("Chức vụ"), in the keepers' list of "Quản lý BCH" and in the "Chức vụ" column of the board export. The board buttons and the order still follow the title alone.
+  - `AppState.saveBoardMember` copies every field into a new `BoardMember`: a new field must be added there too. The widget test caught it.
 
 ## In progress
 - **Start at the first session after Saturday 2026-12-19 16:01 (Asia/Ho_Chi_Minh), without asking again** ("hãy tự động làm việc này khi tôi khởi động VS sau 16h01 thứ 7 tuần này", 2026-12-15; the weekly usage limit resets then): "Tải giấy chứng nhận (bản điện tử)" in member profiles. The user approved this proposal:

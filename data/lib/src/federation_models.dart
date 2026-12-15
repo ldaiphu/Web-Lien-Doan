@@ -846,6 +846,9 @@ const List<String> kBoardTitles = [
   'Ủy viên Ban chấp hành',
 ];
 
+/// Added after the title of a board member who also sits on the standing committee.
+const String kStandingCommittee = 'Ban Thường vụ';
+
 /// Member of the federation's executive board (Ban chấp hành), kept apart from club profiles.
 class BoardMember {
   final String? id;
@@ -883,6 +886,9 @@ class BoardMember {
   final String? education;
   final String? occupation;
 
+  /// Also on the standing committee ("Ban Thường vụ"). Public, like the title.
+  final bool standingCommittee;
+
   const BoardMember({
     this.id,
     required this.fullName,
@@ -900,6 +906,7 @@ class BoardMember {
     this.hometown,
     this.education,
     this.occupation,
+    this.standingCommittee = false,
   });
 
   factory BoardMember.fromJson(Map<String, dynamic> j) => BoardMember(
@@ -919,6 +926,7 @@ class BoardMember {
         hometown: _blank(j['hometown'] as String?),
         education: _blank(j['education'] as String?),
         occupation: _blank(j['occupation'] as String?),
+        standingCommittee: j['standing_committee'] == true,
       );
 
   BoardTier get tier => BoardTier.of(title);
@@ -926,6 +934,9 @@ class BoardMember {
   BoardRank? get rank => BoardRank.of(title);
 
   BoardGroup get group => BoardGroup.of(title);
+
+  /// The title as the member's dialog prints it: "Phó Chủ tịch – Ban Thường vụ".
+  String? get titleLabel => standingCommittee ? [if (title?.trim().isNotEmpty ?? false) title!.trim(), kStandingCommittee].join(' – ') : title;
 
   /// What every visitor and account below Trưởng CLB may see: photo, birth year, workplace.
   /// The rest is dropped as soon as an account signs out.
@@ -937,6 +948,7 @@ class BoardMember {
         photoPath: photoPath,
         sortOrder: sortOrder,
         birthYear: birthYear,
+        standingCommittee: standingCommittee,
       );
 
   /// What Trưởng CLB accounts and staff outside the board keepers see: also the phone.
@@ -949,6 +961,7 @@ class BoardMember {
         photoPath: photoPath,
         sortOrder: sortOrder,
         birthYear: birthYear,
+        standingCommittee: standingCommittee,
       );
 
   Map<String, dynamic> toJson() => {
@@ -967,6 +980,7 @@ class BoardMember {
         'hometown': _blank(hometown),
         'education': _blank(education),
         'occupation': _blank(occupation),
+        'standing_committee': standingCommittee,
       };
 }
 
