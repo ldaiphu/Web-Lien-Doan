@@ -2,6 +2,7 @@
 library;
 
 import 'package:data/src/belts.dart';
+import 'package:data/src/category_order.dart';
 import 'package:data/src/certificate_print.dart';
 
 const String kGenderMale = 'Nam';
@@ -465,32 +466,37 @@ class Tournament {
     this.certificateFormPath,
   });
 
-  factory Tournament.fromJson(Map<String, dynamic> j) => Tournament(
+  /// The categories come back in [sortCategories] order, whatever order they were saved in.
+  factory Tournament.fromJson(Map<String, dynamic> j) {
+    final ages = {
+      for (final e in ((j['category_ages'] as Map?) ?? const {}).entries)
+        if (e.value is Map) e.key as String: AgeGroup.fromJson((e.value as Map).cast<String, dynamic>()),
+    };
+    final kinds = {
+      for (final e in ((j['category_kinds'] as Map?) ?? const {}).entries) e.key as String: CategoryKind.parse(e.value),
+    };
+    final genders = {
+      for (final e in ((j['category_genders'] as Map?) ?? const {}).entries)
+        if (kGenders.contains(e.value)) e.key as String: e.value as String,
+    };
+    return Tournament(
         id: j['id'] as String,
         name: j['name'] as String,
         startDate: DateTime.parse(j['start_date'] as String),
         days: j['days'] as int,
-        categories: (j['categories'] as List).cast<String>(),
+        categories: sortCategories((j['categories'] as List).cast<String>(), ages: ages, kinds: kinds, genders: genders),
         location: j['location'] as String?,
         decisionNo: j['decision_no'] as String?,
         registrationDeadline: _date(j['registration_deadline']),
         description: j['description'] as String?,
-        categoryAges: {
-          for (final e in ((j['category_ages'] as Map?) ?? const {}).entries)
-            if (e.value is Map) e.key as String: AgeGroup.fromJson((e.value as Map).cast<String, dynamic>()),
-        },
+        categoryAges: ages,
         regulationPath: j['regulation_path'] as String?,
         regulationName: j['regulation_name'] as String?,
         athleteCardPath: j['athlete_card_path'] as String?,
         coachCardPath: j['coach_card_path'] as String?,
         resultsPublishedAt: _date(j['results_published_at']),
-        categoryKinds: {
-          for (final e in ((j['category_kinds'] as Map?) ?? const {}).entries) e.key as String: CategoryKind.parse(e.value),
-        },
-        categoryGenders: {
-          for (final e in ((j['category_genders'] as Map?) ?? const {}).entries)
-            if (kGenders.contains(e.value)) e.key as String: e.value as String,
-        },
+        categoryKinds: kinds,
+        categoryGenders: genders,
         allowAgeUp: j['allow_age_up'] as bool? ?? true,
         feeIndividual1: (j['fee_individual_1'] as num?)?.toInt(),
         feeIndividual2: (j['fee_individual_2'] as num?)?.toInt(),
@@ -507,12 +513,13 @@ class Tournament {
         certificatePrint: CertificatePrintLayout.fromJson(j['certificate_layout']),
         certificateFormPath: j['certificate_form_path'] as String?,
       );
+  }
 
   Map<String, dynamic> toJson() => {
         'name': name.trim(),
         'start_date': toSqlDate(startDate),
         'days': days,
-        'categories': categories,
+        'categories': inCategoryOrder(categories),
         'location': _blankToNull(location),
         'decision_no': _blankToNull(decisionNo),
         'registration_deadline': registrationDeadline?.toUtc().toIso8601String(),
@@ -602,6 +609,10 @@ class Tournament {
 
   CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;
   bool isTeam(String category) => kindOf(category).isTeam;
+
+  /// [names] (some of this tournament's categories, e.g. one athlete's) in [sortCategories] order.
+  List<String> inCategoryOrder(Iterable<String> names) =>
+      sortCategories(names, ages: categoryAges, kinds: categoryKinds, genders: categoryGenders);
 
   List<String> get individualCategories => [for (final c in categories) if (!isTeam(c)) c];
   List<String> get teamCategories => [for (final c in categories) if (isTeam(c)) c];

@@ -489,11 +489,22 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  List<TournamentResult> resultsOf(String? tournamentId) => results.where((r) => r.tournamentId == tournamentId).toList()
-    ..sort((a, b) {
-      final c = compareVi(a.category, b.category);
-      return c != 0 ? c : a.place.compareTo(b.place);
-    });
+  /// In the order of the tournament's categories ([sortCategories]), then by place; results under a
+  /// category the tournament no longer lists come last, by name.
+  List<TournamentResult> resultsOf(String? tournamentId) {
+    final order = tournamentById(tournamentId)?.categories ?? const <String>[];
+    int rank(String c) {
+      final i = order.indexOf(c);
+      return i < 0 ? order.length : i;
+    }
+
+    return results.where((r) => r.tournamentId == tournamentId).toList()
+      ..sort((a, b) {
+        var c = rank(a.category).compareTo(rank(b.category));
+        if (c == 0) c = compareVi(a.category, b.category);
+        return c != 0 ? c : a.place.compareTo(b.place);
+      });
+  }
 
   /// Medal standings of [t] by unit ("tổng sắp huy chương"), under the names units compete under.
   MedalTally medalTallyOf(Tournament t) => MedalTally.compute(

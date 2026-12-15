@@ -221,12 +221,20 @@ ExportTable examExport(AppState s, BeltExam exam, {String? clubId}) {
 /// the total for those who see the fees (officials are listed by [tournamentOfficialsExport]).
 ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
   final fees = TournamentFees.compute(t, s.registrations);
+  int categoryRank(String c) {
+    final i = t.categories.indexOf(c);
+    return i < 0 ? t.categories.length : i;
+  }
+
   final list = s.registrations.where((r) => r.tournamentId == t.id && !r.isCoach && (clubId == null || r.clubId == clubId)).toList()
     ..sort((a, b) {
       final k = compareVi(s.unitName(t.id, a.clubId), s.unitName(t.id, b.clubId));
       if (k != 0) return k;
       final n = compareVi(a.fullName, b.fullName);
       if (n != 0) return n;
+      // one person's categories in the tournament's order
+      final c = categoryRank(a.category).compareTo(categoryRank(b.category));
+      if (c != 0) return c;
       return (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
     });
   final where = t.location == null ? '' : ' · ${t.location}';

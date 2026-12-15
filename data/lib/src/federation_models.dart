@@ -3,6 +3,7 @@
 library;
 
 import 'package:data/src/belts.dart';
+import 'package:data/src/category_order.dart';
 import 'package:data/src/models.dart';
 
 DateTime? _date(Object? v) => v == null ? null : DateTime.tryParse(v as String);
@@ -1218,7 +1219,7 @@ class TournamentAthlete {
               name: t['name'] as String,
               startDate: _date(t['start_date']),
               unitName: _blank(t['unit_name']),
-              categories: [...((t['categories'] as List?) ?? const []).cast<String>()]..sort(),
+              categories: sortCategories(((t['categories'] as List?) ?? const []).cast<String>()),
             ),
         ],
         results: [

@@ -597,6 +597,20 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
   - App: "Hủy cập nhật vào hồ sơ" (`results-unpublish`) in "Kết quả & trao huy chương", once the results are in the profiles and for `canManageTournament`. Its confirm counts the valid certificates (`AppState.unpublishTournamentResults`).
   - `Tournament.copyWith` takes `resultsPublishedAt` / `clearResultsPublished`. The fake repository's `publishTournamentResults` now marks the tournament, writes medals for profile results and issues one certificate per result.
   - The same day the user asked to clear the test medal still showing in "Tổng sắp huy chương" of the live tournament (20/12/2026). It was its only result, typed in on 2026-12-08 before the tournament. Claude ran, in one `begin; … commit;` as a master (claims + `set local role authenticated`), a delete of that result (the trigger `tournament_results_drop_certificate` revoked its certificate), then `unpublish_tournament_results`. Checked after: no result, no valid tournament certificate, no tournament medal in profiles, the tournament not published, no notice sent. The older test certificates of a deleted tournament were already revoked.
+- 2026-12-15: tournament categories in automatic order ("thêm phần tự động sắp xếp danh nội dung thi đấu chứ đang khá rối"). The live tournament of 20/12/2026 had 43 categories in the order they were typed. The user saw the local preview `presentation/test/preview_category_order.dart` (port 5605; those 43 names under a made-up tournament; it starts signed in as the master, the coach is `coach@example.com`) and approved it ("ok"). No migration.
+  - The order (`CategorySortKey`, `sortCategories` in `data/lib/src/category_order.dart`):
+    1. kata ("kata" or "quyền"), then kumite ("kumite" or "đối kháng"), then anything else;
+    2. individual, then team;
+    3. the youngest age group first (by minimum, then maximum); no age group last;
+    4. men, women, then open to both. The category's gender setting counts first, then the words "nam" / "nữ" in its name;
+    5. the lightest weight first; "trên 45kg" / "+45kg" after "45kg"; no weight last;
+    6. then by name, with numbers compared by value.
+    - Names typed with combining marks read like precomposed ones (`categoryWords`).
+  - Where it applies:
+    - `Tournament.fromJson` sorts, so every list follows it without a re-save: the tournament card, the registration form and grid, results, the podium screen and the overview table. `toJson` saves sorted too.
+    - `Tournament.inCategoryOrder(names)` orders one athlete's categories on the A6 card.
+    - `AppState.resultsOf` and the athletes export follow the tournament's order. The member search sorts each tournament's categories by name only.
+  - In the tournament form, step 2 groups each kind into runs of one discipline and age group, captioned "Kumite · đến 10 tuổi (10)". Their keys are `category-group:<single|team>:<caption>`: the team part keeps them unique when both kinds have a run of the same name. The first version without it crashed in the real-font render.
 
 ## In progress
 - **Start at the first session after Saturday 2026-12-19 16:01 (Asia/Ho_Chi_Minh), without asking again** ("hãy tự động làm việc này khi tôi khởi động VS sau 16h01 thứ 7 tuần này", 2026-12-15; the weekly usage limit resets then): "Tải giấy chứng nhận (bản điện tử)" in member profiles. The user approved this proposal:

@@ -1463,6 +1463,66 @@ void main() {
     expect(saved.decisionNo, '25/QĐ-LĐ');
   });
 
+  testWidgets('categories added in any order show and save in order: kata, kumite, men, women, light to heavy', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Quản trị viên');
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
+    await tester.pumpAndSettle();
+    final row = find.ancestor(
+      of: find.text('Giải vô địch các CLB năm 2099'),
+      matching: find.byWidgetPredicate((w) => w.runtimeType.toString() == '_TournamentRow'),
+    );
+    await tester.ensureVisible(find.descendant(of: row, matching: find.text('Chỉnh sửa')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: row, matching: find.text('Chỉnh sửa')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tournament-step:categories')));
+    await tester.pumpAndSettle();
+
+    Future<void> add(String c) async {
+      await tester.enterText(find.byKey(const ValueKey('new-category-name')), c);
+      await tester.tap(find.byKey(const ValueKey('new-category-add')));
+      await tester.pumpAndSettle();
+    }
+
+    // a team category first: its group shares the name "Kata" with the individual one
+    await tester.tap(find.text('Cá nhân').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đồng đội (tối đa 4 người)').last);
+    await tester.pumpAndSettle();
+    await add('Kata đồng đội nam');
+    await tester.tap(find.text('Đồng đội (tối đa 4 người)').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cá nhân').last);
+    await tester.pumpAndSettle();
+    for (final c in ['Kumite cá nhân nam trên 45kg', 'Kumite cá nhân nam 45kg', 'Kumite cá nhân nam 40kg']) {
+      await add(c);
+    }
+    const order = [
+      'Kata cá nhân nam',
+      'Kumite cá nhân nam 40kg',
+      'Kumite cá nhân nam 45kg',
+      'Kumite cá nhân nam trên 45kg',
+      'Kumite cá nhân nữ',
+      'Kata đồng đội nam',
+    ];
+    final chips = tester.widgetList<InputChip>(find.byType(InputChip)).map((w) => (w.key! as ValueKey<String>).value);
+    expect(chips, [for (final c in order) 'category-chip:$c']);
+    expect(find.byKey(const ValueKey('category-group:single:Kata')), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-group:team:Kata')), findsOneWidget);
+    expect(find.text('Kumite (4)'), findsOneWidget);
+
+    await tester.ensureVisible(_button('Lưu thay đổi'));
+    await tester.tap(_button('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    final saved = repo.tournamentList.singleWhere((t) => t.id == 't1');
+    // saved in the tournament's order: kata (individual, then team) before kumite
+    expect(saved.categories, [order[0], order[5], ...order.sublist(1, 5)]);
+    expect(saved.kindOf('Kata đồng đội nam'), CategoryKind.team4);
+  });
+
   testWidgets('the tournament tab lists the tournaments first; "Tạo giải đấu" goes through the steps', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);

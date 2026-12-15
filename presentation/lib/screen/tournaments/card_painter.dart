@@ -424,9 +424,10 @@ Future<CardData> buildCardData(AppState state, List<Registration> group, CardIma
     fullName: first.fullName,
     birthYear: first.birthYear,
     club: state.unitName(first.tournamentId, first.clubId),
+    // the card prints bare category names, as in the federation's sample, in the tournament's order
     categories: official
         ? const []
-        : [for (final r in group) r.category], // the card prints bare category names, as in the federation's sample
+        : (tournament?.inCategoryOrder([for (final r in group) r.category]) ?? sortCategories([for (final r in group) r.category])),
     qrData: code == null ? null : cardLink(code),
     background: background,
     customTemplate: custom,

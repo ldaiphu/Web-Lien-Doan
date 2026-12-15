@@ -570,7 +570,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
             name: _name.text,
             startDate: date,
             days: days,
-            categories: _categories,
+            categories: sortCategories(_categories, ages: _ages, kinds: _kinds, genders: _genders),
             location: _location.text,
             decisionNo: _decision.text,
             description: _description.text,
@@ -745,6 +745,48 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     ];
   }
 
+  /// The individual or the team categories in [sortCategories] order, in runs of one discipline and
+  /// age group: ("Kumite · Đến 10 tuổi", [...]). A run without an age group is named by its discipline.
+  List<(String, List<String>)> _categoryGroups(bool team) {
+    final sorted = sortCategories(
+      _categories.where((c) => (_kinds[c]?.isTeam ?? false) == team),
+      ages: _ages,
+      kinds: _kinds,
+      genders: _genders,
+    );
+    final groups = <(String, List<String>)>[];
+    for (final c in sorted) {
+      final age = _ages[c];
+      final title = [CategoryDiscipline.of(c).label, if (age != null) age.label].join(' · ');
+      if (groups.isNotEmpty && groups.last.$1 == title) {
+        groups.last.$2.add(c);
+      } else {
+        groups.add((title, [c]));
+      }
+    }
+    return groups;
+  }
+
+  Widget _categoryChip(String c) => InputChip(
+        key: ValueKey('category-chip:$c'),
+        label: Text(
+          [
+            c,
+            if (_kinds[c]?.isTeam ?? false) 'tối đa ${_kinds[c]!.maxPeople} người',
+            // always shown here, so the setting is visible even when the name says it
+            if (_genders[c] != null) _genders[c]!,
+            if (_ages[c] != null) _ages[c]!.label,
+          ].join(' · '),
+          style: AppTextStyle.small.copyWith(color: UIColor.ink),
+        ),
+        avatar: const Icon(Icons.edit_outlined, size: 15, color: UIColor.iconMuted),
+        backgroundColor: UIColor.iconBg,
+        side: const BorderSide(color: UIColor.line),
+        deleteIcon: const Icon(Icons.close_rounded, size: 15),
+        onPressed: () => _editCategory(c),
+        onDeleted: () => _removeCategory(c),
+      );
+
   List<Widget> _categoriesStep() => [
         AppField(
           label: 'Thêm nội dung: tên, cá nhân / đồng đội, giới tính, lứa tuổi',
@@ -803,7 +845,11 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         if (_categories.isEmpty)
           Text('Chưa có nội dung nào.', style: AppTextStyle.small)
         else ...[
-          Text('Bấm vào nội dung để đổi tên, loại (cá nhân / đồng đội), giới tính hoặc lứa tuổi.', style: AppTextStyle.small),
+          Text(
+            'Danh sách tự sắp xếp: Kata trước Kumite, lứa tuổi nhỏ trước, Nam trước Nữ, hạng cân nhẹ trước. '
+            'Bấm vào nội dung để đổi tên, loại (cá nhân / đồng đội), giới tính hoặc lứa tuổi.',
+            style: AppTextStyle.small,
+          ),
           const SizedBox(height: 8),
           // a long list scrolls inside its own box, so the step stays short
           DecoratedBox(
@@ -823,33 +869,22 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
                     for (final (title, team) in const [('Cá nhân', false), ('Đồng đội', true)])
                       if (_categories.any((c) => (_kinds[c]?.isTeam ?? false) == team)) ...[
                         Padding(
-                          padding: const EdgeInsets.only(top: 8, bottom: 6),
+                          padding: const EdgeInsets.only(top: 8, bottom: 2),
                           child: Text(
                             '$title (${_categories.where((c) => (_kinds[c]?.isTeam ?? false) == team).length})',
                             style: AppTextStyle.label,
                           ),
                         ),
-                        Wrap(spacing: 8, runSpacing: 8, children: [
-                          for (final c in _categories.where((c) => (_kinds[c]?.isTeam ?? false) == team))
-                            InputChip(
-                              label: Text(
-                                [
-                                  c,
-                                  if (_kinds[c]?.isTeam ?? false) 'tối đa ${_kinds[c]!.maxPeople} người',
-                                  // always shown here, so the setting is visible even when the name says it
-                                  if (_genders[c] != null) _genders[c]!,
-                                  if (_ages[c] != null) _ages[c]!.label,
-                                ].join(' · '),
-                                style: AppTextStyle.small.copyWith(color: UIColor.ink),
-                              ),
-                              avatar: const Icon(Icons.edit_outlined, size: 15, color: UIColor.iconMuted),
-                              backgroundColor: UIColor.iconBg,
-                              side: const BorderSide(color: UIColor.line),
-                              deleteIcon: const Icon(Icons.close_rounded, size: 15),
-                              onPressed: () => _editCategory(c),
-                              onDeleted: () => _removeCategory(c),
-                            ),
-                        ]),
+                        for (final group in _categoryGroups(team)) ...[
+                          Padding(
+                            key: ValueKey('category-group:${team ? 'team' : 'single'}:${group.$1}'),
+                            padding: const EdgeInsets.only(top: 6, bottom: 6),
+                            child: Text('${group.$1} (${group.$2.length})', style: AppTextStyle.small),
+                          ),
+                          Wrap(spacing: 8, runSpacing: 8, children: [
+                            for (final c in group.$2) _categoryChip(c),
+                          ]),
+                        ],
                       ],
                   ]),
                 ),
