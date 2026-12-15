@@ -150,12 +150,25 @@ class FakeRepository implements LienDoanRepository {
     required String password,
     required String fullName,
     String? phone,
+    bool headByName = false,
     String? clubCode,
     MemberPosition? position,
     String? tournamentId,
     String? unitName,
   }) async {
     final login = loginToEmail(username);
+    if (headByName) {
+      // like register-coach v8: the free record with this name and phone, under the federation's spelling
+      await headSignupMatch(fullName, phone ?? '');
+      final record = headInviteList.firstWhere((i) => !i.used && i.matches(fullName, phone ?? ''));
+      if (users.containsKey(login)) throw const AppException('Tên tài khoản này đã có người dùng. Chọn tên khác.');
+      contactEmails[login] = email;
+      signUpPhones[login] = phone?.trim();
+      users[login] = (null, null, record.fullName);
+      positions[login] = MemberPosition.clubHead;
+      _replaceInvite(record.copyWith(usedBy: 'u-$login', usedAt: DateTime.now(), usedEmail: login));
+      return '';
+    }
     if ((clubCode ?? '').trim().isEmpty) {
       // Guest unit for one tournament (no code).
       if (tournamentId == null || (unitName ?? '').trim().isEmpty) throw const AppException('Chọn giải đấu và nhập tên đơn vị.');
@@ -166,9 +179,10 @@ class FakeRepository implements LienDoanRepository {
       guestTournaments[login] = tournamentId;
       return unit.name;
     }
-    // like register-coach v7: a personal Trưởng CLB code, or a club's tournament code; club codes are retired
+    // like register-coach v8: a club's tournament code, or a personal Trưởng CLB code sent before
+    // (no end date now); club codes are retired
     final code = clubCode!.trim().toUpperCase();
-    final invite = headInviteList.where((i) => i.code == code && !i.used && i.expiresAt.isAfter(DateTime.now())).firstOrNull;
+    final invite = headInviteList.where((i) => i.code.isNotEmpty && i.code == code && !i.used).firstOrNull;
     final club = clubList.where((c) => c.tournamentCode?.toUpperCase() == code && c.hasActiveTournamentCode).firstOrNull;
     if (invite == null && club == null) {
       if (clubList.any((c) => c.accessCode?.toUpperCase() == code)) {
@@ -182,17 +196,7 @@ class FakeRepository implements LienDoanRepository {
     if (invite != null) {
       users[login] = (null, null, fullName);
       positions[login] = MemberPosition.clubHead;
-      headInviteList[headInviteList.indexOf(invite)] = HeadInvite(
-        id: invite.id,
-        fullName: invite.fullName,
-        phone: invite.phone,
-        code: invite.code,
-        expiresAt: invite.expiresAt,
-        createdAt: invite.createdAt,
-        usedBy: 'u-$login',
-        usedAt: DateTime.now(),
-        usedEmail: login,
-      );
+      _replaceInvite(invite.copyWith(usedBy: 'u-$login', usedAt: DateTime.now(), usedEmail: login));
       return '';
     }
     users[login] = (null, club!.id, fullName);
@@ -209,11 +213,10 @@ class FakeRepository implements LienDoanRepository {
     final typed = code.trim();
     checkedCodes.add(typed);
     if (typed.length < 6 || typed.length > 64) throw const AppException('Mã không hợp lệ hoặc đã hết hạn.');
-    final invite = headInviteList.where((i) => i.code == typed.toUpperCase()).firstOrNull;
+    final invite = headInviteList.where((i) => i.code.isNotEmpty && i.code == typed.toUpperCase()).firstOrNull;
     if (invite != null) {
-      if (invite.used) throw const AppException('Mã này đã được dùng để tạo tài khoản.');
-      if (!invite.expiresAt.isAfter(DateTime.now())) throw const AppException('Mã Trưởng CLB này đã hết hạn. Hãy nhờ liên đoàn gia hạn.');
-      return SignupCode(head: true, fullName: invite.fullName, phone: invite.phone, expiresAt: invite.expiresAt);
+      if (invite.used) throw const AppException('Hồ sơ này đã được dùng để tạo tài khoản Trưởng CLB.');
+      return SignupCode(head: true, fullName: invite.fullName, phone: invite.phone);
     }
     final club = clubList.where((c) => c.tournamentCode == typed && c.hasActiveTournamentCode).firstOrNull;
     if (club != null) return SignupCode(head: false, clubName: club.name, expiresAt: club.tournamentCodeExpiresAt);
@@ -221,6 +224,19 @@ class FakeRepository implements LienDoanRepository {
       throw const AppException('Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB dùng mã cá nhân do liên đoàn cấp; HLV và trợ giảng do Trưởng CLB tạo.');
     }
     throw const AppException('Mã không hợp lệ hoặc đã hết hạn.');
+  }
+
+  /// Names and phones checked with [headSignupMatch], in order.
+  final checkedHeads = <(String, String)>[];
+
+  @override
+  Future<SignupCode> headSignupMatch(String fullName, String phone) async {
+    // like head_signup_match: the same messages as errors.dart gives the server's codes
+    checkedHeads.add((fullName.trim(), phone.trim()));
+    final free = headInviteList.where((i) => !i.used && i.matches(fullName, phone)).firstOrNull;
+    if (free != null) return SignupCode(head: true, fullName: free.fullName, phone: free.phone);
+    final code = headInviteList.any((i) => i.used && i.matches(fullName, phone)) ? 'head_already_registered' : 'head_not_found';
+    throw AppException.from(PostgrestException(message: code, code: 'P0001'));
   }
 
   final registeredPositions = <String, MemberPosition?>{};
@@ -679,7 +695,12 @@ class FakeRepository implements LienDoanRepository {
     MemberPosition? position,
   }) async {}
   @override
-  Future<void> removeCoach(String userId) async {}
+  Future<void> removeCoach(String userId) async {
+    // like trigger club_members_free_head_invite: the record of a removed account is free again
+    for (final i in [...headInviteList]) {
+      if (i.usedBy == userId) _replaceInvite(i.copyWith(free: true));
+    }
+  }
 
   /// Tournament-only accounts (scope 'tournament'), bound to a tournament.
   final tournamentAccountList = <Coach>[];
@@ -1799,10 +1820,16 @@ class FakeRepository implements LienDoanRepository {
   bool get _keepsHeadPapers =>
       const {StaffRole.master, StaffRole.accountant, StaffRole.generalSecretary}.contains(session.staffRole);
 
+  /// Like SQL head_paper_copies: the linked record of an account that has one, else its own copy.
   @override
   Future<List<HeadPaperCopy>> headPaperCopies() async {
     if (!_staffViewsPeople) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
-    return [...headPaperCopyMap.values];
+    final linked = {for (final i in headInviteList) if (i.used) i.usedBy!: i};
+    return [
+      for (final MapEntry(key: user, value: i) in linked.entries)
+        HeadPaperCopy(userId: user, files: i.files, note: i.note, updatedAt: i.updatedAt ?? i.createdAt, recordId: i.id),
+      for (final c in headPaperCopyMap.values) if (!linked.containsKey(c.userId)) c,
+    ];
   }
 
   @override
@@ -1813,14 +1840,32 @@ class FakeRepository implements LienDoanRepository {
     return path;
   }
 
+  /// Like SQL save_head_paper_copy: into the linked record, else the account's own copy.
   @override
-  Future<void> saveHeadPaperCopy(HeadPaperCopy copy) async {
+  Future<List<String>> saveHeadPaperCopy(HeadPaperCopy copy) async {
     if (!_keepsHeadPapers) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
-    if (copy.isEmpty) {
+    final record = headInviteList.where((i) => i.usedBy == copy.userId).firstOrNull;
+    final old = record?.files ?? headPaperCopyMap[copy.userId]?.files ?? const {};
+    if (record != null) {
+      _replaceInvite(HeadInvite(
+        id: record.id,
+        fullName: record.fullName,
+        phone: record.phone,
+        code: record.code,
+        createdAt: record.createdAt,
+        updatedAt: DateTime.now(),
+        files: copy.files,
+        note: copy.note,
+        usedBy: record.usedBy,
+        usedAt: record.usedAt,
+        usedEmail: record.usedEmail,
+      ));
+    } else if (copy.isEmpty) {
       headPaperCopyMap.remove(copy.userId);
     } else {
       headPaperCopyMap[copy.userId] = HeadPaperCopy(userId: copy.userId, files: copy.files, note: copy.note, updatedAt: DateTime.now());
     }
+    return [for (final p in old.values) if (!copy.files.containsValue(p)) p];
   }
 
   @override
@@ -1829,40 +1874,78 @@ class FakeRepository implements LienDoanRepository {
     return [...headInviteList];
   }
 
+  /// Papers uploaded for Trưởng CLB records, in order.
+  final uploadedHeadInviteFiles = <String>[];
+
   @override
-  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) async {
+  Future<String> uploadHeadInviteFile(PickedFile file) async {
+    // storage: cap head_records, which masters and the kế toán hold
     if (!_reviewsHeads) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
-    final invite = HeadInvite(
-      id: _next('i'),
-      fullName: fullName.trim(),
-      phone: (phone ?? '').trim().isEmpty ? null : phone!.trim(),
-      code: 'TR${(_id * 7919).toString().padLeft(8, '0').substring(0, 8)}',
-      expiresAt: DateTime.now().add(Duration(days: days)),
-      createdAt: DateTime.now(),
-    );
-    headInviteList.insert(0, invite);
-    return invite;
+    final path = 'head-records/invites/${_next('f')}-${file.name}';
+    uploadedHeadInviteFiles.add(path);
+    return path;
   }
+
+  /// Like SQL save_head_invite, with its error codes and the link to an account that already has
+  /// this name and phone.
+  @override
+  Future<HeadInviteSaved> saveHeadInvite({
+    String? id,
+    required String fullName,
+    required String phone,
+    Map<ProfileFile, String> files = const {},
+    String? note,
+  }) async {
+    Never fail(String code) => throw AppException.from(PostgrestException(message: code, code: 'P0001'));
+    if (!_reviewsHeads) fail('not_allowed');
+    final name = fullName.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final n = note?.trim() ?? '';
+    if (name.length < 2 || name.length > 120 || n.length > 500) fail('invalid_invite');
+    final p = phoneKey(phone);
+    if (phone.trim().length > 30 || p.length < 8 || p.length > 12) fail('invalid_phone');
+    final old = id == null ? null : headInviteList.where((i) => i.id == id).firstOrNull;
+    if (id != null && old == null) fail('invite_not_found');
+    if (old != null && old.used) fail('invite_used');
+    if (headInviteList.any((i) => !i.used && i.id != id && i.matches(name, phone))) fail('head_record_exists');
+    var record = HeadInvite(
+      id: old?.id ?? _next('i'),
+      fullName: name,
+      phone: phone.trim(),
+      code: old?.code ?? 'TR${(_id * 7919).toString().padLeft(8, '0').substring(0, 8)}',
+      createdAt: old?.createdAt ?? DateTime.now(),
+      updatedAt: DateTime.now(),
+      files: {...files},
+      note: n.isEmpty ? null : n,
+    );
+    // a Trưởng CLB account with this name and phone, no record and no copy of its own
+    final heads = [
+      for (final MapEntry(key: login, value: u) in users.entries)
+        if (positions[login] == MemberPosition.clubHead &&
+            record.matches(profiles['u-$login']?.fullName ?? u.$3 ?? '', profiles['u-$login']?.phone ?? signUpPhones[login] ?? '') &&
+            !headInviteList.any((i) => i.usedBy == 'u-$login') &&
+            !headPaperCopyMap.containsKey('u-$login'))
+          login,
+    ];
+    if (heads.length == 1) record = record.copyWith(usedBy: 'u-${heads.single}', usedAt: DateTime.now(), usedEmail: heads.single);
+    if (old == null) {
+      headInviteList.insert(0, record);
+    } else {
+      _replaceInvite(record);
+    }
+    return (
+      id: record.id,
+      unused: [for (final f in old?.files.values ?? const <String>[]) if (!files.containsValue(f)) f],
+      linkedEmail: heads.length == 1 ? heads.single : null,
+    );
+  }
+
+  void _replaceInvite(HeadInvite record) =>
+      headInviteList[headInviteList.indexWhere((i) => i.id == record.id)] = record;
 
   HeadInvite _invite(String id) {
     final i = headInviteList.where((x) => x.id == id).firstOrNull;
-    if (i == null) throw const AppException('Không tìm thấy mã này (có thể đã bị xóa).');
+    if (i == null) throw const AppException('Không tìm thấy hồ sơ Trưởng CLB này (có thể đã bị xóa).');
     return i;
-  }
-
-  @override
-  Future<void> renewHeadInvite(String id, {int days = 30}) async {
-    if (!_reviewsHeads) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
-    final i = _invite(id);
-    if (i.used) throw const AppException('Mã này đã được dùng để tạo tài khoản.');
-    headInviteList[headInviteList.indexOf(i)] = HeadInvite(
-      id: i.id,
-      fullName: i.fullName,
-      phone: i.phone,
-      code: i.code,
-      expiresAt: DateTime.now().add(Duration(days: days)),
-      createdAt: i.createdAt,
-    );
   }
 
   @override

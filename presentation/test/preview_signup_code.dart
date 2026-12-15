@@ -22,14 +22,13 @@ Future<void> main() async {
   final repo = FakeRepository();
   final until = DateTime.now().add(const Duration(days: 30));
   repo.headInviteList
-    ..add(HeadInvite(id: 'i-demo', fullName: 'Trần Thị Mẫu', phone: '0123 456 789', code: 'TRDEMO26', expiresAt: until))
-    ..add(HeadInvite(id: 'i-demo2', fullName: 'Nguyễn Văn Thử', code: 'TRDEMO27', expiresAt: until))
-    ..add(HeadInvite(id: 'i-old', fullName: 'Lê Văn Cũ', code: 'TRHETHAN', expiresAt: DateTime(2020)))
+    ..add(HeadInvite(id: 'i-demo', fullName: 'Trần Thị Mẫu', phone: '0123 456 789', code: 'TRDEMO26'))
+    ..add(HeadInvite(id: 'i-demo2', fullName: 'Nguyễn Văn Thử', code: 'TRDEMO27'))
+    ..add(HeadInvite(id: 'i-old', fullName: 'Lê Văn Cũ', code: 'TRHETHAN'))
     ..add(HeadInvite(
       id: 'i-used',
       fullName: 'Phạm Văn Rồi',
       code: 'TRDADUNG',
-      expiresAt: until,
       usedBy: 'u-x',
       usedAt: DateTime.now(),
     ));

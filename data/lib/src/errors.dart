@@ -239,27 +239,41 @@ String? _clubPeopleMessage(String m) {
   if (m.contains('not_club_account')) return 'Chỉ tài khoản Trưởng CLB, HLV và trợ giảng mới có hồ sơ này.';
   if (m.contains('profile_not_found')) return 'Tài khoản này chưa nộp hồ sơ.';
   if (m.contains('decision_missing')) return 'Câu lạc bộ chưa nộp quyết định thành lập.';
-  if (m.contains('invite_not_found')) return 'Không tìm thấy mã Trưởng CLB này (có thể đã bị xóa).';
-  if (m.contains('invite_used')) return 'Mã này đã được dùng để tạo tài khoản.';
+  if (m.contains('invite_not_found')) return 'Không tìm thấy hồ sơ Trưởng CLB này (có thể đã bị xóa).';
+  if (m.contains('invite_used')) return 'Hồ sơ này đã được dùng để tạo tài khoản Trưởng CLB.';
+  // Trưởng CLB records found by name and phone (request of 2026-12-14)
+  if (m.contains('head_not_found')) return _headNotFound;
+  if (m.contains('head_already_registered')) return _headAlreadyRegistered;
+  if (m.contains('head_record_exists')) {
+    return 'Danh sách đã có hồ sơ Trưởng CLB chưa đăng ký với họ tên và số điện thoại này.';
+  }
+  if (m.contains('invalid_phone')) return 'Vui lòng nhập số điện thoại hợp lệ (8–12 chữ số).';
   if (m.contains('invite_expired')) return 'Mã Trưởng CLB này đã hết hạn. Hãy nhờ liên đoàn gia hạn.';
   if (m.contains('club_code_retired')) {
-    return 'Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB nhận mã riêng từ liên đoàn; '
-        'tài khoản HLV và trợ giảng do Trưởng CLB tạo trong "Câu lạc bộ của tôi".';
+    return 'Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB đăng ký bằng họ tên và số điện thoại liên đoàn '
+        'đã ghi; tài khoản HLV và trợ giảng do Trưởng CLB tạo trong "Câu lạc bộ của tôi".';
   }
   if (m.contains('invalid_invite') || m.contains('head_invites_')) {
-    return 'Họ tên Trưởng CLB cần 2–120 ký tự, số điện thoại tối đa 30 ký tự, hiệu lực 1–90 ngày.';
+    return 'Họ tên Trưởng CLB cần 2–120 ký tự, số điện thoại 8–12 chữ số, ghi chú tối đa 500 ký tự.';
   }
   return null;
 }
+
+const _headNotFound = 'Không tìm thấy Trưởng CLB có họ tên và số điện thoại này trong danh sách của liên đoàn. '
+    'Hãy kiểm tra lại (đúng số đã báo cho liên đoàn), hoặc nhắn Zalo admin để liên đoàn thêm hồ sơ.';
+const _headAlreadyRegistered = 'Họ tên và số điện thoại này đã được dùng để tạo tài khoản Trưởng CLB. Hãy đăng nhập; '
+    'nếu không phải bạn tạo, hãy báo liên đoàn qua Zalo admin.';
 
 /// Error codes returned by the register-coach / manage-staff / club-staff Edge Functions.
 String _functionMessage(FunctionException e) {
   final details = e.details;
   final code = details is Map ? details['error'] as String? : null;
   return switch (code) {
-    'invalid_code' => 'Mã không đúng hoặc đã hết hạn. Hãy liên hệ liên đoàn để nhận mã Trưởng CLB hoặc mã giải đấu.',
-    'club_code_retired' => 'Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB nhận mã riêng từ liên đoàn; '
-        'tài khoản HLV và trợ giảng do Trưởng CLB tạo trong "Câu lạc bộ của tôi".',
+    'invalid_code' => 'Mã không đúng hoặc đã hết hạn. Hãy liên hệ liên đoàn để nhận mã giải đấu.',
+    'club_code_retired' => 'Mã câu lạc bộ không còn dùng để tạo tài khoản. Trưởng CLB đăng ký bằng họ tên và số điện thoại '
+        'liên đoàn đã ghi; tài khoản HLV và trợ giảng do Trưởng CLB tạo trong "Câu lạc bộ của tôi".',
+    'head_not_found' => _headNotFound,
+    'head_already_registered' => _headAlreadyRegistered,
     'invalid_position' => 'Vui lòng chọn chức vụ: Huấn luyện viên hoặc Trợ giảng.',
     'position_taken' => 'Câu lạc bộ đã có tài khoản cho chức vụ này (mỗi câu lạc bộ 1 HLV và 1 trợ giảng).',
     'club_not_yours' => 'Câu lạc bộ này chưa được liên đoàn xác thực cho tài khoản Trưởng CLB của bạn.',

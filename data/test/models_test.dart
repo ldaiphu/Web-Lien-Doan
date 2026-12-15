@@ -1102,19 +1102,38 @@ void main() {
       expect(person.profileState, ProfileState.filled);
     });
 
-    test('codes and founding decisions', () {
-      final now = DateTime(2026, 12, 13);
-      final i = HeadInvite.fromJson({'id': 'i1', 'full_name': 'A', 'code': 'TRABCDEFGH', 'expires_at': '2026-12-01T00:00:00Z'});
-      expect(i.used, isFalse);
-      expect(i.expiredAt(now), isTrue);
-      final used = HeadInvite.fromJson({
-        'id': 'i2',
-        'full_name': 'B',
-        'code': 'TRABCDEFGJ',
+    test('Trưởng CLB records and founding decisions', () {
+      final i = HeadInvite.fromJson({
+        'id': 'i1',
+        'full_name': 'Nguyễn Văn Mẫu',
+        'phone': '0123 456 789',
+        'code': 'TRABCDEFGH',
+        'id_front_path': 'head-records/invites/a.jpg',
+        'decision_path': ' ',
+        'note': 'Bản scan',
+        // records made before carry an end date, no longer read
         'expires_at': '2026-12-01T00:00:00Z',
-        'used_at': '2026-11-30T00:00:00Z',
       });
-      expect(used.expiredAt(now), isFalse); // a used code is not "expired"
+      expect(i.used, isFalse);
+      expect(i.missingPhone, isFalse);
+      expect(i.files, {ProfileFile.idFront: 'head-records/invites/a.jpg'});
+      expect(i.note, 'Bản scan');
+      // name: case, accents, spaces; phone: spaces, dots, +84, a missing 0
+      expect(i.matches('nguyen van mau', '+84 123.456.789'), isTrue);
+      expect(i.matches('NGUYỄN  VĂN MẪU', '123456789'), isTrue);
+      expect(i.matches('Nguyễn Văn Mẩu', '0123456789'), isTrue); // accents are not compared
+      expect(i.matches('Nguyễn Văn Mẫn', '0123456789'), isFalse);
+      expect(i.matches('Nguyễn Văn Mẫu', '0123456788'), isFalse);
+      expect(i.matches('Nguyễn Văn Mẫu', ''), isFalse);
+      expect(const HeadInvite(id: 'i0', fullName: 'Người Cũ').missingPhone, isTrue);
+      // a record is used while an account holds it; an account removed leaves used_at alone
+      final used = HeadInvite.fromJson({'id': 'i2', 'full_name': 'B', 'used_by': 'u1', 'used_at': '2026-11-30T00:00:00Z'});
+      expect(used.used, isTrue);
+      expect(HeadInvite.fromJson({'id': 'i3', 'full_name': 'C', 'used_at': '2026-11-30T00:00:00Z'}).used, isFalse);
+      expect(used.copyWith(free: true).usedAt, isNull);
+      expect(phoneKey('84912345678'), '0912345678');
+      expect(phoneKey('(0263) 382 2222'), '02633822222');
+      expect(nameKey('Lê  Thị-Mới'), 'lethimoi');
       final h = HeadClub.fromJson({'id': 'h1', 'club_id': 'c1', 'club_name': 'X', 'status': 'approved', 'decision_path': 'profiles/u/qd.pdf'});
       expect(h.decisionConfirmed, isFalse);
       expect(h.decisionLabel, contains('chờ xác nhận'));
@@ -1129,7 +1148,12 @@ void main() {
       expect(msg('profile_not_approved'), contains('xác thực'));
       expect(msg('profile_incomplete'), contains('CCCD'));
       expect(msg('invite_used'), contains('đã được dùng'));
-      expect(fn('club_code_retired'), contains('mã riêng'));
+      expect(fn('club_code_retired'), contains('họ tên và số điện thoại'));
+      expect(msg('head_not_found'), contains('Zalo admin'));
+      expect(fn('head_not_found'), contains('danh sách của liên đoàn'));
+      expect(fn('head_already_registered'), contains('đã được dùng'));
+      expect(msg('head_record_exists'), contains('chưa đăng ký'));
+      expect(msg('invalid_phone'), contains('8–12'));
       expect(fn('not_club_staff'), isNot(contains('Đã có lỗi')));
     });
 
@@ -1141,9 +1165,9 @@ void main() {
       expect([club.head, club.clubName, club.expiresAt], [false, 'Karate Center', null]);
       String msg(String m) => AppException.from(PostgrestException(message: m, code: 'P0001')).message;
       expect(msg('invalid_code'), 'Mã không hợp lệ hoặc đã hết hạn.');
-      expect(msg('invite_used'), 'Mã này đã được dùng để tạo tài khoản.');
+      expect(msg('invite_used'), 'Hồ sơ này đã được dùng để tạo tài khoản Trưởng CLB.');
       expect(msg('invite_expired'), contains('hết hạn'));
-      expect(msg('club_code_retired'), contains('mã riêng'));
+      expect(msg('club_code_retired'), contains('họ tên và số điện thoại'));
     });
 
     test('a "Lưu tạm" reads like the profile and is offered only when newer (suggestion 14)', () {

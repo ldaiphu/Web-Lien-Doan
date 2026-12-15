@@ -35,6 +35,7 @@ class UnconfiguredRepository implements LienDoanRepository {
     required String password,
     required String fullName,
     String? phone,
+    bool headByName = false,
     String? clubCode,
     MemberPosition? position,
     String? tournamentId,
@@ -43,6 +44,8 @@ class UnconfiguredRepository implements LienDoanRepository {
       _fail();
   @override
   Future<SignupCode> signupCodeInfo(String code) => _fail();
+  @override
+  Future<SignupCode> headSignupMatch(String fullName, String phone) => _fail();
   @override
   Future<void> signOut() async {}
   @override
@@ -167,13 +170,20 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<String> uploadHeadPaperCopyFile(String userId, PickedFile file) => _fail();
   @override
-  Future<void> saveHeadPaperCopy(HeadPaperCopy copy) => _fail();
+  Future<List<String>> saveHeadPaperCopy(HeadPaperCopy copy) => _fail();
   @override
   Future<List<HeadInvite>> headInvites() async => const [];
   @override
-  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) => _fail();
+  Future<String> uploadHeadInviteFile(PickedFile file) => _fail();
   @override
-  Future<void> renewHeadInvite(String id, {int days = 30}) => _fail();
+  Future<HeadInviteSaved> saveHeadInvite({
+    String? id,
+    required String fullName,
+    required String phone,
+    Map<ProfileFile, String> files = const {},
+    String? note,
+  }) =>
+      _fail();
   @override
   Future<void> deleteHeadInvite(String id) => _fail();
   @override

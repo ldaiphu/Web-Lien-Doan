@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-14. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-15. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -29,7 +29,7 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
   - Deploy only through CI; there is no local wrangler login.
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
-  - Edge Functions `register-coach` (v7), `manage-staff` (v5) and `club-staff` (v1), all with `verify_jwt` false.
+  - Edge Functions `register-coach` (v8), `manage-staff` (v5) and `club-staff` (v1), all with `verify_jwt` false.
   - `deploy_edge_function` through the MCP works; send the whole `index.ts`.
 - **Migrations:**
   - The Supabase MCP declines `apply_migration`, `DROP POLICY` and data `DELETE`/`UPDATE`. Don't retry them. This is so on both the Mac and the Windows machine.
@@ -124,6 +124,19 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
         - kế toán, BCH, tổng thư ký, chủ tịch and two club accounts: 42501 `not_allowed`;
         - `anon`: 42501, no execute right.
       - Afterwards (checked separately): still published, 1 valid certificate, no notice left.
+    - `20261214120000_head_records_by_name.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-15 at the user's "ok", having told the other session (it acked).
+      - What it does: adds columns to `head_invites`, makes `expires_at` nullable, adds seven functions and one trigger, and replaces only `signup_code_info`.
+      - Checked first: the live `signup_code_info` matched `20261213160000` by md5, and none of the new objects existed.
+      - The applied run left out two comments inside `save_head_invite`, so that function was created again with the file's text. Afterwards all nine bodies matched the file by md5, each function had one overload, and the grants were as written: `head_signup_match` and `signup_code_info` for `anon`; `find_head_invite` and `phone_key` only for `service_role`.
+      - A `do` block ending in `raise exception 'RESULT …'` then gave:
+        - visitors: `head_not_found` before the record existed, then found it typed without accents and with +84; another name gave `head_not_found`;
+        - visitors get 42501 on `find_head_invite` and `head_records_list`;
+        - the master: added and edited a record, and the replaced paper came back as unused;
+        - the kế toán: a second free record for the same name and phone gave `head_record_exists`;
+        - the chủ tịch reads the list and the copies, but gets `not_allowed` on both saves;
+        - a Trưởng CLB account gets `not_allowed` everywhere and 42501 on the table;
+        - a used record gives `head_already_registered`, and deleting the account's `club_members` row frees it with its papers.
+      - Afterwards: 0 test rows, the 5 records and 10 Trưởng CLB accounts as before.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -611,6 +624,22 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - `Tournament.inCategoryOrder(names)` orders one athlete's categories on the A6 card.
     - `AppState.resultsOf` and the athletes export follow the tournament's order. The member search sorts each tournament's categories by name only.
   - In the tournament form, step 2 groups each kind into runs of one discipline and age group, captioned "Kumite · đến 10 tuổi (10)". Their keys are `category-group:<single|team>:<caption>`: the team part keeps them unique when both kinds have a run of the same name. The first version without it crashed in the real-font render.
+- 2026-12-15: Trưởng CLB accounts by name and phone instead of personal codes (request of 2026-12-14). It was built on 2026-12-14 with a local preview, `presentation/test/preview_head_records.dart` (port 5605). It shipped on 2026-12-15 after the user's "ok" to bring it up to date, apply the migration, deploy `register-coach` v8 and push. Migration `20261214120000_head_records_by_name.sql`.
+  - The user's choices: name and phone are enough, because an account nobody has verified can do nothing and the kế toán compares the papers. Records no longer expire.
+  - Federation side ("Trưởng CLB & CLB", for `club_heads`: masters and the kế toán):
+    - "Hồ sơ Trưởng CLB (n chưa đăng ký)" lists the records. "Thêm hồ sơ Trưởng CLB" (`head-record-dialog`) takes the name, the phone, the four papers (CCCD front and back, application, founding decision, all optional) and a note.
+    - A row (`head-invite:<id>`) reads "Chờ đăng ký" or "Đã đăng ký" with the login. "Sửa" and "Xóa" show only while nobody has signed up with it. "Hiện hồ sơ đã đăng ký" shows the used ones. A free record without a phone is flagged.
+    - The chủ tịch only views (`view_accounts`).
+    - `save_head_invite` refuses a second free record with the same name and phone (`head_record_exists`). A record saved for an existing Trưởng CLB account with that name and phone, which has no record and no copy yet, is linked to it at once.
+  - Sign-up ("Có trong danh sách Trưởng CLB của liên đoàn", `signup-kind:…`):
+    - Step 1 takes the name and phone (`signup-head-name`, `signup-head-phone`) and checks them with `head_signup_match` (`signup-check-head`). It is public, and the match ignores case, accents, spaces and punctuation in the name and reads the phone by its digits, +84 as 0.
+    - Step 2 shows the person found (`signup-checked-head`, "Đổi" `signup-change-head`), then the login and password.
+    - `register-coach` v8 (`head: true`) finds the free record again with `find_head_invite` and names the account as the federation wrote it. Errors: `head_not_found`, `head_already_registered`.
+    - Personal codes sent before still work, now without an end date. "Có mã giải đấu" and the no-code tournament account are unchanged.
+  - The linked record is the account's "Bản liên đoàn lưu": `head_paper_copies()` reads the record, or `club_head_id_cards` for an account without one, and `save_head_paper_copy()` writes to the same place. The app no longer touches the table directly.
+  - Removing an account ("Gỡ", or deleting its login) frees its record with the papers (trigger `club_members_free_head_invite`), so the right person can sign up when someone else took the name and phone.
+  - Texts that spoke of codes now speak of the list. The home button reads "Liên hệ đăng ký Trưởng CLB".
+  - `head_invites_list`, `create_head_invite` and `renew_head_invite` stay for browsers still on the old version; the app no longer calls them.
 
 ## In progress
 - **Start at the first session after Saturday 2026-12-19 16:01 (Asia/Ho_Chi_Minh), without asking again** ("hãy tự động làm việc này khi tôi khởi động VS sau 16h01 thứ 7 tuần này", 2026-12-15; the weekly usage limit resets then): "Tải giấy chứng nhận (bản điện tử)" in member profiles. The user approved this proposal:

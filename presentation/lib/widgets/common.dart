@@ -287,20 +287,28 @@ class _AccessGateState extends State<AccessGate> {
   final _code = TextEditingController();
   final _unit = TextEditingController();
 
+  /// What kind of account a sign-up makes.
+  _SignupKind _kind = _SignupKind.head;
+
   /// Sign-up without a code: a tournament-only account for a unit outside the federation.
-  bool _noCode = false;
+  bool get _noCode => _kind == _SignupKind.guest;
   String? _tournamentId;
   bool _busy = false;
   String? _error;
 
-  /// Sign-up with a code asks for the code first (user review, suggestion 13): the rest of the
-  /// form shows once the code is checked, with what the federation typed for it filled in.
+  /// A Trưởng CLB first types name and phone, a tournament account its code (user review,
+  /// suggestion 13, and the request of 2026-12-14): the rest of the form shows once the federation's
+  /// list or the code says yes.
   SignupCode? _checked;
 
   /// The values the last check filled in, replaced by the next check unless the person changed them.
   String _filledName = '', _filledPhone = '', _filledUsername = '';
 
-  bool get _codeStep => _register && !_noCode && _checked == null;
+  /// Step 1: name and phone (Trưởng CLB) or the code, not checked yet.
+  bool get _checkStep => _register && !_noCode && _checked == null;
+
+  /// A Trưởng CLB found in the federation's list by name and phone.
+  bool get _headByName => _kind == _SignupKind.head;
 
   @override
   void dispose() {
@@ -310,11 +318,20 @@ class _AccessGateState extends State<AccessGate> {
     super.dispose();
   }
 
-  /// Checks the code, then shows the rest of the form with the invite's name and phone in it.
-  Future<void> _checkCode() async {
+  /// Checks name and phone against the federation's list (Trưởng CLB), or the code, then shows the
+  /// rest of the form; a login is suggested from the name.
+  Future<void> _check() async {
     final code = _code.text.trim();
-    if (code.length < 6) {
-      setState(() => _error = 'Vui lòng nhập mã Trưởng CLB hoặc mã giải đấu do liên đoàn cấp.');
+    final name = _name.text.trim();
+    String? problem;
+    if (_headByName) {
+      if (name.length < 2) problem = 'Vui lòng nhập họ và tên Trưởng CLB.';
+      if (phoneNumbers(_phone.text).isEmpty) problem ??= 'Vui lòng nhập số điện thoại (8–12 chữ số).';
+    } else if (code.length < 6) {
+      problem = 'Vui lòng nhập mã giải đấu do liên đoàn cấp.';
+    }
+    if (problem != null) {
+      setState(() => _error = problem);
       return;
     }
     setState(() {
@@ -322,7 +339,8 @@ class _AccessGateState extends State<AccessGate> {
       _error = null;
     });
     try {
-      final info = await AppScope.read(context).signupCodeInfo(code);
+      final state = AppScope.read(context);
+      final info = _headByName ? await state.headSignupMatch(name, _phone.text) : await state.signupCodeInfo(code);
       if (!mounted) return;
       void fill(TextEditingController c, String? value, String previous, void Function(String) remember) {
         final v = value?.trim() ?? '';
@@ -334,9 +352,12 @@ class _AccessGateState extends State<AccessGate> {
       setState(() {
         _checked = info;
         if (info.head) {
-          fill(_name, info.fullName, _filledName, (v) => _filledName = v);
-          fill(_phone, info.phone, _filledPhone, (v) => _filledPhone = v);
-          fill(_username, usernameFrom(info.fullName ?? ''), _filledUsername, (v) => _filledUsername = v);
+          // found by name and phone: both stay as typed (the server takes the federation's spelling)
+          if (!_headByName) {
+            fill(_name, info.fullName, _filledName, (v) => _filledName = v);
+            fill(_phone, info.phone, _filledPhone, (v) => _filledPhone = v);
+          }
+          fill(_username, usernameFrom(info.fullName ?? name), _filledUsername, (v) => _filledUsername = v);
         }
       });
     } catch (e) {
@@ -347,7 +368,7 @@ class _AccessGateState extends State<AccessGate> {
   }
 
   Future<void> _submit() async {
-    if (_codeStep) return _checkCode();
+    if (_checkStep) return _check();
     final email = _email.text.trim(), password = _password.text;
     final username = _username.text.trim().toLowerCase();
     String? problem;
@@ -368,8 +389,8 @@ class _AccessGateState extends State<AccessGate> {
         if (_tournamentId == null) problem ??= 'Vui lòng chọn giải đấu đang mở đăng ký.';
         final unit = _unit.text.trim();
         if (unit.length < 2 || unit.length > 120) problem ??= 'Vui lòng nhập tên đơn vị (2–120 ký tự).';
-      } else if (_code.text.trim().length < 6) {
-        problem ??= 'Vui lòng nhập mã Trưởng CLB hoặc mã giải đấu do liên đoàn cấp.';
+      } else if (!_headByName && _code.text.trim().length < 6) {
+        problem ??= 'Vui lòng nhập mã giải đấu do liên đoàn cấp.';
       }
     }
     if (problem != null) {
@@ -390,7 +411,8 @@ class _AccessGateState extends State<AccessGate> {
           password: password,
           fullName: _name.text,
           phone: _phone.text,
-          clubCode: _noCode ? null : _code.text,
+          headByName: _headByName,
+          clubCode: _kind == _SignupKind.code ? _code.text : null,
           tournamentId: _noCode ? _tournamentId : null,
           unitName: _noCode ? _unit.text : null,
         );
@@ -449,7 +471,9 @@ class _AccessGateState extends State<AccessGate> {
                 widget.staffOnly
                     ? 'Đăng nhập liên đoàn'
                     : (_register
-                        ? (_noCode || _checked?.head == false ? 'Đăng ký tài khoản giải đấu' : 'Đăng ký tài khoản câu lạc bộ')
+                        ? (_noCode || (_kind == _SignupKind.code && _checked?.head != true)
+                            ? 'Đăng ký tài khoản giải đấu'
+                            : 'Đăng ký tài khoản Trưởng CLB')
                         : 'Đăng nhập để tiếp tục'),
                 style: AppTextStyle.h3.copyWith(fontSize: 17),
               ),
@@ -465,11 +489,13 @@ class _AccessGateState extends State<AccessGate> {
           const SizedBox(height: 8),
           Text(
             _register
-                ? (_noCode
-                    ? 'Đơn vị ngoài liên đoàn tạo tài khoản giải đấu không cần mã: chỉ dùng để đăng ký thi đấu cho giải đã chọn. '
-                        'Thông tin tài khoản tự xóa 7 ngày sau khi giải kết thúc; mã QR của thẻ đã xác nhận vẫn được giữ.'
-                    : 'Trưởng CLB dùng mã cá nhân do liên đoàn cấp (dùng 1 lần) để tạo tài khoản, rồi điền hồ sơ và thêm '
-                        'câu lạc bộ; tài khoản HLV và trợ giảng do Trưởng CLB tạo. Mã giải đấu chỉ dùng để đăng ký thi đấu.')
+                ? switch (_kind) {
+                    _SignupKind.head => 'Liên đoàn lập sẵn danh sách Trưởng CLB. Bạn nhập đúng họ tên và số điện thoại đã báo cho '
+                        'liên đoàn để tạo tài khoản, rồi điền hồ sơ và thêm câu lạc bộ. Tài khoản HLV và trợ giảng do Trưởng CLB tạo.',
+                    _SignupKind.code => 'Mã giải đấu do liên đoàn cấp cho câu lạc bộ, chỉ dùng để đăng ký thi đấu.',
+                    _SignupKind.guest => 'Đơn vị ngoài liên đoàn tạo tài khoản giải đấu không cần mã: chỉ dùng để đăng ký thi đấu cho '
+                        'giải đã chọn. Thông tin tài khoản tự xóa 7 ngày sau khi giải kết thúc; mã QR của thẻ đã xác nhận vẫn được giữ.',
+                  }
                 : widget.message,
             style: AppTextStyle.body.copyWith(color: UIColor.textMuted),
           ),
@@ -484,28 +510,59 @@ class _AccessGateState extends State<AccessGate> {
           const SizedBox(height: 14),
           if (_register) ...[
             _AccountKindSwitch(
-              noCode: _noCode,
+              kind: _kind,
               onChanged: (v) => setState(() {
-                _noCode = v;
+                if (v != _kind) _checked = null;
+                _kind = v;
                 _error = null;
               }),
             ),
             const SizedBox(height: 12),
-            if (_codeStep) ...[
+            if (_checkStep && _headByName) ...[
               Text(
-                'Bước 1/2: nhập mã liên đoàn gửi cho bạn rồi bấm "Kiểm tra mã". '
-                'Với mã Trưởng CLB, họ tên và số điện thoại liên đoàn đã ghi sẽ tự điền.',
+                'Bước 1/2: nhập họ tên và số điện thoại đúng như đã báo cho liên đoàn, rồi bấm "Kiểm tra". Không cần mã.',
                 style: AppTextStyle.muted,
               ),
               const SizedBox(height: 10),
               AppTextField(
+                key: const ValueKey('signup-head-name'),
+                label: 'Họ và tên Trưởng CLB *',
+                controller: _name,
+                maxLength: 120,
+                autofillHints: const [AutofillHints.name],
+              ),
+              const SizedBox(height: 12),
+              AppTextField(
+                key: const ValueKey('signup-head-phone'),
+                label: 'Số điện thoại *',
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                maxLength: 30,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                onSubmitted: (_) => _check(),
+              ),
+            ] else if (_checkStep) ...[
+              Text('Bước 1/2: nhập mã giải đấu liên đoàn cấp cho câu lạc bộ, rồi bấm "Kiểm tra mã".', style: AppTextStyle.muted),
+              const SizedBox(height: 10),
+              AppTextField(
                 key: const ValueKey('signup-code'),
-                label: 'Mã Trưởng CLB / mã giải đấu *',
-                hint: 'ví dụ: TRAB12CD34',
+                label: 'Mã giải đấu *',
                 controller: _code,
                 maxLength: 64,
-                onSubmitted: (_) => _checkCode(),
+                onSubmitted: (_) => _check(),
               ),
+            ] else if (_headByName) ...[
+              _CheckedHead(
+                info: _checked!,
+                phone: _phone.text.trim(),
+                onChange: _busy
+                    ? null
+                    : () => setState(() {
+                          _checked = null;
+                          _error = null;
+                        }),
+              ),
+              const SizedBox(height: 12),
             ] else ...[
               if (!_noCode) ...[
                 _CheckedCode(
@@ -544,7 +601,7 @@ class _AccessGateState extends State<AccessGate> {
               const SizedBox(height: 12),
             ],
           ],
-          if (!_codeStep) ...[
+          if (!_checkStep) ...[
             if (_register) ...[
               AppTextField(
                 label: 'Tên tài khoản * (dùng để đăng nhập)',
@@ -602,9 +659,9 @@ class _AccessGateState extends State<AccessGate> {
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             AppButton(
-              key: _codeStep ? const ValueKey('signup-check-code') : null,
-              label: _codeStep ? 'Kiểm tra mã' : (_register ? 'Tạo tài khoản' : 'Đăng nhập'),
-              icon: _codeStep
+              key: _checkStep ? ValueKey(_headByName ? 'signup-check-head' : 'signup-check-code') : null,
+              label: _checkStep ? (_headByName ? 'Kiểm tra' : 'Kiểm tra mã') : (_register ? 'Tạo tài khoản' : 'Đăng nhập'),
+              icon: _checkStep
                   ? Icons.arrow_forward_rounded
                   : (_register ? Icons.person_add_alt_1_outlined : Icons.login_rounded),
               loading: _busy,
@@ -622,29 +679,85 @@ class _AccessGateState extends State<AccessGate> {
   }
 }
 
-/// "Có mã" (club / tournament code) or "Không cần mã" (tournament-only guest unit).
+/// The kinds of account a sign-up makes.
+enum _SignupKind {
+  /// A Trưởng CLB in the federation's list, found by name and phone.
+  head,
+
+  /// A club's tournament code (a personal Trưởng CLB code sent before works here too).
+  code,
+
+  /// A tournament-only guest unit, without a code.
+  guest,
+}
+
+/// "Trưởng CLB", "Mã giải đấu" or "Không cần mã" (tournament-only guest unit).
 class _AccountKindSwitch extends StatelessWidget {
-  final bool noCode;
-  final ValueChanged<bool> onChanged;
-  const _AccountKindSwitch({required this.noCode, required this.onChanged});
+  final _SignupKind kind;
+  final ValueChanged<_SignupKind> onChanged;
+  const _AccountKindSwitch({required this.kind, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
-    Widget choice(bool value, String label) => ChoiceChip(
+    Widget choice(_SignupKind value, String label) => ChoiceChip(
+          key: ValueKey('signup-kind:${value.name}'),
           label: Text(label),
-          selected: noCode == value,
+          selected: kind == value,
           onSelected: (_) => onChanged(value),
-          labelStyle: AppTextStyle.label.copyWith(color: noCode == value ? UIColor.white : UIColor.ink),
+          labelStyle: AppTextStyle.label.copyWith(color: kind == value ? UIColor.white : UIColor.ink),
           selectedColor: UIColor.red,
           backgroundColor: UIColor.white,
           side: const BorderSide(color: UIColor.fieldLine),
           showCheckmark: false,
         );
     return Wrap(spacing: 8, runSpacing: 8, children: [
-      choice(false, 'Có mã Trưởng CLB / mã giải'),
-      choice(true, 'Tài khoản giải đấu (không cần mã)'),
+      choice(_SignupKind.head, 'Trưởng CLB'),
+      choice(_SignupKind.code, 'Có mã giải đấu'),
+      choice(_SignupKind.guest, 'Tài khoản giải đấu (không cần mã)'),
     ]);
   }
+}
+
+/// A Trưởng CLB found in the federation's list: the name as the federation wrote it, the phone, and
+/// "Sửa" to go back to step 1.
+class _CheckedHead extends StatelessWidget {
+  final SignupCode info;
+  final String phone;
+  final VoidCallback? onChange;
+  const _CheckedHead({required this.info, required this.phone, required this.onChange});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('signup-checked-head'),
+        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+        decoration: BoxDecoration(
+          color: UIColor.successSoft,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: UIColor.success.withValues(alpha: 0.35)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(Icons.verified_outlined, size: 18, color: UIColor.success),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Có trong danh sách Trưởng CLB của liên đoàn', style: AppTextStyle.label.copyWith(color: UIColor.success)),
+              const SizedBox(height: 2),
+              Text(info.fullName ?? '—', style: AppTextStyle.bodyStrong),
+              Text('Số điện thoại: $phone', style: AppTextStyle.body),
+              const SizedBox(height: 4),
+              Text('Bước 2/2: đặt tên tài khoản và mật khẩu để đăng nhập.', style: AppTextStyle.muted),
+            ]),
+          ),
+          TextButton(
+            key: const ValueKey('signup-change-head'),
+            onPressed: onChange,
+            child: Text('Sửa', style: AppTextStyle.label.copyWith(color: UIColor.redText)),
+          ),
+        ]),
+      );
 }
 
 /// The checked sign-up code: whom it was issued to (or the club whose tournament code it is),

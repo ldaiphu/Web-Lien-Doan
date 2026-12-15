@@ -934,7 +934,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// Creates the club account, then signs in with it. Returns the club (unit) name.
-  /// The account signs in with [username]; [email] is only a contact address. Without a
+  /// The account signs in with [username]; [email] is only a contact address. [headByName]: a
+  /// Trưởng CLB found in the federation's list by [fullName] and [phone]. Without that or a
   /// [clubCode], [tournamentId] and [unitName] create a tournament-only guest unit.
   Future<String> registerCoach({
     required String username,
@@ -942,6 +943,7 @@ class AppState extends ChangeNotifier {
     required String password,
     required String fullName,
     String? phone,
+    bool headByName = false,
     String? clubCode,
     MemberPosition? position,
     String? tournamentId,
@@ -953,6 +955,7 @@ class AppState extends ChangeNotifier {
       password: password,
       fullName: fullName,
       phone: phone,
+      headByName: headByName,
       clubCode: clubCode,
       position: position,
       tournamentId: tournamentId,
@@ -964,6 +967,9 @@ class AppState extends ChangeNotifier {
 
   /// What a sign-up code opens, checked before the sign-up form asks for the rest.
   Future<SignupCode> signupCodeInfo(String code) => repo.signupCodeInfo(code);
+
+  /// Step 1 of a Trưởng CLB sign-up: the federation's list has this name and phone.
+  Future<SignupCode> headSignupMatch(String fullName, String phone) => repo.headSignupMatch(fullName, phone);
 
   Future<void> signOut() async {
     await repo.signOut();
@@ -1676,28 +1682,36 @@ class AppState extends ChangeNotifier {
     final trimmed = note?.trim();
     note = trimmed == null || trimmed.isEmpty ? null : trimmed;
     final uploaded = <String>[];
+    final List<String> unused;
     try {
       for (final MapEntry(key: kind, value: file) in add.entries) {
         final path = await repo.uploadHeadPaperCopyFile(userId, file);
         uploaded.add(path);
         files[kind] = path;
       }
-      await repo.saveHeadPaperCopy(HeadPaperCopy(userId: userId, files: files, note: note));
+      // the server says which files the copy no longer uses (it may be kept on a Trưởng CLB record)
+      unused = await repo.saveHeadPaperCopy(HeadPaperCopy(userId: userId, files: files, note: note));
     } catch (_) {
       if (uploaded.isNotEmpty) await repo.removeDocumentFiles(uploaded).catchError((_) {});
       rethrow;
     }
-    final unused = [for (final p in headPaperCopies[userId]?.files.values ?? const <String>[]) if (!files.containsValue(p)) p];
     if (unused.isNotEmpty) await repo.removeDocumentFiles(unused).catchError((_) {});
+    await _reloadHeadPapers(userId, files, note);
+    await loadImageUrls(files.values);
+    notifyListeners();
+  }
+
+  /// The copies (and the records, which hold the linked ones) again after a save.
+  Future<void> _reloadHeadPapers(String userId, Map<ProfileFile, String> files, String? note) async {
     try {
       headPaperCopies = {for (final c in await repo.headPaperCopies()) c.userId: c};
     } catch (_) {
       // saved; the list catches up at the next refresh
-      final copy = HeadPaperCopy(userId: userId, files: files, note: note, updatedAt: clock());
-      headPaperCopies = {...headPaperCopies, userId: copy}..removeWhere((_, c) => c.isEmpty);
+      final old = headPaperCopies[userId];
+      final copy = HeadPaperCopy(userId: userId, files: files, note: note, updatedAt: clock(), recordId: old?.recordId);
+      headPaperCopies = {...headPaperCopies, userId: copy}..removeWhere((_, c) => c.isEmpty && c.recordId == null);
     }
-    await loadImageUrls(files.values);
-    notifyListeners();
+    if (canViewHeadInvites) headInvites = await repo.headInvites().catchError((_) => headInvites);
   }
 
   /// The person behind [userId] in the staff's list (null: not a club account).
@@ -1709,24 +1723,51 @@ class AppState extends ChangeNotifier {
           if (p.account.clubId == clubId && !p.isHead) p,
       ];
 
-  // ------------------------------------------------------------ personal Trưởng CLB codes
+  // ------------------------------------------------------------ the federation's Trưởng CLB records
 
-  /// Issues a code for the Trưởng CLB [fullName]; returns it to be sent to the person.
-  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) async {
-    final invite = await repo.createHeadInvite(fullName, phone: phone, days: days);
-    headInvites = await repo.headInvites();
+  /// Adds a Trưởng CLB record ([existing] null) or changes a free one: name, phone, the stored
+  /// papers still wanted ([keep]), the new ones ([add], uploaded first) and the [note]. Files no
+  /// longer used are deleted. Returns the login of the account the record was linked to at once
+  /// (a Trưởng CLB who already had an account with this name and phone), or null.
+  Future<String?> saveHeadInvite({
+    HeadInvite? existing,
+    required String fullName,
+    required String phone,
+    Map<ProfileFile, String> keep = const {},
+    Map<ProfileFile, PickedFile> add = const {},
+    String? note,
+  }) async {
+    final files = {...keep};
+    final uploaded = <String>[];
+    final HeadInviteSaved saved;
+    try {
+      for (final MapEntry(key: kind, value: file) in add.entries) {
+        final path = await repo.uploadHeadInviteFile(file);
+        uploaded.add(path);
+        files[kind] = path;
+      }
+      saved = await repo.saveHeadInvite(id: existing?.id, fullName: fullName, phone: phone, files: files, note: note);
+    } catch (_) {
+      if (uploaded.isNotEmpty) await repo.removeDocumentFiles(uploaded).catchError((_) {});
+      rethrow;
+    }
+    if (saved.unused.isNotEmpty) await repo.removeDocumentFiles(saved.unused).catchError((_) {});
+    headInvites = await repo.headInvites().catchError((_) => headInvites);
+    if (saved.linkedEmail != null && canViewClubPeople) {
+      headPaperCopies = {for (final c in await repo.headPaperCopies().catchError((_) => <HeadPaperCopy>[])) c.userId: c};
+    }
+    await loadImageUrls(files.values);
     notifyListeners();
-    return invite;
+    return saved.linkedEmail == null ? null : loginName(saved.linkedEmail!);
   }
 
-  Future<void> renewHeadInvite(String id, {int days = 30}) async {
-    await repo.renewHeadInvite(id, days: days);
-    headInvites = await repo.headInvites();
-    notifyListeners();
-  }
-
+  /// Removes a free record and its papers (a linked one is the account's "Bản liên đoàn lưu").
   Future<void> deleteHeadInvite(String id) async {
+    final record = headInvites.where((i) => i.id == id).firstOrNull;
     await repo.deleteHeadInvite(id);
+    if (record != null && !record.used && record.files.isNotEmpty) {
+      await repo.removeDocumentFiles([...record.files.values]).catchError((_) {});
+    }
     headInvites = [for (final i in headInvites) if (i.id != id) i];
     notifyListeners();
   }

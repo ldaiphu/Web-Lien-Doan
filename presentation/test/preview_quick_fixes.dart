@@ -22,7 +22,7 @@ Future<void> main() async {
   final repo = FakeRepository();
   repo.addClubHead('truong.clb', 'c1', 'Lê Văn Trưởng');
   repo.vips['u-${loginToEmail('truong.clb')}'] = DateTime.now().add(const Duration(days: 30));
-  repo.headInviteList.add(HeadInvite(id: 'i-demo', fullName: 'Trần Thị Mẫu', code: 'TRDEMO26', expiresAt: DateTime(2099)));
+  repo.headInviteList.add(HeadInvite(id: 'i-demo', fullName: 'Trần Thị Mẫu', code: 'TRDEMO26'));
   // a made-up Zalo number (retired prefix), so "Nhắn Zalo admin" shows in "Quên mật khẩu"
   repo.federation = FederationInfo(
     address: repo.federation.address,

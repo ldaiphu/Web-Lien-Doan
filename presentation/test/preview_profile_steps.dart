@@ -21,10 +21,9 @@ Future<void> main() async {
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
   final repo = FakeRepository()..requireProfiles = true;
-  final until = DateTime.now().add(const Duration(days: 30));
   repo.headInviteList
-    ..add(HeadInvite(id: 'i1', fullName: 'Trần Thị Mẫu', phone: '0123 456 789', code: 'TRDEMO26', expiresAt: until))
-    ..add(HeadInvite(id: 'i2', fullName: 'Nguyễn Văn Tạm', phone: '0123 456 788', code: 'TRDEMO27', expiresAt: until));
+    ..add(HeadInvite(id: 'i1', fullName: 'Trần Thị Mẫu', phone: '0123 456 789', code: 'TRDEMO26'))
+    ..add(HeadInvite(id: 'i2', fullName: 'Nguyễn Văn Tạm', phone: '0123 456 788', code: 'TRDEMO27'));
   await repo.registerCoach(
       username: 'truong.moi', password: FakeRepository.password, fullName: 'Trần Thị Mẫu', phone: '0123 456 789', clubCode: 'TRDEMO26');
   await repo.registerCoach(

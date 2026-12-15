@@ -1,15 +1,18 @@
-// Public sign-up for club accounts (codes are issued by the federation in "Quản trị viên"):
-// - A personal Trưởng CLB code (head_invites, request of 2026-12-12) makes one Trưởng CLB account
-//   with no club yet: it fills its profile, waits for the federation's verification, then adds
-//   its clubs. HLV and trợ giảng accounts are created by the Trưởng CLB (Edge Function club-staff).
+// Public sign-up for club accounts:
+// - A Trưởng CLB signs up with the name and phone the federation typed in its list of Trưởng CLB
+//   (head_invites, request of 2026-12-14: `head: true`, no code). A personal code sent before
+//   (request of 2026-12-12) still works, with no end date now. Either way the account is a Trưởng
+//   CLB with no club yet: it fills its profile, waits for the federation's verification, then adds
+//   its clubs. The record becomes the account's "Bản liên đoàn lưu". HLV and trợ giảng accounts
+//   are created by the Trưởng CLB (Edge Function club-staff).
 // - Club codes no longer make accounts (club_code_retired).
 // - The tournament-only code allows accounts that only use the "Giải đấu" page.
 // - Without a code, a unit signs up for one tournament that is open for registration: it gets
 //   a guest unit of its own (not listed in the club directory). Tournament-only accounts are
 //   bound to their tournament and removed 7 days after it ends.
 // The account signs in with a username (stored as <username>@USERNAME_DOMAIN, never emailed);
-// the email, when given, is only kept for contact. No confirmation email is needed: the code
-// (or, for a guest unit, the open tournament) is the proof of membership.
+// the email, when given, is only kept for contact. No confirmation email is needed: the record
+// or code (or, for a guest unit, the open tournament) is the proof of membership.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -44,6 +47,8 @@ Deno.serve(async (req) => {
   const code = String(body.club_code ?? "").trim();
   const tournamentId = String(body.tournament_id ?? "").trim();
   const unitName = String(body.unit_name ?? "").trim().replace(/\s+/g, " ");
+  // A Trưởng CLB found in the federation's list by name and phone.
+  const byName = body.head === true;
 
   // Older clients send only an email: it stays the login.
   if (username && !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) return reply(400, { error: "invalid_username" });
@@ -55,9 +60,9 @@ Deno.serve(async (req) => {
   // Every account leaves a phone number (brief "điều chỉnh lần 5"): 8–12 digits, as the app checks.
   const phoneDigits = phone.replace(/\D/g, "").length;
   if (phone.length > 30 || phoneDigits < 8 || phoneDigits > 12) return reply(400, { error: "invalid_phone" });
-  if (code && code.length < 6) return reply(400, { error: "invalid_code" });
-  if (tournamentId && !UUID.test(tournamentId)) return reply(400, { error: "invalid_tournament" });
-  if (!code && !tournamentId) return reply(400, { error: "invalid_code" });
+  if (!byName && code && code.length < 6) return reply(400, { error: "invalid_code" });
+  if (!byName && tournamentId && !UUID.test(tournamentId)) return reply(400, { error: "invalid_tournament" });
+  if (!byName && !code && !tournamentId) return reply(400, { error: "invalid_code" });
 
   const svc = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -66,7 +71,7 @@ Deno.serve(async (req) => {
   const now = new Date().toISOString();
   // The tournament a tournament-only account is bound to: open for registration right now.
   let tournament: { id: string; name: string } | null = null;
-  if (tournamentId) {
+  if (tournamentId && !byName) {
     const { data: t } = await svc
       .from("tournaments").select("id, name, registration_opens_at, registration_deadline")
       .eq("id", tournamentId).maybeSingle();
@@ -80,11 +85,24 @@ Deno.serve(async (req) => {
   let club: { id: string; name: string } | null = null;
   let scope = "tournament";
   let guest = false;
-  // A personal Trưởng CLB code: the account has no club until the federation verifies one.
-  let invite: { id: string } | null = null;
-  if (code) {
+  // A Trưởng CLB record (by name and phone, or by a code sent before): the account has no club
+  // until the federation verifies one.
+  let invite: { id: string; full_name: string } | null = null;
+  if (byName) {
+    const { data: id, error: findError } = await svc.rpc("find_head_invite", { p_name: fullName, p_phone: phone });
+    if (findError) return reply(400, { error: "create_failed" });
+    if (!id) {
+      // the same messages as step 1 of the form (head_signup_match)
+      const { error: matchError } = await svc.rpc("head_signup_match", { p_name: fullName, p_phone: phone });
+      return reply(400, { error: matchError?.message === "head_already_registered" ? "head_already_registered" : "head_not_found" });
+    }
+    const { data: record } = await svc.from("head_invites").select("id, full_name").eq("id", id).maybeSingle();
+    if (!record) return reply(400, { error: "head_not_found" });
+    invite = record;
+    scope = "full";
+  } else if (code) {
     const { data: headInvite } = await svc
-      .from("head_invites").select("id").eq("code", code.toUpperCase()).is("used_at", null).gt("expires_at", now).maybeSingle();
+      .from("head_invites").select("id, full_name").eq("code", code.toUpperCase()).is("used_by", null).maybeSingle();
     if (headInvite) {
       invite = headInvite;
       scope = "full";
@@ -117,24 +135,26 @@ Deno.serve(async (req) => {
   const { data: existing } = await svc.rpc("auth_user_id_by_email", { p_email: login });
   if (existing) return reply(409, { error: username ? "username_taken" : "email_exists" });
 
+  // Found by name and phone: the name as the federation wrote it (the match ignores accents).
+  const accountName = byName && invite ? invite.full_name : fullName;
   const { data: created, error } = await svc.auth.admin.createUser({
     email: login,
     password,
     email_confirm: true,
-    user_metadata: { full_name: fullName, role: "coach" },
+    user_metadata: { full_name: accountName, role: "coach" },
   });
   if (error || !created.user) {
     return reply(400, { error: error?.code === "weak_password" ? "weak_password" : "create_failed" });
   }
 
   if (invite) {
-    // One account per code, even when two people send it at the same moment.
+    // One account per record, even when two people send it at the same moment.
     const { data: claimed } = await svc
       .from("head_invites").update({ used_by: created.user.id, used_at: new Date().toISOString() })
-      .eq("id", invite.id).is("used_at", null).select("id");
+      .eq("id", invite.id).is("used_by", null).select("id");
     if (!claimed?.length) {
       await svc.auth.admin.deleteUser(created.user.id);
-      return reply(400, { error: "invalid_code" });
+      return reply(400, { error: byName ? "head_already_registered" : "invalid_code" });
     }
   }
 
@@ -158,7 +178,7 @@ Deno.serve(async (req) => {
   const { error: linkError } = await svc.from("club_members").insert({
     user_id: created.user.id,
     club_id: club?.id ?? null,
-    full_name: fullName,
+    full_name: accountName,
     phone: phone || null,
     contact_email: email || null,
     scope,
@@ -166,9 +186,9 @@ Deno.serve(async (req) => {
     tournament_id: scope === "tournament" ? tournament?.id ?? null : null,
   });
   if (linkError) {
-    // deleting the account frees the code again (head_invites.used_by is set null)
+    // deleting the account frees the record again (head_invites.used_by is set null)
     await svc.auth.admin.deleteUser(created.user.id);
-    if (invite) await svc.from("head_invites").update({ used_at: null }).eq("id", invite.id);
+    if (invite) await svc.from("head_invites").update({ used_at: null }).eq("id", invite.id).is("used_by", null);
     if (guest) await svc.from("clubs").delete().eq("id", club!.id);
     return reply(400, { error: "create_failed" });
   }

@@ -2,8 +2,9 @@ import 'package:data/src/belts.dart';
 import 'package:data/src/federation_models.dart';
 
 // Club accounts and their own profiles (request of 2026-12-12 for "CLB & tài khoản"):
-// - the federation adds a Trưởng CLB by name and gives that person a personal code;
-// - with it the person creates the account, then fills a profile like the board's, with the
+// - the federation adds a Trưởng CLB with name and phone, and the papers it has (since
+//   2026-12-14; before, it gave that person a personal code);
+// - with the same name and phone the person creates the account, then fills a profile like the board's, with the
 //   CCCD, the application and the founding decision; once the federation verifies it, the
 //   Trưởng CLB adds the clubs (each founding decision is checked);
 // - a Trưởng CLB creates one HLV and one trợ giảng account per club, who fill the same profile
@@ -215,16 +216,23 @@ class ProfileDraft {
   bool newerThan(AccountProfile? sent) => sent?.updatedAt == null || updatedAt.isAfter(sent!.updatedAt!);
 }
 
-/// A personal Trưởng CLB code: the federation types the person's name, the code makes one account.
+/// A Trưởng CLB record (request of 2026-12-14): the federation types the person's name and phone,
+/// with the papers it has. Typing the same name and phone at sign-up makes one Trưởng CLB account,
+/// and the record then is that account's "Bản liên đoàn lưu". Records made before carry a personal
+/// code ([code]), which still works; newer ones have one too, never shown.
 class HeadInvite {
   final String id;
   final String fullName;
   final String? phone;
   final String code;
-  final DateTime expiresAt;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
 
-  /// The account made with the code.
+  /// CCCD front and back, the application and the founding decision, under `head-records/`.
+  final Map<ProfileFile, String> files;
+  final String? note;
+
+  /// The account linked to the record (made with it, or found with its name and phone).
   final String? usedBy;
   final DateTime? usedAt;
   final String? usedEmail;
@@ -233,9 +241,11 @@ class HeadInvite {
     required this.id,
     required this.fullName,
     this.phone,
-    required this.code,
-    required this.expiresAt,
+    this.code = '',
     this.createdAt,
+    this.updatedAt,
+    this.files = const {},
+    this.note,
     this.usedBy,
     this.usedAt,
     this.usedEmail,
@@ -246,15 +256,80 @@ class HeadInvite {
         fullName: j['full_name'] as String? ?? '',
         phone: _blank(j['phone']),
         code: j['code'] as String? ?? '',
-        expiresAt: _date(j['expires_at']) ?? DateTime(2000),
         createdAt: _date(j['created_at']),
+        updatedAt: _date(j['updated_at']),
+        files: {
+          for (final f in ProfileFile.values) f: ?_blank(j[f.column]),
+        },
+        note: _blank(j['note']),
         usedBy: j['used_by'] as String?,
         usedAt: _date(j['used_at']),
         usedEmail: j['used_email'] as String?,
       );
 
-  bool get used => usedAt != null;
-  bool expiredAt(DateTime now) => !used && !expiresAt.isAfter(now);
+  /// Linked to an account: name and phone no longer change here.
+  bool get used => usedBy != null;
+
+  /// A free record without a usable phone cannot be found at sign-up.
+  bool get missingPhone => phoneKey(phone ?? '').length < 8;
+
+  /// Whether [name] and [phone] typed at sign-up find this record (like SQL find_head_invite).
+  bool matches(String name, String phone) {
+    final n = nameKey(name), p = phoneKey(phone);
+    return n.length >= 2 && p.length >= 8 && p.length <= 12 && n == nameKey(fullName) && p == phoneKey(this.phone ?? '');
+  }
+
+  HeadInvite copyWith({
+    String? fullName,
+    String? phone,
+    Map<ProfileFile, String>? files,
+    String? note,
+    DateTime? updatedAt,
+    String? usedBy,
+    DateTime? usedAt,
+    String? usedEmail,
+    bool free = false,
+  }) =>
+      HeadInvite(
+        id: id,
+        fullName: fullName ?? this.fullName,
+        phone: phone ?? this.phone,
+        code: code,
+        createdAt: createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        files: files ?? this.files,
+        note: note ?? this.note,
+        usedBy: free ? null : usedBy ?? this.usedBy,
+        usedAt: free ? null : usedAt ?? this.usedAt,
+        usedEmail: free ? null : usedEmail ?? this.usedEmail,
+      );
+}
+
+/// What saving a [HeadInvite] gave back: its id, the files it no longer uses, and the login of
+/// the Trưởng CLB account it was linked to at once (that account already had this name and phone).
+typedef HeadInviteSaved = ({String id, List<String> unused, String? linkedEmail});
+
+const _accents = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
+const _plain = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
+
+/// A name as SQL name_key reads it: lower case, without accents, letters and digits only.
+String nameKey(String name) {
+  final buf = StringBuffer();
+  // names typed with combining marks (not NFC) lose the marks, not the letters
+  for (final ch in name.toLowerCase().replaceAll(RegExp('[̀-ͯ]'), '').split('')) {
+    final i = _accents.indexOf(ch);
+    buf.write(i >= 0 ? _plain[i] : ch);
+  }
+  return buf.toString().replaceAll(RegExp('[^a-z0-9]'), '');
+}
+
+/// A phone number as SQL phone_key reads it: its digits, +84 / 84 read as a leading 0, and a
+/// missing leading 0 added to a 9-digit number.
+String phoneKey(String phone) {
+  final d = phone.replaceAll(RegExp(r'\D'), '');
+  if (RegExp(r'^84[1-9]\d{8}$').hasMatch(d)) return '0${d.substring(2)}';
+  if (RegExp(r'^[1-9]\d{8}$').hasMatch(d)) return '0$d';
+  return d;
 }
 
 /// What a sign-up code opens, checked before the sign-up form asks for anything else
@@ -347,7 +422,11 @@ class HeadPaperCopy {
   final String? note;
   final DateTime? updatedAt;
 
-  const HeadPaperCopy({required this.userId, this.files = const {}, this.note, this.updatedAt});
+  /// The federation's Trưởng CLB record linked to the account, which holds this copy (null: the
+  /// copy is the account's own row in club_head_id_cards).
+  final String? recordId;
+
+  const HeadPaperCopy({required this.userId, this.files = const {}, this.note, this.updatedAt, this.recordId});
 
   factory HeadPaperCopy.fromJson(Map<String, dynamic> j) => HeadPaperCopy(
         userId: j['user_id'] as String,
@@ -356,9 +435,10 @@ class HeadPaperCopy {
         },
         note: _blank(j['note']),
         updatedAt: _date(j['updated_at']),
+        recordId: j['record_id'] as String?,
       );
 
-  /// The row written to club_head_id_cards; a trigger stamps who changed it and when.
+  /// The copy with the columns of club_head_id_cards (a Trưởng CLB record has the same ones).
   Map<String, dynamic> toJson() => {
         'user_id': userId,
         for (final f in ProfileFile.values) f.column: files[f],

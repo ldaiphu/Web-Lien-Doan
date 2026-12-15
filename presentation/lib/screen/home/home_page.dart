@@ -235,7 +235,7 @@ class _FederationTitle extends StatelessWidget {
   }
 }
 
-/// Floating "Liên hệ nhận mã HLV" button: fanpage, Zalo and phone of the federation.
+/// Floating "Liên hệ đăng ký Trưởng CLB" button: fanpage, Zalo and phone of the federation.
 class ContactFederationButton extends StatelessWidget {
   const ContactFederationButton({super.key});
 
@@ -255,7 +255,7 @@ class ContactFederationButton extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.support_agent_rounded, size: 20, color: UIColor.white),
             const SizedBox(width: 8),
-            Text(phone ? 'Liên hệ nhận mã' : 'Liên hệ nhận mã Trưởng CLB', style: AppTextStyle.button),
+            Text(phone ? 'Liên hệ liên đoàn' : 'Liên hệ đăng ký Trưởng CLB', style: AppTextStyle.button),
           ]),
         ),
       ),
@@ -294,11 +294,12 @@ Future<void> showContactFederationDialog(BuildContext context) => showDialog(
             );
         return AppDialog(
           title: 'Liên hệ liên đoàn',
-          subtitle: 'Nhận mã đăng ký tài khoản Trưởng CLB',
+          subtitle: 'Đăng ký tài khoản Trưởng CLB',
           maxWidth: 480,
           body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             Text(
-              'Trưởng CLB liên hệ quản trị viên liên đoàn (Fanpage hoặc Zalo) để được cấp mã riêng, dùng một lần để tạo tài khoản. '
+              'Trưởng CLB liên hệ quản trị viên liên đoàn (Fanpage hoặc Zalo) để được ghi họ tên và số điện thoại vào danh sách '
+              'Trưởng CLB, rồi tự đăng ký tài khoản bằng đúng họ tên và số điện thoại đó. '
               'Tài khoản HLV và trợ giảng của từng câu lạc bộ do Trưởng CLB tạo.',
               style: AppTextStyle.body,
             ),

@@ -2,13 +2,14 @@ import 'dart:math';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_list.dart';
 import 'package:presentation/screen/admin/head_clubs_admin.dart';
 import 'package:presentation/screen/contact/contact_dialogs.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/club_people_export.dart';
+import 'package:presentation/utils/contact.dart' show phoneNumbers;
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/camera_dialog.dart' show CameraGuide;
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/head_clubs.dart';
@@ -16,10 +17,10 @@ import 'package:presentation/widgets/head_paper_copy.dart';
 import 'package:presentation/widgets/person_profile.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-// "Trưởng CLB & CLB" in "CLB & tài khoản" (request of 2026-12-12): the personal Trưởng CLB codes,
-// every Trưởng CLB with a quick search (a tap shows the portrait, the basic details and the clubs;
-// a tap on a club shows its founding decision and its HLV and trợ giảng), the clubs without a
-// Trưởng CLB account, and the overview / detailed exports.
+// "Trưởng CLB & CLB" in "CLB & tài khoản" (request of 2026-12-12): the federation's Trưởng CLB
+// records (personal codes until 2026-12-14), every Trưởng CLB with a quick search (a tap shows the
+// portrait, the basic details and the clubs; a tap on a club shows its founding decision and its
+// HLV and trợ giảng), the clubs without a Trưởng CLB account, and the overview / detailed exports.
 
 class ClubPeopleSection extends StatelessWidget {
   const ClubPeopleSection({super.key});
@@ -36,8 +37,11 @@ class ClubPeopleSection extends StatelessWidget {
   }
 }
 
-// ------------------------------------------------------------------ personal codes
+// ------------------------------------------------------------------ Trưởng CLB records
 
+/// The federation's list of Trưởng CLB (request of 2026-12-14): name, phone and papers, typed in
+/// before the person signs up with the same name and phone. A record linked to an account is that
+/// account's "Bản liên đoàn lưu".
 class _InvitesPanel extends StatefulWidget {
   const _InvitesPanel();
 
@@ -48,102 +52,62 @@ class _InvitesPanel extends StatefulWidget {
 class _InvitesPanelState extends State<_InvitesPanel> {
   bool _showUsed = false;
 
-  Future<void> _create() async {
-    final invite = await showDialog<HeadInvite>(context: context, builder: (_) => const _InviteDialog());
-    if (invite == null || !mounted) return;
-    await showInviteCodeDialog(context, invite);
-  }
-
-  Future<void> _renew(HeadInvite i) => runWithFeedback(
-        context,
-        () => AppScope.read(context).renewHeadInvite(i.id),
-        success: 'Đã gia hạn mã của ${i.fullName} thêm 30 ngày.',
-      );
+  Future<void> _edit([HeadInvite? record]) =>
+      showDialog<void>(context: context, builder: (_) => _HeadRecordDialog(record: record));
 
   Future<void> _delete(HeadInvite i) async {
     final ok = await confirmDialog(
       context,
-      title: 'Xóa mã Trưởng CLB',
-      message: i.used
-          ? 'Xóa dòng mã đã dùng của ${i.fullName}? Tài khoản đã tạo vẫn giữ nguyên.'
-          : 'Xóa mã của ${i.fullName}? Mã không dùng được nữa.',
+      title: 'Xóa hồ sơ Trưởng CLB',
+      message: 'Xóa hồ sơ của ${i.fullName}, cùng các giấy tờ đã tải lên? Người này sẽ không đăng ký được bằng họ tên và '
+          'số điện thoại đó nữa.',
     );
     if (!ok || !mounted) return;
-    await runWithFeedback(context, () => AppScope.read(context).deleteHeadInvite(i.id), success: 'Đã xóa mã.');
+    await runWithFeedback(context, () => AppScope.read(context).deleteHeadInvite(i.id), success: 'Đã xóa hồ sơ.');
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final manage = state.canManageHeadInvites;
-    final now = DateTime.now();
     final open = [for (final i in state.headInvites) if (!i.used) i];
     final used = [for (final i in state.headInvites) if (i.used) i];
     final shown = [...open, if (_showUsed) ...used];
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
-          title: 'Mã Trưởng CLB (${open.length} chưa dùng)',
-          note: 'Liên đoàn nhập tên Trưởng CLB và cấp mã cá nhân, dùng 1 lần để tạo tài khoản. Sau khi đăng nhập, Trưởng CLB '
-              'điền hồ sơ và gửi giấy tờ; hồ sơ được xác thực thì thêm câu lạc bộ.',
+          title: 'Hồ sơ Trưởng CLB (${open.length} chưa đăng ký)',
+          note: 'Liên đoàn lập hồ sơ Trưởng CLB: họ tên, số điện thoại, CCCD, đơn và quyết định thành lập CLB. Trưởng CLB tự '
+              'đăng ký tài khoản bằng đúng họ tên và số điện thoại đó, không cần mã; hồ sơ tự gắn vào tài khoản để đối chiếu '
+              'với giấy tờ người đó gửi.',
           trailing: manage
               ? Align(
                   alignment: Alignment.centerLeft,
                   widthFactor: 1,
                   child: AppButton(
                     key: const ValueKey('head-invite-create'),
-                    label: 'Cấp mã Trưởng CLB',
-                    icon: Icons.key_outlined,
-                    onPressed: _create,
+                    label: 'Thêm hồ sơ Trưởng CLB',
+                    icon: Icons.person_add_alt_1_outlined,
+                    onPressed: _edit,
                   ),
                 )
               : null,
         ),
         if (shown.isEmpty)
-          Padding(padding: const EdgeInsets.only(top: 10), child: Text('Chưa có mã nào đang chờ dùng.', style: AppTextStyle.muted))
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text('Chưa có hồ sơ nào đang chờ Trưởng CLB đăng ký.', style: AppTextStyle.muted),
+          )
         else
-          for (final i in shown)
-            AdminListRow(
-              key: ValueKey('head-invite:${i.id}'),
-              info: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text(i.fullName, style: AppTextStyle.bodyStrong),
-                  if (i.used)
-                    const AppPill('Đã dùng')
-                  else if (i.expiredAt(now))
-                    const AppPill('Hết hạn', red: true)
-                  else
-                    AppPill('Còn hạn đến ${formatDate(i.expiresAt.toLocal())}'),
-                ]),
-                const SizedBox(height: 2),
-                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  SelectableText(i.code, style: AppTextStyle.bodyStrong.copyWith(letterSpacing: 1.2)),
-                  if (i.phone != null) Text(i.phone!, style: AppTextStyle.small),
-                  if (i.used) Text('tài khoản: ${loginName(i.usedEmail ?? '')} · ${formatDateTime(i.usedAt)}', style: AppTextStyle.small),
-                ]),
-              ]),
-              actions: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                if (!i.used)
-                  AppIconButton(
-                    icon: Icons.copy_rounded,
-                    tooltip: 'Chép mã',
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: i.code));
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã chép mã ${i.code}.')));
-                    },
-                  ),
-                if (manage && !i.used)
-                  AppOutlineButton(label: 'Gia hạn 30 ngày', icon: Icons.update_rounded, compact: true, onPressed: () => _renew(i)),
-                if (manage) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => _delete(i)),
-              ]),
-            ),
+          for (final i in shown) _RecordRow(record: i, manage: manage, onEdit: () => _edit(i), onDelete: () => _delete(i)),
         if (used.isNotEmpty) ...[
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
+              key: const ValueKey('head-invite-show-used'),
               onPressed: () => setState(() => _showUsed = !_showUsed),
-              child: Text(_showUsed ? 'Ẩn mã đã dùng' : 'Hiện mã đã dùng (${used.length})', style: AppTextStyle.label),
+              child: Text(_showUsed ? 'Ẩn hồ sơ đã đăng ký' : 'Hiện hồ sơ đã đăng ký (${used.length})', style: AppTextStyle.label),
             ),
           ),
         ],
@@ -152,17 +116,105 @@ class _InvitesPanelState extends State<_InvitesPanel> {
   }
 }
 
-class _InviteDialog extends StatefulWidget {
-  const _InviteDialog();
+/// One record: name, state, phone, the papers as small thumbnails, the note, and its buttons.
+class _RecordRow extends StatelessWidget {
+  final HeadInvite record;
+  final bool manage;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _RecordRow({required this.record, required this.manage, required this.onEdit, required this.onDelete});
 
   @override
-  State<_InviteDialog> createState() => _InviteDialogState();
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final i = record;
+    // a linked record's papers are the account's copy, edited with the account
+    final person = i.used ? state.personById(i.usedBy) : null;
+    Widget paper(ProfileFile f) {
+      final width = f.imageOnly ? 46.0 : 32.0, height = f.imageOnly ? 30.0 : 44.0;
+      // a missing paper is an empty box: "Chưa có" does not fit in so small a thumbnail
+      if (i.files[f] == null) {
+        return Tooltip(
+          message: '${f.label}: chưa có',
+          child: Container(
+            width: width,
+            height: height,
+            decoration: BoxDecoration(
+              color: UIColor.iconBg,
+              border: Border.all(color: UIColor.line),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: const Icon(Icons.remove_rounded, size: 14, color: UIColor.iconMuted),
+          ),
+        );
+      }
+      return Tooltip(
+        message: f.label,
+        child: ProfileFileThumb(path: i.files[f], title: '${f.label} · ${i.fullName}', width: width, height: height),
+      );
+    }
+    return AdminListRow(
+      key: ValueKey('head-invite:${i.id}'),
+      info: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(i.fullName, style: AppTextStyle.bodyStrong),
+          if (i.used)
+            const AppPill('Đã đăng ký')
+          else if (i.missingPhone)
+            const AppPill('Thiếu số điện thoại', red: true)
+          else
+            const AppPill('Chờ đăng ký'),
+        ]),
+        const SizedBox(height: 2),
+        Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(i.phone ?? 'Chưa có số điện thoại: thêm số thì Trưởng CLB mới đăng ký được', style: AppTextStyle.small),
+          if (i.used) Text('tài khoản: ${loginName(i.usedEmail ?? '')} · ${formatDateTime(i.usedAt)}', style: AppTextStyle.small),
+        ]),
+        const SizedBox(height: 6),
+        if (i.used)
+          Text('Giấy tờ ở "Bản liên đoàn lưu" của tài khoản này.', style: AppTextStyle.small)
+        else
+          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.end, children: [
+            for (final f in ProfileFile.values) paper(f),
+            Text('${i.files.length}/${ProfileFile.values.length} giấy tờ', style: AppTextStyle.small),
+          ]),
+        if (i.note != null) ...[const SizedBox(height: 4), Text('Ghi chú: ${i.note}', style: AppTextStyle.small)],
+      ]),
+      actions: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (manage && !i.used)
+          AppOutlineButton(
+            key: ValueKey('head-invite-edit:${i.id}'),
+            label: 'Sửa',
+            icon: Icons.edit_outlined,
+            compact: true,
+            onPressed: onEdit,
+          ),
+        if (person != null && state.canEditHeadPaperCopies) HeadPaperCopyButton(person),
+        if (manage && !i.used)
+          AppOutlineButton(key: ValueKey('head-invite-delete:${i.id}'), label: 'Xóa', compact: true, danger: true, onPressed: onDelete),
+      ]),
+    );
+  }
 }
 
-class _InviteDialogState extends State<_InviteDialog> {
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
-  int _days = 30;
+/// Adds or changes a free Trưởng CLB record: name and phone (both required: the person signs up
+/// with them), the four papers and a note.
+class _HeadRecordDialog extends StatefulWidget {
+  final HeadInvite? record;
+
+  const _HeadRecordDialog({this.record});
+
+  @override
+  State<_HeadRecordDialog> createState() => _HeadRecordDialogState();
+}
+
+class _HeadRecordDialogState extends State<_HeadRecordDialog> {
+  late final _name = TextEditingController(text: widget.record?.fullName ?? '');
+  late final _phone = TextEditingController(text: widget.record?.phone ?? '');
+  late final _note = TextEditingController(text: widget.record?.note ?? '');
+  late final Map<ProfileFile, String> _keep = {...?widget.record?.files};
+  final Map<ProfileFile, PickedFile> _add = {};
   bool _saving = false;
   String? _error;
 
@@ -170,22 +222,41 @@ class _InviteDialogState extends State<_InviteDialog> {
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _note.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final name = _name.text.trim();
-    if (name.length < 2) {
-      setState(() => _error = 'Vui lòng nhập họ tên Trưởng CLB.');
+    String? problem;
+    if (name.length < 2) problem = 'Vui lòng nhập họ và tên Trưởng CLB.';
+    if (phoneNumbers(_phone.text).isEmpty) problem ??= 'Vui lòng nhập số điện thoại (8–12 chữ số): Trưởng CLB đăng ký bằng số này.';
+    if (problem != null) {
+      setState(() => _error = problem);
       return;
     }
     setState(() {
       _saving = true;
       _error = null;
     });
+    final state = AppScope.read(context);
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      final invite = await AppScope.read(context).createHeadInvite(name, phone: _phone.text.trim(), days: _days);
-      if (mounted) Navigator.of(context).pop(invite);
+      final linked = await state.saveHeadInvite(
+        existing: widget.record,
+        fullName: name,
+        phone: _phone.text.trim(),
+        keep: _keep,
+        add: _add,
+        note: _note.text.trim(),
+      );
+      messenger.showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text(linked != null
+            ? 'Đã lưu hồ sơ của $name và gắn vào tài khoản Trưởng CLB "$linked" đã có cùng họ tên và số điện thoại.'
+            : 'Đã lưu hồ sơ của $name. Trưởng CLB đăng ký tài khoản bằng đúng họ tên và số điện thoại này.'),
+      ));
+      if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
     } finally {
@@ -195,59 +266,60 @@ class _InviteDialogState extends State<_InviteDialog> {
 
   @override
   Widget build(BuildContext context) => AppDialog(
-        title: 'Cấp mã Trưởng CLB',
-        subtitle: 'Mã dùng 1 lần, tạo đúng 1 tài khoản Trưởng CLB.',
-        maxWidth: 520,
+        key: const ValueKey('head-record-dialog'),
+        title: widget.record == null ? 'Thêm hồ sơ Trưởng CLB' : 'Sửa hồ sơ Trưởng CLB',
+        subtitle: 'Trưởng CLB đăng ký tài khoản bằng đúng họ tên và số điện thoại này.',
+        maxWidth: 620,
         body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AppTextField(label: 'Họ và tên Trưởng CLB *', controller: _name, maxLength: 120),
-          const SizedBox(height: 12),
           FormRow(children: [
-            AppTextField(label: 'Số điện thoại', controller: _phone, maxLength: 30, keyboardType: TextInputType.phone),
-            AppDropdown<int>(
-              label: 'Hạn dùng',
-              value: _days,
-              items: const [(7, '7 ngày'), (14, '14 ngày'), (30, '30 ngày'), (60, '60 ngày'), (90, '90 ngày')],
-              onChanged: (v) => setState(() => _days = v ?? 30),
+            AppTextField(key: const ValueKey('head-record-name'), label: 'Họ và tên Trưởng CLB *', controller: _name, maxLength: 120),
+            AppTextField(
+              key: const ValueKey('head-record-phone'),
+              label: 'Số điện thoại *',
+              controller: _phone,
+              maxLength: 30,
+              keyboardType: TextInputType.phone,
             ),
           ]),
+          const SizedBox(height: 14),
+          Text('Giấy tờ (không bắt buộc, bổ sung sau được)', style: AppTextStyle.label),
+          const SizedBox(height: 2),
+          Text(
+            'Khi Trưởng CLB đăng ký, các giấy tờ này thành "Bản liên đoàn lưu" của tài khoản, đặt cạnh bản người đó gửi để đối '
+            'chiếu. Câu lạc bộ không xem được.',
+            style: AppTextStyle.small,
+          ),
+          const SizedBox(height: 10),
+          for (final f in ProfileFile.values) ...[
+            PaperPickField(
+              key: ValueKey('head-record-file:${f.name}'),
+              label: f.label,
+              previewTitle: '${f.label} · hồ sơ liên đoàn lập',
+              existingPath: _keep[f],
+              picked: _add[f],
+              // the federation's copy may be a scan, so a PDF is taken for the CCCD too
+              camera: f.imageOnly ? CameraGuide.idCard : CameraGuide.documentPortrait,
+              onPicked: (file) => setState(() => _add[f] = file),
+              onClear: () => setState(() => _add.remove(f)),
+              onRemove: () => setState(() => _keep.remove(f)),
+            ),
+            const SizedBox(height: 10),
+          ],
+          AppTextField(key: const ValueKey('head-record-note'), label: 'Ghi chú (không bắt buộc)', controller: _note, maxLength: 500, maxLines: 3),
           if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
         ]),
         actions: [
           AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
-          AppButton(label: 'Cấp mã', icon: Icons.key_outlined, loading: _saving, onPressed: _saving ? null : _save),
+          AppButton(
+            key: const ValueKey('head-record-save'),
+            label: 'Lưu hồ sơ',
+            icon: Icons.save_outlined,
+            loading: _saving,
+            onPressed: _saving ? null : _save,
+          ),
         ],
       );
 }
-
-/// The code just issued, to be sent to the person.
-Future<void> showInviteCodeDialog(BuildContext context, HeadInvite invite) => showDialog(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: 'Mã Trưởng CLB',
-        subtitle: 'Gửi mã cho ${invite.fullName}. Mã hết hạn ngày ${formatDate(invite.expiresAt.toLocal())}.',
-        maxWidth: 460,
-        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
-            child: SelectableText(invite.code, textAlign: TextAlign.center, style: AppTextStyle.h1.copyWith(letterSpacing: 3)),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Trưởng CLB vào karatelamdong.com → Đăng nhập · Đăng ký → Đăng ký tài khoản, nhập mã này ở ô "Mã Trưởng CLB / mã giải đấu".',
-            style: AppTextStyle.small,
-          ),
-        ]),
-        actions: [
-          AppOutlineButton(
-            label: 'Chép mã',
-            icon: Icons.copy_rounded,
-            onPressed: () => Clipboard.setData(ClipboardData(text: invite.code)),
-          ),
-          AppButton(label: 'Xong', onPressed: () => Navigator.of(ctx).pop()),
-        ],
-      ),
-    );
 
 // ------------------------------------------------------------------ Trưởng CLB and their clubs
 

@@ -68,28 +68,35 @@ abstract class LienDoanRepository {
   /// Sign-in for club accounts and staff with an email or a username; the role comes from the server.
   Future<SessionInfo> signIn(String login, String password);
 
-  /// Creates a club account bound to the club of [clubCode]; returns the club (unit) name.
+  /// Creates a club account; returns the club (unit) name, empty for a Trưởng CLB.
   /// The account signs in with [username]; [email] is only kept for contact.
-  /// [position] is required for the club code (trưởng CLB / HLV / trợ giảng) and ignored
-  /// for a tournament-only code. Without a code, [tournamentId] and [unitName] create a
-  /// tournament-only account for a unit outside the federation; tournament-only accounts are
-  /// bound to [tournamentId] and removed 7 days after it ends.
+  /// [headByName]: a Trưởng CLB found in the federation's list by [fullName] and [phone].
+  /// Otherwise [clubCode] is a club's tournament code (or a personal Trưởng CLB code sent before).
+  /// Without either, [tournamentId] and [unitName] create a tournament-only account for a unit
+  /// outside the federation; tournament-only accounts are bound to [tournamentId] and removed
+  /// 7 days after it ends.
   Future<String> registerCoach({
     required String username,
     String? email,
     required String password,
     required String fullName,
     String? phone,
+    bool headByName = false,
     String? clubCode,
     MemberPosition? position,
     String? tournamentId,
     String? unitName,
   });
 
-  /// What a sign-up [code] opens, before the account is made: a personal Trưởng CLB code with
-  /// its name and phone, or a club's tournament code. Throws for a wrong, used, expired or
-  /// retired code.
+  /// What a sign-up [code] opens, before the account is made: a club's tournament code, or a
+  /// personal Trưởng CLB code sent before with its name and phone. Throws for a wrong, used,
+  /// expired or retired code.
   Future<SignupCode> signupCodeInfo(String code);
+
+  /// Step 1 of a Trưởng CLB sign-up: whether the federation's list has a free record with this
+  /// name and phone (the name comes back as the federation wrote it). Throws when it has none,
+  /// or when the record was already used.
+  Future<SignupCode> headSignupMatch(String fullName, String phone);
   Future<void> signOut();
 
   /// New password for the signed-in account.
@@ -427,22 +434,33 @@ abstract class LienDoanRepository {
   /// Verifies a Trưởng CLB profile, or turns it down with [note] (masters, kế toán).
   Future<void> reviewProfile(String userId, {required bool approve, String? note});
 
-  /// The federation's own copies of the Trưởng CLB papers (masters, chủ tịch, kế toán, tổng thư ký).
+  /// The federation's own copies of the Trưởng CLB papers (masters, chủ tịch, kế toán, tổng thư ký):
+  /// the linked Trưởng CLB record of an account that has one, else the account's own copy.
   Future<List<HeadPaperCopy>> headPaperCopies();
 
   /// Uploads a paper of the copy kept for [userId] into `documents/head-records/heads/<user id>/`;
   /// returns its path (masters, kế toán, tổng thư ký).
   Future<String> uploadHeadPaperCopyFile(String userId, PickedFile file);
 
-  /// Saves the copy kept for a Trưởng CLB; an empty one is removed.
-  Future<void> saveHeadPaperCopy(HeadPaperCopy copy);
+  /// Saves the copy kept for a Trưởng CLB where [headPaperCopies] reads it; an empty copy without a
+  /// record is removed. Returns the files no longer used.
+  Future<List<String>> saveHeadPaperCopy(HeadPaperCopy copy);
 
-  /// Personal Trưởng CLB codes (masters and kế toán issue them, the chủ tịch views them).
+  /// The federation's Trưởng CLB records (masters and kế toán keep them, the chủ tịch views them).
   Future<List<HeadInvite>> headInvites();
 
-  /// Issues a code for the Trưởng CLB [fullName], valid [days] days.
-  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30});
-  Future<void> renewHeadInvite(String id, {int days = 30});
+  /// Uploads a paper of a Trưởng CLB record into `documents/head-records/invites/`; returns its path
+  /// (masters, kế toán).
+  Future<String> uploadHeadInviteFile(PickedFile file);
+
+  /// Adds a record (no [id]) or changes a free one: name, phone, papers and note.
+  Future<HeadInviteSaved> saveHeadInvite({
+    String? id,
+    required String fullName,
+    required String phone,
+    Map<ProfileFile, String> files = const {},
+    String? note,
+  });
   Future<void> deleteHeadInvite(String id);
 
   /// HLV and trợ giảng accounts of the signed-in Trưởng CLB's clubs, with their profiles.
@@ -626,6 +644,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
     required String password,
     required String fullName,
     String? phone,
+    bool headByName = false,
     String? clubCode,
     MemberPosition? position,
     String? tournamentId,
@@ -638,7 +657,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           'password': password,
           'full_name': fullName.trim(),
           'phone': phone?.trim(),
-          'club_code': clubCode?.trim() ?? '',
+          if (headByName) 'head': true,
+          'club_code': headByName ? '' : clubCode?.trim() ?? '',
           'position': ?position?.value,
           'tournament_id': ?tournamentId,
           'unit_name': ?unitName?.trim(),
@@ -650,6 +670,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<SignupCode> signupCodeInfo(String code) => _guard(() async {
         final row = await _db.rpc('signup_code_info', params: {'p_code': code.trim()});
+        return SignupCode.fromJson((row as Map).cast<String, dynamic>());
+      });
+
+  @override
+  Future<SignupCode> headSignupMatch(String fullName, String phone) => _guard(() async {
+        final row = await _db.rpc('head_signup_match', params: {'p_name': fullName.trim(), 'p_phone': phone.trim()});
         return SignupCode.fromJson((row as Map).cast<String, dynamic>());
       });
 
@@ -1670,10 +1696,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<HeadPaperCopy>> headPaperCopies() => _guard(() async {
-        final rows = await _db
-            .from('club_head_id_cards')
-            .select('user_id, id_front_path, id_back_path, application_path, decision_path, note, updated_at');
-        return rows.map(HeadPaperCopy.fromJson).toList();
+        final rows = await _db.rpc('head_paper_copies') as List;
+        return rows.cast<Map<String, dynamic>>().map(HeadPaperCopy.fromJson).toList();
       });
 
   // storage policy documents_head_records_insert (cap head_records)
@@ -1681,30 +1705,56 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<String> uploadHeadPaperCopyFile(String userId, PickedFile file) => _uploadDocumentFile('head-records/heads/$userId', file);
 
   @override
-  Future<void> saveHeadPaperCopy(HeadPaperCopy copy) => _guard(() async {
-        final table = _db.from('club_head_id_cards');
-        if (copy.isEmpty) {
-          await table.delete().eq('user_id', copy.userId);
-        } else {
-          await table.upsert(copy.toJson());
-        }
+  Future<List<String>> saveHeadPaperCopy(HeadPaperCopy copy) => _guard(() async {
+        final unused = await _db.rpc('save_head_paper_copy', params: {
+          'p_user': copy.userId,
+          for (final f in ProfileFile.values) _paperParam[f]!: copy.files[f],
+          'p_note': copy.note,
+        });
+        return [for (final p in (unused as List? ?? const [])) p as String];
       });
+
+  /// The RPC parameter of each paper (save_head_paper_copy, save_head_invite).
+  static const _paperParam = {
+    ProfileFile.idFront: 'p_id_front',
+    ProfileFile.idBack: 'p_id_back',
+    ProfileFile.application: 'p_application',
+    ProfileFile.decision: 'p_decision',
+  };
 
   @override
   Future<List<HeadInvite>> headInvites() => _guard(() async {
-        final rows = await _db.rpc('head_invites_list') as List;
+        final rows = await _db.rpc('head_records_list') as List;
         return rows.cast<Map<String, dynamic>>().map(HeadInvite.fromJson).toList();
       });
 
+  // same storage policy: cap head_records, which masters and the kế toán hold
   @override
-  Future<HeadInvite> createHeadInvite(String fullName, {String? phone, int days = 30}) => _guard(() async {
-        final row = await _db.rpc('create_head_invite', params: {'p_name': fullName.trim(), 'p_phone': phone?.trim(), 'p_days': days});
-        return HeadInvite.fromJson((row as Map).cast<String, dynamic>());
-      });
+  Future<String> uploadHeadInviteFile(PickedFile file) => _uploadDocumentFile('head-records/invites', file);
 
   @override
-  Future<void> renewHeadInvite(String id, {int days = 30}) =>
-      _guard(() => _db.rpc('renew_head_invite', params: {'p_id': id, 'p_days': days}));
+  Future<HeadInviteSaved> saveHeadInvite({
+    String? id,
+    required String fullName,
+    required String phone,
+    Map<ProfileFile, String> files = const {},
+    String? note,
+  }) =>
+      _guard(() async {
+        final row = await _db.rpc('save_head_invite', params: {
+          'p_id': id,
+          'p_name': fullName.trim(),
+          'p_phone': phone.trim(),
+          for (final f in ProfileFile.values) _paperParam[f]!: files[f],
+          'p_note': note?.trim(),
+        });
+        final j = (row as Map).cast<String, dynamic>();
+        return (
+          id: j['id'] as String,
+          unused: [for (final p in (j['unused'] as List? ?? const [])) p as String],
+          linkedEmail: j['linked_email'] as String?,
+        );
+      });
 
   @override
   Future<void> deleteHeadInvite(String id) => _guard(() => _db.rpc('delete_head_invite', params: {'p_id': id}));

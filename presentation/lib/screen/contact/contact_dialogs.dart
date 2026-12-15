@@ -533,7 +533,7 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
   @override
   Widget build(BuildContext context) => AppDialog(
         title: 'Văn phòng liên đoàn',
-        subtitle: 'Hiển thị ở trang Liên hệ, nút "Liên hệ nhận mã" ở trang chủ và trang xác nhận giấy chứng nhận',
+        subtitle: 'Hiển thị ở trang Liên hệ, nút "Liên hệ đăng ký Trưởng CLB" ở trang chủ và trang xác nhận giấy chứng nhận',
         body: _ContactForm(formKey: _form, children: [
           AppTextField(label: 'Tên hiển thị', controller: _name, hint: 'Liên đoàn Karate tỉnh Lâm Đồng', maxLength: 160),
           AppTextField(label: 'Địa chỉ văn phòng', controller: _address, prefixIcon: Icons.place_outlined, maxLength: 300),

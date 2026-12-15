@@ -82,7 +82,6 @@ FakeRepository previewRepo() {
     fullName: 'Đỗ Văn Khách',
     phone: '0123 456 787',
     code: 'TRMAU2026',
-    expiresAt: DateTime.now().add(const Duration(days: 30)),
     createdAt: DateTime.now(),
   ));
 

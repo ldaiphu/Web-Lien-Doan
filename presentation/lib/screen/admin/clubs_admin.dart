@@ -207,7 +207,7 @@ class _CoachesSectionState extends State<_CoachesSection> {
           const AppEmptyState(
             icon: Icons.sports_martial_arts_rounded,
             title: 'Chưa có tài khoản nào',
-            message: 'Cấp mã Trưởng CLB ở tab "Trưởng CLB & CLB"; Trưởng CLB tạo tài khoản HLV và trợ giảng.',
+            message: 'Thêm hồ sơ Trưởng CLB ở tab "Trưởng CLB & CLB" để họ tự đăng ký; Trưởng CLB tạo tài khoản HLV và trợ giảng.',
           )
         else ...[
           AdminListTools<_AccountFilter>(

@@ -16,7 +16,7 @@ Workspace packages:
 ## Access model
 - Anonymous visitors: tournaments, results, posts, confirmed exams, `federation_info`, board, stats RPCs, `club_directory`, `verify_certificate`.
 - Club accounts (since 2026-12-13 club codes no longer make accounts):
-  - A Trưởng CLB signs up with a personal code from the federation (`head_invites`) and starts without a club.
+  - A Trưởng CLB signs up with the name and phone that a master or the kế toán listed for it (`head_invites`, since 2026-12-15; personal codes sent before still work) and starts without a club.
   - It fills its own profile (`account_profiles`), which a master or the kế toán verifies; only then does it add its clubs.
   - It creates one HLV and one trợ giảng account per club (Edge Function `club-staff`). These three accounts have scope `full`; HLV and trợ giảng fill a profile at their first sign-in.
   - A tournament code gives scope `tournament` (Giải đấu only).
