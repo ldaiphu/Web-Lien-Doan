@@ -115,14 +115,16 @@ enum CertificateFormKind {
             CertificateSlot.qr: CertificatePlace(x: 21.8, y: 220.8, size: 22),
           },
         // the federation's "GIẤY KHEN" for Thủ khoa of 2026-12 (landscape): designed 297 x 211 mm,
-        // shrunk to fit A4 like the belt certificate
+        // shrunk to fit A4 like the belt certificate. "KHOÁ NGÀY:" ends at 133.8 mm and "TẠI:" runs
+        // from 156 to 165.5 mm (Times 14 pt with 18 spaces between, as typed on the form): the date
+        // fills that gap, the venue follows "TẠI:".
         beltHonor => const {
             CertificateSlot.name: CertificatePlace(x: 121.1, y: 104.1, size: 22, width: 149.3),
             CertificateSlot.birthYear: CertificatePlace(x: 128.1, y: 113.2, size: 14, width: 11.9, align: CertificateAlign.center),
             CertificateSlot.birthplace: CertificatePlace(x: 153, y: 113.2, size: 14, width: 19.9, align: CertificateAlign.center),
             CertificateSlot.unit: CertificatePlace(x: 206.7, y: 113.2, size: 14, width: 65.7),
-            CertificateSlot.examDate: CertificatePlace(x: 140.5, y: 127.9, size: 13, width: 23.4),
-            CertificateSlot.venue: CertificatePlace(x: 176.9, y: 127.9, size: 13, width: 94.5),
+            CertificateSlot.examDate: CertificatePlace(x: 134.8, y: 127.9, size: 13, width: 19.4),
+            CertificateSlot.venue: CertificatePlace(x: 167.5, y: 127.9, size: 13, width: 103.9),
             CertificateSlot.day: CertificatePlace(x: 212.4, y: 136.9, size: 12, width: 3.2, align: CertificateAlign.center),
             CertificateSlot.month: CertificatePlace(x: 227.7, y: 136.9, size: 12, width: 3.2, align: CertificateAlign.center),
             CertificateSlot.year: CertificatePlace(x: 240.1, y: 136.9, size: 12, width: 13.9),

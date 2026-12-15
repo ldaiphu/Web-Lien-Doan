@@ -109,6 +109,9 @@ Future<void> showFederationFormLayout(BuildContext context, CertificateFormKind 
       saveLabel: 'Lưu cho liên đoàn',
       save: (layout, path) => state.saveCertificateForm(kind, layout, path),
       upload: (file) => state.uploadFederationCertificateForm(kind, file),
+      formNote: 'Ảnh phôi trống cả trang (khổ A4), đã bỏ chữ ký và con dấu. Hiện làm nền ở đây để căn chỉnh, và làm nền của '
+          'giấy chứng nhận bản điện tử trong hồ sơ thành viên (chữ và mã QR đặt đúng các vị trí này). Không bao giờ được in ra; '
+          'chỉ kế toán trở lên xem được.',
     ),
   );
 }

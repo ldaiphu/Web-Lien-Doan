@@ -222,6 +222,9 @@ class CertificateFormSetup {
   final Future<void> Function(CertificatePrintLayout layout, String? formPath) save;
   final Future<String> Function(PickedFile file) upload;
 
+  /// What the form picture is for, under "Ảnh phôi trống" (a default for the tournaments' forms).
+  final String? formNote;
+
   const CertificateFormSetup({
     required this.name,
     required this.layout,
@@ -230,6 +233,7 @@ class CertificateFormSetup {
     required this.saveLabel,
     required this.save,
     required this.upload,
+    this.formNote,
   });
 }
 
@@ -619,8 +623,9 @@ class _LayoutDialogState extends State<_LayoutDialog> {
         Text('Ảnh phôi trống', style: AppTextStyle.label),
         const SizedBox(height: 4),
         Text(
-          'Ảnh chụp hoặc tệp thiết kế của phôi, cả trang (khổ A4). Chỉ hiện làm nền ở đây để căn chỉnh, không bao giờ được in ra; '
-          'chỉ người quản lý giải xem được.',
+          _s.formNote ??
+              'Ảnh chụp hoặc tệp thiết kế của phôi, cả trang (khổ A4). Chỉ hiện làm nền ở đây để căn chỉnh, không bao giờ được in ra; '
+                  'chỉ người quản lý giải xem được.',
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 8),
@@ -747,7 +752,7 @@ class _FormCanvasState extends State<_FormCanvas> {
 const double _ptMm = 25.4 / 72;
 
 /// Laid-out text of a line as on paper: shrunk to its width like the PDF.
-TextPainter _text(CertificatePrintLayout layout, CertificatePrintRow row, CertificateSlot s, double scale) {
+TextPainter certificateLinePainter(CertificatePrintLayout layout, CertificatePrintRow row, CertificateSlot s, double scale) {
   final p = layout.place(s);
   final text = row.text(s, nameUpper: layout.nameUpper);
   TextPainter lay(double pt) => TextPainter(
@@ -777,7 +782,7 @@ Map<CertificateSlot, Rect> _boxes(CertificatePrintLayout layout, CertificatePrin
       out[s] = Rect.fromLTWH(p.x * scale, p.y * scale, p.size * scale, p.size * scale);
       continue;
     }
-    final tp = _text(layout, row, s, scale);
+    final tp = certificateLinePainter(layout, row, s, scale);
     final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     final left = p.align.leftOf(p.x * scale, tp.width);
     out[s] = Rect.fromLTWH(left, p.y * scale - base, tp.width, tp.height);
@@ -823,7 +828,7 @@ class _FieldsPainter extends CustomPainter {
       final p = layout.place(s);
       final box = boxes[s]!;
       if (s.isText) {
-        final tp = _text(layout, row, s, scale);
+        final tp = certificateLinePainter(layout, row, s, scale);
         if (p.shown) tp.paint(canvas, box.topLeft);
         tp.dispose();
       } else if (p.shown) {

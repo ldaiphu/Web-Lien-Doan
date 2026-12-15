@@ -36,9 +36,18 @@ Uint8List rgbaToJpeg(Uint8List rgba, int width, int height, {int quality = 90}) 
 }
 
 /// PDF with one full-bleed A6 page per card image (JPEG or PNG bytes).
-Future<Uint8List> cardsPdf(List<Uint8List> images, {String title = 'Thẻ giải đấu'}) async {
-  final doc = pw.Document(title: title);
-  const format = PdfPageFormat(kCardWidthMm * PdfPageFormat.mm, kCardHeightMm * PdfPageFormat.mm);
+Future<Uint8List> cardsPdf(List<Uint8List> images, {String title = 'Thẻ giải đấu'}) =>
+    imagesPdf(images, widthMm: kCardWidthMm, heightMm: kCardHeightMm, title: title);
+
+/// PDF with one full-bleed page of [widthMm] × [heightMm] per image (JPEG or PNG bytes).
+Future<Uint8List> imagesPdf(
+  List<Uint8List> images, {
+  required double widthMm,
+  required double heightMm,
+  required String title,
+}) async {
+  final doc = pw.Document(title: title, author: 'karatelamdong.com');
+  final format = PdfPageFormat(widthMm * PdfPageFormat.mm, heightMm * PdfPageFormat.mm);
   for (final bytes in images) {
     final image = pw.MemoryImage(bytes);
     doc.addPage(pw.Page(

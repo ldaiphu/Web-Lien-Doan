@@ -80,6 +80,14 @@ class UIColor {
   static const cardPanel = Color(0xB3FFFFFF);
   static const cardPanelLine = Color(0xFF6C7F95);
 
+  // electronic copies of the federation's papers, drawn over the picture of the blank form: the QR
+  // code and its caption as the PDF prints them, and the mark of a revoked or not yet valid one
+  static const certNote = Color(0xFF424242);
+  static const certQr = Color(0xFF000000);
+  static const certQrBg = Color(0xFFFFFFFF);
+  static const certStamp = Color(0xFFC8102E);
+  static const certStampBg = Color(0xD9FFFFFF);
+
   // photo overlays (home hero, tournament covers)
   static const heroShade = Color(0xD90B1622);
   static const heroShadeSoft = Color(0x590B1622);

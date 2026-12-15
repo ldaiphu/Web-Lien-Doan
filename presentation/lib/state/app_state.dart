@@ -254,6 +254,11 @@ class AppState extends ChangeNotifier {
   /// head_records / view_head_records).
   bool get canEditHeadPaperCopies => _role({StaffRole.accountant, StaffRole.generalSecretary});
 
+  /// The electronic copy of a belt certificate, and of a Thủ khoa's certificate of merit: kế toán
+  /// and above only (masters, kế toán, tổng thư ký, the chủ tịch), so clubs get no ready-made
+  /// picture of a certificate to alter (the user's choice). They check a certificate by its QR page.
+  bool get canDownloadECertificates => _view({StaffRole.accountant, StaffRole.generalSecretary});
+
   /// Bulk card export of a tournament.
   bool canExportCards(String? tournamentId) => canViewTournament(tournamentId);
 

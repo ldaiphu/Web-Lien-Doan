@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/athletes/e_certificate.dart';
 import 'package:presentation/screen/exams/exams_page.dart' show ResultPill;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/belt.dart';
@@ -274,7 +275,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
             onPicked: (img) => setState(() => _slotDecision[i] = img),
             onRemove: () => setState(() => _slotDecision[i] = null),
             camera: CameraGuide.documentPortrait,
-            note: 'Không bắt buộc. Đai thi qua web có quyết định ở mục "Cấp qua kỳ thi trên web".',
+            note: 'Không bắt buộc. Đai thi qua web đã có quyết định trong mục "Giấy chứng nhận cấp đai" của hồ sơ.',
           ),
         ],
       ]),
@@ -611,7 +612,7 @@ class _AthleteDetailDialog extends StatelessWidget {
             if (a.gender != null) _DarkChip(a.gender!),
             if (certified) const _DarkChip('Có chứng nhận', icon: Icons.workspace_premium_rounded),
             for (final c in issuedBeltCertificates(state, a.id))
-              if (_honorOf(state, c) case final honor?) _DarkChip('${honor.label} ${_beltOf(c)}', icon: Icons.emoji_events_rounded),
+              if (certificateHonorOf(state, c) case final honor?) _DarkChip('${honor.label} ${certificateBeltOf(c)}', icon: Icons.emoji_events_rounded),
           ],
         ),
       ],
@@ -1050,21 +1051,6 @@ List<Certificate> issuedBeltCertificates(AppState state, String? athleteId) => a
     : (state.certificates.where((c) => c.forBelt && !c.revoked && c.athleteId == athleteId).toList()
       ..sort((a, b) => (b.eventDate ?? DateTime(0)).compareTo(a.eventDate ?? DateTime(0))));
 
-/// The exam entry behind a belt certificate, when this account can read it.
-BeltExamEntry? _entryOf(AppState state, Certificate c) => state.examEntries.where((e) => e.id == c.sourceId).firstOrNull;
-
-/// "Thủ khoa" / "Á khoa" of a belt certificate: from its exam entry, else from its line.
-ExamResult? _honorOf(AppState state, Certificate c) {
-  final r = _entryOf(state, c)?.result;
-  if (r != null) return r == ExamResult.top || r == ExamResult.runnerUp ? r : null;
-  if (c.detail.contains('Thủ khoa')) return ExamResult.top;
-  if (c.detail.contains('Á khoa')) return ExamResult.runnerUp;
-  return null;
-}
-
-/// The belt on a belt certificate's line ("Đạt Đai cam – Thủ khoa" → "Đai cam").
-String _beltOf(Certificate c) => c.detail.replaceFirst(RegExp(r'^Đạt\s+'), '').split('–').first.trim();
-
 /// "Giấy chứng nhận cấp đai": those issued through exams on the site (Thủ khoa / Á khoa, the
 /// decision, the QR page), then the scans the club uploaded, each with what its paper says.
 class _BeltCertificates extends StatelessWidget {
@@ -1098,11 +1084,7 @@ class _BeltCertificates extends StatelessWidget {
             style: AppTextStyle.muted,
           ),
         ],
-        if (issued.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text('Cấp qua kỳ thi trên web', style: AppTextStyle.label),
-          for (final c in issued) _IssuedCertificate(certificate: c),
-        ],
+        for (final c in issued) _IssuedCertificate(certificate: c),
         if (scans.isNotEmpty || hasLoose) ...[
           const SizedBox(height: 12),
           Text('Giấy chứng nhận đã tải lên · bấm vào ảnh để xem lớn', style: AppTextStyle.label),
@@ -1125,10 +1107,10 @@ class _IssuedCertificate extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final c = certificate;
-    final entry = _entryOf(state, c);
+    final entry = certificateEntryOf(state, c);
     final exam = entry == null ? null : state.examById(entry.examId);
-    final honor = _honorOf(state, c);
-    final belt = _beltOf(c);
+    final honor = certificateHonorOf(state, c);
+    final belt = certificateBeltOf(c);
     // the decision recognising the results, which the certificate rests on; else the exam's own
     final decisionNo = (exam?.recognitionNo?.trim().isNotEmpty ?? false) ? exam!.recognitionNo!.trim() : exam?.decisionNo?.trim() ?? '';
     final decisions = exam == null
@@ -1165,6 +1147,14 @@ class _IssuedCertificate extends StatelessWidget {
               ),
             ]),
           ),
+          // the electronic copy: kế toán and above only, so clubs get no ready-made picture to alter
+          if (state.canDownloadECertificates)
+            AppIconButton(
+              key: ValueKey('ecert:${c.code}'),
+              icon: Icons.download_rounded,
+              tooltip: 'Tải giấy chứng nhận (bản điện tử)',
+              onPressed: () => showECertificate(context, c),
+            ),
           AppIconButton(
             icon: Icons.qr_code_2_rounded,
             tooltip: 'Mở trang xác nhận giấy chứng nhận (QR)',
