@@ -44,7 +44,10 @@ class CardData {
   /// The tournament's own template (phôi) when [customTemplate], else the default background.
   final ui.Image? background;
   final bool customTemplate;
+
+  /// The federation logo, and the tournament's own logo when it has one: [layout] picks which.
   final ui.Image? logo;
+  final CardLogoArt? tournamentLogo;
   final ui.Image? portrait;
 
   /// Where the details sit (the tournament's layout).
@@ -62,6 +65,7 @@ class CardData {
     this.background,
     this.customTemplate = false,
     this.logo,
+    this.tournamentLogo,
     this.portrait,
     this.layout = CardLayout.standard,
   });
@@ -78,6 +82,7 @@ class CardData {
         background: background,
         customTemplate: customTemplate,
         logo: logo,
+        tournamentLogo: tournamentLogo,
         portrait: portrait,
         layout: layout,
       );
@@ -104,8 +109,13 @@ void paintCard(Canvas canvas, Size size, CardData d) {
   // header: a custom template already carries the logo and title
   if (!d.customTemplate) {
     const logoRect = Rect.fromLTWH(4.5, 4.5, 24, 24);
-    canvas.drawOval(logoRect, Paint()..color = UIColor.white);
-    if (d.logo != null) {
+    final own = l.logo == CardLogo.tournament ? d.tournamentLogo : null;
+    if (own != null) {
+      paintCardLogoArt(canvas, logoRect, own);
+    } else {
+      canvas.drawOval(logoRect, Paint()..color = UIColor.white);
+    }
+    if (own == null && d.logo != null) {
       canvas.save();
       canvas.clipPath(Path()..addOval(logoRect.deflate(0.7)));
       paintImage(
@@ -432,9 +442,91 @@ Future<CardData> buildCardData(AppState state, List<Registration> group, CardIma
     background: background,
     customTemplate: custom,
     logo: custom ? null : await cardLogo(state, images),
+    tournamentLogo: custom ? null : await tournamentCardLogo(state, images, tournament),
     portrait: portraitUrl == null ? null : await images.network(portraitUrl),
     layout: tournament?.cardLayout ?? CardLayout.standard,
   );
+}
+
+/// The tournament's own logo when its cards print it (null: they print the federation's).
+Future<CardLogoArt?> tournamentCardLogo(AppState state, CardImages images, Tournament? tournament) async {
+  final path = tournament?.logoPath;
+  if (path == null || tournament!.cardLayout.logo != CardLogo.tournament) return null;
+  final image = await images.network(state.publicImageUrl(path));
+  return image == null ? null : cardLogoArt(image);
+}
+
+/// A tournament logo ready for the card: the part of [image] that holds the logo, without the
+/// plain background around it, and whether the logo is round.
+class CardLogoArt {
+  final ui.Image image;
+  final Rect source;
+  final bool round;
+
+  const CardLogoArt(this.image, this.source, {this.round = false});
+}
+
+/// Side of the copy [cardLogoArt] looks at: enough to find the logo, quick on any upload.
+const _logoScanSide = 256;
+
+/// Finds the logo on [image] (see `findLogoBox`). A picture without a plain background, or one
+/// whose pixels cannot be read, is used whole as a rectangle.
+Future<CardLogoArt> cardLogoArt(ui.Image image) async {
+  final whole = CardLogoArt(image, Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()));
+  try {
+    final k = (_logoScanSide / (image.width > image.height ? image.width : image.height)).clamp(0.0, 1.0);
+    final w = (image.width * k).round().clamp(1, _logoScanSide);
+    final h = (image.height * k).round().clamp(1, _logoScanSide);
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImageRect(
+      image,
+      whole.source,
+      Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final small = await recorder.endRecording().toImage(w, h);
+    final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+    small.dispose();
+    if (data == null) return whole;
+    final box = findLogoBox(data.buffer.asUint8List(), w, h);
+    if (box == null) return whole;
+    // back to the picture's own pixels, one scan pixel wider on each side
+    final sx = image.width / w;
+    final sy = image.height / h;
+    final source = Rect.fromLTRB((box.left - 1) * sx, (box.top - 1) * sy, (box.left + box.width + 1) * sx, (box.top + box.height + 1) * sy)
+        .intersect(whole.source);
+    return CardLogoArt(image, source, round: box.round);
+  } catch (_) {
+    return whole;
+  }
+}
+
+/// Draws a tournament logo in the card's logo square [slot]: a round emblem in a white circle,
+/// as the federation logo, any other shape whole in a white rounded box that hugs it.
+void paintCardLogoArt(Canvas canvas, Rect slot, CardLogoArt art) {
+  final src = art.source;
+  final white = Paint()..color = UIColor.white;
+  final paint = Paint()..filterQuality = FilterQuality.high;
+  if (art.round) {
+    canvas.drawOval(slot, white);
+    final inner = slot.deflate(0.7);
+    final scale = inner.width / ((src.width > src.height ? src.width : src.height) * 1.04);
+    final dst = Rect.fromCenter(center: inner.center, width: src.width * scale, height: src.height * scale);
+    canvas.save();
+    canvas.clipPath(Path()..addOval(inner));
+    canvas.drawImageRect(art.image, src, dst, paint);
+    canvas.restore();
+    return;
+  }
+  const pad = 1.4;
+  final room = slot.width - 2 * pad;
+  final scale = room / (src.width > src.height ? src.width : src.height);
+  final w = src.width * scale;
+  final h = src.height * scale;
+  final box = Rect.fromCenter(center: slot.center, width: w + 2 * pad, height: h + 2 * pad);
+  final radius = (box.shortestSide / 4).clamp(1.5, 4.0);
+  canvas.drawRRect(RRect.fromRectAndRadius(box, Radius.circular(radius)), white);
+  canvas.drawImageRect(art.image, src, Rect.fromCenter(center: slot.center, width: w, height: h), paint);
 }
 
 /// The federation logo chosen by masters, else the bundled one.

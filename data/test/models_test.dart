@@ -656,6 +656,20 @@ void main() {
       expect(t.copyWith(cardLayout: CardLayout.standard).toJson()['card_layout'], isEmpty);
     });
 
+    test('cards print the tournament logo unless the federation logo is chosen; the choice is not the details area', () {
+      expect(CardLayout.standard.logo, CardLogo.tournament);
+      expect(CardLayout.fromJson(const {}).logo, CardLogo.tournament); // saved before the choice existed
+      expect(CardLayout.fromJson(const {'info_top': 40}).logo, CardLogo.tournament);
+      final federation = CardLayout.fromJson(const {'logo': 'federation'});
+      expect(federation.logo, CardLogo.federation);
+      expect(federation.toJson(), containsPair('logo', 'federation'));
+      expect(CardLayout.fromJson(federation.toJson()), federation);
+      expect(federation == CardLayout.standard, isFalse);
+      expect(federation.sameArea(CardLayout.standard), isTrue);
+      expect(federation.copyWith(infoTop: 40).sameArea(CardLayout.standard), isFalse);
+      expect(CardLayout.fromJson(const {'logo': 'nonsense'}).logo, CardLogo.tournament);
+    });
+
     test('registration window opens and closes', () {
       final t = Tournament(
         name: 'Giải',

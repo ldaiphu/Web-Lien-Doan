@@ -78,4 +78,30 @@ void main() {
 
     expect(circularLogo(Uint8List.fromList([1, 2, 3, 4])), isNull);
   });
+
+  test('cards find the logo on its background: its box, and whether it is round', () {
+    // a tall lettering logo on white with wide margins (like a JPG tournament logo)
+    final tall = _canvas(500, 500, _white);
+    img.fillRect(tall, x1: 140, y1: 60, x2: 359, y2: 439, color: _red);
+    final box = findLogoBox(_rgba(tall), 500, 500)!;
+    expect((box.left, box.top, box.width, box.height, box.round), (140, 60, 220, 380, false));
+    expect(box.background, [255, 255, 255]);
+
+    // a round emblem on a transparent background
+    final emblem = _canvas(400, 400, img.ColorRgba8(0, 0, 0, 0));
+    img.fillCircle(emblem, x: 200, y: 200, radius: 150, color: _blue);
+    final round = findLogoBox(_rgba(emblem), 400, 400)!;
+    expect(round.round, isTrue);
+    expect(round.background, isNull);
+    expect(round.width, closeTo(300, 3));
+
+    // a photo has no plain background, and a blank picture has no logo
+    final random = Random(3);
+    final photo = img.Image(width: 120, height: 80, numChannels: 4);
+    for (final p in photo) {
+      p.setRgba(random.nextInt(256), random.nextInt(256), random.nextInt(256), 255);
+    }
+    expect(findLogoBox(_rgba(photo), 120, 80), isNull);
+    expect(findLogoBox(_rgba(_canvas(50, 50, _white)), 50, 50), isNull);
+  });
 }

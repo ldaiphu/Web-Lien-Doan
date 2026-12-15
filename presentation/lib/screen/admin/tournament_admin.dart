@@ -1020,12 +1020,22 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
                   athleteTemplatePath: _clearAthleteCard ? null : old?.athleteCardPath,
                   coachTemplate: _coachCard,
                   coachTemplatePath: _clearCoachCard ? null : old?.coachCardPath,
+                  logo: _logo,
+                  logoPath: _clearLogo ? null : old?.logoPath,
                 );
                 if (layout != null && mounted) _change(() => _layout = layout);
               },
             ),
             Text(_layoutLabel, style: AppTextStyle.small),
           ]),
+          const SizedBox(height: 14),
+          CardLogoChoice(
+            value: _layout.logo,
+            hasTournamentLogo: _logo != null || (!_clearLogo && old?.logoPath != null),
+            allTemplates: (_athleteCard != null || (!_clearAthleteCard && old?.athleteCardPath != null)) &&
+                (_coachCard != null || (!_clearCoachCard && old?.coachCardPath != null)),
+            onChanged: (v) => _change(() => _layout = _layout.copyWith(logo: v)),
+          ),
           const SizedBox(height: 8),
           Text(
             'Phôi in sẵn logo và tên giải trong 3,5 cm phía trên; để trống phần giữa (ảnh và thông tin, từ 3,5 cm '
@@ -1039,7 +1049,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     ];
   }
 
-  String get _layoutLabel => _layout == CardLayout.standard
+  String get _layoutLabel => _layout.sameArea(CardLayout.standard)
       ? 'Bố cục mặc định'
       : 'Vùng thông tin ${_layout.infoTop.round()}–${_layout.infoBottom.round()} mm · '
           'QR ${_layout.qrTopRight ? 'góc trên phải' : 'trong vùng thông tin'}';
@@ -1105,7 +1115,8 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       (
         'Ảnh & phôi',
         '${pictures.isEmpty ? 'ảnh và phôi mặc định' : pictures.join(', ')} · '
-            '${_layout == CardLayout.standard ? 'bố cục thẻ mặc định' : 'vùng thông tin trên thẻ đã chỉnh'}',
+            '${_layout.sameArea(CardLayout.standard) ? 'bố cục thẻ mặc định' : 'vùng thông tin trên thẻ đã chỉnh'} · '
+            '${has(_athleteCard, _clearAthleteCard, old?.athleteCardPath) && has(_coachCard, _clearCoachCard, old?.coachCardPath) ? 'phôi in sẵn logo' : _layout.logo == CardLogo.tournament && has(_logo, _clearLogo, old?.logoPath) ? 'thẻ in logo giải' : 'thẻ in logo liên đoàn'}',
         _TStep.media,
       ),
     ];
@@ -1262,7 +1273,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         child: preview,
       ),
       Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text('Logo giải (màn hình trao huy chương)', style: AppTextStyle.label),
+        Text('Logo giải (thẻ và màn hình trao huy chương)', style: AppTextStyle.label),
         const SizedBox(height: 8),
         AppOutlineButton(
           label: has ? 'Đổi logo' : 'Tải logo lên',

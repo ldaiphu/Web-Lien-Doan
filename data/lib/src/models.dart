@@ -710,6 +710,13 @@ class Tournament {
   DateTime get endDate => startDate.add(Duration(days: days - 1));
 }
 
+/// The logo printed at the top left of a card drawn on the default background.
+enum CardLogo {
+  /// The tournament's own logo, when it has one (else the federation's).
+  tournament,
+  federation,
+}
+
 /// Where the details sit on an A6 card (millimetres), set per tournament by masters so the
 /// details fit the tournament's own template (phôi).
 class CardLayout {
@@ -726,12 +733,17 @@ class CardLayout {
   /// QR code in the top right corner (as in the federation's sample) or in the details area.
   final bool qrTopRight;
 
+  /// The logo at the top left: the tournament's by default. Kept here so it needs no column of its
+  /// own; it is not part of the details area ([sameArea]).
+  final CardLogo logo;
+
   const CardLayout({
     this.infoTop = 35,
     this.infoBottom = 123,
     this.margin = 6,
     this.qrSize = 18,
     this.qrTopRight = true,
+    this.logo = CardLogo.tournament,
   });
 
   static const CardLayout standard = CardLayout();
@@ -753,20 +765,29 @@ class CardLayout {
       margin: read('margin', standard.margin, 2, 15),
       qrSize: read('qr_size', standard.qrSize, 14, 28),
       qrTopRight: v['qr_top_right'] is bool ? v['qr_top_right'] as bool : standard.qrTopRight,
+      logo: v['logo'] == 'federation' ? CardLogo.federation : CardLogo.tournament,
     );
   }
 
   Map<String, dynamic> toJson() => this == standard
       ? const {}
-      : {'info_top': infoTop, 'info_bottom': infoBottom, 'margin': margin, 'qr_size': qrSize, 'qr_top_right': qrTopRight};
+      : {
+          'info_top': infoTop,
+          'info_bottom': infoBottom,
+          'margin': margin,
+          'qr_size': qrSize,
+          'qr_top_right': qrTopRight,
+          'logo': logo.name,
+        };
 
-  CardLayout copyWith({double? infoTop, double? infoBottom, double? margin, double? qrSize, bool? qrTopRight}) =>
+  CardLayout copyWith({double? infoTop, double? infoBottom, double? margin, double? qrSize, bool? qrTopRight, CardLogo? logo}) =>
       CardLayout(
         infoTop: infoTop ?? this.infoTop,
         infoBottom: infoBottom ?? this.infoBottom,
         margin: margin ?? this.margin,
         qrSize: qrSize ?? this.qrSize,
         qrTopRight: qrTopRight ?? this.qrTopRight,
+        logo: logo ?? this.logo,
       );
 
   @override
@@ -776,10 +797,14 @@ class CardLayout {
       other.infoBottom == infoBottom &&
       other.margin == margin &&
       other.qrSize == qrSize &&
-      other.qrTopRight == qrTopRight;
+      other.qrTopRight == qrTopRight &&
+      other.logo == logo;
+
+  /// The same details area and QR code as [other], whatever the logo.
+  bool sameArea(CardLayout other) => copyWith(logo: other.logo) == other;
 
   @override
-  int get hashCode => Object.hash(infoTop, infoBottom, margin, qrSize, qrTopRight);
+  int get hashCode => Object.hash(infoTop, infoBottom, margin, qrSize, qrTopRight, logo);
 }
 
 /// Age group of a tournament category ("Thiếu niên", 12–14 tuổi).

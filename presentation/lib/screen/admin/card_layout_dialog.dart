@@ -19,6 +19,8 @@ Future<CardLayout?> showCardLayoutDialog(
   String? athleteTemplatePath,
   PickedImage? coachTemplate,
   String? coachTemplatePath,
+  PickedImage? logo,
+  String? logoPath,
 }) =>
     showDialog<CardLayout>(
       context: context,
@@ -30,6 +32,8 @@ Future<CardLayout?> showCardLayoutDialog(
         athleteTemplatePath: athleteTemplatePath,
         coachTemplate: coachTemplate,
         coachTemplatePath: coachTemplatePath,
+        logo: logo,
+        logoPath: logoPath,
       ),
     );
 
@@ -42,6 +46,10 @@ class _CardLayoutDialog extends StatefulWidget {
   final PickedImage? coachTemplate;
   final String? coachTemplatePath;
 
+  /// The tournament's logo (just picked, or saved), for the preview.
+  final PickedImage? logo;
+  final String? logoPath;
+
   const _CardLayoutDialog({
     required this.layout,
     required this.title,
@@ -50,6 +58,8 @@ class _CardLayoutDialog extends StatefulWidget {
     this.athleteTemplatePath,
     this.coachTemplate,
     this.coachTemplatePath,
+    this.logo,
+    this.logoPath,
   });
 
   @override
@@ -86,6 +96,8 @@ class _CardLayoutDialogState extends State<_CardLayoutDialog> {
     final state = AppScope.read(context);
     final fallback = await _images.asset(kDefaultCardBackground);
     final logo = await cardLogo(state, _images);
+    final ownImage = await _template(widget.logo, widget.logoPath);
+    final own = ownImage == null ? null : await cardLogoArt(ownImage);
     final athleteBg = await _template(widget.athleteTemplate, widget.athleteTemplatePath);
     final coachBg = await _template(widget.coachTemplate, widget.coachTemplatePath);
     final title = widget.title.trim().isEmpty ? 'Giải vô địch các câu lạc bộ' : widget.title.trim();
@@ -103,6 +115,7 @@ class _CardLayoutDialogState extends State<_CardLayoutDialog> {
         background: athleteBg ?? fallback,
         customTemplate: athleteBg != null,
         logo: athleteBg != null ? null : logo,
+        tournamentLogo: athleteBg != null ? null : own,
       ),
       CardData(
         title: title,
@@ -115,6 +128,7 @@ class _CardLayoutDialogState extends State<_CardLayoutDialog> {
         background: coachBg ?? fallback,
         customTemplate: coachBg != null,
         logo: coachBg != null ? null : logo,
+        tournamentLogo: coachBg != null ? null : own,
       ),
     );
   }
@@ -160,13 +174,22 @@ class _CardLayoutDialogState extends State<_CardLayoutDialog> {
         subtitle: Text('Tắt: mã QR nằm trong vùng thông tin.', style: AppTextStyle.small),
         onChanged: (v) => setState(() => _layout = l.copyWith(qrTopRight: v)),
       ),
+      const SizedBox(height: 6),
+      CardLogoChoice(
+        value: l.logo,
+        hasTournamentLogo: widget.logo != null || widget.logoPath != null,
+        allTemplates: (widget.athleteTemplate != null || widget.athleteTemplatePath != null) &&
+            (widget.coachTemplate != null || widget.coachTemplatePath != null),
+        onChanged: (v) => setState(() => _layout = l.copyWith(logo: v)),
+      ),
+      const SizedBox(height: 12),
       Align(
         alignment: Alignment.centerLeft,
         child: AppOutlineButton(
           label: 'Về bố cục mặc định',
           icon: Icons.restart_alt_rounded,
           compact: true,
-          onPressed: () => setState(() => _layout = CardLayout.standard),
+          onPressed: () => setState(() => _layout = CardLayout.standard.copyWith(logo: l.logo)),
         ),
       ),
     ]);
@@ -203,5 +226,61 @@ class _CardLayoutDialogState extends State<_CardLayoutDialog> {
         AppButton(label: 'Dùng bố cục này', icon: Icons.check_rounded, onPressed: () => Navigator.of(context).pop(_layout)),
       ],
     );
+  }
+}
+
+/// "Logo góc trái trên thẻ": the tournament's own logo or the federation's, for cards drawn on the
+/// default background (a template of the tournament prints its own).
+class CardLogoChoice extends StatelessWidget {
+  final CardLogo value;
+  final ValueChanged<CardLogo> onChanged;
+
+  /// The tournament has a logo (just picked or saved).
+  final bool hasTournamentLogo;
+
+  /// Both cards use templates of the tournament, so the site prints no logo at all.
+  final bool allTemplates;
+
+  const CardLogoChoice({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.hasTournamentLogo,
+    this.allTemplates = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final note = allTemplates
+        ? 'Phôi của giải đã in sẵn logo, nên web không in logo lên thẻ. Lựa chọn này dùng khi bỏ phôi.'
+        : value == CardLogo.federation
+            ? 'Thẻ vận động viên và cán bộ in logo liên đoàn.'
+            : hasTournamentLogo
+                ? 'Thẻ vận động viên và cán bộ in logo giải. Khung tự theo logo: logo tròn trong khung tròn, hình khác trong ô trắng bo góc ôm sát; nền thừa quanh logo được bỏ.'
+                : 'Giải chưa có logo nên thẻ in logo liên đoàn. Tải logo giải lên để thẻ in logo giải.';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text('Logo góc trái trên thẻ', style: AppTextStyle.label),
+      const SizedBox(height: 6),
+      SegmentedButton<CardLogo>(
+        key: const ValueKey('card-logo'),
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(
+            value: CardLogo.tournament,
+            icon: const Icon(Icons.emoji_events_outlined, size: 16),
+            label: Text('Logo giải', style: AppTextStyle.label),
+          ),
+          ButtonSegment(
+            value: CardLogo.federation,
+            icon: const Icon(Icons.shield_outlined, size: 16),
+            label: Text('Logo liên đoàn', style: AppTextStyle.label),
+          ),
+        ],
+        selected: {value},
+        onSelectionChanged: (s) => onChanged(s.first),
+      ),
+      const SizedBox(height: 4),
+      Text(note, style: AppTextStyle.small),
+    ]);
   }
 }

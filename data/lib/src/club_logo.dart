@@ -34,14 +34,44 @@ class LogoCrop {
   String toString() => 'LogoCrop($left, $top, $side, $background)';
 }
 
+/// Where a logo sits on a picture with a plain background, in source pixels, and whether it
+/// is a round emblem (the corners of its box are empty).
+class LogoBox {
+  final int left;
+  final int top;
+  final int width;
+  final int height;
+  final bool round;
+
+  /// The plain background (r, g, b), or null when it is transparent.
+  final List<int>? background;
+
+  const LogoBox({required this.left, required this.top, required this.width, required this.height, required this.round, this.background});
+
+  @override
+  String toString() => 'LogoBox($left, $top, $width × $height, round: $round, $background)';
+}
+
 /// Picks the square to cut from an RGBA picture of [width] × [height] (see the library doc).
 LogoCrop logoCrop(Uint8List rgba, int width, int height) {
+  final box = findLogoBox(rgba, width, height);
+  if (box == null) {
+    return LogoCrop(
+      left: (width - min(width, height)) / 2,
+      top: (height - min(width, height)) / 2,
+      side: min(width, height).toDouble(),
+    );
+  }
+  final bw = box.width;
+  final bh = box.height;
+  final side = box.round ? max(bw, bh) * 1.06 : sqrt(bw * bw + bh * bh) * 1.04;
+  return LogoCrop(left: box.left + bw / 2 - side / 2, top: box.top + bh / 2 - side / 2, side: side, background: box.background);
+}
+
+/// Finds the logo on an RGBA picture of [width] × [height] with a plain background (white,
+/// one colour or transparent); null for a picture without one (a photo) or with nothing on it.
+LogoBox? findLogoBox(Uint8List rgba, int width, int height) {
   int at(int x, int y) => (y * width + x) * 4;
-  final centred = LogoCrop(
-    left: (width - min(width, height)) / 2,
-    top: (height - min(width, height)) / 2,
-    side: min(width, height).toDouble(),
-  );
 
   bool clear(int i) => rgba[i + 3] < _alphaCut;
   final corners = [at(0, 0), at(width - 1, 0), at(0, height - 1), at(width - 1, height - 1)];
@@ -50,10 +80,10 @@ LogoCrop logoCrop(Uint8List rgba, int width, int height) {
   if (corners.every(clear)) {
     background = null;
   } else {
-    if (corners.any(clear)) return centred;
+    if (corners.any(clear)) return null;
     final mean = [for (var c = 0; c < 3; c++) (corners.fold<int>(0, (s, i) => s + rgba[i + c]) / 4).round()];
     bool near(int i) => [for (var c = 0; c < 3; c++) (rgba[i + c] - mean[c]).abs()].every((d) => d <= _cornerTolerance);
-    if (!corners.every(near)) return centred;
+    if (!corners.every(near)) return null;
     background = mean;
   }
 
@@ -82,7 +112,7 @@ LogoCrop logoCrop(Uint8List rgba, int width, int height) {
   final minCol = max(1, (height * 0.004).round());
   final y0 = rows.indexWhere((n) => n >= minRow);
   final x0 = cols.indexWhere((n) => n >= minCol);
-  if (y0 < 0 || x0 < 0) return centred;
+  if (y0 < 0 || x0 < 0) return null;
   final y1 = rows.lastIndexWhere((n) => n >= minRow);
   final x1 = cols.lastIndexWhere((n) => n >= minCol);
   final bw = x1 - x0 + 1;
@@ -100,8 +130,7 @@ LogoCrop logoCrop(Uint8List rgba, int width, int height) {
   }
 
   final round = emptyCorner(1, 1) && emptyCorner(-1, 1) && emptyCorner(1, -1) && emptyCorner(-1, -1);
-  final side = round ? max(bw, bh) * 1.06 : sqrt(bw * bw + bh * bh) * 1.04;
-  return LogoCrop(left: x0 + bw / 2 - side / 2, top: y0 + bh / 2 - side / 2, side: side, background: background);
+  return LogoBox(left: x0, top: y0, width: bw, height: bh, round: round, background: background);
 }
 
 /// Round PNG (at most [size] px, never enlarged past the source) of the picture in [bytes],

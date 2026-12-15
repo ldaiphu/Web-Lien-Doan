@@ -1575,9 +1575,16 @@ void main() {
     await tester.pumpAndSettle();
     await next();
     expect(find.text('Phôi thẻ vận động viên'), findsOneWidget);
+    // the card logo: the tournament's by default, the federation's when chosen
+    expect(find.text('Giải chưa có logo nên thẻ in logo liên đoàn. Tải logo giải lên để thẻ in logo giải.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('card-logo')));
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('card-logo')), matching: find.text('Logo liên đoàn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Thẻ vận động viên và cán bộ in logo liên đoàn.'), findsOneWidget);
     await next();
 
     // the review: every check passes, and the summary takes each step back
+    expect(find.textContaining('bố cục thẻ mặc định · thẻ in logo liên đoàn'), findsOneWidget);
     expect(find.text('Đã đủ để tạo giải'), findsOneWidget);
     expect(find.textContaining('15/03/2099'), findsOneWidget);
     expect(find.textContaining('đến hết 01/03/2099'), findsOneWidget);
@@ -1606,6 +1613,7 @@ void main() {
     expect(saved.startDate, DateTime(2099, 3, 15));
     expect(saved.categories, ['Kata cá nhân nữ']);
     expect(saved.feeIndividual1, 150000);
+    expect(saved.cardLayout.logo, CardLogo.federation);
     expect(find.text('Đã tạo giải đấu Giải trẻ mùa xuân 2099.'), findsOneWidget);
 
     // an untouched form closes at once
