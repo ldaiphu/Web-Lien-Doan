@@ -582,6 +582,12 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - The print list takes every entry holding a valid belt certificate, whatever its result says now.
 
 ## In progress
+- **Start at the first session after Saturday 2026-12-19 16:01 (Asia/Ho_Chi_Minh), without asking again** ("hãy tự động làm việc này khi tôi khởi động VS sau 16h01 thứ 7 tuần này", 2026-12-15; the weekly usage limit resets then): "Tải giấy chứng nhận (bản điện tử)" in member profiles. The user approved this proposal:
+  - The app draws the belt certificate (and, for a Thủ khoa, the certificate of merit) when it is opened, as PNG or PDF. Nothing is stored, so it always matches the data: a revoked certificate says "Đã thu hồi". No migration.
+  - Content: header as the form, "GIẤY CHỨNG NHẬN", name, birth year, unit, belt, exam date and venue, honour, number ("n/year/LĐK"), decision number, QR, and "Bản điện tử – kiểm tra tại karatelamdong.com/xac-nhan/<code>".
+  - **No stamp and no signature**: the copy is checked by its QR code; the signed and stamped paper stays the legal one. A blank form picture without stamp and signature from the print shop may serve as the background; without one, draw a frame in the form's colours.
+  - Whoever sees the profile downloads it (the athlete's club and federation staff). The public QR page stays as it is.
+  - Local preview first, as always.
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").
   - Read: the WKF Kata rules 2026 (wkf.net) and the WKF Kumite rules 2024; the 2026 Kumite PDF on wkf.net answered with a placeholder image, so its changes come from a news summary (no kicking a fallen opponent, video-review buttons for 1/2/3 points). A national federation may adapt the rules if its tournament bulletin says so (Kata art. 9, Kumite art. 17).
     - Kumite: Yuko 1 (tsuki/uchi), Waza-ari 2 (chudan kick), Ippon 3 (jodan kick, or a technique on a fallen opponent); 3 min seniors and U21, 2 min cadets and juniors, 1.5 min under 14, clock stops at each "Yame", buzzer at 15 s left; win by an 8-point lead, more points at time-up, then Senshu (lost for an avoidance penalty in the last 15 s), then more Ippon, more Waza-ari, then Hantei; penalties Chui 1–3, Hansoku-chui, Hansoku, Shikkaku; teams by bouts won, then points, then an extra bout; elimination with repechage, two bronzes.
