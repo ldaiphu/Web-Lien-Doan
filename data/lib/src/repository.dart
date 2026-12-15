@@ -113,6 +113,10 @@ abstract class LienDoanRepository {
 
   Future<List<Club>> clubs();
   Future<Club> createClub(String name);
+
+  /// A unit that sent its list straight to the organisers of [tournamentId] (a guest unit of that
+  /// tournament, SQL create_tournament_unit); returns its id.
+  Future<String> createTournamentUnit(String tournamentId, String name);
   Future<void> renameClub(String id, String name);
   Future<void> setClubCode(String id, String code, DateTime expiresAt);
   Future<void> revokeClubCode(String id);
@@ -736,6 +740,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         final row = await _db.from('clubs').insert({'name': name.trim()}).select().single();
         return Club.fromJson(row);
       });
+
+  @override
+  Future<String> createTournamentUnit(String tournamentId, String name) => _guard(() async =>
+      await _db.rpc('create_tournament_unit', params: {'p_tournament': tournamentId, 'p_name': name}) as String);
 
   @override
   Future<void> renameClub(String id, String name) =>

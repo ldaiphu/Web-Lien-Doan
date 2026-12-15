@@ -156,6 +156,14 @@ class AppException implements Exception {
       }
       final head = _headClubMessage(m);
       if (head != null) return AppException(head);
+      // units added by the organisers of a tournament
+      if (m.contains('unit_is_federation_club') || m.contains('unit_in_tournament')) {
+        final name = error.details is String && (error.details as String).isNotEmpty ? ' "${error.details}"' : ' này';
+        return AppException(m.contains('unit_in_tournament')
+            ? 'Giải đã có đơn vị$name: hãy chọn đơn vị đó ở thanh "đang xem" phía trên.'
+            : 'Đã có câu lạc bộ$name của liên đoàn: hãy chọn câu lạc bộ đó ở thanh "đang xem" phía trên.');
+      }
+      if (m.contains('unit_name_invalid')) return const AppException('Tên đơn vị cần 2–120 ký tự.');
       if (m.contains('not_allowed')) return const AppException('Bạn không có quyền thực hiện thao tác này.');
       switch (error.code) {
         case '23505':

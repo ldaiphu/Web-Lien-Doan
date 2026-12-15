@@ -148,6 +148,16 @@ Last updated 2026-12-15. These notes travel with the repo, so they hold what the
         - BCH and a club account: phones only;
         - masters, kế toán, tổng thư ký and chủ tịch: everything.
       - A lateral `public.board_list()` that does not refer to the claims subquery runs once, before any claims are set, so every account got the visitor's answer. A function without arguments needs a `do` loop for per-account checks.
+    - `20261215140000_tournament_units_by_staff.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-15 at the user's "ok", having told the other session (it acked). It adds one new function, `create_tournament_unit`, and changes nothing else.
+      - Checked first: the function did not exist; `name_key`, `fold_vi` and `can_manage_tournament` did.
+      - Verified read-only: one overload, `security definer`, `search_path`, execute for `authenticated` and `service_role`, not `anon`; the body matched the file by md5.
+      - Then a `do` block per account, each call in its own sub-block rolled back by a raised `P0099`, ending in `raise exception 'RESULT …'`. The live tournament has no grants, so edit grantees were not tried.
+        - a master and the tournament's thư ký giải: created a guest unit of that tournament, not listed, which `list_clubs` returns;
+        - kế toán, BCH, chủ tịch, a club account and a tournament account: 42501 `not_allowed`;
+        - `anon`: 42501, no execute right;
+        - as a master: a federation club's name in capitals and without accents gave `unit_is_federation_club` with the club's name as detail; a unit of the tournament in lower case gave `unit_in_tournament`; " x " gave `unit_name_invalid`; a made-up tournament gave `tournament_not_found`.
+      - Afterwards: no test unit left, 4 guest units and 13 clubs as before.
+      - The thư ký giải cannot read guest clubs from the table itself (`clubs_read` is `can_access_club`): staff read clubs through `list_clubs`. A per-account check that reads the new row back must `execute 'reset role'` first.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -657,6 +667,12 @@ Last updated 2026-12-15. These notes travel with the repo, so they hold what the
   - The board form has a switch "Thuộc Ban Thường vụ" (key `board-standing`) under the title, which says how the title will read.
   - The joined title shows in the member's dialog on "Tổng quan" ("Chức vụ"), in the keepers' list of "Quản lý BCH" and in the "Chức vụ" column of the board export. The board buttons and the order still follow the title alone.
   - `AppState.saveBoardMember` copies every field into a new `BoardMember`: a new field must be added there too. The widget test caught it.
+- 2026-12-15: "Thêm đơn vị tham gia giải" for units that send their list straight to the organisers (the user: "thêm nút tạo CLB tham gia giải đấu đó cho thư ký giải, vì một số CLB sẽ gửi danh sách trực tiếp cho thư ký giải mà không qua web"). Migration `20261215140000_tournament_units_by_staff.sql`. The user saw the local preview `presentation/test/preview_tournament_unit.dart` (port 5601; it starts signed in as `tk.giai` on "Giải đấu") and approved it with the migration ("ok").
+  - The button (`tournament-unit-add`) sits in the staff club bar of "Giải đấu" (`ClubBar.staffAction`) for `canManageTournament` of the selected tournament: masters, its thư ký giải, edit grantees. There the bar no longer shows "Chỉ xem".
+  - The dialog (`screen/tournaments/tournament_unit_dialog.dart`) takes the unit's name (`tournament-unit-name`). While typing it lists up to 5 federation clubs and units of this tournament whose `nameKey` holds what is typed, each with "Chọn" (`tournament-unit-pick:<id>`). The same name locks "Thêm đơn vị" (`tournament-unit-save`).
+  - RPC `create_tournament_unit(tournament, name)` makes a guest unit of that tournament (`guest`, `guest_tournament_id`, not listed): no account, not in the club directory, "(ngoài LĐ)" in pickers. It refuses a federation club's name (`unit_is_federation_club`) or a unit the tournament has (`unit_in_tournament`), compared by `name_key`, with the name to pick as detail. Units of other tournaments may share the name.
+  - `AppState.createTournamentUnit` reloads and picks the new unit in the club bar, so its people are entered at once in the form.
+  - Like other guest units, the purge job deletes its entries without a fee confirmation 7 days after the tournament; results keep the unit's printed name. The user was told to confirm these units' fees, and offered to exempt them; no answer yet.
 
 ## In progress
 - **Start at the first session after Saturday 2026-12-19 16:01 (Asia/Ho_Chi_Minh), without asking again** ("hãy tự động làm việc này khi tôi khởi động VS sau 16h01 thứ 7 tuần này", 2026-12-15; the weekly usage limit resets then): "Tải giấy chứng nhận (bản điện tử)" in member profiles. The user approved this proposal:

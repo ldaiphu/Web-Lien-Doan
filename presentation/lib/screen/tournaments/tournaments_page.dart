@@ -6,6 +6,7 @@ import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
 import 'package:presentation/screen/tournaments/registration_grid.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/tournaments/tournament_unit_dialog.dart';
 import 'package:presentation/screen/tournaments/unit_name.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
@@ -521,7 +522,18 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       else if (!seesRegistrations)
         KeyedSubtree(key: _formAnchor, child: const SizedBox())
       else ...[
-        const ClubBar(),
+        ClubBar(
+          // units that sent their list straight to the organisers, entered by them
+          staffAction: selected != null && state.canManageTournament(selected.id)
+              ? AppOutlineButton(
+                  key: const ValueKey('tournament-unit-add'),
+                  label: 'Thêm đơn vị tham gia giải',
+                  icon: Icons.add_business_outlined,
+                  compact: true,
+                  onPressed: () => showAddTournamentUnitDialog(context, selected),
+                )
+              : null,
+        ),
         const SizedBox(height: 18),
         AppPanel(
           key: _formAnchor,

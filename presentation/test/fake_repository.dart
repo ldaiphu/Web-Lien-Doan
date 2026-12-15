@@ -293,6 +293,28 @@ class FakeRepository implements LienDoanRepository {
   }
 
   @override
+  Future<String> createTournamentUnit(String tournamentId, String name) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) throw _notAllowed;
+    final n = name.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final key = nameKey(n);
+    if (n.length < 2 || n.length > 120 || key.isEmpty) {
+      throw AppException.from(const PostgrestException(message: 'unit_name_invalid', code: 'P0001'));
+    }
+    // as SQL create_tournament_unit: a federation club or a unit of this tournament is picked instead
+    final same = clubList.where((c) => (!c.guest || c.guestTournamentId == tournamentId) && nameKey(c.name) == key).firstOrNull;
+    if (same != null) {
+      throw AppException.from(PostgrestException(
+        message: same.guest ? 'unit_in_tournament' : 'unit_is_federation_club',
+        code: 'P0001',
+        details: same.name,
+      ));
+    }
+    final c = Club(id: _next('c'), name: n, guest: true, guestTournamentId: tournamentId);
+    clubList.add(c);
+    return c.id;
+  }
+
+  @override
   Future<void> renameClub(String id, String name) async {}
   @override
   Future<void> setClubCode(String id, String code, DateTime expiresAt) async {}

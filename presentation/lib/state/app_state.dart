@@ -1282,6 +1282,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> createClub(String name) => _run(() => repo.createClub(name));
+
+  /// Adds a unit that sent its list straight to the organisers of [tournamentId], and picks it in
+  /// the club bar so its people can be entered at once.
+  Future<void> createTournamentUnit(String tournamentId, String name) async {
+    final id = await repo.createTournamentUnit(tournamentId, name);
+    await refresh();
+    selectAdminClub(id);
+  }
   Future<void> renameClub(String id, String name) => _run(() => repo.renameClub(id, name));
   Future<void> setClubCode(String id, String code, DateTime expiresAt) => _run(() => repo.setClubCode(id, code, expiresAt));
   Future<void> revokeClubCode(String id) => _run(() => repo.revokeClubCode(id));

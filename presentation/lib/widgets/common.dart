@@ -1154,7 +1154,10 @@ class ClubBar extends StatelessWidget {
   /// Staff may choose "all clubs" on list pages but must pick one to register.
   final bool allowAllForAdmin;
 
-  const ClubBar({super.key, this.allowAllForAdmin = true});
+  /// A button at the end of the staff bar (the tournaments page adds "Thêm đơn vị tham gia giải").
+  final Widget? staffAction;
+
+  const ClubBar({super.key, this.allowAllForAdmin = true, this.staffAction});
 
   @override
   Widget build(BuildContext context) {
@@ -1177,7 +1180,9 @@ class ClubBar extends StatelessWidget {
               onChanged: state.selectAdminClub,
             ),
           ),
-          if (!state.canEdit) const AppPill('Chỉ xem', red: true),
+          // the action itself changes things, so the bar is not read-only there
+          if (!state.canEdit && staffAction == null) const AppPill('Chỉ xem', red: true),
+          ?staffAction,
         ]),
       );
     }

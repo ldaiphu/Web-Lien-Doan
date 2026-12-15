@@ -1059,6 +1059,12 @@ void main() {
     test('their errors read as Vietnamese', () {
       AppException db(String m) => AppException.from(PostgrestException(message: m, code: 'P0001'));
       expect(db('invalid_unit_name').message, contains('2–120 ký tự'));
+      // units added by the organisers of a tournament name the unit to pick instead
+      AppException unit(String m, [String? name]) => AppException.from(PostgrestException(message: m, code: 'P0001', details: name));
+      expect(unit('unit_is_federation_club', 'CLB Karate Mẫu').message, contains('câu lạc bộ "CLB Karate Mẫu" của liên đoàn'));
+      expect(unit('unit_in_tournament', 'Võ đường Mẫu').message, contains('Giải đã có đơn vị "Võ đường Mẫu"'));
+      expect(unit('unit_in_tournament').message, contains('đơn vị này'));
+      expect(unit('unit_name_invalid').message, 'Tên đơn vị cần 2–120 ký tự.');
       expect(db('new row violates check constraint "tournament_units_name_valid"').message, contains('tên câu lạc bộ'));
       expect(db('new row violates check constraint "athletes_official_fields_valid"').message, contains('5 tệp'));
       final fn = AppException.from(const FunctionException(status: 403, details: {'error': 'not_allowed'}));
