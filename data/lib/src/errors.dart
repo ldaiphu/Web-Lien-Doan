@@ -130,6 +130,9 @@ class AppException implements Exception {
         return const AppException('Tài khoản giải đấu chỉ gửi được danh sách thi đấu.');
       }
       if (m.contains('exam_not_found')) return const AppException('Kỳ thi không còn tồn tại.');
+      if (m.contains('results_not_published')) {
+        return const AppException('Kết quả giải chưa được cập nhật vào hồ sơ, không có gì để hủy.');
+      }
       if (m.contains('exam_not_completed')) {
         return const AppException('Kỳ thi chưa được cập nhật vào hồ sơ, không có gì để hủy.');
       }

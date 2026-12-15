@@ -1770,6 +1770,30 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
     }
   }
 
+  /// Undoes [_publish] (a mistaken or test update): medals out of the profiles, the QR certificates
+  /// revoked. The results stay, to be fixed and updated again (which revives the same codes).
+  Future<void> _unpublish(Tournament t) async {
+    final state = AppScope.read(context);
+    final ids = {for (final r in state.resultsOf(t.id)) r.id};
+    final valid = state.certificates.where((c) => !c.forBelt && !c.revoked && ids.contains(c.resultId)).length;
+    final ok = await confirmDialog(
+      context,
+      title: 'Hủy cập nhật vào hồ sơ',
+      message: 'Dùng khi cập nhật nhầm hoặc thử nghiệm.\n\n'
+          '• Huy chương của giải được gỡ khỏi hồ sơ thành viên (thành tích các CLB tự nhập vẫn giữ).\n'
+          '• $valid giấy chứng nhận có mã QR bị thu hồi.\n'
+          '• Kết quả thi đấu vẫn giữ nguyên; sửa xong thì bấm "Cập nhật thành tích vào hồ sơ" để cập nhật lại.',
+      confirmLabel: 'Hủy cập nhật',
+    );
+    if (!ok || !mounted) return;
+    var n = 0;
+    final done = await runWithFeedback(context, () async => n = await state.unpublishTournamentResults(t.id!));
+    if (!done || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Đã hủy cập nhật: huy chương đã gỡ khỏi hồ sơ, $n giấy chứng nhận đã thu hồi.'),
+    ));
+  }
+
   Future<void> _certificates(Tournament t) => showExportPreview(
         context,
         table: tournamentCertificatesExport(AppScope.read(context), t),
@@ -1860,8 +1884,16 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
             icon: Icons.print_outlined,
             onPressed: () => showCertificatePrintDialog(context, t),
           ),
-        if (t.resultsPublishedAt != null)
+        if (t.resultsPublishedAt != null) ...[
           AppOutlineButton(label: 'Giấy chứng nhận (QR)', icon: Icons.qr_code_2_rounded, onPressed: () => _certificates(t)),
+          if (state.canManageTournament(t.id))
+            AppOutlineButton(
+              key: const ValueKey('results-unpublish'),
+              label: 'Hủy cập nhật vào hồ sơ',
+              icon: Icons.undo_rounded,
+              onPressed: _publishing ? null : () => _unpublish(t),
+            ),
+        ],
         AppButton(
           label: 'Cập nhật thành tích vào hồ sơ',
           icon: Icons.upgrade_rounded,

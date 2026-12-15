@@ -1308,6 +1308,14 @@ class AppState extends ChangeNotifier {
     return n;
   }
 
+  /// Undoes [publishTournamentResults] (a mistaken update): medals out of the profiles, certificates
+  /// revoked; the results stay. Returns how many certificates were revoked.
+  Future<int> unpublishTournamentResults(String tournamentId) async {
+    final n = await repo.unpublishTournamentResults(tournamentId);
+    await refresh();
+    return n;
+  }
+
   Future<TournamentStats> tournamentStats(String id) => repo.tournamentStats(id);
 
   // ------------------------------------------------------------ certificate forms

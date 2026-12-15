@@ -153,4 +153,41 @@ void main() {
     expect(t.certificatePrint.place(CertificateSlot.unit).x, 90);
     expect(t.certificateFormPath, 'certificate-forms/$_t/form.jpg');
   });
+
+  testWidgets('"Hủy cập nhật vào hồ sơ" takes the medals out of the profiles and revokes the certificates; the results stay',
+      (tester) async {
+    final repo = _repo();
+    repo.achievementList.addAll([
+      // written by the earlier update, and one a club typed in itself
+      Achievement(id: 'pub-r1', athleteId: 'a-mau', clubId: 'c1', tournamentId: _t, eventName: 'Giải mẫu in phôi', medal: Medal.gold, verified: true),
+      const Achievement(id: 'tu-nhap', athleteId: 'a-mau', clubId: 'c1', tournamentId: _t, eventName: 'Giải mẫu in phôi', medal: Medal.bronze),
+    ]);
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    state.go(AppPage.admin);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kết quả & trao huy chương').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('results-unpublish')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3 giấy chứng nhận có mã QR bị thu hồi'), findsOneWidget);
+    await tester.tap(find.text('Hủy cập nhật'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3 giấy chứng nhận đã thu hồi'), findsOneWidget);
+    expect(state.tournamentById(_t)!.resultsPublishedAt, isNull);
+    expect(state.certificates.where((c) => !c.forBelt && !c.revoked && c.eventName == 'Giải mẫu in phôi'), isEmpty);
+    expect(state.resultsOf(_t), hasLength(3));
+    expect([for (final a in state.achievements) if (a.tournamentId == _t) a.id], ['tu-nhap']);
+    expect(find.byKey(const ValueKey('results-unpublish')), findsNothing);
+    expect(find.text('Giấy chứng nhận (QR)'), findsNothing);
+
+    // updating again gives the medals back and the button returns
+    await state.publishTournamentResults(_t);
+    await tester.pumpAndSettle();
+    expect(state.tournamentById(_t)!.resultsPublishedAt, isNotNull);
+    expect(state.certificates.where((c) => !c.forBelt && !c.revoked && c.eventName == 'Giải mẫu in phôi'), hasLength(3));
+    expect(find.byKey(const ValueKey('results-unpublish')), findsOneWidget);
+  });
 }

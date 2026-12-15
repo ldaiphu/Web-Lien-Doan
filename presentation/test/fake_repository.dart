@@ -505,9 +505,67 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteTournamentResult(String id) async => resultList.removeWhere((r) => r.id == id);
+  /// Like the RPC, simplified: one medal per profile result and one certificate per result (a team
+  /// gets one, not one per member); a later run revives the same codes.
   @override
-  Future<int> publishTournamentResults(String tournamentId) async =>
-      resultList.where((r) => r.tournamentId == tournamentId).length;
+  Future<int> publishTournamentResults(String tournamentId) async {
+    final i = tournamentList.indexWhere((t) => t.id == tournamentId);
+    if (i < 0) return 0;
+    final t = tournamentList[i];
+    tournamentList[i] = t.copyWith(resultsPublishedAt: DateTime.now());
+    final results = resultList.where((r) => r.tournamentId == tournamentId).toList();
+    for (final r in results) {
+      final label = switch (r.medal) { Medal.gold => 'Huy chương Vàng', Medal.silver => 'Huy chương Bạc', _ => 'Huy chương Đồng' };
+      if (r.athleteId != null && r.clubId != null) {
+        achievementList
+          ..removeWhere((a) => a.id == 'pub-${r.id}')
+          ..add(Achievement(
+            id: 'pub-${r.id}',
+            athleteId: r.athleteId!,
+            clubId: r.clubId!,
+            tournamentId: tournamentId,
+            eventName: t.name,
+            category: r.category,
+            medal: r.medal,
+            achievedOn: t.startDate,
+            verified: true,
+          ));
+      }
+      certificateList
+        ..removeWhere((c) => !c.forBelt && c.sourceId == r.id)
+        ..add(Certificate(
+          code: 'GIAI${r.id!.toUpperCase().padLeft(8, '0')}',
+          forBelt: false,
+          sourceId: r.id,
+          resultId: r.id,
+          athleteId: r.athleteId,
+          clubId: r.clubId,
+          fullName: r.fullName,
+          clubName: r.clubName,
+          eventName: t.name,
+          eventDate: t.startDate,
+          detail: '$label – ${r.category}',
+          issuer: kFederationName,
+          issuedOn: DateTime.now(),
+        ));
+    }
+    return results.length;
+  }
+
+  /// Like the RPC: the medals the update wrote leave the profiles; the certificates go (the server
+  /// revokes them, so their QR page says so).
+  @override
+  Future<int> unpublishTournamentResults(String tournamentId) async {
+    final i = tournamentList.indexWhere((t) => t.id == tournamentId);
+    if (i < 0) throw Exception('tournament_not_found');
+    if (tournamentList[i].resultsPublishedAt == null) throw Exception('results_not_published');
+    tournamentList[i] = tournamentList[i].copyWith(clearResultsPublished: true);
+    final ids = {for (final r in resultList) if (r.tournamentId == tournamentId) r.id};
+    achievementList.removeWhere((a) => a.id != null && a.id!.startsWith('pub-') && ids.contains(a.id!.substring(4)));
+    final before = certificateList.length;
+    certificateList.removeWhere((c) => !c.forBelt && !c.revoked && ids.contains(c.resultId));
+    return before - certificateList.length;
+  }
 
   @override
   Future<List<Registration>> registrations({String? clubId}) async =>

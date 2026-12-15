@@ -116,6 +116,14 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
         - BCH, thư ký giải and a club account see 0 rows and get 42501;
         - `anon` gets 42501 everywhere.
       - Staff roles live in `admins.duty`; `admins.role` is only `master` or `viewer`, plus the `president` flag.
+    - `20261215090000_unpublish_tournament_results.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-15 at the user's "ok", having told the other session (it acked). It adds one new function and changes nothing else.
+      - Checked first: the function did not exist; `can_manage_tournament`, `achievements.result_id` / `team_result_id` and `tournaments.results_published_at` did.
+      - Verified read-only: one overload, `security definer`, `search_path`, execute for `authenticated` and `service_role`, not `anon`.
+      - Then one `do` block on the one published tournament, each account's call in its own sub-block rolled back by a raised `P0099`, ending in `raise exception 'RESULT …'`:
+        - masters and the tournament's thư ký giải: 1 certificate revoked, the tournament no longer published, one notice per club;
+        - kế toán, BCH, tổng thư ký, chủ tịch and two club accounts: 42501 `not_allowed`;
+        - `anon`: 42501, no execute right.
+      - Afterwards (checked separately): still published, 1 valid certificate, no notice left.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -580,6 +588,14 @@ Last updated 2026-12-14. These notes travel with the repo, so they hold what the
     - "Chấm kết quả" opened only for confirmed exams, so the buttons (completed exams only) were out of reach once the window closed. A completed exam now has "Kết quả & in giấy" (keys `exam-grade:<id>` on the admin row, `exam-grade` on the exam page) for `canManageExams`; it opens the same window, read-only.
     - The result menu on the exam page ("Cập nhật kết quả") showed for completed exams too. On the live exam "test" it had turned a published pass into "Không đạt" while its certificate stayed valid. It now shows only while the exam is confirmed; a completed exam changes through "Hủy cập nhật vào hồ sơ".
     - The print list takes every entry holding a valid belt certificate, whatever its result says now.
+- 2026-12-15: "Hủy cập nhật vào hồ sơ" for tournament results, as belt exams have it (the user: "ở thành tích giải đấu k thể hoàn tác như bên thi thăng đai"). The user saw the local preview `presentation/test/preview_certificate_print.dart` (port 5601, the master) and approved it with the migration ("ok"). Migration `20261215090000_unpublish_tournament_results.sql`.
+  - RPC `unpublish_tournament_results` (`can_manage_tournament`, so masters, the tournament's thư ký giải and edit grantees; refused with `results_not_published` when there is nothing to undo):
+    - deletes the achievements the update wrote (linked by `result_id` or `team_result_id`). Medals the clubs typed in have neither link and stay;
+    - revokes the tournament's certificates (by `result_id`), so their QR page says so. Updating again revives the same codes, so printed QR codes keep working;
+    - clears `results_published_at`, and sends each club with a result a bell notice;
+    - keeps the results, to be fixed and updated again.
+  - App: "Hủy cập nhật vào hồ sơ" (`results-unpublish`) in "Kết quả & trao huy chương", once the results are in the profiles and for `canManageTournament`. Its confirm counts the valid certificates (`AppState.unpublishTournamentResults`).
+  - `Tournament.copyWith` takes `resultsPublishedAt` / `clearResultsPublished`. The fake repository's `publishTournamentResults` now marks the tournament, writes medals for profile results and issues one certificate per result.
 
 ## In progress
 - **Start at the first session after Saturday 2026-12-19 16:01 (Asia/Ho_Chi_Minh), without asking again** ("hãy tự động làm việc này khi tôi khởi động VS sau 16h01 thứ 7 tuần này", 2026-12-15; the weekly usage limit resets then): "Tải giấy chứng nhận (bản điện tử)" in member profiles. The user approved this proposal:

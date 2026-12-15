@@ -171,6 +171,11 @@ abstract class LienDoanRepository {
   /// Writes medals into member profiles and issues certificates; returns how many.
   Future<int> publishTournamentResults(String tournamentId);
 
+  /// Undoes [publishTournamentResults]: the medals it wrote leave the profiles, the tournament's
+  /// certificates are revoked, and the results stay to be fixed and updated again.
+  /// Returns how many certificates were revoked.
+  Future<int> unpublishTournamentResults(String tournamentId);
+
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
   Future<void> deleteRegistration(Registration registration);
@@ -898,6 +903,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<int> publishTournamentResults(String tournamentId) => _guard(() async {
         final n = await _db.rpc('publish_tournament_results', params: {'p_tournament': tournamentId});
+        return (n as num).toInt();
+      });
+
+  @override
+  Future<int> unpublishTournamentResults(String tournamentId) => _guard(() async {
+        final n = await _db.rpc('unpublish_tournament_results', params: {'p_tournament': tournamentId});
         return (n as num).toInt();
       });
 

@@ -562,6 +562,8 @@ class Tournament {
     bool clearAthleteCard = false,
     bool clearCoachCard = false,
     bool clearDeadline = false,
+    DateTime? resultsPublishedAt,
+    bool clearResultsPublished = false,
   }) =>
       Tournament(
         id: id,
@@ -578,7 +580,7 @@ class Tournament {
         regulationName: clearRegulation ? null : (regulationName ?? this.regulationName),
         athleteCardPath: clearAthleteCard ? null : (athleteCardPath ?? this.athleteCardPath),
         coachCardPath: clearCoachCard ? null : (coachCardPath ?? this.coachCardPath),
-        resultsPublishedAt: resultsPublishedAt,
+        resultsPublishedAt: clearResultsPublished ? null : (resultsPublishedAt ?? this.resultsPublishedAt),
         categoryKinds: categoryKinds,
         categoryGenders: categoryGenders,
         allowAgeUp: allowAgeUp,
