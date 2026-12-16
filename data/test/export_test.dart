@@ -156,6 +156,45 @@ void main() {
     expect(String.fromCharCodes(pdf.sublist(0, 5)), '%PDF-');
   });
 
+  test('row groups: a team merges only over its own members; individual rows never merge', () async {
+    final t = ExportTable(
+      title: 'Danh sách vận động viên',
+      columns: const [
+        ExportColumn('STT', width: 6, center: true),
+        ExportColumn('Họ và tên', width: 26),
+        ExportColumn('Nội dung thi đấu', width: 30),
+        ExportColumn('Đội', width: 8, center: true),
+      ],
+      rows: const [
+        [1, 'A', 'Kata cá nhân nam', ''],
+        [2, 'B', 'Kata cá nhân nam', ''], // same category, but individual: stays apart
+        [3, 'C', 'Kata đồng đội nam', 'Đội 1'],
+        [4, 'D', 'Kata đồng đội nam', 'Đội 1'],
+        [5, 'E', 'Kata đồng đội nam', 'Đội 2'],
+        [6, 'F', 'Kata đồng đội nam', 'Đội 2'],
+      ],
+      mergeColumns: const {2, 3},
+      rowGroups: const [null, null, 'team1', 'team1', 'team2', 'team2'],
+    );
+    expect([for (var r = 0; r < 6; r++) t.spanAt(r, 2)], [1, 1, 2, 0, 2, 0]);
+    expect([for (var r = 0; r < 6; r++) t.spanAt(r, 3)], [1, 1, 2, 0, 2, 0]);
+    final sheet = unzip(t.toXlsx())['xl/worksheets/sheet1.xml']!;
+    for (final ref in ['C8:C9', 'D8:D9', 'C10:C11', 'D10:D11']) {
+      expect(sheet, contains('<mergeCell ref="$ref"/>'));
+    }
+    expect(sheet, isNot(contains('C6:C7')));
+    expect(String.fromCharCodes((await t.toPdf(fonts())).sublist(0, 5)), '%PDF-');
+
+    // without groups, empty cells never merge
+    final plain = ExportTable(
+      title: 'x',
+      columns: const [ExportColumn('Đội', width: 8)],
+      rows: const [[''], [''], ['Đội 1'], ['Đội 1']],
+      mergeColumns: const {0},
+    );
+    expect([for (var r = 0; r < 4; r++) plain.spanAt(r, 0)], [1, 1, 2, 0]);
+  });
+
   ExportTable decision() => ExportTable(
         issuerNote: 'Số: ………/QĐ',
         headerDate: true,

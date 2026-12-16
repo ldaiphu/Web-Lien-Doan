@@ -1689,6 +1689,16 @@ void main() {
     final athletes = tournamentExport(state, t);
     expect(athletes.rows, hasLength(3)); // officials are listed separately
     expect(athletes.totalRow?.last, 600000);
+    // individual entries first, then the team with its members together; its category and number
+    // print once over them (columns: STT, name, year, gender, unit, category, team, fee)
+    expect([for (final r in athletes.rows) [r[1], r[5], r[6]]], [
+      ['Nguyễn Văn An', 'Kata cá nhân nam', ''],
+      ['Lê Văn Bảo', 'Kata đồng đội nam', 'Đội 1'],
+      ['Nguyễn Văn An', 'Kata đồng đội nam', 'Đội 1'],
+    ]);
+    expect(athletes.mergeColumns, {5, 6});
+    expect([for (var r = 0; r < 3; r++) athletes.spanAt(r, 5)], [1, 2, 0]);
+    expect(athletes.summary, contains('(1 đội)'));
     expect(tournamentOfficialsExport(state, t).rows.single.sublist(1, 3), ['Quang Trung Karate', 'Phạm Huấn Luyện']);
     expect(tournamentFeeSummaryExport(state, t).rows.single.last, 'Chưa xác nhận');
 

@@ -221,20 +221,30 @@ ExportTable examExport(AppState s, BeltExam exam, {String? clubId}) {
 /// the total for those who see the fees (officials are listed by [tournamentOfficialsExport]).
 ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
   final fees = TournamentFees.compute(t, s.registrations);
+  // the automatic order: Kata (individual, then team), then Kumite (individual, then team), then others
+  final order = t.inCategoryOrder(t.categories);
   int categoryRank(String c) {
-    final i = t.categories.indexOf(c);
-    return i < 0 ? t.categories.length : i;
+    final i = order.indexOf(c);
+    return i < 0 ? order.length : i;
   }
 
+  // Per unit, category by category in that order: individual entries by name, teams by number
+  // with their members together.
   final list = s.registrations.where((r) => r.tournamentId == t.id && !r.isCoach && (clubId == null || r.clubId == clubId)).toList()
     ..sort((a, b) {
       final k = compareVi(s.unitName(t.id, a.clubId), s.unitName(t.id, b.clubId));
       if (k != 0) return k;
-      final n = compareVi(a.fullName, b.fullName);
-      if (n != 0) return n;
-      // one person's categories in the tournament's order
       final c = categoryRank(a.category).compareTo(categoryRank(b.category));
       if (c != 0) return c;
+      if (t.isTeam(a.category)) {
+        final n = (a.teamNo ?? 1).compareTo(b.teamNo ?? 1);
+        if (n != 0) return n;
+        // members in the order they were entered, so the team fee (on the first) heads the team
+        final e = (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
+        if (e != 0) return e;
+      }
+      final n = compareVi(a.fullName, b.fullName);
+      if (n != 0) return n;
       return (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
     });
   final where = t.location == null ? '' : ' · ${t.location}';
@@ -243,7 +253,10 @@ ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
   // Fees only for the club itself, masters and the thư ký giải.
   final showFee = t.hasFees && s.canSeeTournamentFees(t.id);
   final people = {for (final r in list) r.personKey}.length;
+  final teams = {for (final r in list) if (t.isTeam(r.category)) r.teamKey}.length;
   final total = list.fold<int>(0, (sum, r) => sum + fees.amountOf(r));
+  // column of "Nội dung thi đấu" ("Đội" follows it)
+  final category = showClub ? 5 : 4;
   final columns = [
     const ExportColumn('STT', width: 6, center: true),
     const ExportColumn('Họ và tên', width: 26),
@@ -274,8 +287,11 @@ ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
     ],
     totalRow: showFee ? ['', 'Tổng cộng', for (var i = 2; i < columns.length - 1; i++) '', total] : null,
     summary: 'Tổng cộng: $people vận động viên, ${list.length} lượt đăng ký nội dung'
-        '${showFee ? '; tổng lệ phí ${formatVnd(total)}' : ''}.',
+        '${teams > 0 ? ' ($teams đội)' : ''}${showFee ? '; tổng lệ phí ${formatVnd(total)}' : ''}.',
     signers: _signers(clubId),
+    // a category prints once over its rows in a unit, a team number over its members' rows
+    mergeColumns: {category, if (showTeam) category + 1},
+    rowGroups: [for (final r in list) '${r.clubId}|${r.category}'],
   );
 }
 

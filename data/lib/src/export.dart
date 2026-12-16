@@ -106,6 +106,10 @@ class ExportTable {
   /// e.g. a club over the rows of its officials.
   final Set<int> mergeColumns;
 
+  /// One key per row: when given, a merged run of [mergeColumns] stays within rows of the same
+  /// non-null key (a team's members), and rows without a key never merge.
+  final List<String?>? rowGroups;
+
   /// Plain line under the issuer, e.g. the decision number "Số: ……/QĐ".
   final String? issuerNote;
 
@@ -143,6 +147,7 @@ class ExportTable {
     this.summary,
     DateTime? createdAt,
     this.mergeColumns = const {},
+    this.rowGroups,
     this.issuerNote,
     this.headerDate = false,
     this.preamble = const [],
@@ -168,7 +173,12 @@ class ExportTable {
   };
 
   List<int> _runs(int col) {
-    String key(int r) => '${col < rows[r].length ? rows[r][col] ?? '' : ''}';
+    String? group(int r) => rowGroups == null ? '' : (r < rowGroups!.length ? rowGroups![r] : null);
+    String key(int r) {
+      final value = '${col < rows[r].length ? rows[r][col] ?? '' : ''}';
+      final g = group(r);
+      return value.isEmpty || g == null ? '' : '$g\u0000$value';
+    }
     final out = List.filled(rows.length, 1);
     var r = 0;
     while (r < rows.length) {
