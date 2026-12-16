@@ -389,6 +389,30 @@ void main() {
       });
       expect(t.categoryLabel('Kata nam'), 'Kata nam · Thiếu niên (12–14 tuổi)');
       expect(t.categoryLabel('Kumite nữ'), 'Kumite nữ');
+
+      // a name that already gives the age group (and the gender) prints alone, as on the live
+      // tournament; "nữ" typed with a combining mark counts, "namtừ" (a typo) does not name a gender
+      const nfdNu = 'nữ';
+      final named = Tournament.fromJson({
+        'id': 't9',
+        'name': 'Giải',
+        'start_date': '2027-05-01',
+        'days': 1,
+        'categories': ['Kata cá nhân $nfdNu từ 11-15 tuổi', 'Kumite cá nhân nam đến 10 30kg', 'Kumite đồng đội namtừ 11-15 tuổi', 'Kata nam 30kg'],
+        'category_kinds': {'Kumite đồng đội namtừ 11-15 tuổi': 'team7'},
+        'category_ages': {
+          'Kata cá nhân $nfdNu từ 11-15 tuổi': {'name': 'từ 11 đên 15 tuổi', 'min': 11, 'max': 15},
+          'Kumite cá nhân nam đến 10 30kg': {'name': 'Đến 10 tuổi', 'max': 10},
+          'Kumite đồng đội namtừ 11-15 tuổi': {'name': '11-15', 'min': 11, 'max': 15},
+          'Kata nam 30kg': {'name': 'Trên 30', 'min': 30},
+        },
+        'category_genders': {'Kata cá nhân $nfdNu từ 11-15 tuổi': 'Nữ', 'Kumite đồng đội namtừ 11-15 tuổi': 'Nam'},
+      });
+      expect(named.categoryLabel('Kata cá nhân $nfdNu từ 11-15 tuổi'), 'Kata cá nhân $nfdNu từ 11-15 tuổi');
+      expect(named.categoryLabel('Kumite cá nhân nam đến 10 30kg'), 'Kumite cá nhân nam đến 10 30kg');
+      expect(named.categoryLabel('Kumite đồng đội namtừ 11-15 tuổi'), 'Kumite đồng đội namtừ 11-15 tuổi · Nam');
+      // a weight is not an age
+      expect(named.categoryLabel('Kata nam 30kg'), 'Kata nam 30kg · Trên 30 (từ 30 tuổi)');
       expect(t.fitsAge('Kata nam', 2014), isTrue);
       expect(t.fitsAge('Kata nam', 2010), isFalse);
       expect(t.fitsAge('Kata nam', 2016), isFalse); // no younger group to move up from

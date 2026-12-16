@@ -318,7 +318,7 @@ class _PersonRow extends StatelessWidget {
                 : null;
 
     Widget chip(String c, double maxWidth) {
-      final label = '${t.categoryLabel(c)}${t.movesUp(c, a.birthYear) ? ' · vượt tuổi' : ''}';
+      final label = t.categoryLabel(c);
       if (entered.contains(c)) {
         // already entered: a fixed green pill (removing it is done in the list below the form)
         return Tooltip(

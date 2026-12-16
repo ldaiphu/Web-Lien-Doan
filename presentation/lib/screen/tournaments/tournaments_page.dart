@@ -678,7 +678,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       );
 
   /// Last field of the athlete form. Once the gender and birth year are filled in above, only the
-  /// categories open to them are listed, "vượt tuổi" marking one entered one age group up. A team
+  /// categories open to them are listed, one age group up included. A team
   /// being put together has no single person, so it lists every category.
   Widget _categoryField(Tournament? tournament, {required bool team}) {
     final gender = team ? null : _gender;
@@ -701,7 +701,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
             : (shown.isEmpty && all.isNotEmpty ? 'Không có nội dung phù hợp' : 'Chọn nội dung thi đấu'),
         items: [
           for (final c in shown)
-            (c, '${tournament!.categoryLabel(c)}${year != null && tournament.movesUp(c, year) ? ' · vượt tuổi' : ''}'),
+            (c, tournament!.categoryLabel(c)),
         ],
         validator: (v) {
           if (v == null) return 'Vui lòng chọn nội dung.';
@@ -755,7 +755,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
             child: FilterChip(
               key: ValueKey('reg-category:$c'),
               label: Text(
-                '${tournament.categoryLabel(c)}${year != null && tournament.movesUp(c, year) ? ' · vượt tuổi' : ''}',
+                tournament.categoryLabel(c),
                 style: AppTextStyle.label,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -976,9 +976,8 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       ? members
       : members.where((a) => t.fitsAge(_category!, a.birthYear) && t.fitsGender(_category!, a.gender)).toList();
 
-  /// "2014", or "2016 · vượt tuổi" for an athlete entering the chosen category one age group up.
-  String _yearLabel(Tournament? t, Athlete a) =>
-      t != null && _chosen.any((c) => t.movesUp(c, a.birthYear)) ? '${a.birthYear} · vượt tuổi' : '${a.birthYear}';
+  /// The birth year shown next to a profile's name.
+  String _yearLabel(Tournament? t, Athlete a) => '${a.birthYear}';
 
   /// Team category: team number, members already in it, profiles to tick and people to type in.
   Widget _teamSection(AppState state, Tournament t, String clubId, List<Athlete> all) {

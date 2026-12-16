@@ -1672,7 +1672,7 @@ void main() {
 
     await _openNav(tester, 'Giải đấu');
     expect(find.textContaining('Lệ phí thi đấu của đơn vị: 600.000 đ'), findsOneWidget);
-    expect(find.text('Kata đồng đội nam · đồng đội tối đa 4 · Đội 1'), findsNWidgets(2));
+    expect(find.text('Kata đồng đội nam · Đội 1'), findsNWidgets(2));
     expect(find.text('Thẻ cán bộ'), findsOneWidget);
 
     // The QR on the card opens /the/<code>: not valid until the fee is confirmed.
@@ -2215,7 +2215,7 @@ void main() {
 
     await _pick(tester, _profileField, 'Đỗ Thiếu Niên · 2086');
     expect(_categoryChoices(tester),
-        ['Kata thiếu niên · Thiếu niên (12–14 tuổi)', 'Kata trẻ · Trẻ (15–17 tuổi) · vượt tuổi']);
+        ['Kata thiếu niên · Thiếu niên (12–14 tuổi)', 'Kata trẻ · Trẻ (15–17 tuổi)']);
     await _pick(tester, _profileField, 'Lê Văn Trẻ · 2083');
     expect(_categoryChoices(tester), ['Kata trẻ · Trẻ (15–17 tuổi)']);
 
@@ -2229,8 +2229,8 @@ void main() {
 
     // one group up can be chosen
     await _pick(tester, _profileField, 'Đỗ Thiếu Niên · 2086');
-    await _tickCategory(tester, 'Kata trẻ · Trẻ (15–17 tuổi) · vượt tuổi');
-    expect(_tickedCategories(tester), ['Kata trẻ · Trẻ (15–17 tuổi) · vượt tuổi']);
+    await _tickCategory(tester, 'Kata trẻ · Trẻ (15–17 tuổi)');
+    expect(_tickedCategories(tester), ['Kata trẻ · Trẻ (15–17 tuổi)']);
   });
 
   testWidgets('a men\'s or women\'s category is offered only for that gender and fills in a missing one', (tester) async {
@@ -2629,8 +2629,8 @@ void main() {
     expect(repo.registrationList, hasLength(2));
 
     // a team category is picked alone and opens the team form; an individual one closes it again
-    await _tickCategory(tester, 'Kata đồng đội · đồng đội tối đa 4');
-    expect(_tickedCategories(tester), ['Kata đồng đội · đồng đội tối đa 4']);
+    await _tickCategory(tester, 'Kata đồng đội');
+    expect(_tickedCategories(tester), ['Kata đồng đội']);
     expect(find.text('Đăng ký nội dung đồng đội'), findsOneWidget);
     await _tickCategory(tester, 'Kumite cá nhân nam');
     expect(_tickedCategories(tester), ['Kumite cá nhân nam']);

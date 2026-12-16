@@ -627,19 +627,31 @@ class Tournament {
   bool get hasFees =>
       feeIndividual1 != null || feeIndividual2 != null || feeTeam4 != null || feeTeam7 != null || feeLate != null;
 
-  /// "Kata cá nhân · Nam · Thiếu niên (12–14 tuổi)"; team categories add "(đồng đội tối đa 4)".
-  /// The gender is left out when the name already says it ("Kata cá nhân nam").
+  /// "Kata cá nhân · Nam · Thiếu niên (12–14 tuổi)", as printed everywhere (forms, lists, exports).
+  /// The gender and the age group are left out when the name already says them ("Kata cá nhân
+  /// nam 11-15 tuổi").
   String categoryLabel(String category) {
     final age = categoryAges[category];
-    final kind = kindOf(category);
     final gender = categoryGenders[category];
-    final base = [category, if (gender != null && !namesGender(category, gender)) gender, if (age != null) age.label].join(' · ');
-    return kind.isTeam ? '$base · đồng đội tối đa ${kind.maxPeople}' : base;
+    return [
+      category,
+      if (gender != null && !namesGender(category, gender)) gender,
+      if (age != null && !namesAge(category, age)) age.label,
+    ].join(' · ');
   }
 
-  /// The category's name already says [gender] ("Kata cá nhân nam").
-  static bool namesGender(String category, String gender) =>
-      category.toLowerCase().split(RegExp(r'\s+')).contains(gender.toLowerCase());
+  /// The category's name already says [gender] ("Kata cá nhân nam"), with or without
+  /// diacritics, precomposed or typed as combining marks.
+  static bool namesGender(String category, String gender) => categoryWords(category).contains(categoryWords(gender).join(' '));
+
+  /// The category's name already gives [age]'s bounds ("Kata nam 11-15 tuổi", "Kumite nữ đến 10
+  /// 30kg"); weights do not count ("30kg" is a word of its own).
+  static bool namesAge(String category, AgeGroup age) {
+    final bounds = [age.minAge, age.maxAge].nonNulls;
+    if (bounds.isEmpty) return false;
+    final words = categoryWords(category);
+    return bounds.every((n) => words.contains('$n'));
+  }
 
   /// Age in the tournament year (Vietnamese competitions count by birth year).
   int ageOf(int birthYear) => startDate.year - birthYear;
