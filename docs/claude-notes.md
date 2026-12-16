@@ -695,6 +695,9 @@ Last updated 2026-12-15. These notes travel with the repo, so they hold what the
   - All 43 live categories name their age group; "Kumite đồng đội namtừ 11-15 tuổi" (a typo) still prints "· Nam".
   - "· vượt tuổi" is gone from the category list and chips of the registration form, "Đăng ký theo bảng" and the profile picker's birth years. The lists still offer one group up, and the hints still say "vượt tối đa 1 nhóm tuổi"; the team form still names the team size and refuses more.
   - The categories step of the tournament form keeps showing every setting on its chips (gender, age group, "tối đa N người").
+- 2026-12-16: the tournament's lists easier to find (the user could not find "Tên các đơn vị tham gia", which only showed once a tournament was picked in "Danh sách tổng đăng ký"; they chose both proposals, "cả 2"). The user saw the local preview `presentation/test/preview_tournament_admin.dart` (port 5601) and approved it ("ok"). No migration.
+  - "Danh sách tổng đăng ký" opens on `currentTournamentId` (`admin_events.dart`): among the tournaments the account may view, the first not over yet (by start date) with registrations, else the first not over yet, else the latest. It follows that on every build until the user picks in the filter (`_picked`), so data loaded later counts; "Tất cả giải đấu" stays available.
+  - Each tournament row has "Xuất danh sách" (`tournament-exports:<id>`) for everyone who sees the row, replacing the viewers' old "Danh sách" (athletes only). It opens `showTournamentExportsDialog` with `TournamentExportList` (`tournament_overview.dart`, rows `tournament-export:<athletes|units|officials|fees>`), the same rows as the overview's "Xuất danh sách", for all units; the fee summary only for `canConfirmFeesOf`.
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").

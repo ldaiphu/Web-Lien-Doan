@@ -1194,10 +1194,15 @@ void main() {
     await _openNav(tester, 'Quản trị viên');
     await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
     await tester.pumpAndSettle();
-    expect(find.text('Chọn một giải để xem tổng quan và xuất danh sách'), findsOneWidget);
-    await _pick(tester, find.widgetWithText(AppDropdown<String?>, 'Tất cả giải đấu'), 'Giải vô địch các CLB năm 2099');
-
+    // the list opens on the nearest tournament not over yet that has registrations (not the
+    // locked one in January, which has none)
     final overview = find.byKey(const ValueKey('tournament-overview'));
+    expect(overview, findsOneWidget);
+    expect(find.widgetWithText(AppDropdown<String?>, 'Giải vô địch các CLB năm 2099'), findsOneWidget);
+    await _pick(tester, find.widgetWithText(AppDropdown<String?>, 'Giải vô địch các CLB năm 2099'), 'Tất cả giải đấu');
+    expect(find.text('Chọn một giải để xem tổng quan và xuất danh sách'), findsOneWidget);
+    expect(overview, findsNothing);
+    await _pick(tester, find.widgetWithText(AppDropdown<String?>, 'Tất cả giải đấu'), 'Giải vô địch các CLB năm 2099');
     expect(overview, findsOneWidget);
     String figure(String label) {
       final box = find.ancestor(of: find.text(label), matching: find.byType(Container)).first;
@@ -1210,7 +1215,23 @@ void main() {
     expect(figure('Đăng ký muộn'), 'Đăng ký muộn | 1');
     expect(figure('Danh sách có chữ ký'), 'Danh sách có chữ ký | 0/2 | đơn vị đã gửi');
     expect(find.text('Chưa đăng ký cán bộ đơn vị (1): Karate Center.'), findsOneWidget);
-    expect(find.text('Xuất danh sách'), findsOneWidget);
+    expect(find.descendant(of: overview, matching: find.text('Xuất danh sách')), findsOneWidget);
+
+    // "Xuất danh sách" on the tournament's row offers the same lists, for all units
+    final rowExports = find.byKey(const ValueKey('tournament-exports:t1'));
+    await tester.ensureVisible(rowExports);
+    await tester.pumpAndSettle();
+    await tester.tap(rowExports);
+    await tester.pumpAndSettle();
+    final dialog = find.byKey(const ValueKey('tournament-exports-dialog'));
+    expect(dialog, findsOneWidget);
+    for (final k in ['athletes', 'units', 'officials']) {
+      expect(find.descendant(of: dialog, matching: find.byKey(ValueKey('tournament-export:$k'))), findsOneWidget);
+    }
+    expect(find.descendant(of: dialog, matching: find.text('Tên các đơn vị tham gia')), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.byKey(const ValueKey('tournament-export:fees'))), findsNothing); // no fees set
+    await tester.tap(find.descendant(of: dialog, matching: find.text('Đóng')));
+    await tester.pumpAndSettle();
 
     // units, and the officials grouped by unit with its number and name merged over their rows
     final t = state.tournamentById('t1')!;
@@ -1389,8 +1410,9 @@ void main() {
     await _openNav(tester, 'Quản trị viên');
     await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('tournament-accounts')), findsNothing);
-    await _pick(tester, find.widgetWithText(AppDropdown<String?>, 'Tất cả giải đấu'), 'Giải vô địch các CLB năm 2099');
+    // without registrations anywhere the list opens on the nearest tournament (the locked one)
+    expect(find.byKey(const ValueKey('tournament-account:u-t1')), findsNothing);
+    await _pick(tester, find.widgetWithText(AppDropdown<String?>, 'Giải trẻ đã khóa'), 'Giải vô địch các CLB năm 2099');
     final row = find.byKey(const ValueKey('tournament-account:u-t1'));
     expect(row, findsOneWidget);
     expect(find.descendant(of: row, matching: find.text('Lê Đơn Vị')), findsOneWidget);

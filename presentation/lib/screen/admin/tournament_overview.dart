@@ -30,15 +30,6 @@ class TournamentOverviewPanel extends StatelessWidget {
     final showFees = t.hasFees && state.canSeeTournamentFees(t.id);
     final paid = o.units.where((u) => state.feeConfirmed(FeeKind.tournament, t.id, u)).length;
     final missing = [for (final u in o.unitsWithoutOfficials) state.unitName(tournament.id, u)]..sort(compareVi);
-    final club = clubId == null ? null : state.unitName(tournament.id, clubId);
-
-    Widget exportRow(String label, ExportTable Function() table, String file) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            SizedBox(width: 230, child: Text(label, style: AppTextStyle.label)),
-            ExportButtons(table: table, fileName: exportFileName([file, t.name, ?club])),
-          ]),
-        );
 
     return Column(key: const ValueKey('tournament-overview'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('Tổng quan giải', style: AppTextStyle.h3),
@@ -74,22 +65,67 @@ class TournamentOverviewPanel extends StatelessWidget {
       ),
       const SizedBox(height: 14),
       Text('Xuất danh sách', style: AppTextStyle.h3),
+      TournamentExportList(tournament: t, clubId: clubId),
+    ]);
+  }
+}
+
+/// The lists of a tournament to export: athletes, unit names, unit officials (merged over their
+/// rows) and, for those who see fees, the fee summary. Shared by the overview and the tournament row.
+class TournamentExportList extends StatelessWidget {
+  final Tournament tournament;
+
+  /// Only this club in the athlete and official lists (null: all units).
+  final String? clubId;
+
+  const TournamentExportList({super.key, required this.tournament, this.clubId});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = tournament;
+    final club = clubId == null ? null : state.unitName(t.id, clubId);
+    Widget exportRow(String key, String label, ExportTable Function() table, String file) => Padding(
+          key: ValueKey('tournament-export:$key'),
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            SizedBox(width: 230, child: Text(label, style: AppTextStyle.label)),
+            ExportButtons(table: table, fileName: exportFileName([file, t.name, ?club])),
+          ]),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       exportRow(
+        'athletes',
         club == null ? 'Vận động viên (tất cả đơn vị)' : 'Vận động viên ($club)',
         () => tournamentExport(state, t, clubId: clubId),
         'danh sach thi dau',
       ),
-      exportRow('Tên các đơn vị tham gia', () => tournamentUnitsExport(state, t), 'danh sach don vi'),
+      exportRow('units', 'Tên các đơn vị tham gia', () => tournamentUnitsExport(state, t), 'danh sach don vi'),
       exportRow(
+        'officials',
         club == null ? 'Cán bộ đơn vị (gộp theo đơn vị)' : 'Cán bộ đơn vị ($club)',
         () => tournamentOfficialsExport(state, t, clubId: clubId),
         'danh sach can bo don vi',
       ),
       if (t.hasFees && state.canConfirmFeesOf(t.id))
-        exportRow('Tổng hợp lệ phí các đơn vị', () => tournamentFeeSummaryExport(state, t), 'tong hop le phi'),
+        exportRow('fees', 'Tổng hợp lệ phí các đơn vị', () => tournamentFeeSummaryExport(state, t), 'tong hop le phi'),
     ]);
   }
 }
+
+/// "Xuất danh sách" on a tournament row: the same lists, for all units.
+Future<void> showTournamentExportsDialog(BuildContext context, Tournament t) => showDialog(
+      context: context,
+      builder: (ctx) => AppDialog(
+        key: const ValueKey('tournament-exports-dialog'),
+        title: 'Xuất danh sách',
+        subtitle: t.name,
+        maxWidth: 640,
+        body: TournamentExportList(tournament: t),
+        actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(ctx).pop())],
+      ),
+    );
 
 class _Figure extends StatelessWidget {
   final String label;

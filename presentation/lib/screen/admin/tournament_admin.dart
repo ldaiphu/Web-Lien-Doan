@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
+import 'package:presentation/screen/admin/tournament_overview.dart' show showTournamentExportsDialog;
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/certificate_print.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
@@ -1380,6 +1381,13 @@ class _TournamentRow extends StatelessWidget {
                 compact: true,
                 onPressed: () => showDialog(context: context, builder: (_) => TournamentAccessDialog(tournament: t)),
               ),
+            AppOutlineButton(
+              key: ValueKey('tournament-exports:${t.id}'),
+              label: 'Xuất danh sách',
+              icon: Icons.download_rounded,
+              compact: true,
+              onPressed: () => showTournamentExportsDialog(context, t),
+            ),
             AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
             if (manage)
               AppOutlineButton(
@@ -1387,18 +1395,6 @@ class _TournamentRow extends StatelessWidget {
                 icon: Icons.military_tech_outlined,
                 compact: true,
                 onPressed: () => showDialog(context: context, builder: (_) => ResultsEditorDialog(tournamentId: t.id!)),
-              )
-            else
-              AppOutlineButton(
-                label: 'Danh sách',
-                icon: Icons.list_alt_rounded,
-                compact: true,
-                onPressed: () => showExportPreview(
-                  context,
-                  table: tournamentExport(state, t),
-                  fileName: exportFileName(['danh sach vdv', t.name]),
-                  initial: ExportFormat.excel,
-                ),
               ),
             if (manage) ...[
               LockButton(open: t.isOpen, onLock: (deadline) => AppScope.read(context).saveTournament(withDeadline(t, deadline))),

@@ -45,6 +45,20 @@ class LockButton extends StatelessWidget {
 
 // ------------------------------------------------------------------ registrations
 
+/// The tournament the registration list opens on, among those this account may view: the first one
+/// not over yet (by start date) that has registrations, else the first one not over yet, else the latest.
+String? currentTournamentId(AppState state, {DateTime? now}) {
+  final today = DateUtils.dateOnly(now ?? DateTime.now());
+  final seen = [for (final t in state.tournaments) if (state.canViewTournament(t.id)) t];
+  if (seen.isEmpty) return null;
+  final coming = seen.where((t) => !t.endDate.isBefore(today)).toList()..sort((a, b) => a.startDate.compareTo(b.startDate));
+  final busy = {for (final r in state.registrations) r.tournamentId};
+  final pick = coming.where((t) => busy.contains(t.id)).firstOrNull ?? coming.firstOrNull;
+  if (pick != null) return pick.id;
+  seen.sort((a, b) => b.startDate.compareTo(a.startDate));
+  return seen.first.id;
+}
+
 class RegistrationsAdmin extends StatefulWidget {
   const RegistrationsAdmin({super.key});
 
@@ -54,6 +68,10 @@ class RegistrationsAdmin extends StatefulWidget {
 
 class _RegistrationsAdminState extends State<RegistrationsAdmin> {
   String? _tournamentId;
+
+  /// Set once the user picks in the tournament filter; until then the list opens on the current
+  /// tournament, so its overview and exports show at once.
+  bool _picked = false;
   String? _clubId;
 
   Future<void> _delete(Registration r) async {
@@ -69,6 +87,8 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    // followed on every build until the user picks, so data loaded later still counts
+    if (!_picked) _tournamentId = currentTournamentId(state);
     final all = state.registrations;
     final rows = all
         .where((r) => (_tournamentId == null || r.tournamentId == _tournamentId) && (_clubId == null || r.clubId == _clubId))
@@ -98,7 +118,10 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                     for (final t in state.tournaments)
                       if (state.canViewTournament(t.id)) (t.id, t.name),
                   ],
-                  onChanged: (v) => setState(() => _tournamentId = v),
+                  onChanged: (v) => setState(() {
+                    _tournamentId = v;
+                    _picked = true;
+                  }),
                 ),
               ),
               SizedBox(
