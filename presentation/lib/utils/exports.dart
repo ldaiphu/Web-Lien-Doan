@@ -289,9 +289,10 @@ ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
     summary: 'Tổng cộng: $people vận động viên, ${list.length} lượt đăng ký nội dung'
         '${teams > 0 ? ' ($teams đội)' : ''}${showFee ? '; tổng lệ phí ${formatVnd(total)}' : ''}.',
     signers: _signers(clubId),
-    // a category prints once over its rows in a unit, a team number over its members' rows
+    // a team's category and number print once over its members' rows; individual rows keep
+    // their own category on every row, so the sheet can be filtered and checked in Excel
     mergeColumns: {category, if (showTeam) category + 1},
-    rowGroups: [for (final r in list) '${r.clubId}|${r.category}'],
+    rowGroups: [for (final r in list) t.isTeam(r.category) ? r.teamKey : null],
   );
 }
 

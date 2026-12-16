@@ -6,7 +6,7 @@ import 'package:presentation/utils/exports.dart';
 import 'fake_repository.dart';
 
 void main() {
-  test('the athlete list goes unit by unit, Kata then Kumite, individual then team; categories and teams print once', () async {
+  test('the athlete list goes unit by unit, Kata then Kumite, individual then team; individual rows keep their category, a team prints once', () async {
     final repo = FakeRepository();
     repo.tournamentList[0] = Tournament(
       id: 't1',
@@ -82,8 +82,8 @@ void main() {
       'Quang Trung Karate | $kumiteTeam | Đội 1 | Võ Văn Năm | 0',
       'Quang Trung Karate | $kumiteTeam | Đội 1 | Đỗ Văn Sáu | 0',
     ]);
-    // a category over its rows in a unit (not across units), a team number over its members
-    expect([for (var r = 0; r < 17; r++) table.spanAt(r, 5)], [3, 0, 0, 1, 2, 0, 6, 0, 0, 0, 0, 0, 2, 0, 3, 0, 0]);
+    // a team prints its category and number once over its members; individual rows never merge
+    expect([for (var r = 0; r < 17; r++) table.spanAt(r, 5)], [3, 0, 0, 1, 1, 1, 3, 0, 0, 3, 0, 0, 1, 1, 3, 0, 0]);
     expect([for (var r = 0; r < 17; r++) table.spanAt(r, 6)], [3, 0, 0, 1, 1, 1, 3, 0, 0, 3, 0, 0, 1, 1, 3, 0, 0]);
     expect(table.summary, contains('17 lượt đăng ký nội dung (4 đội)'));
   });
