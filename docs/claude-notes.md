@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-17. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-18. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -704,6 +704,7 @@ Last updated 2026-12-17. These notes travel with the repo, so they hold what the
   - Individual rows keep their category on every row (2026-12-17, after the user tried the live export: "nội dung cá nhân không gộp cột nội dung như thế sẽ khó để kiểm tra lại bằng excel"). The first version merged every category within a unit. Excel's filter shows only the first row of a merged block, so a team filtered by category shows its first member; offered to unmerge teams too, no answer yet.
   - The first local preview had been started before the change: restart a preview after changing what it shows, or the user exports from old code.
   - Tests: `presentation/test/athlete_export_test.dart`, and the row-group test in `data/test/export_test.dart`.
+- 2026-12-18: the sidebar shows only the logo and "LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG"; the tagline "Tinh thần võ đạo – kết nối CLB" under it is gone (the user: "xóa dòng chữ tinh thần võ đạo - Kết nối CLB đi"). Seen on the local preview (port 5601) and approved ("ok").
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").

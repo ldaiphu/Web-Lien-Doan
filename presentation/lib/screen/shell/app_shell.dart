@@ -204,8 +204,6 @@ class Sidebar extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('LIÊN ĐOÀN KARATE\nTỈNH LÂM ĐỒNG', style: AppTextStyle.brand),
-              const SizedBox(height: 3),
-              Text('Tinh thần võ đạo – kết nối CLB', style: AppTextStyle.brandSub),
             ]),
           ),
         ]),
