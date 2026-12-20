@@ -91,6 +91,12 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<int> unpublishTournamentResults(String tournamentId) => _fail();
   @override
+  Future<Map<String, DateTime>> certificatePrints(String tournamentId) => _fail();
+  @override
+  Future<void> markCertificatesPrinted(String tournamentId, Iterable<String> keys) => _fail();
+  @override
+  Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys) => _fail();
+  @override
   Future<void> resetPassword(String userId, String password) => _fail();
   @override
   Future<List<BoardMember>> boardMembers() async => const [];

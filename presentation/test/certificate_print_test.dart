@@ -190,4 +190,54 @@ void main() {
     expect(state.certificates.where((c) => !c.forBelt && !c.revoked && c.eventName == 'Giải mẫu in phôi'), hasLength(3));
     expect(find.byKey(const ValueKey('results-unpublish')), findsOneWidget);
   });
+
+  testWidgets('certificates printed before are not ticked; "In" marks the run, "Bỏ đánh dấu đã in" undoes it', (tester) async {
+    final repo = _repo();
+    // printed on another computer: the key is the result and the name, not the certificate code
+    repo.printMarks[_t] = {'r1|Nguyễn Thị Mẫu': DateTime(2026, 12, 20, 18, 5)};
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    state.go(AppPage.admin);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(AdminPage), matching: find.text('Giải đấu')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kết quả & trao huy chương').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('results-print-forms')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('In 3 giấy (1 chưa có QR)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('certificate-printed:PRT001')), findsOneWidget);
+    expect(find.textContaining('đã in 20/12/2026 18:05'), findsOneWidget);
+    expect(find.textContaining('Đã in 1/4 giấy'), findsOneWidget);
+    final first = tester.widget<CheckboxListTile>(find.byKey(const ValueKey('certificate-print:PRT001')));
+    expect(first.value, isFalse);
+
+    // print the three: once "In" is pressed they are marked, and nothing is ticked afterwards
+    await tester.tap(find.byKey(const ValueKey('certificate-print-go')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pdf-print')));
+    await tester.pumpAndSettle();
+    expect(repo.printMarks[_t]!.keys, unorderedEquals(['r1|Nguyễn Thị Mẫu', 'r3|Trần Thị Thử', 'r2|Lê Văn An', 'r2|Lê Văn Bê']));
+    // the first print time stays
+    expect(repo.printMarks[_t]!['r1|Nguyễn Thị Mẫu'], DateTime(2026, 12, 20, 18, 5));
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    expect(find.text('In giấy chứng nhận'), findsOneWidget);
+    expect(find.textContaining('Đã in 4/4 giấy'), findsOneWidget);
+
+    // tick one again to reprint it, or take its mark off
+    await tester.tap(find.byKey(const ValueKey('certificate-print:PRT003')));
+    await tester.pumpAndSettle();
+    expect(find.text('In 1 giấy'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('certificate-unmark')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bỏ đánh dấu'));
+    await tester.pumpAndSettle();
+    expect(repo.printMarks[_t]!.containsKey('r2|Lê Văn An'), isFalse);
+    expect(find.byKey(const ValueKey('certificate-printed:PRT003')), findsNothing);
+    expect(find.textContaining('Đã in 3/4 giấy'), findsOneWidget);
+  });
 }

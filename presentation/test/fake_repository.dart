@@ -608,6 +608,22 @@ class FakeRepository implements LienDoanRepository {
     return before - certificateList.length;
   }
 
+  /// Print marks per tournament, by print key.
+  final printMarks = <String, Map<String, DateTime>>{};
+  @override
+  Future<Map<String, DateTime>> certificatePrints(String tournamentId) async => {...?printMarks[tournamentId]};
+  @override
+  Future<void> markCertificatesPrinted(String tournamentId, Iterable<String> keys) async {
+    final marks = printMarks.putIfAbsent(tournamentId, () => {});
+    for (final k in keys) {
+      marks.putIfAbsent(k, DateTime.now);
+    }
+  }
+
+  @override
+  Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys) async =>
+      printMarks[tournamentId]?.removeWhere((k, _) => keys.contains(k));
+
   @override
   Future<List<Registration>> registrations({String? clubId}) async =>
       registrationList.where((r) => (_staff && _viewsTournament(r.tournamentId)) || r.clubId == _club).toList();

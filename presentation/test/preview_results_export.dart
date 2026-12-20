@@ -17,7 +17,8 @@ import 'preview_athlete_export.dart' show seedAthleteExportDemo;
 const _note = 'BẢN XEM TRƯỚC · dữ liệu mẫu · đã đăng nhập Master\n'
     'Tab "Giải đấu" → "Xuất danh sách" trên dòng giải mẫu → "Kết quả thi đấu" → Excel / Word / PDF\n'
     'hoặc "Kết quả & trao huy chương" → "Xuất kết quả"\n'
-    'Thứ tự nội dung = thứ tự đã nhập kết quả: Kumite 40kg → Kata cá nhân nam → Kumite đồng đội → …';
+    'Thứ tự nội dung = thứ tự đã nhập kết quả: Kumite 40kg → Kata cá nhân nam → Kumite đồng đội → …\n'
+    '"In lên phôi": 2 giấy Kumite 40kg đã in nên không được chọn sẵn; bấm In / Tải PDF để đánh dấu đã in';
 
 /// The athlete export demo, plus results: some categories with all four places, some with fewer,
 /// one with none yet.
@@ -66,6 +67,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final repo = FakeRepository();
   seedResultsExportDemo(repo);
+  // the first category's two forms were printed earlier, on another computer
+  repo.printMarks['t1'] = {
+    'res1|Tạ Văn Mười Một': DateTime(2026, 1, 10, 9, 30),
+    'res2|Nguyễn Văn Một': DateTime(2026, 1, 10, 9, 30),
+  };
 
   final state = AppState(repo);
   runApp(Directionality(

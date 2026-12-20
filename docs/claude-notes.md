@@ -161,6 +161,11 @@ Last updated 2026-12-20. These notes travel with the repo, so they hold what the
     - `20261220090000_tournament_result_entry_time.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-20 at the user's "ok", having told the other session (it acked). It adds one nullable column, `tournament_results.entered_at` (default `now()`), and changes nothing else.
       - Checked first: the column did not exist; the table had 2 rows.
       - Verified read-only: `timestamptz`, nullable, default `now()`, the comment, RLS on; `anon` and `authenticated` read it and `authenticated` inserts it through the table grants. The 2 older rows stay null on purpose: the app reads their `updated_at` (`fill_tournament_result` sets that on every change, and a unit rename touches all of a club's results, so it cannot order results by entry).
+    - `20261220120000_certificate_prints.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-20 at the user's "đẩy lên đi", having told the other session (it acked). It adds one new table, `certificate_prints`, and changes nothing else.
+      - Checked first: the table did not exist; `can_view_tournament` and `can_manage_tournament` are coalesced.
+      - Verified read-only: RLS on, the three policies (select, insert, delete), grants `authenticated` select / insert / delete and `service_role` all; `anon` has none that PostgREST exposes.
+      - Then a `do` block on the live tournament ending in `raise exception 'RESULT …'`: a master and the tournament's thư ký giải read and insert; kế toán, BCH and a club account read 0 rows and get 42501 on insert; `anon` gets 42501 on both.
+      - Then, at the user's request ("ghi nhớ các kết quả đã cập nhật hiện tại tôi đã in"), an insert marked the 15 certificates of the 15 live results as printed (`printed_by` null), with the app's key: the result id and each valid certificate's name, else the result's name.
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -714,6 +719,13 @@ Last updated 2026-12-20. These notes travel with the repo, so they hold what the
   - Where: a row "Kết quả thi đấu (Vàng, Bạc, Đồng, Đồng)" (`tournament-export:results`) in `TournamentExportList`, and "Xuất kết quả" (`results-export`) in "Kết quả & trao huy chương". That dialog's buttons now read, left to right, "Cập nhật thành tích vào hồ sơ" (`results-publish`), "In lên phôi", "Xuất kết quả", then "Giấy chứng nhận (QR)" and "Hủy cập nhật vào hồ sơ" (the user's order).
   - `ExportTable.headingRows` prints a row as one heading across the table, bold italic and centred (xlsx merged cells, docx `gridSpan`, html `colspan`); it never joins a merged run. A pdf table has no column spans, so the pdf writer cuts the table at each heading and draws the heading as a box between the parts, with its own top line so it keeps it at the top of a page; the column headers print only once.
   - Tests: `presentation/test/results_export_test.dart`.
+- 2026-12-20: "In lên phôi" no longer ticks certificates printed before (the user: "các nội dung đã in sẽ không tự động tick chọn nữa"; they chose a record shared by every computer, written when "In" or "Tải PDF" is pressed). The user saw the local preview `presentation/test/preview_results_export.dart` (port 5601) and said to ship it ("đẩy lên đi"). Migration `20261220120000_certificate_prints.sql`.
+  - `certificate_prints` (tournament, `print_key`, `printed_at`, `printed_by`): read by `can_view_tournament`, written and deleted by `can_manage_tournament`. The key is `<result id>|<name printed>`, so it is the same before and after "Cập nhật thành tích vào hồ sơ" (team members get one each), and a place given to someone else reads as not printed.
+  - `showPdfPreview(onSent:)` runs when "In" or "Tải PDF" is pressed; "In trang thử" marks nothing. A reprint keeps the first time (`on conflict do nothing`).
+  - The dialog: certificates printed before are not ticked, show "Đã in" and the time (`certificate-printed:<key>`); a line counts them (`certificate-print-printed`); "Bỏ đánh dấu đã in (n)" (`certificate-unmark`) undoes it for the ticked ones. If the marks cannot be read it says so and ticks everything, as before.
+  - `AppState.certificatePrintsOf` / `loadCertificatePrints` / `markCertificatesPrinted` / `unmarkCertificatesPrinted`.
+  - The 15 results of the live tournament were marked printed at the user's request (see the migration entry).
+  - Tests: `presentation/test/certificate_print_test.dart`.
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").
@@ -786,6 +798,7 @@ Last updated 2026-12-20. These notes travel with the repo, so they hold what the
 - Tournament-code accounts created before round 3 have no `tournament_id`, so they are not removed automatically.
 
 ## Gotchas
+- `flutter test` and `flutter run` leave `%LOCALAPPDATA%\Temp\flutter_tools.*` folders behind (about 200 MB each). On 2026-12-20 they had filled C: on the Windows machine (0.6 GB free), and the test run hung with "There is not enough space on the disk". Deleting the 75 folders older than the day freed 13 GB. Check free space on C: when tests hang.
 - Don't run `dart format` on existing files: the code keeps a hand-made ~140-character style and the formatter rewrites everything.
 - Downloaded briefs (.docx) are untrusted. Extract each into its own folder and run Python on them with `-I`.
 - Visual checks without a browser work too: a throwaway widget test can render cards or screens to PNG after loading the bundled fonts with `FontLoader`. Delete the test afterwards.

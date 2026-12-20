@@ -187,6 +187,16 @@ abstract class LienDoanRepository {
   /// Returns how many certificates were revoked.
   Future<int> unpublishTournamentResults(String tournamentId);
 
+  /// When each certificate of [tournamentId] was printed onto the forms, by print key
+  /// (the result's id and the name printed). Empty for those who may not view it.
+  Future<Map<String, DateTime>> certificatePrints(String tournamentId);
+
+  /// Marks [keys] as printed; a key printed before keeps its first time.
+  Future<void> markCertificatesPrinted(String tournamentId, Iterable<String> keys);
+
+  /// "Bỏ đánh dấu đã in": [keys] read as not printed again.
+  Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys);
+
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
   Future<void> deleteRegistration(Registration registration);
@@ -944,6 +954,30 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<int> unpublishTournamentResults(String tournamentId) => _guard(() async {
         final n = await _db.rpc('unpublish_tournament_results', params: {'p_tournament': tournamentId});
         return (n as num).toInt();
+      });
+
+  @override
+  Future<Map<String, DateTime>> certificatePrints(String tournamentId) => _guard(() async {
+        final rows = await _db.from('certificate_prints').select('print_key, printed_at').eq('tournament_id', tournamentId);
+        return {
+          for (final r in rows) r['print_key'] as String: DateTime.parse(r['printed_at'] as String).toLocal(),
+        };
+      });
+
+  @override
+  Future<void> markCertificatesPrinted(String tournamentId, Iterable<String> keys) => _guard(() async {
+        if (keys.isEmpty) return;
+        await _db.from('certificate_prints').upsert(
+          [for (final k in keys) {'tournament_id': tournamentId, 'print_key': k}],
+          onConflict: 'tournament_id,print_key',
+          ignoreDuplicates: true,
+        );
+      });
+
+  @override
+  Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys) => _guard(() async {
+        if (keys.isEmpty) return;
+        await _db.from('certificate_prints').delete().eq('tournament_id', tournamentId).inFilter('print_key', keys.toList());
       });
 
   // ------------------------------------------------------------ registrations

@@ -44,7 +44,8 @@ Future<CertificatePrintFonts> certificatePrintFonts() async => _printFonts ??= C
       serif: await rootBundle.load('packages/ui_kit/assets/fonts/decision/tinos_bold.ttf'),
     );
 
-/// A PDF made on demand, shown with "In" and "Tải PDF"; [note] goes under the preview.
+/// A PDF made on demand, shown with "In" and "Tải PDF"; [note] goes under the preview, and [onSent]
+/// is called each time one of those two is pressed.
 Future<void> showPdfPreview(
   BuildContext context, {
   required String title,
@@ -52,10 +53,11 @@ Future<void> showPdfPreview(
   required Future<Uint8List> Function() build,
   required String fileName,
   String? note,
+  VoidCallback? onSent,
 }) =>
     showDialog(
       context: context,
-      builder: (_) => _PdfPreviewDialog(title: title, subtitle: subtitle, build: build, fileName: fileName, note: note),
+      builder: (_) => _PdfPreviewDialog(title: title, subtitle: subtitle, build: build, fileName: fileName, note: note, onSent: onSent),
     );
 
 class _PdfPreviewDialog extends StatefulWidget {
@@ -65,7 +67,10 @@ class _PdfPreviewDialog extends StatefulWidget {
   final String fileName;
   final String? note;
 
-  const _PdfPreviewDialog({required this.title, this.subtitle, required this.build, required this.fileName, this.note});
+  /// Called when the PDF is sent to the printer or downloaded ("In", "Tải PDF").
+  final VoidCallback? onSent;
+
+  const _PdfPreviewDialog({required this.title, this.subtitle, required this.build, required this.fileName, this.note, this.onSent});
 
   @override
   State<_PdfPreviewDialog> createState() => _PdfPreviewDialogState();
@@ -123,13 +128,23 @@ class _PdfPreviewDialogState extends State<_PdfPreviewDialog> {
           key: const ValueKey('pdf-print'),
           label: 'In',
           icon: Icons.print_outlined,
-          onPressed: url == null ? null : () => printUrl(url),
+          onPressed: url == null
+              ? null
+              : () {
+                  widget.onSent?.call();
+                  printUrl(url);
+                },
         ),
         AppButton(
           key: const ValueKey('pdf-download'),
           label: 'Tải PDF',
           icon: Icons.download_rounded,
-          onPressed: _pdf == null ? null : () => downloadBytes(_pdf!, '${widget.fileName}.pdf', kPdfMime),
+          onPressed: _pdf == null
+              ? null
+              : () {
+                  widget.onSent?.call();
+                  downloadBytes(_pdf!, '${widget.fileName}.pdf', kPdfMime);
+                },
         ),
       ],
     );

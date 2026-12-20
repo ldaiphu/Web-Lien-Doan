@@ -10,8 +10,10 @@ import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// One certificate to print: the key it is ticked by, the result it comes from, what goes on the form.
-typedef CertificatePrintEntry = ({String key, TournamentResult result, CertificatePrintRow row});
+/// One certificate to print: the key it is ticked by, the key its print mark is kept under (the
+/// result and the name, the same before and after the results go into profiles), the result it
+/// comes from, and what goes on the form.
+typedef CertificatePrintEntry = ({String key, String printKey, TournamentResult result, CertificatePrintRow row});
 
 /// What to print on [t]'s certificate forms: one per certificate issued (every member of a team),
 /// or one per result while the results are not written into profiles yet (then without a QR code).
@@ -27,6 +29,7 @@ List<CertificatePrintEntry> certificatePrintEntries(AppState s, Tournament t) {
   for (final r in results) {
     CertificatePrintEntry entry(Certificate? c) => (
           key: c?.code ?? 'result:${r.id}',
+          printKey: '${r.id}|${c?.fullName ?? r.fullName}',
           result: r,
           row: CertificatePrintRow.achievement(
             name: c?.fullName ?? r.fullName,
@@ -69,22 +72,76 @@ class _PrintDialog extends StatefulWidget {
 
 class _PrintDialogState extends State<_PrintDialog> {
   String? _category;
+
+  /// The ticks the user changed; null = the default (every certificate not printed yet).
   Set<String>? _picked;
 
-  Future<void> _print(Tournament t, List<CertificatePrintRow> rows, {bool test = false}) async {
+  /// The print marks could not be read: everything reads as not printed.
+  bool _marksFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadMarks());
+  }
+
+  Future<void> _loadMarks() async {
+    try {
+      await AppScope.read(context).loadCertificatePrints(widget.tournamentId);
+    } catch (_) {
+      if (mounted) setState(() => _marksFailed = true);
+    }
+  }
+
+  /// Prints [entries]; once "In" or "Tải PDF" is pressed they are marked as printed, so the next
+  /// time they are not ticked. A test page marks nothing.
+  Future<void> _print(Tournament t, List<CertificatePrintEntry> entries, {bool test = false}) async {
     final state = AppScope.read(context);
+    final messenger = ScaffoldMessenger.of(context);
     final (dx, dy) = state.certificateOffset;
     final layout = t.certificatePrint;
+    final rows = [for (final e in entries) e.row];
+    var marked = false;
     await showPdfPreview(
       context,
       title: test ? 'Trang thử: in trên giấy trắng' : 'In ${rows.length} giấy chứng nhận lên phôi',
       subtitle: test
           ? 'Đặt tờ in chồng lên phôi, soi trước ánh sáng để xem chữ có vào đúng dòng không.'
-          : 'Chỉ có chữ và mã QR, không có khung: in thẳng lên phôi của giải.',
+          : 'Chỉ có chữ và mã QR, không có khung: in thẳng lên phôi của giải. '
+              'Bấm "In" hoặc "Tải PDF" là các giấy này được ghi "đã in" và lần sau không được chọn sẵn.',
       fileName: exportFileName([test ? 'trang thu phoi' : 'giay chung nhan', t.name]),
       note: certificatePrintNote(landscape: layout.landscape),
       build: () async => layout.toPdf(rows, await certificatePrintFonts(), dx: dx, dy: dy, test: test),
+      onSent: test
+          ? null
+          : () async {
+              if (marked) return;
+              marked = true;
+              try {
+                await state.markCertificatesPrinted(t.id!, [for (final e in entries) e.printKey]);
+              } catch (e) {
+                marked = false;
+                messenger.showSnackBar(SnackBar(
+                  content: Text('Chưa ghi được "đã in": ${AppException.from(e).message}'),
+                  backgroundColor: UIColor.redText,
+                ));
+              }
+            },
     );
+    // the ticks go back to the default: what was just printed is no longer picked
+    if (marked && mounted) setState(() => _picked = null);
+  }
+
+  Future<void> _unmark(Tournament t, List<CertificatePrintEntry> entries) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Bỏ đánh dấu đã in',
+      message: '${entries.length} giấy đang chọn sẽ được coi là chưa in, và được chọn sẵn ở lần in sau.',
+      confirmLabel: 'Bỏ đánh dấu',
+    );
+    if (!ok || !mounted) return;
+    final state = AppScope.read(context);
+    await runWithFeedback(context, () => state.unmarkCertificatesPrinted(t.id!, [for (final e in entries) e.printKey]));
   }
 
   @override
@@ -97,8 +154,14 @@ class _PrintDialogState extends State<_PrintDialog> {
     final categories = {for (final e in all) e.result.category}.toList();
     final category = categories.contains(_category) ? _category : null;
     final shown = [for (final e in all) if (category == null || e.result.category == category) e];
-    final picked = _picked ?? {for (final e in all) e.key};
+    final marks = state.certificatePrintsOf(t.id);
+    final marksReady = marks != null || _marksFailed;
+    DateTime? printedAt(CertificatePrintEntry e) => marks?[e.printKey];
+    final printed = all.where((e) => printedAt(e) != null).length;
+    // by default only what has not been printed yet is ticked
+    final picked = _picked ?? {for (final e in all) if (printedAt(e) == null) e.key};
     final chosen = [for (final e in all) if (picked.contains(e.key)) e];
+    final chosenPrinted = [for (final e in chosen) if (printedAt(e) != null) e];
     final withoutQr = chosen.where((e) => e.row.qrLink == null).length;
     final (dx, dy) = state.certificateOffset;
     final allShownPicked = shown.isNotEmpty && shown.every((e) => picked.contains(e.key));
@@ -126,6 +189,16 @@ class _PrintDialogState extends State<_PrintDialog> {
             onChanged: (v) => setState(() => _category = v),
           ),
           const SizedBox(height: 8),
+          if (!marksReady)
+            const LinearProgressIndicator(key: ValueKey('certificate-print-marks-loading'))
+          else if (_marksFailed)
+            Text('Chưa đọc được danh sách giấy đã in: mọi giấy đều được chọn sẵn.', style: AppTextStyle.small.copyWith(color: UIColor.redText))
+          else if (printed > 0)
+            Text(
+              key: const ValueKey('certificate-print-printed'),
+              'Đã in $printed/${all.length} giấy. Giấy đã in không được chọn sẵn; muốn in lại thì tick vào giấy đó.',
+              style: AppTextStyle.small,
+            ),
           CheckboxListTile(
             key: const ValueKey('certificate-print-all'),
             contentPadding: EdgeInsets.zero,
@@ -156,10 +229,19 @@ class _PrintDialogState extends State<_PrintDialog> {
                   e.row[CertificateSlot.achievement],
                   e.row[CertificateSlot.category],
                   if (e.row.qrLink == null) 'chưa có mã QR',
+                  if (printedAt(e) case final at?) 'đã in ${formatDateTime(at)}',
                 ].join(' · '),
                 style: AppTextStyle.small,
               ),
-              secondary: Icon(Icons.military_tech_rounded, color: placeColor(e.result.place)),
+              secondary: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (printedAt(e) != null)
+                  Padding(
+                    key: ValueKey('certificate-printed:${e.key}'),
+                    padding: const EdgeInsets.only(right: 8),
+                    child: const AppPill('Đã in'),
+                  ),
+                Icon(Icons.military_tech_rounded, color: placeColor(e.result.place)),
+              ]),
             ),
         ],
       ]),
@@ -174,13 +256,20 @@ class _PrintDialogState extends State<_PrintDialog> {
           key: const ValueKey('certificate-test-page'),
           label: 'In trang thử',
           icon: Icons.grid_on_rounded,
-          onPressed: () => _print(t, [if (chosen.isNotEmpty) chosen.first.row], test: true),
+          onPressed: () => _print(t, chosen.take(1).toList(), test: true),
         ),
+        if (chosenPrinted.isNotEmpty)
+          AppOutlineButton(
+            key: const ValueKey('certificate-unmark'),
+            label: 'Bỏ đánh dấu đã in (${chosenPrinted.length})',
+            icon: Icons.restart_alt_rounded,
+            onPressed: () => _unmark(t, chosenPrinted),
+          ),
         AppButton(
           key: const ValueKey('certificate-print-go'),
           label: chosen.isEmpty ? 'In giấy chứng nhận' : 'In ${chosen.length} giấy${withoutQr > 0 ? ' ($withoutQr chưa có QR)' : ''}',
           icon: Icons.print_rounded,
-          onPressed: chosen.isEmpty ? null : () => _print(t, [for (final e in chosen) e.row]),
+          onPressed: chosen.isEmpty || !marksReady ? null : () => _print(t, chosen),
         ),
       ],
     );

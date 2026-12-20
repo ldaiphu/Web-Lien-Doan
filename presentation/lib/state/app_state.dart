@@ -1346,6 +1346,28 @@ class AppState extends ChangeNotifier {
     return n;
   }
 
+  /// When each achievement certificate was printed onto the forms, per tournament and print key.
+  /// Loaded when "In lên phôi" opens; null for a tournament not loaded yet.
+  final Map<String, Map<String, DateTime>> _certificatePrints = {};
+
+  Map<String, DateTime>? certificatePrintsOf(String? tournamentId) => _certificatePrints[tournamentId];
+
+  Future<void> loadCertificatePrints(String tournamentId) async {
+    _certificatePrints[tournamentId] = await repo.certificatePrints(tournamentId);
+    notifyListeners();
+  }
+
+  /// A print run was sent to the printer (or downloaded): [keys] are no longer ticked by default.
+  Future<void> markCertificatesPrinted(String tournamentId, Iterable<String> keys) async {
+    await repo.markCertificatesPrinted(tournamentId, keys);
+    await loadCertificatePrints(tournamentId);
+  }
+
+  Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys) async {
+    await repo.unmarkCertificatesPrinted(tournamentId, keys);
+    await loadCertificatePrints(tournamentId);
+  }
+
   Future<TournamentStats> tournamentStats(String id) => repo.tournamentStats(id);
 
   // ------------------------------------------------------------ certificate forms
