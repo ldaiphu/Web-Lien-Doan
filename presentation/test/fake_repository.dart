@@ -528,6 +528,8 @@ class FakeRepository implements LienDoanRepository {
   Future<List<TournamentResult>> tournamentResults() async => [...resultList];
   @override
   Future<void> saveTournamentResult(TournamentResult r, {String? id}) async {
+    // like entered_at: set on insert, kept when the row is changed
+    final was = id == null ? null : resultList.where((x) => x.id == id).firstOrNull;
     resultList.removeWhere((x) => x.id == id || (x.tournamentId == r.tournamentId && x.category == r.category && x.place == r.place));
     resultList.add(TournamentResult(
       id: id ?? _next('res'),
@@ -538,6 +540,7 @@ class FakeRepository implements LienDoanRepository {
       clubId: r.clubId,
       fullName: r.fullName,
       clubName: r.clubId == null ? null : clubList.where((c) => c.id == r.clubId).firstOrNull?.name,
+      enteredAt: was?.enteredAt ?? DateTime.now(),
     ));
   }
 

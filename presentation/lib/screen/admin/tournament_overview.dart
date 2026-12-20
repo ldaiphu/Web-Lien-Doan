@@ -102,6 +102,8 @@ class TournamentExportList extends StatelessWidget {
         'danh sach thi dau',
       ),
       exportRow('units', 'Tên các đơn vị tham gia', () => tournamentUnitsExport(state, t), 'danh sach don vi'),
+      // the four places of every category, in the order certificates are printed
+      exportRow('results', 'Kết quả thi đấu (Vàng, Bạc, Đồng, Đồng)', () => tournamentResultsExport(state, t), 'ket qua thi dau'),
       exportRow(
         'officials',
         club == null ? 'Cán bộ đơn vị (gộp theo đơn vị)' : 'Cán bộ đơn vị ($club)',

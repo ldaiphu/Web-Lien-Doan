@@ -110,6 +110,10 @@ class ExportTable {
   /// non-null key (a team's members), and rows without a key never merge.
   final List<String?>? rowGroups;
 
+  /// Rows printed as one heading across the whole table, bold italic and centred (e.g. "1. Kata cá nhân nam"):
+  /// only their first cell is printed, and they never merge with the rows around them.
+  final Set<int> headingRows;
+
   /// Plain line under the issuer, e.g. the decision number "Số: ……/QĐ".
   final String? issuerNote;
 
@@ -148,6 +152,7 @@ class ExportTable {
     DateTime? createdAt,
     this.mergeColumns = const {},
     this.rowGroups,
+    this.headingRows = const {},
     this.issuerNote,
     this.headerDate = false,
     this.preamble = const [],
@@ -175,6 +180,7 @@ class ExportTable {
   List<int> _runs(int col) {
     String? group(int r) => rowGroups == null ? '' : (r < rowGroups!.length ? rowGroups![r] : null);
     String key(int r) {
+      if (headingRows.contains(r)) return '';
       final value = '${col < rows[r].length ? rows[r][col] ?? '' : ''}';
       final g = group(r);
       return value.isEmpty || g == null ? '' : '$g\u0000$value';
@@ -196,6 +202,9 @@ class ExportTable {
   }
 
   bool get hasQr => qrLinks != null && qrLinks!.any((l) => l != null && l.isNotEmpty);
+
+  /// The text of heading row [row], or null for an ordinary row.
+  String? headingAt(int row) => headingRows.contains(row) ? '${rows[row].firstOrNull ?? ''}' : null;
 
   String? qrAt(int row) {
     final links = qrLinks;
@@ -280,6 +289,7 @@ class ExportTable {
           'td.n{background:#f3f3f3;color:#555;text-align:center;min-width:28px}'
           '.h{background:#e8eeeb;font-weight:bold;text-align:center}.t{font-weight:bold;font-size:17px;text-align:center}'
           '.b{font-weight:bold}.i{font-style:italic;text-align:center}.ce{text-align:center}.r{text-align:right}'
+          '.hr{font-weight:bold;font-style:italic;text-align:center}'
           '@page{size:A4 landscape;margin:12mm}@media print{th.c,td.n{display:none}}');
     } else {
       b.write('body{margin:0;background:#eef0f2;font:12pt "Times New Roman",serif;color:#000}'
@@ -289,6 +299,7 @@ class ExportTable {
           'table.l{width:100%;border-collapse:collapse;table-layout:fixed}table.l td,table.l th{border:1px solid #000;padding:3px 5px;font-size:11pt;vertical-align:middle;word-wrap:break-word}'
           'table.l th{background:#e8eeeb}.ce{text-align:center}.sg{display:flex;justify-content:space-around;text-align:center;margin-top:16px}'
           '.sg div{min-height:110px;flex:1}.i{font-style:italic}.b{font-weight:bold}.r{text-align:right}'
+          'table.l td.hr{font-weight:bold;font-style:italic;text-align:center}'
           '.pa{text-align:justify;text-indent:10mm;margin:0 0 5px;font-size:13pt}.pa.ce{text-indent:0;text-align:center}'
           '.rc{text-align:left!important;font-size:11pt}.nm{margin-top:70px;font-weight:bold}.note{margin-top:8px}'
           '@page{size:A4 ${portrait ? 'portrait' : 'landscape'};margin:0}@media print{body{background:#fff}.page{box-shadow:none;margin:0;width:auto}}');
@@ -316,6 +327,10 @@ class ExportTable {
       }
       b.write('</tr>');
       for (final (r, row) in rows.indexed) {
+        if (headingAt(r) case final h?) {
+          b.write('<tr><td class="n">${_headerRow + 1 + r}</td><td class="hr" colspan="${columns.length}">${esc(h)}</td></tr>');
+          continue;
+        }
         b.write('<tr><td class="n">${_headerRow + 1 + r}</td>');
         for (var i = 0; i < columns.length; i++) {
           final span = spanAt(r, i);
@@ -364,6 +379,10 @@ class ExportTable {
       }
       b.write('</tr></thead><tbody>');
       for (final (r, row) in rows.indexed) {
+        if (headingAt(r) case final h?) {
+          b.write('<tr><td class="hr" colspan="${columns.length}">${esc(h)}</td></tr>');
+          continue;
+        }
         b.write('<tr>');
         for (var i = 0; i < columns.length; i++) {
           final span = spanAt(r, i);
@@ -442,6 +461,16 @@ class ExportTable {
     final merges = ['A1:${last}1', 'A2:${last}2', 'A3:${last}3'];
     for (var r = 0; r < rows.length; r++) {
       final n = headerRow + 1 + r;
+      if (headingAt(r) case final h?) {
+        // one bordered cell across the table; the covered cells stay, empty, for the borders
+        b.write('<row r="$n" ht="22" customHeight="1">');
+        for (var i = 0; i < columns.length; i++) {
+          _xlsxCell(b, '${_colName(i)}$n', i == 0 ? h : null, _sHeading);
+        }
+        b.write('</row>');
+        if (columns.length > 1) merges.add('A$n:$last$n');
+        continue;
+      }
       b.write(qrAt(r) != null ? '<row r="$n" ht="58" customHeight="1">' : '<row r="$n">');
       for (var i = 0; i < columns.length; i++) {
         final span = spanAt(r, i);
@@ -500,7 +529,7 @@ class ExportTable {
   }
 
   static const _sTitle = 1, _sHeader = 2, _sCell = 3, _sCenter = 4, _sItalic = 5, _sBold = 6;
-  static const _sMoney = 7, _sTotal = 8, _sTotalMoney = 9;
+  static const _sMoney = 7, _sTotal = 8, _sTotalMoney = 9, _sHeading = 10;
 
   static void _xlsxCell(StringBuffer b, String ref, Object? v, int style) {
     if (v is num) {
@@ -566,6 +595,13 @@ class ExportTable {
     }
     b.write('</w:tr>');
     for (final (r, row) in rows.indexed) {
+      if (headingAt(r) case final h?) {
+        // keep the heading on the page of the rows under it
+        b.write('<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="$pageWidth" w:type="dxa"/>'
+            '<w:gridSpan w:val="${columns.length}"/><w:vAlign w:val="center"/></w:tcPr>'
+            '${_p(h, bold: true, italic: true, center: true, size: 24).replaceFirst('<w:pPr>', '<w:pPr><w:keepNext/>')}</w:tc></w:tr>');
+        continue;
+      }
       b.write('<w:tr><w:trPr><w:cantSplit/></w:trPr>');
       for (var i = 0; i < columns.length; i++) {
         final span = spanAt(r, i);
@@ -725,11 +761,12 @@ const _font = '<name val="Times New Roman"/><family val="1"/>';
 const _thin = '<color auto="1"/>';
 const _xlsxStyles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<styleSheet xmlns="$_ssNs">'
-    '<fonts count="4">'
+    '<fonts count="5">'
     '<font><sz val="12"/>$_font</font>'
     '<font><b/><sz val="12"/>$_font</font>'
     '<font><b/><sz val="15"/>$_font</font>'
     '<font><i/><sz val="12"/>$_font</font>'
+    '<font><b/><i/><sz val="12"/>$_font</font>'
     '</fonts>'
     '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
     '<fill><patternFill patternType="solid"><fgColor rgb="FFE8EEEB"/><bgColor indexed="64"/></patternFill></fill></fills>'
@@ -737,7 +774,7 @@ const _xlsxStyles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<border><left style="thin">$_thin</left><right style="thin">$_thin</right><top style="thin">$_thin</top>'
     '<bottom style="thin">$_thin</bottom><diagonal/></border></borders>'
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    '<cellXfs count="10">'
+    '<cellXfs count="11">'
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
     '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
@@ -749,6 +786,8 @@ const _xlsxStyles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
     '<xf numFmtId="3" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+    '<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">'
+    '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 /// Excel column letters: 0 → A, 25 → Z, 26 → AA.

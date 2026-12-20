@@ -1350,6 +1350,10 @@ class TournamentResult {
   final String? clubName;
   final String? portraitPath;
 
+  /// When the result was first entered (`entered_at`; rows from before that column read their last
+  /// change). The results sheet and the print run list categories in the order results came in.
+  final DateTime? enteredAt;
+
   const TournamentResult({
     this.id,
     required this.tournamentId,
@@ -1361,6 +1365,7 @@ class TournamentResult {
     required this.fullName,
     this.clubName,
     this.portraitPath,
+    this.enteredAt,
   });
 
   factory TournamentResult.fromJson(Map<String, dynamic> j) => TournamentResult(
@@ -1374,6 +1379,7 @@ class TournamentResult {
         fullName: j['full_name'] as String,
         clubName: j['club_name'] as String?,
         portraitPath: j['portrait_path'] as String?,
+        enteredAt: DateTime.tryParse('${j['entered_at'] ?? j['updated_at'] ?? ''}')?.toLocal(),
       );
 
   /// The server fills name, club and portrait from the registration when one is linked.

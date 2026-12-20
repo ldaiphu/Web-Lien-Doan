@@ -1917,7 +1917,15 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
           ),
         ],
       ]),
+      // in the order of the work: write the medals into profiles, print the forms, export the sheet
       actions: [
+        AppButton(
+          key: const ValueKey('results-publish'),
+          label: 'Cập nhật thành tích vào hồ sơ',
+          icon: Icons.upgrade_rounded,
+          loading: _publishing,
+          onPressed: results.isEmpty ? null : () => _publish(t),
+        ),
         // fill-in text and QR codes onto the organisers' printed forms
         if (results.isNotEmpty)
           AppOutlineButton(
@@ -1926,6 +1934,18 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
             icon: Icons.print_outlined,
             onPressed: () => showCertificatePrintDialog(context, t),
           ),
+        // the results sheet: every category with its four places, in the order the forms print
+        AppOutlineButton(
+          key: const ValueKey('results-export'),
+          label: 'Xuất kết quả',
+          icon: Icons.file_download_outlined,
+          onPressed: () => showExportPreview(
+            context,
+            table: tournamentResultsExport(AppScope.read(context), t),
+            fileName: exportFileName(['ket qua thi dau', t.name]),
+            initial: ExportFormat.excel,
+          ),
+        ),
         if (t.resultsPublishedAt != null) ...[
           AppOutlineButton(label: 'Giấy chứng nhận (QR)', icon: Icons.qr_code_2_rounded, onPressed: () => _certificates(t)),
           if (state.canManageTournament(t.id))
@@ -1936,12 +1956,6 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
               onPressed: _publishing ? null : () => _unpublish(t),
             ),
         ],
-        AppButton(
-          label: 'Cập nhật thành tích vào hồ sơ',
-          icon: Icons.upgrade_rounded,
-          loading: _publishing,
-          onPressed: results.isEmpty ? null : () => _publish(t),
-        ),
       ],
     );
   }

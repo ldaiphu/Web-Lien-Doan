@@ -56,19 +56,22 @@ extension ExportTablePdf on ExportTable {
       );
     }
 
-    final table = pw.Table(
+    // Heading rows ("1. Kata cá nhân nam") span the table, which a pdf table cannot do: the table is
+    // cut into one table per run of ordinary rows, with each heading drawn as a box between them.
+    pw.Table tableOf(List<int> rowIndexes, {required bool header, required bool withTotal}) => pw.Table(
       border: merged
           ? const pw.TableBorder(left: line, right: line, top: line, bottom: line, verticalInside: line)
           : pw.TableBorder.all(width: 0.5),
       defaultVerticalAlignment: merged ? pw.TableCellVerticalAlignment.full : pw.TableCellVerticalAlignment.middle,
       columnWidths: {for (var i = 0; i < columns.length; i++) i: pw.FlexColumnWidth(columns[i].width)},
       children: [
-        pw.TableRow(
-          repeat: true,
-          decoration: const pw.BoxDecoration(color: headerFill),
-          children: [for (final c in columns) cell(text(c.title, b: true, center: true))],
-        ),
-        for (final (r, row) in rows.indexed)
+        if (header)
+          pw.TableRow(
+            repeat: true,
+            decoration: const pw.BoxDecoration(color: headerFill),
+            children: [for (final c in columns) cell(text(c.title, b: true, center: true))],
+          ),
+        for (final r in rowIndexes)
           pw.TableRow(children: [
             for (var i = 0; i < columns.length; i++)
               if (i == this.columns.length)
@@ -80,9 +83,9 @@ extension ExportTablePdf on ExportTable {
               else if (spanAt(r, i) == 0)
                 cell(pw.SizedBox(), lineAbove: false)
               else
-                cell(text(columns[i].text(i < row.length ? row[i] : null), center: columns[i].center, right: columns[i].money)),
+                cell(text(columns[i].text(i < rows[r].length ? rows[r][i] : null), center: columns[i].center, right: columns[i].money)),
           ]),
-        if (totalRow case final total?)
+        if (totalRow case final total? when withTotal)
           pw.TableRow(children: [
             for (var i = 0; i < columns.length; i++)
               cell(text(columns[i].text(i < total.length ? total[i] : null),
@@ -91,7 +94,36 @@ extension ExportTablePdf on ExportTable {
       ],
     );
 
-    // Running text: justified, the first line indented, the lead in bold.
+    // The table, cut at the heading rows. A heading box draws its sides and the line over it, so it
+    // keeps that line at the top of a page; the table below it draws the line under it.
+    final tables = <pw.Widget>[];
+    var run = <int>[];
+    var first = true;
+    void flush({bool end = false}) {
+      if (run.isEmpty && !first && !end) return;
+      tables.add(tableOf(run, header: first, withTotal: end));
+      first = false;
+      run = [];
+    }
+
+    for (var r = 0; r < rows.length; r++) {
+      if (headingAt(r) case final h?) {
+        flush();
+        tables.add(pw.Container(
+          decoration: const pw.BoxDecoration(border: pw.Border(left: line, right: line, top: line)),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: pw.SizedBox(
+            width: double.infinity,
+            child: pw.Text(h, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, fontStyle: pw.FontStyle.italic)),
+          ),
+        ));
+      } else {
+        run.add(r);
+      }
+    }
+    flush(end: true);
+
+    // Running text: justified), the first line indented, the lead in bold.
     pw.Widget para(ExportParagraph p) => pw.Padding(
           padding: const pw.EdgeInsets.only(bottom: 4),
           child: pw.SizedBox(
@@ -144,7 +176,7 @@ extension ExportTablePdf on ExportTable {
         pw.SizedBox(height: 10),
         for (final p in preamble) para(p),
         if (preamble.isNotEmpty) pw.SizedBox(height: 4),
-        table,
+        ...tables,
         if (totalLine.isNotEmpty) ...[pw.SizedBox(height: 4), text(totalLine, size: 10)],
         if (closing.isNotEmpty) pw.SizedBox(height: 6),
         for (final p in closing) para(p),

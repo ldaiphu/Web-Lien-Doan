@@ -443,6 +443,108 @@ ExportTable medalTallyExport(AppState s, Tournament t) {
   );
 }
 
+/// Medal label of a place as the organisers' results sheet writes it: 3 and 4 are both bronze.
+String _placeMedal(int place) => switch (place) { 1 => 'Huy chương vàng', 2 => 'Huy chương bạc', _ => 'Huy chương đồng' };
+
+/// [t]'s categories in the order their results came in: a category takes the time its first result
+/// was entered, so fixing a place later does not move it. Categories with entries but no results yet
+/// follow, in the tournament's own order. The results sheet and the certificate print run use it.
+List<String> resultCategoryOrder(AppState s, Tournament t) {
+  final results = s.resultsOf(t.id);
+  final own = t.inCategoryOrder(t.categories);
+  final first = <String, DateTime>{};
+  for (final r in results) {
+    final at = r.enteredAt;
+    if (at == null) continue;
+    final was = first[r.category];
+    if (was == null || at.isBefore(was)) first[r.category] = at;
+  }
+  int rank(String c) {
+    final i = own.indexOf(c);
+    return i < 0 ? own.length : i;
+  }
+
+  final withResults = {for (final r in results) r.category}.toList()
+    ..sort((a, b) {
+      final ta = first[a], tb = first[b];
+      final byTime = ta == null || tb == null ? (ta == null ? (tb == null ? 0 : 1) : -1) : ta.compareTo(tb);
+      return byTime != 0 ? byTime : rank(a).compareTo(rank(b));
+    });
+  final entered = {
+    for (final r in s.registrations)
+      if (r.tournamentId == t.id && !r.isCoach) r.category,
+  };
+  return [
+    ...withResults,
+    for (final c in own)
+      if (entered.contains(c) && !withResults.contains(c)) c,
+  ];
+}
+
+/// Results of [t] as the organisers' sheet lays them out: a numbered heading per category, in the
+/// order results came in ([resultCategoryOrder]), then the four places (vàng, bạc, đồng, đồng),
+/// left empty while not entered. A team lists each member on a row of their own, as each gets a
+/// certificate, with the medal and the unit printed once over them. Categories nobody entered are
+/// left out.
+ExportTable tournamentResultsExport(AppState s, Tournament t) {
+  final results = s.resultsOf(t.id);
+  final categories = resultCategoryOrder(s, t);
+  String unitOf(TournamentResult r) =>
+      (r.clubName?.trim().isNotEmpty ?? false) ? r.clubName!.trim() : s.unitName(t.id, r.clubId);
+  // a team's members: from its certificates once written into profiles, else from its entries
+  List<String> membersOf(TournamentResult r) {
+    final certs = s.certificates.where((c) => !c.forBelt && !c.revoked && c.resultId == r.id).map((c) => c.fullName).toList();
+    if (certs.isNotEmpty) return certs..sort(compareVi);
+    final reg = s.registrations.where((x) => x.id == r.registrationId).firstOrNull;
+    final names = reg == null ? <String>[] : s.teamMembers(reg.teamKey).map((m) => m.fullName).toList();
+    return names.isEmpty ? [r.fullName] : (names..sort(compareVi));
+  }
+
+  final rows = <List<Object?>>[];
+  final groups = <String?>[];
+  final headings = <int>{};
+  var full = 0;
+  for (final (i, c) in categories.indexed) {
+    headings.add(rows.length);
+    rows.add(['${i + 1}. ${t.categoryLabel(c)}']);
+    groups.add(null);
+    var filled = 0;
+    for (final place in const [1, 2, 3, 4]) {
+      final r = results.where((x) => x.category == c && x.place == place).firstOrNull;
+      if (r == null) {
+        rows.add([_placeMedal(place), '', '']);
+        groups.add(null);
+        continue;
+      }
+      filled++;
+      final team = t.isTeam(c);
+      for (final name in team ? membersOf(r) : [r.fullName]) {
+        rows.add([_placeMedal(place), name, unitOf(r)]);
+        groups.add(team ? 'result:${r.id}' : null);
+      }
+    }
+    if (filled == 4) full++;
+  }
+
+  final where = t.location == null ? '' : ' · ${t.location}';
+  return ExportTable(
+    title: 'Kết quả thi đấu',
+    subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where',
+    columns: const [
+      ExportColumn('Thành tích', width: 22),
+      ExportColumn('Họ và tên', width: 32),
+      ExportColumn('Đơn vị', width: 32),
+    ],
+    rows: rows,
+    headingRows: headings,
+    mergeColumns: const {0, 2},
+    rowGroups: groups,
+    portrait: true,
+    summary: '${categories.length} nội dung thi đấu, $full nội dung đã nhập đủ 4 thành tích.',
+    signers: _signers(null),
+  );
+}
+
 /// Fee summary per club (the accountant's checklist), with the confirmation status.
 ExportTable tournamentFeeSummaryExport(AppState s, Tournament t) {
   final fees = TournamentFees.compute(t, s.registrations);

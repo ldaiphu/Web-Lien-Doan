@@ -15,9 +15,16 @@ typedef CertificatePrintEntry = ({String key, TournamentResult result, Certifica
 
 /// What to print on [t]'s certificate forms: one per certificate issued (every member of a team),
 /// or one per result while the results are not written into profiles yet (then without a QR code).
+/// Categories come in the order their results were entered, as on the results sheet.
 List<CertificatePrintEntry> certificatePrintEntries(AppState s, Tournament t) {
+  final order = resultCategoryOrder(s, t);
+  final results = s.resultsOf(t.id)
+    ..sort((a, b) {
+      final c = order.indexOf(a.category).compareTo(order.indexOf(b.category));
+      return c != 0 ? c : a.place.compareTo(b.place);
+    });
   final out = <CertificatePrintEntry>[];
-  for (final r in s.resultsOf(t.id)) {
+  for (final r in results) {
     CertificatePrintEntry entry(Certificate? c) => (
           key: c?.code ?? 'result:${r.id}',
           result: r,
@@ -86,7 +93,8 @@ class _PrintDialogState extends State<_PrintDialog> {
     final t = state.tournamentById(widget.tournamentId);
     if (t == null) return AppDialog(title: 'In giấy chứng nhận', body: Text('Không tìm thấy giải đấu.', style: AppTextStyle.muted));
     final all = certificatePrintEntries(state, t);
-    final categories = [for (final c in t.categories) if (all.any((e) => e.result.category == c)) c];
+    // in the order the forms print (results as they came in)
+    final categories = {for (final e in all) e.result.category}.toList();
     final category = categories.contains(_category) ? _category : null;
     final shown = [for (final e in all) if (category == null || e.result.category == category) e];
     final picked = _picked ?? {for (final e in all) e.key};
