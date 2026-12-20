@@ -10,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'belts.dart';
 import 'export.dart';
+import 'vi_text.dart';
 
 /// Ground every recognition decision quotes first: the federation's own rules.
 const String kFederationRulesGround = 'Căn cứ Quyết định số 03/QĐ-LĐKRT ngày 16/01/2025 của Liên đoàn Karate tỉnh Lâm Đồng '
@@ -401,7 +402,7 @@ class ExamDecision {
     pw.Widget centered(String text, {bool bold = false, bool italic = false, bool underline = false, double size = 14}) =>
         pw.SizedBox(
           width: double.infinity,
-          child: pw.Text(text, textAlign: pw.TextAlign.center, style: style(bold: bold, italic: italic, underline: underline, size: size)),
+          child: pw.Text(composeVi(text), textAlign: pw.TextAlign.center, style: style(bold: bold, italic: italic, underline: underline, size: size)),
         );
     pw.Widget rule(double length) => pw.Center(child: pw.Container(width: length, height: 0.8, color: PdfColors.black));
     pw.Widget para(String text, {String? lead, bool italic = false}) => pw.Padding(
@@ -412,8 +413,8 @@ class ExamDecision {
               textAlign: pw.TextAlign.justify,
               text: pw.TextSpan(style: style(italic: italic), children: [
                 pw.WidgetSpan(child: pw.SizedBox(width: 1 * cm)),
-                if (lead != null) pw.TextSpan(text: '$lead ', style: style(bold: true)),
-                pw.TextSpan(text: text),
+                if (lead != null) pw.TextSpan(text: composeVi('$lead '), style: style(bold: true)),
+                pw.TextSpan(text: composeVi(text)),
               ]),
             ),
           ),
@@ -467,8 +468,8 @@ class ExamDecision {
             pw.Padding(
               padding: const pw.EdgeInsets.only(left: 1.25 * cm, bottom: 3),
               child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                pw.SizedBox(width: 8.75 * cm, child: pw.Text('${i + 1}. Võ sinh: ${h.name}', style: style())),
-                pw.Expanded(child: pw.Text('${honorText(h)}${i == honors.length - 1 ? '.' : ';'}', style: style())),
+                pw.SizedBox(width: 8.75 * cm, child: pw.Text(composeVi('${i + 1}. Võ sinh: ${h.name}'), style: style())),
+                pw.Expanded(child: pw.Text(composeVi('${honorText(h)}${i == honors.length - 1 ? '.' : ';'}'), style: style())),
               ]),
             ),
         ],
@@ -480,7 +481,7 @@ class ExamDecision {
             flex: 45,
             child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
               pw.Text('Nơi nhận:', style: style(bold: true, italic: true, size: 12)),
-              for (final r in recipients) pw.Text(r, style: style(size: 11)),
+              for (final r in recipients) pw.Text(composeVi(r), style: style(size: 11)),
             ]),
           ),
           pw.Expanded(
@@ -513,7 +514,7 @@ class ExamDecision {
               for (final c in appendixColumns)
                 pw.Padding(
                   padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-                  child: pw.Text(c.$1, textAlign: pw.TextAlign.center, style: style(bold: true, size: 12).copyWith(lineSpacing: 0)),
+                  child: pw.Text(composeVi(c.$1), textAlign: pw.TextAlign.center, style: style(bold: true, size: 12).copyWith(lineSpacing: 0)),
                 ),
             ]),
             for (final (r, row) in rows.indexed)
@@ -521,7 +522,7 @@ class ExamDecision {
                 for (final (i, v) in cells(r, row).indexed)
                   pw.Padding(
                     padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                    child: pw.Text(v, textAlign: i == 1 ? pw.TextAlign.left : pw.TextAlign.center, style: style(size: 12).copyWith(lineSpacing: 0)),
+                    child: pw.Text(composeVi(v), textAlign: i == 1 ? pw.TextAlign.left : pw.TextAlign.center, style: style(size: 12).copyWith(lineSpacing: 0)),
                   ),
               ]),
           ],

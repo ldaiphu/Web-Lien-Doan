@@ -8,6 +8,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'export.dart';
+import 'vi_text.dart';
 
 /// TrueType fonts for PDF exports (they must cover Vietnamese).
 class ExportFonts {
@@ -31,7 +32,7 @@ extension ExportTablePdf on ExportTable {
 
     pw.Widget text(String v, {bool b = false, double size = 10, bool center = false, bool right = false, bool underline = false}) {
       final t = pw.Text(
-        v,
+        composeVi(v),
         textAlign: center ? pw.TextAlign.center : (right ? pw.TextAlign.right : pw.TextAlign.left),
         style: pw.TextStyle(
           fontSize: size,
@@ -114,7 +115,7 @@ extension ExportTablePdf on ExportTable {
           padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           child: pw.SizedBox(
             width: double.infinity,
-            child: pw.Text(h, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, fontStyle: pw.FontStyle.italic)),
+            child: pw.Text(composeVi(h), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, fontStyle: pw.FontStyle.italic)),
           ),
         ));
       } else {
@@ -135,8 +136,8 @@ extension ExportTablePdf on ExportTable {
                 children: [
                   if (!p.center) pw.WidgetSpan(child: pw.SizedBox(width: 28)),
                   if (p.lead case final lead? when lead.isNotEmpty)
-                    pw.TextSpan(text: '$lead ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                  pw.TextSpan(text: p.text),
+                    pw.TextSpan(text: composeVi('$lead '), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                  pw.TextSpan(text: composeVi(p.text)),
                 ],
               ),
             ),

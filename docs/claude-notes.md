@@ -726,6 +726,10 @@ Last updated 2026-12-20. These notes travel with the repo, so they hold what the
   - `AppState.certificatePrintsOf` / `loadCertificatePrints` / `markCertificatesPrinted` / `unmarkCertificatesPrinted`.
   - The 15 results of the live tournament were marked printed at the user's request (see the migration entry).
   - Tests: `presentation/test/certificate_print_test.dart`.
+- 2026-12-20: Vietnamese marks printed out of place in the PDFs (the user: "khi in bị lỗi font, làm lệch dấu tiếng việt"). Many live names are typed with combining marks ("Unicode tổ hợp" in Unikey, or pasted from Excel): on the live tournament 14 of 81 results' names, 19 unit names and all 81 category names. The pdf package draws a combining mark as its own glyph without placing it on the letter, so "Kata cá nhân nữ" printed as "Kata ca´nhân nư˜". Flutter's own text was always right. The user saw the local preview `presentation/test/preview_results_export.dart` (port 5601, a result "Phương Thị Nguyễn" typed with combining marks) and said to ship it ("ok"). No migration.
+  - `composeVi` (`data/lib/src/vi_text.dart`) turns a Vietnamese vowel followed by combining marks (tone, breve, circumflex, horn, in any order, also after a precomposed â / ơ / ư) into one precomposed letter, and leaves anything else as it was.
+  - It is applied where text enters a PDF: `CertificatePrintLayout.toPdf` ("In lên phôi" and its test page), `ExportTablePdf.toPdf` (every PDF export) and the exam decision's PDF. The data stays as typed, so print marks (`certificate_prints`) still match. Word, Excel and the screen are unchanged.
+  - Tests: `data/test/vi_text_test.dart`.
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").

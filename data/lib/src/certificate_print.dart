@@ -11,6 +11,8 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'vi_text.dart';
+
 /// What the site may print on a certificate form.
 enum CertificateSlot {
   name('name', 'Họ tên'),
@@ -423,7 +425,7 @@ class CertificatePrintLayout {
                 for (final slot in slots.where((s) => s.isText)) {
                   final p = place(slot);
                   if (!p.shown) continue;
-                  final text = row.text(slot, nameUpper: nameUpper).trim();
+                  final text = composeVi(row.text(slot, nameUpper: nameUpper).trim());
                   if (text.isEmpty && !test) continue;
                   var size = p.size;
                   final natural = textFont.stringMetrics(text).advanceWidth * size;
@@ -514,7 +516,7 @@ class CertificatePrintLayout {
     for (final (i, line) in lines.indexed) {
       canvas
         ..setFillColor(PdfColors.grey700)
-        ..drawString(font, 7.5, line, px(18), py(18 + i * 4.2));
+        ..drawString(font, 7.5, composeVi(line), px(18), py(18 + i * 4.2));
     }
   }
 }

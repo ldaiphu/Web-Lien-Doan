@@ -73,6 +73,19 @@ Future<void> main() async {
     'res2|Nguyễn Văn Một': DateTime(2026, 1, 10, 9, 30),
   };
 
+  // typed with combining marks ("Unicode tổ hợp"), as many live names are: the PDF must print the
+  // marks in place
+  repo.resultList.add(TournamentResult(
+    id: 'res-nfd',
+    tournamentId: 't1',
+    category: 'Kumite cá nhân nam từ 11-15 tuổi 45kg',
+    place: 1,
+    clubId: 'c3',
+    fullName: 'Phu\u031Bo\u031Bng Thi\u0323 Nguye\u0302\u0303n',
+    clubName: 'CLB Karate Đa\u0323 Te\u0309h',
+    enteredAt: DateTime(2026, 1, 10, 10),
+  ));
+
   final state = AppState(repo);
   runApp(Directionality(
     textDirection: TextDirection.ltr,
