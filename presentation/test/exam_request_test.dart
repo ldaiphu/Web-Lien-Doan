@@ -104,4 +104,28 @@ void main() {
     expect(saved.examTime, '07:00');
     expect(saved.commune, kLamDongCommunes.first);
   });
+
+  testWidgets('the clock button next to "Giờ thi" types or scrolls a time in 24 hours', (tester) async {
+    final state = await _pump(tester, _repo(), const Size(390, 900));
+    state.openExam('e3');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Sửa kỳ thi').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Chọn giờ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn 07:00'), findsOneWidget);
+    // typing in the box turns the wheels
+    await tester.enterText(find.byKey(const ValueKey('time-wheel-text')), '14g30');
+    await tester.pump();
+    expect(find.text('Chọn 14:30'), findsOneWidget);
+    // scrolling a wheel writes the box
+    await tester.drag(find.byKey(const ValueKey('time-wheel-hour')), const Offset(0, -88));
+    await tester.pumpAndSettle();
+    expect(find.text('Chọn 16:30'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('time-wheel-text'))).controller!.text, '16:30');
+    await tester.tap(find.byKey(const ValueKey('time-wheel-done')));
+    await tester.pumpAndSettle();
+    final field = find.descendant(of: find.byKey(const ValueKey('exam-time')), matching: find.byType(EditableText));
+    expect(tester.widget<EditableText>(field).controller.text, '16:30');
+  });
 }

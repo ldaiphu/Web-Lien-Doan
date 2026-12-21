@@ -6,6 +6,7 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
+import 'package:presentation/widgets/time_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Status pill of an exam: "Chờ xác nhận", "Đã xác nhận", "Chưa được duyệt", "Đã cập nhật kết quả".
@@ -132,16 +133,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
           ]),
           const SizedBox(height: 16),
           FormRow(children: [
-            AppTextField(
-              key: const ValueKey('exam-time'),
-              label: 'Giờ thi',
-              controller: _time,
-              maxLength: 5,
-              hint: 'VD: 07:30',
-              validator: (v) => (v ?? '').trim().isEmpty || parseExamTime(v!) != null
-                  ? null
-                  : 'Giờ theo dạng 24 giờ, VD 07:30 hoặc 14:00.',
-            ),
+            TimeField(key: const ValueKey('exam-time'), label: 'Giờ thi', controller: _time),
             SearchPickField(
               key: const ValueKey('exam-commune'),
               label: 'Xã, phường, đặc khu',
