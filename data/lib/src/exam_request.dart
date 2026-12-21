@@ -1,7 +1,7 @@
 part of 'exam_decision.dart';
 
 /// Ground every request quotes: the federation's training and belt exam programme.
-const String kExamProgramGround = 'Căn cứ Quyết định số 05/QĐ-LĐKRT ngày 16/01/2025 của Liên đoàn Karate tỉnh Lâm Đồng '
+const String kExamProgramGround = 'Căn cứ Quyết định số 05/QĐ-LĐKRT ngày 16/01/2026 của Liên đoàn Karate tỉnh Lâm Đồng '
     'về việc ban hành Chương trình huấn luyện và thi lên đai.';
 
 /// "7:30", "07:30", "7h30", "7h", "7.30" or "14g" → "07:30" / "14:00"; null when it is not a time of day.
