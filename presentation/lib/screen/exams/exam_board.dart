@@ -4,6 +4,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
+import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -47,6 +48,22 @@ class _JudgeRow {
 class _ExamBoardDialogState extends State<ExamBoardDialog> {
   late final BeltExam _exam = AppScope.read(context).examById(widget.exam.id) ?? widget.exam;
   late final _number = TextEditingController(text: _exam.decisionNo ?? '');
+
+  /// The day the decision is issued (today unless changed) and the date of the club's request: the
+  /// organizer's latest request sent for this exam, else the day it opened the exam. Neither is saved.
+  late final _decisionDate = TextEditingController(text: formatDate(DateTime.now()));
+  late final _requestDate = TextEditingController(text: _requestDay == null ? '' : formatDate(_requestDay));
+  late final DateTime? _requestDay = () {
+    final club = _exam.clubId;
+    if (club == null) return null;
+    DateTime? sent;
+    for (final d in AppScope.read(context).documents) {
+      if (d.kind != DocumentKind.examApplication || d.examId != _exam.id || d.clubId != club) continue;
+      final at = d.createdAt;
+      if (at != null && (sent == null || at.isAfter(sent))) sent = at;
+    }
+    return (sent ?? _exam.createdAt)?.toLocal();
+  }();
   late final List<_JudgeRow> _rows = [
     for (final j in _exam.judges.isEmpty
         ? const [ExamJudge(name: '', role: 'Trưởng ban'), ExamJudge(name: '', role: 'Phó ban'), ExamJudge(name: '')]
@@ -61,6 +78,8 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
   @override
   void dispose() {
     _number.dispose();
+    _decisionDate.dispose();
+    _requestDate.dispose();
     for (final r in _rows) {
       r.dispose();
     }
@@ -88,6 +107,10 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
       error = 'Điền họ và tên cho mỗi thành viên (hoặc xóa dòng còn trống).';
     } else if (judges.any((j) => j.role.isEmpty)) {
       error = 'Chọn nhiệm vụ (Trưởng ban, Phó ban, Ủy viên…) cho mỗi thành viên.';
+    } else if (_decisionDate.text.trim().isNotEmpty && parseDate(_decisionDate.text) == null) {
+      error = 'Ngày ra quyết định chưa đúng (dd/mm/yyyy).';
+    } else if (_requestDate.text.trim().isNotEmpty && parseDate(_requestDate.text) == null) {
+      error = 'Ngày tờ trình chưa đúng (dd/mm/yyyy).';
     }
     setState(() => _error = error);
     return error == null ? judges : null;
@@ -118,7 +141,8 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
     if (judges == null || !await _save(judges) || !mounted) return;
     final state = AppScope.read(context);
     final exam = state.examById(_exam.id) ?? _exam;
-    final decision = examBoardDecision(state, exam, judges: judges, number: _number.text);
+    final decision = examBoardDecision(state, exam, judges: judges, number: _number.text)
+        .withDates(decisionDate: parseDate(_decisionDate.text), requestDate: parseDate(_requestDate.text));
     final clubId = state.activeClubId;
     await showExamBoardPreview(
       context,
@@ -181,14 +205,7 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
         maxWidth: 760,
         body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (_error != null) ...[AppNotice(_error!, error: true), const SizedBox(height: 10)],
-          AppTextField(
-            key: const ValueKey('exam-board-number'),
-            label: 'Số quyết định (để trống cho văn phòng điền)',
-            hint: 'VD: 105 hoặc 105/QĐ-LĐKRT',
-            controller: _number,
-            maxLength: 40,
-            onChanged: (_) => setState(() {}),
-          ),
+          _headFields(),
           const SizedBox(height: 14),
           Row(children: [
             Expanded(child: Text('Thành viên Ban giám khảo', style: AppTextStyle.label)),
@@ -229,7 +246,7 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
           const SizedBox(height: 10),
           Text(
             'Quyết định lấy ngày giờ, xã/phường và địa điểm của kỳ thi, số tờ trình của câu lạc bộ, và tên người ký ở trang Liên hệ. '
-            'Ngày ký để trống; con dấu và chữ ký không in sẵn.',
+            'Ngày Tờ trình lấy theo tờ trình câu lạc bộ đã gửi (chưa gửi: ngày câu lạc bộ mở kỳ thi). Con dấu và chữ ký không in sẵn.',
             style: AppTextStyle.small,
           ),
         ]),
@@ -251,6 +268,31 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
         ],
       ),
     );
+  }
+
+  /// Number, day of the decision and date of the club's request: side by side on wide screens.
+  Widget _headFields() {
+    final fields = <Widget>[
+      AppTextField(
+        key: const ValueKey('exam-board-number'),
+        label: 'Số quyết định',
+        hint: 'VD: 105 (trống: văn phòng điền)',
+        controller: _number,
+        maxLength: 40,
+        onChanged: (_) => setState(() {}),
+      ),
+      DateField(key: const ValueKey('exam-board-date'), label: 'Ngày ra quyết định', controller: _decisionDate),
+      if (_exam.clubId != null)
+        DateField(key: const ValueKey('exam-board-request-date'), label: 'Ngày Tờ trình của CLB', controller: _requestDate),
+    ];
+    if (isPhone(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (i, f) in fields.indexed) ...[if (i > 0) const SizedBox(height: 10), f],
+      ]);
+    }
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final (i, f) in fields.indexed) ...[if (i > 0) const SizedBox(width: 12), Expanded(child: f)],
+    ]);
   }
 
   Widget _judgeEditor(int i, _JudgeRow r) {

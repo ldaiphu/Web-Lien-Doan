@@ -30,6 +30,9 @@ class ExamBoardDecision {
 
   final String signerTitle;
   final String signerName;
+
+  /// The day the decision is issued, printed in full; null = the day left blank for the signer.
+  final DateTime? decisionDate;
   final DateTime createdAt;
 
   ExamBoardDecision({
@@ -44,8 +47,26 @@ class ExamBoardDecision {
     this.number = '',
     this.signerTitle = 'Chủ tịch',
     this.signerName = '',
+    this.decisionDate,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
+
+  /// The same decision with the day it is issued and the date of the club's request, as the kế toán set them.
+  ExamBoardDecision withDates({DateTime? decisionDate, DateTime? requestDate}) => ExamBoardDecision(
+        examDate: examDate,
+        examTime: examTime,
+        commune: commune,
+        location: location,
+        clubs: clubs,
+        requestSerial: requestSerial,
+        requestDate: requestDate,
+        judges: judges,
+        number: number,
+        signerTitle: signerTitle,
+        signerName: signerName,
+        decisionDate: decisionDate,
+        createdAt: createdAt,
+      );
 
   static const _dots = '……………';
   static String _two(int n) => n.toString().padLeft(2, '0');
@@ -58,8 +79,13 @@ class ExamBoardDecision {
     return n.contains('/') ? 'Số: $n' : 'Số: $n/QĐ-LĐKRT';
   }
 
-  /// The day stays blank for the signer, as on the recognition decision.
-  String get dateLine => 'Lâm Đồng, ngày${ExamDecision._gap(7)}tháng ${createdAt.month} năm ${createdAt.year}';
+  /// "Lâm Đồng, ngày 16 tháng 11 năm 2026"; without [decisionDate] the day stays blank for the signer.
+  String get dateLine {
+    final d = decisionDate;
+    return d == null
+        ? 'Lâm Đồng, ngày${ExamDecision._gap(7)}tháng ${createdAt.month} năm ${createdAt.year}'
+        : 'Lâm Đồng, ngày ${_two(d.day)} tháng ${_two(d.month)} năm ${d.year}';
+  }
 
   /// "xã Cư Jút": the commune in running text, else the place, else dots.
   String get placePhrase {
@@ -98,6 +124,53 @@ class ExamBoardDecision {
         j.position.trim().isEmpty ? '' : 'Chức vụ: ${j.position.trim()}',
         j.role.trim(),
       ];
+
+  /// Width of the text block on the A4 page (3 cm left, 2 cm right), and the indent of the judges' lines.
+  static const _contentPt = 453.5;
+  static const _indentPt = 21.25;
+
+  // Advance widths of Times New Roman (and Tinos) lower case, in thousandths of an em.
+  static const _lower = 'a444b500c444d500e444f333g500h500i278j278k500l278m778n500o500p500q500r333s389t278u500v500w722x500y500z444';
+  static final _lowerWidths = {for (final m in RegExp(r'([a-z])(\d+)').allMatches(_lower)) m[1]!: int.parse(m[2]!) / 1000};
+  static const _accented = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
+  static const _unaccented = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
+
+  /// Width of [text] in Times regular, in ems: lower case (accents on their base letter) from its own
+  /// widths, capitals and signs as [ExamRequest.timesWidth] reads them.
+  static double textWidth(String text) {
+    var w = 0.0;
+    for (final ch in composeVi(text).split('')) {
+      final i = _accented.indexOf(ch);
+      final base = i >= 0 ? _unaccented[i] : ch;
+      w += _lowerWidths[base] ?? ExamRequest.timesWidth(ch);
+    }
+    return w;
+  }
+
+  /// Widest line of each column (name, position, role) in ems.
+  List<double> get _widest => [
+        for (var c = 0; c < 3; c++)
+          [for (final (i, j) in judges.indexed) textWidth(judgeCells(i, j)[c])].fold(0.0, (a, b) => a > b ? a : b),
+      ];
+
+  /// Point size of the judges' lines: 14 like the text, smaller in half points (down to 12) while a
+  /// name, its position and its role do not fit on one line together.
+  double get judgeSize {
+    final w = _widest;
+    for (var s = 14.0; s > 12; s -= 0.5) {
+      if (_indentPt + (w[0] + w[1] + w[2]) * s + 16 <= _contentPt) return s;
+    }
+    return 12;
+  }
+
+  /// Widths in points of the name, position and role columns of the judges at [judgeSize]: each name
+  /// and each role stays on one line, the position takes what is left.
+  List<double> get judgeColumns {
+    final w = _widest, s = judgeSize;
+    final role = w[2] * s + 4;
+    final name = _indentPt + w[0] * s + 8;
+    return [name, _contentPt - name - role, role];
+  }
 
   String get timeLine {
     final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(examTime.trim());
@@ -162,13 +235,16 @@ class ExamBoardDecision {
     b.write(ExamDecision._p('QUYẾT ĐỊNH:', bold: true, center: true, before: 120, after: 120));
     b.write(ExamDecision._para(article1, lead: 'Điều 1.'));
     // name, position and role in three columns, the numbers indented like a list
-    const widths = [3600, 4100, pageWidth - 3600 - 4100];
+    final cols = judgeColumns;
+    final widths = [(cols[0] * 20).round(), (cols[1] * 20).round()];
+    widths.add(pageWidth - widths[0] - widths[1]);
+    final size = (judgeSize * 2).round();
     b.write(ExamDecision._grid(widths, [
       for (final (i, j) in judges.indexed)
         [
           for (final (c, text) in judgeCells(i, j).indexed)
             '<w:p><w:pPr><w:spacing w:before="0" w:after="80"/>${c == 0 ? '<w:ind w:left="425"/>' : ''}'
-                '${ExamDecision._rPr()}</w:pPr>${text.isEmpty ? '' : ExamDecision._run(text)}</w:p>',
+                '${ExamDecision._rPr(size: size)}</w:pPr>${text.isEmpty ? '' : ExamDecision._run(text, size: size)}</w:p>',
         ],
     ]));
     b.write(ExamDecision._para('Thời gian, địa điểm:', lead: 'Điều 2.'));
@@ -280,11 +356,11 @@ class ExamBoardDecision {
             padding: const pw.EdgeInsets.only(bottom: 3),
             child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
               for (final (c, text) in judgeCells(i, j).indexed)
-                pw.Expanded(
-                  flex: const [36, 41, 14][c],
+                pw.SizedBox(
+                  width: judgeColumns[c],
                   child: pw.Padding(
-                    padding: pw.EdgeInsets.only(left: c == 0 ? 0.75 * cm : 0, right: 4),
-                    child: pw.Text(composeVi(text), style: style()),
+                    padding: pw.EdgeInsets.only(left: c == 0 ? _indentPt : 0, right: c == 2 ? 0 : 4),
+                    child: pw.Text(composeVi(text), style: style(size: judgeSize)),
                   ),
                 ),
             ]),

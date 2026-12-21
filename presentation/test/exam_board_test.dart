@@ -86,6 +86,16 @@ void main() {
       await tester.scrollUntilVisible(find.byKey(const ValueKey('exam-board-summary')), 300, scrollable: find.byType(Scrollable).first);
       expect(find.textContaining('Trưởng ban Giám Khảo Một'), findsOneWidget);
 
+      // reopened: the day of the decision is today, the request date that of the request sent
+      await tester.tap(find.byKey(const ValueKey('exam-board-open')));
+      await tester.pumpAndSettle();
+      String text(String key) => tester.widget<EditableText>(_field(key)).controller.text;
+      final now = DateTime.now();
+      expect(text('exam-board-date'), '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}');
+      expect(text('exam-board-request-date'), '02/03/2099');
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
+
       final decision = examBoardDecision(state, state.examById('e2')!);
       expect(decision.numberLine, 'Số: 105/QĐ-LĐKRT');
       expect(decision.grounds[1], startsWith('Căn cứ Tờ trình số 1/TTr-CLB ngày 02/03/2099 của Câu lạc bộ Karate'));

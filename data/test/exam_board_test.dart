@@ -57,6 +57,26 @@ void main() {
     expect(ExamBoardDecision.judgeCells(0, const ExamJudge(name: 'A')), ['1. Ông: A', '', 'Ủy viên']);
   });
 
+  test('the day of the decision prints in full, and long names keep one line', () {
+    final dated = sample().withDates(decisionDate: DateTime(2027, 1, 5), requestDate: DateTime(2027, 1, 3));
+    expect(dated.dateLine, 'Lâm Đồng, ngày 05 tháng 01 năm 2027');
+    expect(dated.grounds[1], contains('ngày 03/01/2027'));
+    expect(dated.judges, hasLength(3));
+    final long = sample(judges: const [
+      ExamJudge(name: 'Nguyễn Văn Mẫu Dài Tên', position: 'Ủy viên Ban chấp hành', role: 'Trưởng ban'),
+      ExamJudge(name: 'Lê A', position: 'HLV', role: 'Ủy viên'),
+    ]);
+    final cols = long.judgeColumns;
+    expect(cols.reduce((a, b) => a + b), closeTo(453.5, 0.01));
+    // the list shrinks just enough for each name, position and role to keep one line
+    final size = long.judgeSize;
+    expect(size, inInclusiveRange(12, 14));
+    expect(cols[0], greaterThanOrEqualTo(21.25 + ExamBoardDecision.textWidth('1. Ông: Nguyễn Văn Mẫu Dài Tên') * size));
+    expect(cols[1], greaterThanOrEqualTo(ExamBoardDecision.textWidth('Chức vụ: Ủy viên Ban chấp hành') * size));
+    expect(cols[2], greaterThanOrEqualTo(ExamBoardDecision.textWidth('Trưởng ban') * size));
+    expect(sample().judgeSize, 14, reason: 'short lines keep the size of the text');
+  });
+
   test('the Word file carries every judge and the signer, never a stamp', () {
     final doc = utf8.decode(sample().toDocx(), allowMalformed: true);
     for (final text in ['QUYẾT ĐỊNH', 'Giám Khảo Ba', 'HLV Karate', 'Ủy viên', 'TM. BAN CHẤP HÀNH', 'Người Ký Mẫu', 'Điều 4.']) {

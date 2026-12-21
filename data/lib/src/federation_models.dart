@@ -468,6 +468,9 @@ class BeltExam {
   final String? recognitionNo;
   final DateTime? recognitionDate;
 
+  /// When the exam was opened (read only; a club exam is opened with its request).
+  final DateTime? createdAt;
+
   /// The judging board, for the decision forming it. Written only by those who manage exams,
   /// never by [toJson].
   final List<ExamJudge> judges;
@@ -491,6 +494,7 @@ class BeltExam {
     this.recognitionNo,
     this.recognitionDate,
     this.judges = const [],
+    this.createdAt,
   });
 
   factory BeltExam.fromJson(Map<String, dynamic> j) => BeltExam(
@@ -511,6 +515,7 @@ class BeltExam {
         adminNote: j['admin_note'] as String?,
         recognitionNo: j['recognition_no'] as String?,
         recognitionDate: _date(j['recognition_date']),
+        createdAt: _date(j['created_at']),
         judges: [
           for (final x in (j['judges'] as List?) ?? const []) ExamJudge.fromJson(Map<String, dynamic>.from(x as Map)),
         ],
@@ -560,6 +565,7 @@ class BeltExam {
         adminNote: adminNote ?? this.adminNote,
         recognitionNo: recognitionNo ?? this.recognitionNo,
         recognitionDate: recognitionDate ?? this.recognitionDate,
+        createdAt: createdAt,
         judges: judges ?? this.judges,
       );
 
