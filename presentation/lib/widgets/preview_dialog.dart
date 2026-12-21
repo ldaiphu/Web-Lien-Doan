@@ -36,6 +36,7 @@ Future<DecisionFonts> decisionFonts() async {
 
 Future<Uint8List> decisionPdf(ExamDecision d) async => d.toPdf(await decisionFonts());
 Future<Uint8List> requestPdf(ExamRequest r) async => r.toPdf(await decisionFonts());
+Future<Uint8List> boardPdf(ExamBoardDecision d) async => d.toPdf(await decisionFonts());
 
 CertificatePrintFonts? _printFonts;
 
@@ -194,6 +195,30 @@ Future<void> showExamRequestPreview(
         docx: request.toDocx,
         send: send,
         sendLabel: 'Gửi tờ trình & danh sách',
+      ),
+    );
+
+/// The decision forming an exam's judging board, with In, Tải Word, Tải PDF, and [send] for the
+/// unsigned copy.
+Future<void> showExamBoardPreview(
+  BuildContext context, {
+  required ExamBoardDecision decision,
+  required String fileName,
+  Future<void> Function(Uint8List pdf)? send,
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _OfficialPreviewDialog(
+        title: 'Xem trước: Quyết định thành lập Ban giám khảo',
+        subtitle: '${decision.judges.length} thành viên Ban giám khảo',
+        note: 'Khổ A4 đứng. Ngày ký để trống cho văn phòng điền; con dấu và chữ ký không in sẵn, ký và đóng dấu trên bản in. '
+            'Tệp Word sửa được trước khi in.',
+        keyPrefix: 'exam-board',
+        fileName: fileName,
+        pdf: () => boardPdf(decision),
+        docx: decision.toDocx,
+        send: send,
+        sendLabel: 'Gửi bản tự tạo',
       ),
     );
 

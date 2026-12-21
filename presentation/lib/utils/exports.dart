@@ -794,6 +794,34 @@ int examRequestSerial(AppState s, BeltExam exam) {
   return i < 0 ? mine.length + 1 : i + 1;
 }
 
+/// The decision forming [exam]'s judging board, with [judges] and [number] as the kế toán typed them
+/// (else those saved with the exam). The request it quotes is the organizer's latest application
+/// sent for this exam.
+ExamBoardDecision examBoardDecision(AppState s, BeltExam exam, {List<ExamJudge>? judges, String? number}) {
+  final clubId = exam.clubId;
+  DateTime? requestDate;
+  if (clubId != null) {
+    for (final d in s.documents) {
+      if (d.kind != DocumentKind.examApplication || d.examId != exam.id || d.clubId != clubId) continue;
+      final at = d.createdAt;
+      if (at != null && (requestDate == null || at.isAfter(requestDate))) requestDate = at;
+    }
+  }
+  return ExamBoardDecision(
+    examDate: exam.examDate,
+    examTime: exam.examTime ?? '',
+    commune: exam.commune?.trim() ?? '',
+    location: exam.location?.trim() ?? '',
+    clubs: clubId == null ? const [] : [for (final c in [clubId, ...exam.guestClubIds]) s.clubName(c)],
+    requestSerial: clubId == null ? null : examRequestSerial(s, exam),
+    requestDate: requestDate?.toLocal(),
+    judges: judges ?? exam.judges,
+    number: number ?? exam.decisionNo ?? '',
+    signerTitle: s.federation.signerTitle?.trim() ?? '',
+    signerName: s.federation.signerName?.trim() ?? '',
+  );
+}
+
 /// The club's "Tờ trình tổ chức thi lên đai" for [exam], counted from the list as it stands now
 /// (every candidate of the exam). Only club exams have one.
 ExamRequest examRequest(AppState s, BeltExam exam) {

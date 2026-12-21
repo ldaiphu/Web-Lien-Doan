@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/exam_board.dart';
 import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/screen/home/home_page.dart';
@@ -877,22 +878,40 @@ class _FederationDecisionPanel extends StatelessWidget {
                   ? 'Kế toán liên đoàn gửi quyết định tổ chức kỳ thi cho câu lạc bộ.'
                   : 'Kế toán liên đoàn gửi quyết định công nhận kết quả sau khi chấm; kết quả trên trang này là kết quả liên đoàn công bố.',
         ),
+        if (plan && state.canManageExams && exam.judges.isNotEmpty)
+          Padding(
+            key: const ValueKey('exam-board-summary'),
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'Ban giám khảo: ${[for (final j in exam.judges) '${j.role} ${j.name}'].join(' · ')}',
+              style: AppTextStyle.small,
+            ),
+          ),
         if (state.canManageExams) ...[
           const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerLeft,
             child: plan
-                ? UploadDocumentButton(
-                    label: 'Gửi quyết định tổ chức',
-                    meta: ClubDocument(
-                      clubId: clubId,
-                      toFederation: false,
-                      kind: kind,
-                      examId: exam.id,
-                      title: 'Quyết định tổ chức kỳ thi – ${exam.name}',
-                      fileName: '',
+                ? Wrap(spacing: 10, runSpacing: 10, children: [
+                    // the decision forming the judging board, made by the site from the judges entered
+                    AppButton(
+                      key: const ValueKey('exam-board-open'),
+                      label: exam.judges.isEmpty ? 'Tạo quyết định Ban giám khảo' : 'Ban giám khảo & quyết định',
+                      icon: Icons.groups_rounded,
+                      onPressed: () => showExamBoardDialog(context, exam),
                     ),
-                  )
+                    UploadDocumentButton(
+                      label: 'Gửi quyết định tổ chức',
+                      meta: ClubDocument(
+                        clubId: clubId,
+                        toFederation: false,
+                        kind: kind,
+                        examId: exam.id,
+                        title: 'Quyết định tổ chức kỳ thi – ${exam.name}',
+                        fileName: '',
+                      ),
+                    ),
+                  ])
                 // the signed copy, or the decision the site builds from the saved results
                 : AppButton(
                     key: const ValueKey('exam-send-decision'),

@@ -175,6 +175,9 @@ abstract class LienDoanRepository {
   /// The decision recognising an exam's results, as printed on its certificates.
   Future<void> saveExamRecognition(String examId, String? number, DateTime? date);
 
+  /// The judging board of an exam and the number of the decision forming it ("Quyết định tổ chức").
+  Future<void> saveExamBoard(String examId, List<ExamJudge> judges, String? decisionNo);
+
   Future<List<TournamentResult>> tournamentResults();
   Future<void> saveTournamentResult(TournamentResult result, {String? id});
   Future<void> deleteTournamentResult(String id);
@@ -921,6 +924,17 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         final rows = await _db
             .from('belt_exams')
             .update({'recognition_no': no == null || no.isEmpty ? null : no, 'recognition_date': date == null ? null : toSqlDate(date)})
+            .eq('id', examId)
+            .select('id');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<void> saveExamBoard(String examId, List<ExamJudge> judges, String? decisionNo) => _guard(() async {
+        final no = decisionNo?.trim();
+        final rows = await _db
+            .from('belt_exams')
+            .update({'judges': [for (final j in judges) j.toJson()], 'decision_no': no == null || no.isEmpty ? null : no})
             .eq('id', examId)
             .select('id');
         if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');

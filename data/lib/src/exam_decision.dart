@@ -10,12 +10,14 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'belts.dart';
 import 'export.dart';
+import 'federation_models.dart';
 import 'vi_text.dart';
 
+part 'exam_board.dart';
 part 'exam_request.dart';
 
 /// Ground every recognition decision quotes first: the federation's own rules.
-const String kFederationRulesGround = 'Căn cứ Quyết định số 03/QĐ-LĐKRT ngày 16/01/2025 của Liên đoàn Karate tỉnh Lâm Đồng '
+const String kFederationRulesGround = 'Căn cứ Quyết định số 03/QĐ-LĐKRT ngày 16/01/2026 của Liên đoàn Karate tỉnh Lâm Đồng '
     'về việc Ban hành Quy chế tổ chức và hoạt động;';
 
 /// One candidate in the appendix.
@@ -130,8 +132,10 @@ class ExamDecision {
 
   /// The signer's office without the federation's name ("Chủ tịch Liên đoàn" → "Chủ tịch"), as the
   /// contact page's "Chức vụ" may hold either.
-  String get _office {
-    final office = signerTitle.trim().replaceFirst(RegExp(r'\s*liên đoàn.*$', caseSensitive: false), '').trim();
+  String get _office => officeOf(signerTitle);
+
+  static String officeOf(String title) {
+    final office = title.trim().replaceFirst(RegExp(r'\s*liên đoàn.*$', caseSensitive: false), '').trim();
     return office.isEmpty ? 'Chủ tịch' : office;
   }
 

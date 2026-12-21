@@ -1479,8 +1479,42 @@ class AppState extends ChangeNotifier {
                 adminNote: e.adminNote,
                 recognitionNo: no == null || no.isEmpty ? null : no,
                 recognitionDate: date,
+                judges: e.judges,
               )
             : e,
+    ];
+    notifyListeners();
+  }
+
+  /// The judging board of [exam] and the number of the decision forming it.
+  Future<void> saveExamBoard(BeltExam exam, List<ExamJudge> judges, String? decisionNo) async {
+    final no = decisionNo?.trim();
+    await repo.saveExamBoard(exam.id!, judges, no);
+    beltExams = [
+      for (final e in beltExams)
+        if (e.id != exam.id)
+          e
+        else
+          BeltExam(
+            id: e.id,
+            name: e.name,
+            examDate: e.examDate,
+            location: e.location,
+            examTime: e.examTime,
+            commune: e.commune,
+            decisionNo: no == null || no.isEmpty ? null : no,
+            registrationDeadline: e.registrationDeadline,
+            note: e.note,
+            clubId: e.clubId,
+            guestClubIds: e.guestClubIds,
+            status: e.status,
+            resultsDue: e.resultsDue,
+            confirmedAt: e.confirmedAt,
+            adminNote: e.adminNote,
+            recognitionNo: e.recognitionNo,
+            recognitionDate: e.recognitionDate,
+            judges: judges,
+          ),
     ];
     notifyListeners();
   }

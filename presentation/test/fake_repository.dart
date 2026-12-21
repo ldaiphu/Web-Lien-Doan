@@ -521,6 +521,35 @@ class FakeRepository implements LienDoanRepository {
       adminNote: e.adminNote,
       recognitionNo: number,
       recognitionDate: date,
+      judges: e.judges,
+    );
+  }
+
+  @override
+  Future<void> saveExamBoard(String examId, List<ExamJudge> judges, String? decisionNo) async {
+    if (!_managesExams) throw _notAllowed;
+    final i = examList.indexWhere((e) => e.id == examId);
+    final no = decisionNo?.trim();
+    final e = examList[i];
+    examList[i] = BeltExam(
+      id: e.id,
+      name: e.name,
+      examDate: e.examDate,
+      location: e.location,
+      examTime: e.examTime,
+      commune: e.commune,
+      decisionNo: no == null || no.isEmpty ? null : no,
+      registrationDeadline: e.registrationDeadline,
+      note: e.note,
+      clubId: e.clubId,
+      guestClubIds: e.guestClubIds,
+      status: e.status,
+      resultsDue: e.resultsDue,
+      confirmedAt: e.confirmedAt,
+      adminNote: e.adminNote,
+      recognitionNo: e.recognitionNo,
+      recognitionDate: e.recognitionDate,
+      judges: judges,
     );
   }
   @override
@@ -1089,6 +1118,8 @@ class FakeRepository implements LienDoanRepository {
   Future<List<BeltExam>> beltExams() async => [...examList];
   @override
   Future<void> saveBeltExam(BeltExam exam) async {
+    // the database keeps what the exam form never sends
+    final old = examList.where((e) => e.id != null && e.id == exam.id).firstOrNull;
     examList.removeWhere((e) => e.id != null && e.id == exam.id);
     examList.add(BeltExam(
       id: exam.id ?? _next('e'),
@@ -1105,6 +1136,9 @@ class FakeRepository implements LienDoanRepository {
       status: exam.status,
       resultsDue: exam.resultsDue,
       adminNote: exam.adminNote,
+      recognitionNo: old?.recognitionNo,
+      recognitionDate: old?.recognitionDate,
+      judges: old?.judges ?? const [],
     ));
   }
 

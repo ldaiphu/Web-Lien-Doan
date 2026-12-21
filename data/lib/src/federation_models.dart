@@ -401,6 +401,41 @@ enum ExamStatus {
   static ExamStatus parse(Object? v) => values.firstWhere((s) => s.value == v, orElse: () => confirmed);
 }
 
+/// One member of an exam's judging board ("Ban giám khảo"), entered by the kế toán for the
+/// decision forming the board.
+class ExamJudge {
+  /// "Ông" or "Bà".
+  final String salutation;
+  final String name;
+
+  /// "Phó Chủ tịch Liên đoàn", "HLV Karate", …; may be empty.
+  final String position;
+
+  /// "Trưởng ban", "Phó ban", "Ủy viên", …
+  final String role;
+
+  const ExamJudge({this.salutation = 'Ông', required this.name, this.position = '', this.role = 'Ủy viên'});
+
+  static const salutations = ['Ông', 'Bà'];
+  static const roles = ['Trưởng ban', 'Phó ban', 'Ủy viên', 'Thư ký'];
+
+  factory ExamJudge.fromJson(Map<String, dynamic> j) => ExamJudge(
+        salutation: j['salutation'] == 'Bà' ? 'Bà' : 'Ông',
+        name: (j['name'] as String?) ?? '',
+        position: (j['position'] as String?) ?? '',
+        role: (j['role'] as String?) ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {'salutation': salutation, 'name': name.trim(), 'position': position.trim(), 'role': role.trim()};
+
+  @override
+  bool operator ==(Object other) =>
+      other is ExamJudge && other.salutation == salutation && other.name == name && other.position == position && other.role == role;
+
+  @override
+  int get hashCode => Object.hash(salutation, name, position, role);
+}
+
 /// Belt promotion exam: opened by a club (proposal → confirmed by the federation),
 /// or an older exam organised by the federation itself ([clubId] null).
 class BeltExam {
@@ -433,6 +468,10 @@ class BeltExam {
   final String? recognitionNo;
   final DateTime? recognitionDate;
 
+  /// The judging board, for the decision forming it. Written only by those who manage exams,
+  /// never by [toJson].
+  final List<ExamJudge> judges;
+
   const BeltExam({
     this.id,
     required this.name,
@@ -451,6 +490,7 @@ class BeltExam {
     this.adminNote,
     this.recognitionNo,
     this.recognitionDate,
+    this.judges = const [],
   });
 
   factory BeltExam.fromJson(Map<String, dynamic> j) => BeltExam(
@@ -471,6 +511,9 @@ class BeltExam {
         adminNote: j['admin_note'] as String?,
         recognitionNo: j['recognition_no'] as String?,
         recognitionDate: _date(j['recognition_date']),
+        judges: [
+          for (final x in (j['judges'] as List?) ?? const []) ExamJudge.fromJson(Map<String, dynamic>.from(x as Map)),
+        ],
       );
 
   Map<String, dynamic> toJson() => {
@@ -497,6 +540,7 @@ class BeltExam {
     String? decisionNo,
     String? recognitionNo,
     DateTime? recognitionDate,
+    List<ExamJudge>? judges,
   }) =>
       BeltExam(
         id: id,
@@ -516,6 +560,7 @@ class BeltExam {
         adminNote: adminNote ?? this.adminNote,
         recognitionNo: recognitionNo ?? this.recognitionNo,
         recognitionDate: recognitionDate ?? this.recognitionDate,
+        judges: judges ?? this.judges,
       );
 
   bool get isClubExam => clubId != null;
