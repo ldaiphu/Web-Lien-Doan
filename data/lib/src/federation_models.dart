@@ -416,6 +416,9 @@ class BeltExam {
   final DateTime? registrationDeadline;
   final String? note;
   final String? clubId;
+
+  /// Clubs the organizing club invited to enter their own candidates (club exams only).
+  final List<String> guestClubIds;
   final ExamStatus status;
 
   /// Last moment the club can send the result file (set when the exam is confirmed).
@@ -441,6 +444,7 @@ class BeltExam {
     this.registrationDeadline,
     this.note,
     this.clubId,
+    this.guestClubIds = const [],
     this.status = ExamStatus.proposed,
     this.resultsDue,
     this.confirmedAt,
@@ -460,6 +464,7 @@ class BeltExam {
         registrationDeadline: _date(j['registration_deadline']),
         note: j['note'] as String?,
         clubId: j['club_id'] as String?,
+        guestClubIds: [for (final c in (j['guest_club_ids'] as List?) ?? const []) c as String],
         status: ExamStatus.parse(j['status']),
         resultsDue: _date(j['results_due']),
         confirmedAt: _date(j['confirmed_at']),
@@ -478,12 +483,14 @@ class BeltExam {
         'registration_deadline': registrationDeadline?.toUtc().toIso8601String(),
         'note': _blank(note),
         'club_id': clubId,
+        'guest_club_ids': clubId == null ? <String>[] : guestClubIds,
         'status': status.value,
         'results_due': resultsDue?.toUtc().toIso8601String(),
         'admin_note': _blank(adminNote),
       };
 
   BeltExam copyWith({
+    List<String>? guestClubIds,
     ExamStatus? status,
     DateTime? resultsDue,
     String? adminNote,
@@ -502,6 +509,7 @@ class BeltExam {
         registrationDeadline: registrationDeadline,
         note: note,
         clubId: clubId,
+        guestClubIds: guestClubIds ?? this.guestClubIds,
         status: status ?? this.status,
         resultsDue: resultsDue ?? this.resultsDue,
         confirmedAt: confirmedAt,
@@ -517,6 +525,17 @@ class BeltExam {
       ? status == ExamStatus.proposed
       : status == ExamStatus.confirmed && (registrationDeadline == null || !now.isAfter(registrationDeadline!));
   bool get isOpen => isOpenAt(DateTime.now());
+
+  /// [club] was invited by the organizing club.
+  bool invites(String? club) => club != null && guestClubIds.contains(club);
+
+  /// [club] may still change its entries: the organizer while the exam waits for confirmation, an invited
+  /// club then too but only until the list deadline, anyone while a federation exam is open.
+  bool openForAt(String? club, DateTime now) => !isClubExam
+      ? isOpenAt(now)
+      : status == ExamStatus.proposed &&
+          (club == clubId || (invites(club) && (registrationDeadline == null || !now.isAfter(registrationDeadline!))));
+  bool openFor(String? club) => openForAt(club, DateTime.now());
 
   /// The club's "Gửi file kết quả" button works inside this window.
   bool resultsOpenAt(DateTime now) =>

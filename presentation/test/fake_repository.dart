@@ -508,10 +508,13 @@ class FakeRepository implements LienDoanRepository {
       name: e.name,
       examDate: e.examDate,
       location: e.location,
+      examTime: e.examTime,
+      commune: e.commune,
       decisionNo: e.decisionNo,
       registrationDeadline: e.registrationDeadline,
       note: e.note,
       clubId: e.clubId,
+      guestClubIds: e.guestClubIds,
       status: e.status,
       resultsDue: e.resultsDue,
       confirmedAt: e.confirmedAt,
@@ -1098,6 +1101,7 @@ class FakeRepository implements LienDoanRepository {
       registrationDeadline: exam.registrationDeadline,
       note: exam.note,
       clubId: exam.clubId,
+      guestClubIds: exam.clubId == null ? const [] : [for (final c in exam.guestClubIds.toSet()) if (c != exam.clubId) c],
       status: exam.status,
       resultsDue: exam.resultsDue,
       adminNote: exam.adminNote,
@@ -1263,7 +1267,9 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<void> markNotificationsRead(List<int> ids) async => readIds.addAll(ids);
   @override
-  Future<List<BeltExamEntry>> beltExamEntries() async => entryList.where((e) => _staff || e.clubId == _club).toList();
+  Future<List<BeltExamEntry>> beltExamEntries() async => entryList
+      .where((e) => _staff || e.clubId == _club || examList.any((x) => x.id == e.examId && x.clubId != null && x.clubId == _club))
+      .toList();
   @override
   Future<void> saveBeltExamEntry(BeltExamEntry entry) async {
     entryList.removeWhere((e) => e.id != null && e.id == entry.id);

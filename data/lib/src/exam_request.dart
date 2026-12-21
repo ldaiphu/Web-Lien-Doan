@@ -51,6 +51,9 @@ class ExamRequest {
   final String examTime;
   final List<ExamRequestRow> rows;
 
+  /// The club's running number of the request in the exam's year, from 1 (null = left blank).
+  final int? serial;
+
   /// Printed under the signature; empty = left as dots.
   final String headName;
   final DateTime createdAt;
@@ -63,6 +66,7 @@ class ExamRequest {
     this.location = '',
     this.examTime = '',
     this.headName = '',
+    this.serial,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -74,7 +78,52 @@ class ExamRequest {
   String get clubShort => ExamDecision.shortClubName(clubName);
   String get clubHeading => 'CLB KARATE ${clubShort.toUpperCase()}';
 
-  String get number => 'Số:${' ' * 8}/TTr-CLB';
+  String get number => serial == null ? 'Số:${' ' * 8}/TTr-CLB' : 'Số: $serial/TTr-CLB';
+
+  static const nationHeading = 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM';
+
+  // Advance widths of Times New Roman (and its clone Tinos) capitals, in thousandths of an em.
+  // Accented capitals take the width of their base letter.
+  static const _regular = 'A722B667C667D722E611F556G722H722I333J389K722L611M889N722O722P556Q722R667S556T611U722V722W944X722Y722Z611';
+  static const _bold = 'A722B667C722D722E667F611G778H778I389J500K778L667M944N722O778P611Q778R722S556T667U722V722W1000X722Y722Z667';
+  static final _widths = [
+    for (final table in [_regular, _bold])
+      {for (final m in RegExp(r'([A-Z])(\d+)').allMatches(table)) m[1]!: int.parse(m[2]!) / 1000},
+  ];
+  static const _base = {
+    'À': 'A', 'Á': 'A', 'Ả': 'A', 'Ã': 'A', 'Ạ': 'A', 'Ă': 'A', 'Ằ': 'A', 'Ắ': 'A', 'Ẳ': 'A', 'Ẵ': 'A', 'Ặ': 'A',
+    'Â': 'A', 'Ầ': 'A', 'Ấ': 'A', 'Ẩ': 'A', 'Ẫ': 'A', 'Ậ': 'A', 'Đ': 'D', 'È': 'E', 'É': 'E', 'Ẻ': 'E', 'Ẽ': 'E',
+    'Ẹ': 'E', 'Ê': 'E', 'Ề': 'E', 'Ế': 'E', 'Ể': 'E', 'Ễ': 'E', 'Ệ': 'E', 'Ì': 'I', 'Í': 'I', 'Ỉ': 'I', 'Ĩ': 'I',
+    'Ị': 'I', 'Ò': 'O', 'Ó': 'O', 'Ỏ': 'O', 'Õ': 'O', 'Ọ': 'O', 'Ô': 'O', 'Ồ': 'O', 'Ố': 'O', 'Ổ': 'O', 'Ỗ': 'O',
+    'Ộ': 'O', 'Ơ': 'O', 'Ờ': 'O', 'Ớ': 'O', 'Ở': 'O', 'Ỡ': 'O', 'Ợ': 'O', 'Ù': 'U', 'Ú': 'U', 'Ủ': 'U', 'Ũ': 'U',
+    'Ụ': 'U', 'Ư': 'U', 'Ừ': 'U', 'Ứ': 'U', 'Ử': 'U', 'Ữ': 'U', 'Ự': 'U', 'Ỳ': 'Y', 'Ý': 'Y', 'Ỷ': 'Y', 'Ỹ': 'Y',
+    'Ỵ': 'Y',
+  };
+
+  /// Width of [text] in Times New Roman, in ems (lower case and other signs at a rough average).
+  static double timesWidth(String text, {bool bold = false}) {
+    var w = 0.0;
+    for (final ch in composeVi(text).split('')) {
+      final c = _base[ch] ?? ch;
+      w += _widths[bold ? 1 : 0][c] ??
+          switch (c) {
+            ' ' => 0.25,
+            '-' || '(' || ')' => 0.333,
+            '.' || ',' => 0.25,
+            _ => 0.5,
+          };
+    }
+    return w;
+  }
+
+  /// Largest size in points, at most [maxPt] and in half-point steps, that keeps [text] on one line
+  /// [widthPt] wide.
+  static double fitSize(String text, double widthPt, double maxPt, {bool bold = false}) {
+    final w = timesWidth(text, bold: bold);
+    if (w <= 0) return maxPt;
+    final fit = (widthPt / w * 2).floorToDouble() / 2;
+    return fit < maxPt ? (fit < 8 ? 8 : fit) : maxPt;
+  }
   String get dateLine => 'Lâm Đồng, ngày ${_two(createdAt.day)} tháng ${_two(createdAt.month)} năm ${createdAt.year}';
 
   /// "phường Xuân Hương - Đà Lạt": the kind of unit in lower case, as in running text.
@@ -100,7 +149,6 @@ class ExamRequest {
   String get closing => 'Câu lạc bộ Karate $clubShort rất mong nhận được sự quan tâm của Ban chấp hành Liên đoàn và cử '
       'Ban giám khảo chấm thi kỳ thi lên đai do Câu lạc bộ tổ chức.';
   static const recipients = ['- Như trên;', '- Lưu: CLB.'];
-  static const footnote = 'Là Câu lạc bộ đại diện gửi Tờ trình tổ chức thi lên đai.';
 
   String get listSubtitle => 'Kèm theo Tờ trình của Câu lạc bộ Karate $clubShort về việc tổ chức kỳ thi lên đai '
       'ngày ${_two(examDate.day)}/${_two(examDate.month)}/${examDate.year}';
@@ -125,10 +173,9 @@ class ExamRequest {
     ('Câu lạc bộ', 4.6),
     ('Đai hiện tại', 3.4),
     ('Cấp đai thi', 4.2),
-    ('Kết quả', 2.4),
   ];
 
-  /// One row of the list; "Kết quả" stays empty for the judges.
+  /// One row of the list.
   List<String> cells(int i, ExamRequestRow r) => [
         '${i + 1}',
         r.name,
@@ -137,7 +184,6 @@ class ExamRequest {
         r.club,
         r.currentBelt,
         ExamDecision.levelName(r.level),
-        '',
       ];
 
   // ---------------------------------------------------------------- docx
@@ -147,16 +193,8 @@ class ExamRequest {
         '_rels/.rels': _rootRels,
         'word/document.xml': _document(),
         'word/styles.xml': _styles,
-        'word/footnotes.xml': _footnotes(),
         'word/_rels/document.xml.rels': _requestDocumentRels,
       }, createdAt);
-
-  String _footnotes() => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes xmlns:w="$_wNs">'
-      '<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>'
-      '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>'
-      '<w:footnote w:id="1"><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>'
-      '<w:r><w:rPr><w:vertAlign w:val="superscript"/><w:sz w:val="20"/></w:rPr><w:footnoteRef/></w:r>'
-      '${ExamDecision._run(' $footnote', size: 20)}</w:p></w:footnote></w:footnotes>';
 
   String _document() {
     const pageWidth = 11906 - 1701 - 1134;
@@ -166,15 +204,14 @@ class ExamRequest {
       ..write('<w:document xmlns:w="$_wNs" xmlns:r="$_odRel"><w:body>');
 
     const left = 4000, right = pageWidth - left;
-    final clubLine = '<w:p><w:pPr><w:spacing w:before="0" w:after="40"/><w:jc w:val="center"/></w:pPr>'
-        '${ExamDecision._run(clubHeading, bold: true, size: 26)}'
-        '<w:r><w:rPr><w:vertAlign w:val="superscript"/><w:sz w:val="26"/></w:rPr><w:footnoteReference w:id="1"/></w:r></w:p>';
+    // The club's name stays on one line of the left cell (4000 twips less the cell margins), smaller if too long.
+    int fit(String text, {bool bold = false}) => (fitSize(text, 183, 13, bold: bold) * 2).round();
     b.write(ExamDecision._grid([left, right], [
       [
         ExamDecision._p('LIÊN ĐOÀN KARATE', center: true, size: 26) +
             ExamDecision._p('TỈNH LÂM ĐỒNG', center: true, size: 26) +
-            clubLine,
-        ExamDecision._p('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', bold: true, center: true, size: 25) +
+            ExamDecision._p(clubHeading, bold: true, center: true, size: fit(clubHeading, bold: true)),
+        ExamDecision._p(nationHeading, bold: true, center: true, size: (fitSize(nationHeading, 236, 12.5, bold: true) * 2).round()) +
             ExamDecision._p('Độc lập – Tự do – Hạnh phúc', bold: true, center: true, size: 26, underline: true),
       ],
       [
@@ -192,7 +229,7 @@ class ExamRequest {
       b.write('<w:p><w:pPr><w:spacing w:before="0" w:after="100"/><w:ind w:left="567"/><w:jc w:val="both"/></w:pPr>'
           '${ExamDecision._run(line)}</w:p>');
     }
-    b.write(ExamDecision._p('(Kèm theo danh sách chấm thi)', italic: true, center: true, after: 100));
+    b.write(ExamDecision._p('(Kèm theo danh sách đăng ký thi đai)', italic: true, center: true, after: 100));
     b.write(ExamDecision._para(closing));
     b.write(ExamDecision._para('Trân trọng!'));
 
@@ -202,7 +239,7 @@ class ExamRequest {
             [for (final r in recipients) ExamDecision._p(r, size: 22)].join(),
         ExamDecision._p('TM. CÂU LẠC BỘ', bold: true, center: true, before: 240, after: 0) +
             ExamDecision._p('CHỦ NHIỆM', bold: true, center: true, after: 0) +
-            ExamDecision._p('(Ký, ghi rõ họ tên)', italic: true, center: true) +
+            (headName.trim().isEmpty ? ExamDecision._p('(Ký, ghi rõ họ tên)', italic: true, center: true) : ExamDecision._p('')) +
             ExamDecision._p('', after: 0) * 4 +
             ExamDecision._p(headName.trim().isEmpty ? '…………………………' : headName.trim(), bold: true, center: true),
       ],
@@ -212,7 +249,7 @@ class ExamRequest {
     b.write('<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" '
         'w:left="1701" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:pPr></w:p>');
 
-    b.write(ExamDecision._p('DANH SÁCH CHẤM THI', bold: true, center: true, size: 26));
+    b.write(ExamDecision._p('DANH SÁCH ĐĂNG KÝ THI ĐAI', bold: true, center: true, size: 26));
     b.write(ExamDecision._p(listSubtitle, italic: true, center: true, size: 26, after: 240));
     final total = listColumns.fold<double>(0, (s, c) => s + c.$2);
     final widths = [for (final c in listColumns) (c.$2 / total * listWidth).round()];
@@ -292,37 +329,17 @@ class ExamRequest {
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.fromLTRB(3 * cm, 2 * cm, 2 * cm, 2 * cm),
-      footer: (ctx) => ctx.pageNumber != 1
-          ? pw.SizedBox()
-          : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Container(width: 5 * cm, height: 0.6, color: PdfColors.black),
-              pw.SizedBox(height: 3),
-              pw.RichText(
-                text: pw.TextSpan(style: style(size: 10).copyWith(lineSpacing: 0), children: [
-                  pw.TextSpan(text: '1', baseline: 3, style: style(size: 7).copyWith(lineSpacing: 0)),
-                  pw.TextSpan(text: composeVi(' $footnote')),
-                ]),
-              ),
-            ]),
       build: (ctx) => [
         pw.Table(columnWidths: const {0: pw.FlexColumnWidth(42), 1: pw.FlexColumnWidth(58)}, children: [
           pw.TableRow(children: [
+            // The club's name stays on one line of the left column (42 % of 16 cm), smaller if too long.
             pw.Column(children: [
               centered('LIÊN ĐOÀN KARATE', size: 13),
               centered('TỈNH LÂM ĐỒNG', size: 13),
-              pw.SizedBox(
-                width: double.infinity,
-                child: pw.RichText(
-                  textAlign: pw.TextAlign.center,
-                  text: pw.TextSpan(style: style(bold: true, size: 13), children: [
-                    pw.TextSpan(text: composeVi(clubHeading)),
-                    pw.TextSpan(text: '1', baseline: 5, style: style(bold: true, size: 8)),
-                  ]),
-                ),
-              ),
+              centered(clubHeading, bold: true, size: fitSize(clubHeading, 186, 13, bold: true)),
             ]),
             pw.Column(children: [
-              centered('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', bold: true, size: 12.5),
+              centered(nationHeading, bold: true, size: fitSize(nationHeading, 260, 12.5, bold: true)),
               centered('Độc lập – Tự do – Hạnh phúc', bold: true, underline: true, size: 13),
             ]),
           ]),
@@ -340,7 +357,7 @@ class ExamRequest {
         para(kExamProgramGround),
         para(intro),
         for (final line in [timeLine, placeLine, countLine]) para(line, firstLine: false),
-        centered('(Kèm theo danh sách chấm thi)', italic: true),
+        centered('(Kèm theo danh sách đăng ký thi đai)', italic: true),
         pw.SizedBox(height: 5),
         para(closing),
         para('Trân trọng!'),
@@ -358,7 +375,7 @@ class ExamRequest {
             child: pw.Column(children: [
               centered('TM. CÂU LẠC BỘ', bold: true),
               centered('CHỦ NHIỆM', bold: true),
-              centered('(Ký, ghi rõ họ tên)', italic: true),
+              if (headName.trim().isEmpty) centered('(Ký, ghi rõ họ tên)', italic: true) else pw.SizedBox(height: 18),
               pw.SizedBox(height: 70),
               centered(headName.trim().isEmpty ? '…………………………' : headName.trim(), bold: true),
             ]),
@@ -373,7 +390,7 @@ class ExamRequest {
       pageFormat: PdfPageFormat.a4.landscape,
       margin: const pw.EdgeInsets.all(2 * cm),
       build: (ctx) => [
-        centered('DANH SÁCH CHẤM THI', bold: true, size: 13),
+        centered('DANH SÁCH ĐĂNG KÝ THI ĐAI', bold: true, size: 13),
         centered(listSubtitle, italic: true, size: 13),
         pw.SizedBox(height: 14),
         pw.Table(
@@ -414,11 +431,9 @@ const _requestContentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="y
     '<Default Extension="xml" ContentType="application/xml"/>'
     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
     '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
-    '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>'
     '</Types>';
 
 const _requestDocumentRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="$_relNs">'
     '<Relationship Id="rIdS" Type="$_odRel/styles" Target="styles.xml"/>'
-    '<Relationship Id="rIdF" Type="$_odRel/footnotes" Target="footnotes.xml"/>'
     '</Relationships>';

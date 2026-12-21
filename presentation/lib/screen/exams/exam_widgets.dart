@@ -47,6 +47,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
   late final _location = TextEditingController(text: widget.exam?.location);
   late final _time = TextEditingController(text: widget.exam?.examTime);
   late String? _commune = widget.exam?.commune;
+  late final List<String> _guests = [...?widget.exam?.guestClubIds];
   late final _deadline = TextEditingController(
     text: widget.exam?.registrationDeadline == null ? '' : formatDate(widget.exam!.registrationDeadline!.toLocal()),
   );
@@ -86,6 +87,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
         registrationDeadline: endOfDay(parseDate(_deadline.text)),
         note: _note.text,
         clubId: old?.clubId ?? (federation ? null : state.activeClubId),
+        guestClubIds: (old?.clubId ?? (federation ? null : state.activeClubId)) == null ? const [] : _guests,
         status: old?.status ?? (federation ? ExamStatus.confirmed : ExamStatus.proposed),
         decisionNo: federation ? _decision.text : old?.decisionNo,
         resultsDue: federation ? endOfDay(parseDate(_resultsDue.text)) : old?.resultsDue,
@@ -104,6 +106,49 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// "CLB cùng tham gia": federation clubs the organizer [club] invites to enter their own candidates.
+  Widget _guestPicker(AppState state, String club) {
+    // Club accounts read other clubs through the public directory; staff also have the club list.
+    final names = <String, String>{
+      for (final c in state.directory) c.id: c.name,
+      for (final c in state.clubs)
+        if (!c.guest) c.id: c.name,
+    }..remove(club);
+    final byName = {for (final e in names.entries) if (!_guests.contains(e.key)) e.value: e.key};
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SearchPickField(
+        key: const ValueKey('exam-guest-add'),
+        label: 'CLB cùng tham gia',
+        title: 'Mời câu lạc bộ cùng tham gia kỳ thi',
+        hint: _guests.isEmpty ? 'Chỉ câu lạc bộ tổ chức. Chọn để mời thêm' : 'Mời thêm câu lạc bộ',
+        value: null,
+        options: [...byName.keys]..sort(compareVi),
+        onChanged: (v) {
+          final id = byName[v];
+          if (id != null) setState(() => _guests.add(id));
+        },
+      ),
+      if (_guests.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final id in _guests)
+            InputChip(
+              key: ValueKey('exam-guest:$id'),
+              label: Text(names[id] ?? state.clubName(id), style: AppTextStyle.small),
+              onDeleted: () => setState(() => _guests.remove(id)),
+              deleteButtonTooltipMessage: 'Bỏ mời',
+            ),
+        ]),
+      ],
+      const SizedBox(height: 6),
+      Text(
+        'Câu lạc bộ được mời tự thêm thí sinh của mình khi kỳ thi còn "Chờ xác nhận" và chưa hết hạn chốt danh sách. '
+        'Tờ trình gửi liên đoàn tính cả thí sinh của các câu lạc bộ này.',
+        style: AppTextStyle.small,
+      ),
+    ]);
   }
 
   @override
@@ -146,6 +191,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
           ]),
           const SizedBox(height: 16),
           AppTextField(label: 'Địa điểm thi', controller: _location, maxLength: 200, hint: 'VD: Nhà thi đấu …, số … đường …'),
+          if (club != null) ...[const SizedBox(height: 16), _guestPicker(state, club)],
           if (federation) ...[
             const SizedBox(height: 16),
             FormRow(children: [

@@ -70,6 +70,8 @@ void main() {
 
       final request = examRequest(state, state.beltExams.firstWhere((e) => e.id == 'e2'));
       expect(request.headName, 'Nguyễn Văn Mẫu');
+      expect(request.number, 'Số: 1/TTr-CLB', reason: 'the club\'s first exam of 2099');
+      expect(examRequest(state, state.beltExams.firstWhere((e) => e.id == 'e3')).number, 'Số: 2/TTr-CLB');
       expect(request.countLine, '- Số lượng: 3 võ sinh.');
       expect(request.subject, endsWith('tại phường Xuân Hương - Đà Lạt'));
       expect(request.timeLine, startsWith('- Thời gian: 07 giờ 30, ngày 15 tháng 03 năm 2099'));

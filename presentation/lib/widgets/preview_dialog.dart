@@ -185,8 +185,8 @@ Future<void> showExamRequestPreview(
       context: context,
       builder: (_) => _OfficialPreviewDialog(
         title: 'Xem trước: Tờ trình tổ chức thi lên đai',
-        subtitle: '${request.rows.length} võ sinh trong danh sách chấm thi',
-        note: 'Trang 1 khổ A4 đứng là tờ trình, danh sách chấm thi khổ A4 ngang. Số liệu lấy theo danh sách dự thi lúc này; '
+        subtitle: '${request.rows.length} võ sinh trong danh sách đăng ký thi đai',
+        note: 'Trang 1 khổ A4 đứng là tờ trình, danh sách đăng ký thi đai khổ A4 ngang. Số liệu lấy theo danh sách dự thi lúc này; '
             'số tờ trình để trống cho câu lạc bộ điền, tệp Word sửa được trước khi in.',
         keyPrefix: 'exam-request',
         fileName: fileName,

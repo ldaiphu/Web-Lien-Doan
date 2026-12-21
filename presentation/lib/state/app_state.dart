@@ -441,7 +441,10 @@ class AppState extends ChangeNotifier {
 
   List<BeltExamEntry> get visibleExamEntries {
     final club = activeClubId;
-    return club == null ? examEntries : examEntries.where((e) => e.clubId == club).toList();
+    if (club == null) return examEntries;
+    // The organizing club also sees the candidates of the clubs it invited.
+    final organized = {for (final e in beltExams) if (e.clubId == club) e.id};
+    return examEntries.where((e) => e.clubId == club || organized.contains(e.examId)).toList();
   }
 
   List<ClubDocument> get visibleDocuments {
@@ -453,7 +456,8 @@ class AppState extends ChangeNotifier {
   /// Exams the session sees: published ones plus the club's own proposals (or all for staff).
   List<BeltExam> get visibleExams => [
         for (final e in beltExams)
-          if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed || isStaff || e.clubId == session.club?.clubId)
+          if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed || isStaff || e.clubId == session.club?.clubId ||
+              e.invites(session.club?.clubId))
             e,
       ];
 
@@ -1468,6 +1472,7 @@ class AppState extends ChangeNotifier {
                 registrationDeadline: e.registrationDeadline,
                 note: e.note,
                 clubId: e.clubId,
+                guestClubIds: e.guestClubIds,
                 status: e.status,
                 resultsDue: e.resultsDue,
                 confirmedAt: e.confirmedAt,

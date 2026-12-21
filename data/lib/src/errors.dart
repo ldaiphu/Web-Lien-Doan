@@ -130,6 +130,12 @@ class AppException implements Exception {
         return const AppException('Tài khoản giải đấu chỉ gửi được danh sách thi đấu.');
       }
       if (m.contains('exam_not_found')) return const AppException('Kỳ thi không còn tồn tại.');
+      if (m.contains('exam_guest_clubs_too_many')) {
+        return const AppException('Mời tối đa 30 câu lạc bộ cùng tham gia một kỳ thi.');
+      }
+      if (m.contains('exam_guest_club_invalid')) {
+        return const AppException('Có câu lạc bộ được mời không còn trong liên đoàn. Bỏ câu lạc bộ đó rồi lưu lại.');
+      }
       if (m.contains('results_not_published')) {
         return const AppException('Kết quả giải chưa được cập nhật vào hồ sơ, không có gì để hủy.');
       }

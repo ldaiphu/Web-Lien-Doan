@@ -46,7 +46,7 @@ class _ExamsPageState extends State<ExamsPage> with KeepOnBack {
     final chosen = exams.where((e) => e.id == _examId).firstOrNull;
     if (chosen != null) return chosen;
     final club = state.activeClubId;
-    final own = exams.where((e) => club != null && e.clubId == club && e.status != ExamStatus.completed).toList()
+    final own = exams.where((e) => club != null && (e.clubId == club || e.invites(club)) && e.status != ExamStatus.completed).toList()
       ..sort((a, b) => a.examDate.compareTo(b.examDate));
     final open = exams.where((e) => e.isOpen).toList()..sort((a, b) => a.examDate.compareTo(b.examDate));
     return own.firstOrNull ?? open.firstOrNull ?? exams.firstOrNull;
@@ -142,6 +142,7 @@ class _ExamCard extends StatelessWidget {
     final e = exam;
     final mine = state.visibleExamEntries.where((x) => x.examId == e.id).length;
     final own = e.isClubExam && e.clubId == state.activeClubId;
+    final invited = e.invites(state.activeClubId);
     final editable = own && state.clubFullAccess && e.status == ExamStatus.proposed;
     Widget line(IconData icon, String text) => Padding(
           padding: const EdgeInsets.only(top: 5),
@@ -173,6 +174,9 @@ class _ExamCard extends StatelessWidget {
         ]),
         const SizedBox(height: 6),
         if (e.isClubExam) line(Icons.apartment_outlined, 'Đơn vị tổ chức: ${state.clubName(e.clubId)}'),
+        if (e.guestClubIds.isNotEmpty)
+          line(Icons.groups_outlined, 'Cùng tham gia: ${[for (final c in e.guestClubIds) state.clubName(c)].join(', ')}'),
+        if (invited) line(Icons.mark_email_read_outlined, 'Câu lạc bộ của bạn được mời cùng tham gia.'),
         if (e.decisionNo != null) line(Icons.gavel_rounded, 'Quyết định số ${e.decisionNo}'),
         if (e.location != null) line(Icons.place_outlined, e.location!),
         if (e.registrationDeadline != null) line(Icons.timer_outlined, 'Hạn chốt danh sách: ${formatDateTime(e.registrationDeadline)}'),
@@ -189,7 +193,7 @@ class _ExamCard extends StatelessWidget {
         ],
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          e.isOpen && (state.canEditExamEntries && (own || !e.isClubExam))
+          state.canEditExamEntries && e.openFor(state.activeClubId)
               ? AppButton(label: 'Lập danh sách dự thi', icon: Icons.arrow_forward_rounded, onPressed: onOpen)
               : AppOutlineButton(label: 'Xem danh sách & kết quả', icon: Icons.list_alt_rounded, onPressed: onOpen),
           if (editable) ...[
@@ -243,10 +247,16 @@ class _EntriesPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final own = !exam.isClubExam || exam.clubId == state.activeClubId;
-    final canChange = state.canManageExams || (state.clubFullAccess && own && exam.isOpen);
+    final club = state.activeClubId;
+    final organizer = exam.isClubExam && exam.clubId == club;
+    final invited = exam.invites(club);
+    final own = !exam.isClubExam || organizer || invited;
+    final open = state.canManageExams ? exam.isOpen : exam.openFor(club);
+    // The organizer may also remove the candidates of the clubs it invited while the exam is open.
+    bool canChange(BeltExamEntry e) =>
+        state.canManageExams || (state.clubFullAccess && own && open && (e.clubId == club || organizer));
     final String? lockedReason = switch (exam) {
-      _ when state.canManageExams || exam.isOpen => null,
+      _ when state.canManageExams || open => null,
       BeltExam(isClubExam: true, status: ExamStatus.confirmed) => 'Liên đoàn đã xác nhận kỳ thi. Danh sách dự thi đã chốt.',
       BeltExam(status: ExamStatus.completed) => 'Kỳ thi đã có kết quả và được cập nhật vào hồ sơ thành viên.',
       BeltExam(status: ExamStatus.rejected) =>
@@ -272,7 +282,9 @@ class _EntriesPanel extends StatelessWidget {
         AppSectionHeader(
           title: 'Danh sách dự thi',
           note: '${entries.length} thí sinh${passed > 0 ? ' · $passed đạt${honors.isEmpty ? '' : ' ($honors)'}' : ''}'
-              '${state.activeClubId == null && state.isStaff ? ' · tất cả câu lạc bộ' : ''}',
+              '${state.activeClubId == null && state.isStaff ? ' · tất cả câu lạc bộ' : ''}'
+              '${invited ? ' · kỳ thi do ${state.clubName(exam.clubId)} tổ chức, câu lạc bộ của bạn được mời' : ''}'
+              '${organizer && exam.guestClubIds.isNotEmpty ? ' · gồm cả câu lạc bộ được mời' : ''}',
           trailing: SizedBox(
             width: phone ? double.infinity : 340,
             child: AppDropdown<String>(
@@ -317,7 +329,7 @@ class _EntriesPanel extends StatelessWidget {
               entry: e,
               showResult: official,
               grade: state.canManageExams && exam.status == ExamStatus.confirmed,
-              onDelete: canChange ? () => _delete(context, e) : null),
+              onDelete: canChange(e) ? () => _delete(context, e) : null),
       ]),
     );
   }
@@ -365,7 +377,7 @@ class _EntryRow extends StatelessWidget {
               [
                 '${e.birthYear}',
                 ?e.gender,
-                if (state.isStaff) state.clubName(e.clubId),
+                if (state.isStaff || e.clubId != state.activeClubId) state.clubName(e.clubId),
               ].join(' · '),
               style: AppTextStyle.small,
             ),
@@ -811,7 +823,7 @@ class _ExamRequestBlock extends StatelessWidget {
         Text('Tờ trình tổ chức thi lên đai (tự tạo theo mẫu liên đoàn)', style: AppTextStyle.label),
         const SizedBox(height: 4),
         Text(
-          'Danh sách hiện có $count võ sinh. Tờ trình và danh sách chấm thi lấy số liệu theo danh sách lúc xem hoặc lúc gửi.',
+          'Danh sách hiện có $count võ sinh. Tờ trình và danh sách đăng ký thi đai lấy số liệu theo danh sách lúc xem hoặc lúc gửi.',
           style: AppTextStyle.small,
         ),
         if (missing.isNotEmpty) ...[

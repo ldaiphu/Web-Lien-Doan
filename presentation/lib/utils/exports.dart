@@ -781,6 +781,19 @@ ExamDecision examDecision(AppState s, BeltExam exam) {
   );
 }
 
+/// Number of [exam]'s request ("Số: n/TTr-CLB"): the club's exams of the same year in order of exam date,
+/// from 1 for its first exam of the year. Rejected proposals keep their place: their request was sent.
+int examRequestSerial(AppState s, BeltExam exam) {
+  final year = exam.examDate.year;
+  final mine = [for (final e in s.beltExams) if (e.clubId == exam.clubId && e.examDate.year == year) e]
+    ..sort((a, b) {
+      final c = a.examDate.compareTo(b.examDate);
+      return c != 0 ? c : (a.id ?? '').compareTo(b.id ?? '');
+    });
+  final i = mine.indexWhere((e) => e.id == exam.id);
+  return i < 0 ? mine.length + 1 : i + 1;
+}
+
 /// The club's "Tờ trình tổ chức thi lên đai" for [exam], counted from the list as it stands now
 /// (every candidate of the exam). Only club exams have one.
 ExamRequest examRequest(AppState s, BeltExam exam) {
@@ -798,6 +811,7 @@ ExamRequest examRequest(AppState s, BeltExam exam) {
     examDate: exam.examDate,
     examTime: exam.examTime ?? '',
     headName: clubHeadName(s, clubId),
+    serial: examRequestSerial(s, exam),
     rows: [
       for (final (_, e) in entries)
         ExamRequestRow(

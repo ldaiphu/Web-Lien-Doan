@@ -56,16 +56,26 @@ void main() {
   test('the list runs from the highest level, then by club, in the order given', () {
     final names = [for (final row in sample().sortedRows) row.name];
     expect(names, ['Võ Sinh Hai', 'Võ Sinh Một', 'Võ Sinh Ba']);
-    expect(sample().cells(0, sample().sortedRows.first), ['1', 'Võ Sinh Hai', '2013', 'Nữ', 'CLB Karate Mẫu Ba', 'Vàng', 'Đai cam', '']);
+    expect(sample().cells(0, sample().sortedRows.first), ['1', 'Võ Sinh Hai', '2013', 'Nữ', 'CLB Karate Mẫu Ba', 'Vàng', 'Đai cam']);
   });
 
-  test('the Word file carries the footnote, the head and every candidate', () {
+  test('the Word file carries the head and every candidate, without the form guidance', () {
     final doc = utf8.decode(sample().toDocx(), allowMalformed: true);
     expect(doc, contains('TỜ TRÌNH'));
     expect(doc, contains('Nguyễn Văn Mẫu'));
     expect(doc, contains('Võ Sinh Ba'));
-    expect(doc, contains('w:footnoteReference'));
-    expect(doc, contains(ExamRequest.footnote));
-    expect(doc, contains('word/footnotes.xml'));
+    expect(doc, contains('TỈNH LÂM ĐỒNG'));
+    expect(doc, contains('DANH SÁCH ĐĂNG KÝ THI ĐAI'));
+    expect(doc, isNot(contains('footnote')));
+    expect(doc, isNot(contains('Ký, ghi rõ họ tên')), reason: 'the name of the head is printed');
+    expect(doc, isNot(contains('Kết quả')));
+  });
+
+  test('the number runs from 1 and a long club name shrinks to stay on one line', () {
+    expect(sample().number, startsWith('Số:  '));
+    expect(ExamRequest(clubName: 'X', examDate: DateTime(2027), rows: const [], serial: 3).number, 'Số: 3/TTr-CLB');
+    expect(ExamRequest.fitSize('CLB KARATE AN', 183, 13, bold: true), 13);
+    const long = 'CLB KARATE QUANG TRUNG - LỘC AN';
+    expect(ExamRequest.fitSize(long, 183, 13, bold: true) * ExamRequest.timesWidth(long, bold: true), lessThanOrEqualTo(183));
   });
 }
