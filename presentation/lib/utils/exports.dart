@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:data/data.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
@@ -823,8 +825,9 @@ ExamBoardDecision examBoardDecision(AppState s, BeltExam exam, {List<ExamJudge>?
 }
 
 /// The club's "Tờ trình tổ chức thi lên đai" for [exam], counted from the list as it stands now
-/// (every candidate of the exam). Only club exams have one.
-ExamRequest examRequest(AppState s, BeltExam exam) {
+/// (every candidate of the exam). Only club exams have one. [signature]: the signed-in head's,
+/// drawn above their name.
+ExamRequest examRequest(AppState s, BeltExam exam, {Uint8List? signature}) {
   final clubId = exam.clubId!;
   final entries = s.examEntries.where((e) => e.examId == exam.id).indexed.toList()
     ..sort((a, b) {
@@ -839,6 +842,7 @@ ExamRequest examRequest(AppState s, BeltExam exam) {
     examDate: exam.examDate,
     examTime: exam.examTime ?? '',
     headName: clubHeadName(s, clubId),
+    signature: signature,
     serial: examRequestSerial(s, exam),
     rows: [
       for (final (_, e) in entries)

@@ -161,6 +161,15 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<AccountProfile?> myProfile() async => null;
   @override
   Future<String> uploadProfileFile(PickedFile file) => _fail();
+
+  @override
+  Future<Uint8List?> mySignature() => _fail();
+
+  @override
+  Future<void> saveMySignature(Uint8List png) => _fail();
+
+  @override
+  Future<void> deleteMySignature() => _fail();
   @override
   Future<List<String>> saveMyProfile(AccountProfile profile) => _fail();
   @override

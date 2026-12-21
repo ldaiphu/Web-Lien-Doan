@@ -11,6 +11,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'belts.dart';
 import 'export.dart';
 import 'federation_models.dart';
+import 'signature_image.dart';
 import 'vi_text.dart';
 
 part 'exam_board.dart';

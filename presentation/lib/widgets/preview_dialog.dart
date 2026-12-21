@@ -168,19 +168,24 @@ Future<void> showDecisionPreview(BuildContext context, {required ExamDecision de
           'tệp Word sửa được trước khi in.',
       keyPrefix: 'decision',
       fileName: fileName,
-      pdf: () => decisionPdf(decision),
-      docx: decision.toDocx,
+      pdf: (_) => decisionPdf(decision),
+      docx: (_) => decision.toDocx(),
     ),
   );
 }
 
 /// The club's "Tờ trình tổ chức thi lên đai" with its list, as it stands now. [send] (the club
-/// that may send it) adds "Gửi tờ trình & danh sách", which sends the PDF shown.
+/// that may send it) adds "Gửi tờ trình & danh sách", which sends the PDF shown. [signed] is the
+/// same request carrying the signed-in head's signature: it adds "Chèn chữ ký của tôi" (off at
+/// first), and [send] is told whether it was on. [noSignature] (a head without one) says where to
+/// add it.
 Future<void> showExamRequestPreview(
   BuildContext context, {
   required ExamRequest request,
   required String fileName,
-  Future<void> Function(Uint8List pdf)? send,
+  ExamRequest? signed,
+  bool noSignature = false,
+  Future<void> Function(Uint8List pdf, bool signed)? send,
 }) =>
     showDialog(
       context: context,
@@ -191,8 +196,10 @@ Future<void> showExamRequestPreview(
             'số tờ trình để trống cho câu lạc bộ điền, tệp Word sửa được trước khi in.',
         keyPrefix: 'exam-request',
         fileName: fileName,
-        pdf: () => requestPdf(request),
-        docx: request.toDocx,
+        pdf: (on) => requestPdf(on && signed != null ? signed : request),
+        docx: (on) => (on && signed != null ? signed : request).toDocx(),
+        toggleLabel: signed == null ? null : 'Chèn chữ ký của tôi',
+        toggleHint: signed == null && noSignature ? 'Bạn chưa có ảnh chữ ký. Thêm ở "Hồ sơ của tôi" → "Chữ ký" để chèn vào tờ trình.' : null,
         send: send,
         sendLabel: 'Gửi tờ trình & danh sách',
       ),
@@ -215,9 +222,9 @@ Future<void> showExamBoardPreview(
             'Tệp Word sửa được trước khi in.',
         keyPrefix: 'exam-board',
         fileName: fileName,
-        pdf: () => boardPdf(decision),
-        docx: decision.toDocx,
-        send: send,
+        pdf: (_) => boardPdf(decision),
+        docx: (_) => decision.toDocx(),
+        send: send == null ? null : (pdf, _) => send(pdf),
         sendLabel: 'Gửi bản tự tạo',
       ),
     );
@@ -229,10 +236,16 @@ class _OfficialPreviewDialog extends StatefulWidget {
   final String note;
   final String keyPrefix;
   final String fileName;
-  final Future<Uint8List> Function() pdf;
-  final Uint8List Function() docx;
-  final Future<void> Function(Uint8List pdf)? send;
+  /// Both get whether the toggle is on (false without one).
+  final Future<Uint8List> Function(bool on) pdf;
+  final Uint8List Function(bool on) docx;
+  final Future<void> Function(Uint8List pdf, bool on)? send;
   final String sendLabel;
+
+  /// A switch above the preview (the head's signature), off at first; null: none. [toggleHint]
+  /// shows in its place when the switch cannot be offered.
+  final String? toggleLabel;
+  final String? toggleHint;
 
   const _OfficialPreviewDialog({
     required this.title,
@@ -244,6 +257,8 @@ class _OfficialPreviewDialog extends StatefulWidget {
     required this.docx,
     this.send,
     this.sendLabel = 'Gửi',
+    this.toggleLabel,
+    this.toggleHint,
   });
 
   @override
@@ -255,6 +270,7 @@ class _OfficialPreviewDialogState extends State<_OfficialPreviewDialog> {
   String? _url;
   String? _error;
   bool _sending = false;
+  bool _on = false;
 
   @override
   void initState() {
@@ -270,9 +286,11 @@ class _OfficialPreviewDialogState extends State<_OfficialPreviewDialog> {
 
   Future<void> _prepare() async {
     try {
-      final pdf = await widget.pdf();
-      if (!mounted) return;
+      final on = _on;
+      final pdf = await widget.pdf(on);
+      if (!mounted || on != _on) return;
       setState(() {
+        if (_url case final old?) revokeBlobUrl(old);
         _pdf = pdf;
         _url = blobUrl(pdf, kPdfMime);
       });
@@ -284,7 +302,7 @@ class _OfficialPreviewDialogState extends State<_OfficialPreviewDialog> {
   Future<void> _send() async {
     setState(() => _sending = true);
     try {
-      await widget.send!(_pdf!);
+      await widget.send!(_pdf!, _on);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
@@ -303,6 +321,25 @@ class _OfficialPreviewDialogState extends State<_OfficialPreviewDialog> {
       maxWidth: 1100,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (_error != null) ...[AppNotice(_error!, error: true), const SizedBox(height: 8)],
+        if (widget.toggleLabel case final label?)
+          CheckboxListTile(
+            key: ValueKey('${widget.keyPrefix}-toggle'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _on,
+            onChanged: (v) {
+              setState(() {
+                _on = v ?? false;
+                _pdf = null;
+              });
+              _prepare();
+            },
+            title: Text(label, style: AppTextStyle.bodyStrong),
+          )
+        else if (widget.toggleHint case final hint?) ...[
+          Text(hint, key: ValueKey('${widget.keyPrefix}-toggle-hint'), style: AppTextStyle.small),
+          const SizedBox(height: 8),
+        ],
         if (url == null && _error == null)
           SizedBox(height: _frameHeight(context), child: const Center(child: CircularProgressIndicator()))
         else if (url != null)
@@ -317,7 +354,7 @@ class _OfficialPreviewDialogState extends State<_OfficialPreviewDialog> {
           key: ValueKey('${widget.keyPrefix}-download-word'),
           label: 'Tải Word',
           icon: Icons.description_outlined,
-          onPressed: () => downloadBytes(widget.docx(), '${widget.fileName}.docx', kDocxMime),
+          onPressed: () => downloadBytes(widget.docx(_on), '${widget.fileName}.docx', kDocxMime),
         ),
         if (send == null)
           AppButton(

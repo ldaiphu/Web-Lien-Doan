@@ -9,6 +9,7 @@ import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/person_profile.dart';
 import 'package:presentation/widgets/qualification_files.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
+import 'package:presentation/widgets/signature_section.dart';
 import 'package:presentation/widgets/step_chip.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -126,6 +127,13 @@ class _OwnProfileViewState extends State<OwnProfileView> {
           role: state.isHeadAccount ? 'Trưởng CLB' : state.session.club?.position?.label,
           showPapers: state.isHeadAccount,
         ),
+        // the head's own signature, for the club's exam request
+        if (state.isHeadAccount) ...[
+          const SizedBox(height: 18),
+          const Divider(height: 1),
+          const SizedBox(height: 14),
+          const SignatureSection(),
+        ],
       ],
     ]);
     return widget.inDialog ? content : AppPanel(child: content);

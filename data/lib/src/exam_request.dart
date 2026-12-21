@@ -56,6 +56,10 @@ class ExamRequest {
 
   /// Printed under the signature; empty = left as dots.
   final String headName;
+
+  /// The head's signature (a transparent PNG from [signatureFromPicture]), set only when the head
+  /// sends the request from their own account; null leaves the place to sign by hand.
+  final Uint8List? signature;
   final DateTime createdAt;
 
   ExamRequest({
@@ -66,6 +70,7 @@ class ExamRequest {
     this.location = '',
     this.examTime = '',
     this.headName = '',
+    this.signature,
     this.serial,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
@@ -189,12 +194,36 @@ class ExamRequest {
   // ---------------------------------------------------------------- docx
 
   Uint8List toDocx() => buildZip({
-        '[Content_Types].xml': _requestContentTypes,
+        '[Content_Types].xml': signature == null ? _requestContentTypes : _signedContentTypes,
         '_rels/.rels': _rootRels,
         'word/document.xml': _document(),
         'word/styles.xml': _styles,
-        'word/_rels/document.xml.rels': _requestDocumentRels,
+        'word/_rels/document.xml.rels': signature == null ? _requestDocumentRels : _signedDocumentRels,
+        'word/media/signature.png': ?signature,
       }, createdAt);
+
+  /// The signature's box: at most 55 × 22 mm, in its own proportions.
+  (double, double) get _signatureMm {
+    final aspect = signatureAspect(signature!);
+    var w = 55.0, h = w / aspect;
+    if (h > 22) (h, w) = (22, 22 * aspect);
+    return (w, h);
+  }
+
+  /// The signature as an inline picture, centred in its own paragraph.
+  String _signatureParagraph() {
+    final (w, h) = _signatureMm;
+    final cx = (w * 36000).round(), cy = (h * 36000).round();
+    return '<w:p><w:pPr><w:spacing w:before="60" w:after="60"/><w:jc w:val="center"/></w:pPr>'
+        '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="$_sigWpNs">'
+        '<wp:extent cx="$cx" cy="$cy"/><wp:docPr id="1" name="Chữ ký"/>'
+        '<a:graphic xmlns:a="$_sigANs"><a:graphicData uri="$_sigPicNs"><pic:pic xmlns:pic="$_sigPicNs">'
+        '<pic:nvPicPr><pic:cNvPr id="1" name="signature.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+        '<pic:blipFill><a:blip r:embed="rIdSig"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+        '</wp:inline></w:drawing></w:r></w:p>';
+  }
 
   String _document() {
     const pageWidth = 11906 - 1701 - 1134;
@@ -239,8 +268,10 @@ class ExamRequest {
             [for (final r in recipients) ExamDecision._p(r, size: 22)].join(),
         ExamDecision._p('TM. CÂU LẠC BỘ', bold: true, center: true, before: 240, after: 0) +
             ExamDecision._p('CHỦ NHIỆM', bold: true, center: true, after: 0) +
-            (headName.trim().isEmpty ? ExamDecision._p('(Ký, ghi rõ họ tên)', italic: true, center: true) : ExamDecision._p('')) +
-            ExamDecision._p('', after: 0) * 4 +
+            (signature != null
+                ? _signatureParagraph()
+                : (headName.trim().isEmpty ? ExamDecision._p('(Ký, ghi rõ họ tên)', italic: true, center: true) : ExamDecision._p('')) +
+                    ExamDecision._p('', after: 0) * 4) +
             ExamDecision._p(headName.trim().isEmpty ? '…………………………' : headName.trim(), bold: true, center: true),
       ],
     ]));
@@ -375,8 +406,19 @@ class ExamRequest {
             child: pw.Column(children: [
               centered('TM. CÂU LẠC BỘ', bold: true),
               centered('CHỦ NHIỆM', bold: true),
-              if (headName.trim().isEmpty) centered('(Ký, ghi rõ họ tên)', italic: true) else pw.SizedBox(height: 18),
-              pw.SizedBox(height: 70),
+              if (signature != null)
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 6),
+                  child: pw.SizedBox(
+                    width: _signatureMm.$1 * PdfPageFormat.mm,
+                    height: _signatureMm.$2 * PdfPageFormat.mm,
+                    child: pw.Image(pw.MemoryImage(signature!), fit: pw.BoxFit.contain),
+                  ),
+                )
+              else ...[
+                if (headName.trim().isEmpty) centered('(Ký, ghi rõ họ tên)', italic: true) else pw.SizedBox(height: 18),
+                pw.SizedBox(height: 70),
+              ],
               centered(headName.trim().isEmpty ? '…………………………' : headName.trim(), bold: true),
             ]),
           ),
@@ -437,3 +479,22 @@ const _requestDocumentRels = '<?xml version="1.0" encoding="UTF-8" standalone="y
     '<Relationships xmlns="$_relNs">'
     '<Relationship Id="rIdS" Type="$_odRel/styles" Target="styles.xml"/>'
     '</Relationships>';
+
+const _signedContentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Default Extension="png" ContentType="image/png"/>'
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+    '</Types>';
+
+const _signedDocumentRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="$_relNs">'
+    '<Relationship Id="rIdS" Type="$_odRel/styles" Target="styles.xml"/>'
+    '<Relationship Id="rIdSig" Type="$_odRel/image" Target="media/signature.png"/>'
+    '</Relationships>';
+
+const _sigWpNs = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const _sigANs = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const _sigPicNs = 'http://schemas.openxmlformats.org/drawingml/2006/picture';

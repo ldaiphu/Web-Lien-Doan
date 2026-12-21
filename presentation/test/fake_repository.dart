@@ -1789,6 +1789,9 @@ class FakeRepository implements LienDoanRepository {
   /// CLB), so tests about other pages never meet the profile page. Tests of that page set it.
   bool requireProfiles = false;
   final uploadedProfileFiles = <String>[];
+
+  /// Each account's signature (a PNG), as `documents/profiles/<uid>/signature-*.png` keeps it.
+  final signatures = <String, Uint8List>{};
   final headInviteList = <HeadInvite>[];
   final staffPasswords = <String, String>{};
 
@@ -1814,6 +1817,19 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<AccountProfile?> myProfile() async => _fullClubAccount ? _profileOf(session.email!) : null;
+
+  @override
+  @override
+  Future<Uint8List?> mySignature() async => signatures[_uid];
+
+  @override
+  Future<void> saveMySignature(Uint8List png) async {
+    if (!_fullClubAccount) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    signatures[_uid!] = png;
+  }
+
+  @override
+  Future<void> deleteMySignature() async => signatures.remove(_uid);
 
   @override
   Future<String> uploadProfileFile(PickedFile file) async {

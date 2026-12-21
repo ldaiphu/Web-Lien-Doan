@@ -432,6 +432,16 @@ abstract class LienDoanRepository {
   /// into `documents/profiles/<user id>/`; returns its path.
   Future<String> uploadProfileFile(PickedFile file);
 
+  /// The signed-in account's signature (a transparent PNG made by `signatureFromPicture`), kept
+  /// in `documents/profiles/<user id>/signature-<time>.png`; null when it has none.
+  Future<Uint8List?> mySignature();
+
+  /// Keeps [png] as the own signature, replacing the previous one.
+  Future<void> saveMySignature(Uint8List png);
+
+  /// Deletes the own signature.
+  Future<void> deleteMySignature();
+
   /// Saves the own profile. A Trưởng CLB's goes back to the federation when its name, birth year
   /// or papers change. Returns the files no longer used.
   Future<List<String>> saveMyProfile(AccountProfile profile);
@@ -1705,6 +1715,42 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
     // documents/profiles/<user id>/ (storage policy documents_profiles_insert)
     return _uploadDocumentFile('profiles/${user.id}', file);
   }
+
+  /// The own signature files, newest first (their names carry the time they were saved).
+  Future<List<String>> _mySignaturePaths() async {
+    final user = _db.auth.currentUser;
+    if (user == null) return const [];
+    final folder = 'profiles/${user.id}';
+    final files = await _db.storage.from(documentsBucket).list(path: folder, searchOptions: const SearchOptions(search: 'signature-'));
+    final names = [for (final f in files) if (f.name.startsWith('signature-') && f.name.endsWith('.png')) f.name]..sort();
+    return [for (final n in names.reversed) '$folder/$n'];
+  }
+
+  @override
+  Future<Uint8List?> mySignature() => _guard(() async {
+        final paths = await _mySignaturePaths();
+        return paths.isEmpty ? null : await _db.storage.from(documentsBucket).download(paths.first);
+      });
+
+  @override
+  Future<void> saveMySignature(Uint8List png) => _guard(() async {
+        final user = _db.auth.currentUser;
+        if (user == null) throw const AppException('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+        final old = await _mySignaturePaths();
+        final stamp = DateTime.now().toUtc().millisecondsSinceEpoch.toString().padLeft(15, '0');
+        // documents/profiles/<user id>/ (storage policy documents_profiles_insert); never
+        // overwritten (no update policy): a new name, then the old files go
+        await _db.storage
+            .from(documentsBucket)
+            .uploadBinary('profiles/${user.id}/signature-$stamp.png', png, fileOptions: const FileOptions(contentType: 'image/png'));
+        if (old.isNotEmpty) await _db.storage.from(documentsBucket).remove(old);
+      });
+
+  @override
+  Future<void> deleteMySignature() => _guard(() async {
+        final old = await _mySignaturePaths();
+        if (old.isNotEmpty) await _db.storage.from(documentsBucket).remove(old);
+      });
 
   @override
   Future<List<String>> saveMyProfile(AccountProfile profile) => _guard(() async {

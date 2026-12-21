@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/exams/exam_board.dart';
@@ -774,17 +776,31 @@ class _ExamRequestBlock extends StatelessWidget {
 
   const _ExamRequestBlock({required this.exam, required this.canSend});
 
-  Future<void> _open(BuildContext context) {
+  Future<void> _open(BuildContext context) async {
     final state = AppScope.read(context);
     final request = examRequest(state, exam);
     final fileName = exportFileName(['to trinh to chuc thi len dai', exam.name]);
+    // Only the head, from their own account and for the club they work on, may sign it: HLV and
+    // trợ giảng share the club's work but not the head's signature.
+    final head = canSend && state.isClubHead && state.activeClubId == exam.clubId;
+    Uint8List? signature;
+    if (head) {
+      try {
+        signature = await state.repo.mySignature();
+      } catch (_) {
+        // without it the request is still made, to be signed by hand
+      }
+    }
+    if (!context.mounted) return;
     return showExamRequestPreview(
       context,
       request: request,
       fileName: fileName,
+      signed: signature == null ? null : examRequest(state, exam, signature: signature),
+      noSignature: head && signature == null,
       send: !canSend
           ? null
-          : (pdf) async {
+          : (pdf, signed) async {
               if (request.rows.isEmpty) throw const AppException('Danh sách dự thi chưa có ai, chưa gửi được tờ trình.');
               await state.sendDocument(
                 ClubDocument(
@@ -792,7 +808,7 @@ class _ExamRequestBlock extends StatelessWidget {
                   toFederation: true,
                   kind: DocumentKind.examApplication,
                   examId: exam.id,
-                  title: 'Tờ trình tổ chức thi lên đai (bản tự tạo, ${request.rows.length} võ sinh) – ${exam.name}',
+                  title: 'Tờ trình tổ chức thi lên đai (bản tự tạo${signed ? ', chữ ký điện tử' : ''}, ${request.rows.length} võ sinh) – ${exam.name}',
                   fileName: '',
                 ),
                 PickedFile(pdf, '$fileName.pdf', kPdfMime),

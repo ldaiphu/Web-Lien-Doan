@@ -26,6 +26,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # test pictures (already in the workspace through data)
+  image: ^4.13.1
 
 flutter:
   uses-material-design: true
