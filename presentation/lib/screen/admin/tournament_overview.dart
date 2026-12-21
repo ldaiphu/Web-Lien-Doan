@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/export_buttons.dart';
@@ -71,7 +72,8 @@ class TournamentOverviewPanel extends StatelessWidget {
 }
 
 /// The lists of a tournament to export: athletes, unit names, unit officials (merged over their
-/// rows) and, for those who see fees, the fee summary. Shared by the overview and the tournament row.
+/// rows), for those who see fees the fee summary, and the athletes as a CSV file for Sportdata SET.
+/// Shared by the overview and the tournament row.
 class TournamentExportList extends StatelessWidget {
   final Tournament tournament;
 
@@ -112,7 +114,65 @@ class TournamentExportList extends StatelessWidget {
       ),
       if (t.hasFees && state.canConfirmFeesOf(t.id))
         exportRow('fees', 'Tổng hợp lệ phí các đơn vị', () => tournamentFeeSummaryExport(state, t), 'tong hop le phi'),
+      // CSV files that Sportdata SET imports, for brackets and scoreboards on the day: the categories,
+      // the athletes with their entries (units and categories SET does not have yet are created),
+      // and the units' officials
+      Padding(
+        key: const ValueKey('tournament-export:set'),
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(width: 230, child: Text('File CSV cho phần mềm SET (Sportdata)', style: AppTextStyle.label)),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (kind, label) in [('categories', 'Nội dung'), ('athletes', 'Vận động viên'), ('officials', 'Cán bộ')])
+              AppOutlineButton(
+                key: ValueKey('set-export:$kind'),
+                label: label,
+                icon: Icons.download_outlined,
+                compact: true,
+                onPressed: () => _downloadSet(context, state, t, club, kind),
+              ),
+          ]),
+          Text(
+            'Trong SET, thẻ "Import": nhập Nội dung bằng "Import Categories (for Athletes)", Vận động viên bằng '
+            '"Import Athlete Entry", Cán bộ bằng "Import Coach, Referee, Official Entry".',
+            style: AppTextStyle.small,
+          ),
+        ]),
+      ),
     ]);
+  }
+
+  /// One of the SET files ([kind]: categories, athletes or officials), with a line saying what it holds.
+  void _downloadSet(BuildContext context, AppState state, Tournament t, String? club, String kind) {
+    final regs = clubId == null ? state.registrations : state.registrations.where((r) => r.clubId == clubId);
+    String unit(String id) => state.unitName(t.id, id);
+    final List<List<String>> rows;
+    final String done;
+    final String none;
+    switch (kind) {
+      case 'categories':
+        rows = SetEntryExport.categoryRows(t);
+        done = 'Đã tải ${rows.length} nội dung thi đấu cho SET.';
+        none = 'Giải chưa có nội dung thi đấu.';
+      case 'officials':
+        rows = SetEntryExport.officialRows(t, regs, unitName: unit);
+        done = 'Đã tải ${rows.length} cán bộ của ${{for (final r in rows) r.first}.length} đơn vị cho SET.';
+        none = 'Chưa có cán bộ đơn vị nào đăng ký.';
+      default:
+        final x = SetEntryExport.of(t, regs, unitName: unit);
+        rows = x.rows;
+        done = 'Đã tải ${rows.length} lượt đăng ký của ${x.athletes} vận động viên, '
+            '${{for (final r in rows) r.first}.length} đơn vị${x.teams > 0 ? ' (${x.teams} đội)' : ''} cho SET.';
+        none = 'Chưa có vận động viên nào đăng ký.';
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    if (rows.isEmpty) {
+      messenger.showSnackBar(SnackBar(content: Text(none)));
+      return;
+    }
+    final name = {'categories': 'noi dung', 'officials': 'can bo'}[kind] ?? 'van dong vien';
+    downloadBytes(SetEntryExport.bytesOf(rows), '${exportFileName(['set', name, t.name, ?club])}.csv', 'text/csv;charset=utf-8');
+    messenger.showSnackBar(SnackBar(key: ValueKey('set-export-done:$kind'), content: Text(done)));
   }
 }
 

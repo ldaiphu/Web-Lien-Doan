@@ -21,5 +21,6 @@ export 'src/medal_tally.dart';
 export 'src/models.dart';
 export 'src/tournament_overview.dart';
 export 'src/repository.dart';
+export 'src/set_export.dart';
 export 'src/unconfigured_repository.dart';
 export 'src/vn_places.dart';

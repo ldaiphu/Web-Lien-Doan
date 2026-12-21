@@ -1230,6 +1230,25 @@ void main() {
     }
     expect(find.descendant(of: dialog, matching: find.text('Tên các đơn vị tham gia')), findsOneWidget);
     expect(find.descendant(of: dialog, matching: find.byKey(const ValueKey('tournament-export:fees'))), findsNothing); // no fees set
+    // CSV files for Sportdata SET: categories, athletes, officials (the download itself is a no-op
+    // outside a browser)
+    for (final kind in ['categories', 'athletes', 'officials']) {
+      final setExport = find.descendant(of: dialog, matching: find.byKey(ValueKey('set-export:$kind')));
+      await tester.ensureVisible(setExport);
+      await tester.tap(setExport);
+      await tester.pump();
+      expect(find.byKey(ValueKey('set-export-done:$kind')), findsOneWidget, reason: kind);
+      ScaffoldMessenger.of(tester.element(dialog)).removeCurrentSnackBar();
+      await tester.pump();
+    }
+    final t1 = state.tournamentById('t1')!;
+    final sent = SetEntryExport.of(t1, state.registrations, unitName: (id) => state.unitName('t1', id));
+    expect(sent.rows, isNotEmpty);
+    expect(sent.rows.every((r) => r.length == 13 && r[2] == 'VIE'), isTrue);
+    expect(SetEntryExport.categoryRows(t1).length, t1.categories.length);
+    final setOfficials = SetEntryExport.officialRows(t1, state.registrations, unitName: (id) => state.unitName('t1', id));
+    expect(setOfficials.length, 3); // the overview counts 3 unit officials
+    expect(setOfficials.every((r) => r.length == 10 && ['coach', 'official'].contains(r[7])), isTrue);
     await tester.tap(find.descendant(of: dialog, matching: find.text('Đóng')));
     await tester.pumpAndSettle();
 
