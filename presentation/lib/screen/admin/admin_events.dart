@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/screen/admin/tournament_accounts.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart';
+import 'package:presentation/screen/exams/exam_board.dart';
 import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/state/app_state.dart';
@@ -341,6 +342,15 @@ class _ExamsAdminState extends State<ExamsAdmin> {
                 icon: Icons.print_outlined,
                 compact: true,
                 onPressed: () => showExamGradingDialog(context, e),
+              ),
+            // the decision forming the judging board, before or after the exam is confirmed
+            if (state.canManageExams && e.status != ExamStatus.rejected)
+              AppOutlineButton(
+                key: ValueKey('exam-board:${e.id}'),
+                label: e.judges.isEmpty ? 'QĐ Ban giám khảo' : 'Ban giám khảo (${e.judges.length})',
+                icon: Icons.groups_rounded,
+                compact: true,
+                onPressed: () => showExamBoardDialog(context, e),
               ),
             if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed)
               AppOutlineButton(

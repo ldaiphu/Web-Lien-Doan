@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
+import 'package:presentation/screen/admin/admin_todo.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 
@@ -115,6 +116,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-board-dialog')), findsNothing);
     expect(repo.examList.firstWhere((e) => e.id == 'e2').judges, isEmpty);
+  });
+
+  testWidgets('the admin exam row opens the board too', (tester) async {
+    final state = await _pump(tester, _repo(), const Size(1440, 2400), FakeRepository.masterEmail);
+    state.go(AppPage.admin);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('admin-tab:$kAdminTabExams')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('exam-board:e2')), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('QĐ Ban giám khảo'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('exam-board:e2')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-board-dialog')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('clubs do not see the board button', (tester) async {
