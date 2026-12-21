@@ -9,6 +9,8 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 import 'package:qr/qr.dart';
 
+import 'vi_text.dart';
+
 const String kXlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const String kDocxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const String kPdfMime = 'application/pdf';
@@ -804,7 +806,8 @@ String _colName(int i) {
 
 final _invalidXml = RegExp('[\u0000-\u0008\u000B\u000C\u000E-\u001F]');
 
-String _esc(String s) => s
+// Combining marks are composed, so Word and Excel print the letters as typed in precomposed form.
+String _esc(String s) => composeVi(s)
     .replaceAll(_invalidXml, '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

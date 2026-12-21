@@ -584,4 +584,4 @@ const _emptyHeader = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:
 final _invalidXml = RegExp('[\u0000-\u0008\u000B\u000C\u000E-\u001F]');
 
 String _x(String s) =>
-    s.replaceAll(_invalidXml, '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+    composeVi(s).replaceAll(_invalidXml, '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');

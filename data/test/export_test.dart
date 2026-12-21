@@ -64,6 +64,23 @@ void main() {
     expect(sheet, contains('<mergeCell ref="A1:C1"/>'));
   });
 
+  test('Word and Excel get letters typed with combining marks as single letters', () {
+    final t = ExportTable(
+      title: 'Kata ca\u0301 nhân nư\u0303',
+      columns: const [ExportColumn('Họ và tên')],
+      rows: const [
+        ['Phu\u031Bo\u031Bng Thi\u0323 Nguye\u0302\u0303n'],
+      ],
+    );
+    final sheet = unzip(t.toXlsx())['xl/worksheets/sheet1.xml']!;
+    final doc = unzip(t.toDocx())['word/document.xml']!;
+    for (final xml in [sheet, doc]) {
+      expect(xml, contains('Phương Thị Nguyễn'));
+      expect(xml, contains('KATA CÁ NHÂN NỮ'));
+      expect(xml.runes.any((r) => r >= 0x300 && r <= 0x36F), isFalse);
+    }
+  });
+
   test('docx has a bordered table and signature boxes', () {
     final files = unzip(sample().toDocx());
     expect(files['_rels/.rels'], contains('Target="word/document.xml"'));

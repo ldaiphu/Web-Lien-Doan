@@ -783,6 +783,11 @@ Last updated 2026-12-21. These notes travel with the repo, so they hold what the
   - The form's guidance is gone (the user: "bỏ các phần hướng dẫn trong file mẫu"): no footnote ¹, and "(Ký, ghi rõ họ tên)" only when no head's name is printed.
   - The list is "DANH SÁCH ĐĂNG KÝ THI ĐAI", without the "Kết quả" column.
   - Tests: `data/test/exam_request_test.dart`, `presentation/test/exam_request_test.dart`, `presentation/test/exam_guest_clubs_test.dart`.
+- 2026-12-21: every printed file checked for font errors (the user: "kiểm tra lại toàn bộ các file tự động tạo khi in có bị lỗi font hay không … kể cả để in lên giấy chứng nhận"). No migration.
+  - Live data (names, units, categories, certificates, exams, registrations, board) holds only Vietnamese letters, "–" and about 2,700 combining marks, each a plain or shaped vowel followed by one tone mark.
+  - Every text that reaches a PDF already went through `composeVi`: exports, the recognition decision, the request, the certificate forms (`drawString`); fixed labels are typed precomposed. A6 cards and the e-certificate are drawn by Flutter, which shapes marks correctly.
+  - Word, Excel and HTML now compose too (`_esc` in `export.dart`, `_x` in `exam_decision.dart`), so a decision or list printed from Word has its marks in place.
+  - `data/test/pdf_glyphs_test.dart` checks that the six PDF faces (Be Vietnam Pro regular / bold, Tinos ×4) hold ASCII, every Vietnamese letter and every non-ASCII character in the string literals of the PDF sources, and that `composeVi` builds every toned vowel. All passed: no face lacks a glyph.
 
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").
