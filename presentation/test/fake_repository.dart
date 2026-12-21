@@ -1092,6 +1092,8 @@ class FakeRepository implements LienDoanRepository {
       name: exam.name,
       examDate: exam.examDate,
       location: exam.location,
+      examTime: exam.examTime,
+      commune: exam.commune,
       decisionNo: exam.decisionNo,
       registrationDeadline: exam.registrationDeadline,
       note: exam.note,

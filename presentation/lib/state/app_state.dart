@@ -1462,6 +1462,8 @@ class AppState extends ChangeNotifier {
                 name: e.name,
                 examDate: e.examDate,
                 location: e.location,
+                examTime: e.examTime,
+                commune: e.commune,
                 decisionNo: e.decisionNo,
                 registrationDeadline: e.registrationDeadline,
                 note: e.note,

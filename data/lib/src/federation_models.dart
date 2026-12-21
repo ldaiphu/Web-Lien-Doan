@@ -408,6 +408,10 @@ class BeltExam {
   final String name;
   final DateTime examDate;
   final String? location;
+
+  /// Start time "HH:MM" and the commune (from [kLamDongCommunes]), printed on the club's request.
+  final String? examTime;
+  final String? commune;
   final String? decisionNo;
   final DateTime? registrationDeadline;
   final String? note;
@@ -431,6 +435,8 @@ class BeltExam {
     required this.name,
     required this.examDate,
     this.location,
+    this.examTime,
+    this.commune,
     this.decisionNo,
     this.registrationDeadline,
     this.note,
@@ -448,6 +454,8 @@ class BeltExam {
         name: j['name'] as String,
         examDate: DateTime.parse(j['exam_date'] as String),
         location: j['location'] as String?,
+        examTime: j['exam_time'] as String?,
+        commune: j['commune'] as String?,
         decisionNo: j['decision_no'] as String?,
         registrationDeadline: _date(j['registration_deadline']),
         note: j['note'] as String?,
@@ -464,6 +472,8 @@ class BeltExam {
         'name': name.trim(),
         'exam_date': toSqlDate(examDate),
         'location': _blank(location),
+        'exam_time': _blank(examTime),
+        'commune': _blank(commune),
         'decision_no': _blank(decisionNo),
         'registration_deadline': registrationDeadline?.toUtc().toIso8601String(),
         'note': _blank(note),
@@ -486,6 +496,8 @@ class BeltExam {
         name: name,
         examDate: examDate,
         location: location,
+        examTime: examTime,
+        commune: commune,
         decisionNo: decisionNo ?? this.decisionNo,
         registrationDeadline: registrationDeadline,
         note: note,

@@ -780,3 +780,50 @@ ExamDecision examDecision(AppState s, BeltExam exam) {
     signerName: s.federation.signerName?.trim() ?? '',
   );
 }
+
+/// The club's "Tờ trình tổ chức thi lên đai" for [exam], counted from the list as it stands now
+/// (every candidate of the exam). Only club exams have one.
+ExamRequest examRequest(AppState s, BeltExam exam) {
+  final clubId = exam.clubId!;
+  final entries = s.examEntries.where((e) => e.examId == exam.id).indexed.toList()
+    ..sort((a, b) {
+      final at = a.$2.createdAt, bt = b.$2.createdAt;
+      final c = at == null || bt == null ? 0 : at.compareTo(bt);
+      return c != 0 ? c : a.$1.compareTo(b.$1);
+    });
+  return ExamRequest(
+    clubName: s.clubName(clubId),
+    commune: exam.commune?.trim() ?? '',
+    location: exam.location?.trim() ?? '',
+    examDate: exam.examDate,
+    examTime: exam.examTime ?? '',
+    headName: clubHeadName(s, clubId),
+    rows: [
+      for (final (_, e) in entries)
+        ExamRequestRow(
+          name: e.fullName,
+          birthYear: e.birthYear,
+          gender: e.gender ?? '',
+          club: s.clubName(e.clubId),
+          currentBelt: e.currentBelt ?? '',
+          level: e.targetBelt,
+        ),
+    ],
+  );
+}
+
+/// Name of [clubId]'s Trưởng CLB: the signed-in head's own profile, else the head account the
+/// federation sees, else the member profile marked Trưởng CLB; empty when none is known.
+String clubHeadName(AppState s, String clubId) {
+  if (s.isClubHead && s.activeClubId == clubId) {
+    final own = s.myProfile?.fullName.trim() ?? '';
+    if (own.isNotEmpty) return own;
+  }
+  for (final p in s.clubPeople) {
+    if (p.isHead && p.account.clubId == clubId && p.name.trim().isNotEmpty) return p.name.trim();
+  }
+  for (final a in s.athletes) {
+    if (a.clubId == clubId && a.position == MemberPosition.clubHead && a.fullName.trim().isNotEmpty) return a.fullName.trim();
+  }
+  return '';
+}

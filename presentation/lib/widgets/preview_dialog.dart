@@ -35,6 +35,7 @@ Future<DecisionFonts> decisionFonts() async {
 }
 
 Future<Uint8List> decisionPdf(ExamDecision d) async => d.toPdf(await decisionFonts());
+Future<Uint8List> requestPdf(ExamRequest r) async => r.toPdf(await decisionFonts());
 
 CertificatePrintFonts? _printFonts;
 
@@ -157,23 +158,78 @@ Future<void> showDecisionPreview(BuildContext context, {required ExamDecision de
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Chưa có kết quả nào, chưa tạo được quyết định.')));
     return Future.value();
   }
-  return showDialog(context: context, builder: (_) => _DecisionPreviewDialog(decision: decision, fileName: fileName));
+  return showDialog(
+    context: context,
+    builder: (_) => _OfficialPreviewDialog(
+      title: 'Xem trước: Quyết định công nhận kết quả',
+      subtitle: '${decision.rows.length} võ sinh trong phụ lục · ${decision.certifiedCount} được cấp giấy chứng nhận',
+      note: 'Trang 1 khổ A4 đứng là quyết định, phụ lục khổ A4 ngang. Số quyết định và ngày ký để trống cho văn phòng điền; '
+          'tệp Word sửa được trước khi in.',
+      keyPrefix: 'decision',
+      fileName: fileName,
+      pdf: () => decisionPdf(decision),
+      docx: decision.toDocx,
+    ),
+  );
 }
 
-class _DecisionPreviewDialog extends StatefulWidget {
-  final ExamDecision decision;
-  final String fileName;
+/// The club's "Tờ trình tổ chức thi lên đai" with its list, as it stands now. [send] (the club
+/// that may send it) adds "Gửi tờ trình & danh sách", which sends the PDF shown.
+Future<void> showExamRequestPreview(
+  BuildContext context, {
+  required ExamRequest request,
+  required String fileName,
+  Future<void> Function(Uint8List pdf)? send,
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _OfficialPreviewDialog(
+        title: 'Xem trước: Tờ trình tổ chức thi lên đai',
+        subtitle: '${request.rows.length} võ sinh trong danh sách chấm thi',
+        note: 'Trang 1 khổ A4 đứng là tờ trình, danh sách chấm thi khổ A4 ngang. Số liệu lấy theo danh sách dự thi lúc này; '
+            'số tờ trình để trống cho câu lạc bộ điền, tệp Word sửa được trước khi in.',
+        keyPrefix: 'exam-request',
+        fileName: fileName,
+        pdf: () => requestPdf(request),
+        docx: request.toDocx,
+        send: send,
+        sendLabel: 'Gửi tờ trình & danh sách',
+      ),
+    );
 
-  const _DecisionPreviewDialog({required this.decision, required this.fileName});
+/// PDF preview of a document laid out like the federation's paper forms, with In, Tải Word and Tải PDF.
+class _OfficialPreviewDialog extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final String note;
+  final String keyPrefix;
+  final String fileName;
+  final Future<Uint8List> Function() pdf;
+  final Uint8List Function() docx;
+  final Future<void> Function(Uint8List pdf)? send;
+  final String sendLabel;
+
+  const _OfficialPreviewDialog({
+    required this.title,
+    required this.subtitle,
+    required this.note,
+    required this.keyPrefix,
+    required this.fileName,
+    required this.pdf,
+    required this.docx,
+    this.send,
+    this.sendLabel = 'Gửi',
+  });
 
   @override
-  State<_DecisionPreviewDialog> createState() => _DecisionPreviewDialogState();
+  State<_OfficialPreviewDialog> createState() => _OfficialPreviewDialogState();
 }
 
-class _DecisionPreviewDialogState extends State<_DecisionPreviewDialog> {
+class _OfficialPreviewDialogState extends State<_OfficialPreviewDialog> {
   Uint8List? _pdf;
   String? _url;
   String? _error;
+  bool _sending = false;
 
   @override
   void initState() {
@@ -189,7 +245,7 @@ class _DecisionPreviewDialogState extends State<_DecisionPreviewDialog> {
 
   Future<void> _prepare() async {
     try {
-      final pdf = await decisionPdf(widget.decision);
+      final pdf = await widget.pdf();
       if (!mounted) return;
       setState(() {
         _pdf = pdf;
@@ -200,43 +256,66 @@ class _DecisionPreviewDialogState extends State<_DecisionPreviewDialog> {
     }
   }
 
+  Future<void> _send() async {
+    setState(() => _sending = true);
+    try {
+      await widget.send!(_pdf!);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final d = widget.decision;
     final url = _url;
+    final send = widget.send;
     return AppDialog(
-      title: 'Xem trước: Quyết định công nhận kết quả',
-      subtitle: '${d.rows.length} võ sinh trong phụ lục · ${d.certifiedCount} được cấp giấy chứng nhận',
+      title: widget.title,
+      subtitle: widget.subtitle,
       maxWidth: 1100,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (_error != null)
-          AppNotice(_error!, error: true)
-        else if (url == null)
+        if (_error != null) ...[AppNotice(_error!, error: true), const SizedBox(height: 8)],
+        if (url == null && _error == null)
           SizedBox(height: _frameHeight(context), child: const Center(child: CircularProgressIndicator()))
-        else
+        else if (url != null)
           _Frame(url),
         const SizedBox(height: 8),
-        Text(
-          'Trang 1 khổ A4 đứng là quyết định, phụ lục khổ A4 ngang. Số quyết định và ngày ký để trống cho văn phòng điền; '
-          'tệp Word sửa được trước khi in.',
-          style: AppTextStyle.small,
-        ),
+        Text(widget.note, style: AppTextStyle.small),
       ]),
       actions: [
         AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
         AppOutlineButton(label: 'In', icon: Icons.print_outlined, onPressed: url == null ? null : () => printUrl(url)),
         AppOutlineButton(
-          key: const ValueKey('decision-download-word'),
+          key: ValueKey('${widget.keyPrefix}-download-word'),
           label: 'Tải Word',
           icon: Icons.description_outlined,
-          onPressed: () => downloadBytes(d.toDocx(), '${widget.fileName}.docx', kDocxMime),
+          onPressed: () => downloadBytes(widget.docx(), '${widget.fileName}.docx', kDocxMime),
         ),
-        AppButton(
-          key: const ValueKey('decision-download-pdf'),
-          label: 'Tải PDF',
-          icon: Icons.download_rounded,
-          onPressed: _pdf == null ? null : () => downloadBytes(_pdf!, '${widget.fileName}.pdf', kPdfMime),
-        ),
+        if (send == null)
+          AppButton(
+            key: ValueKey('${widget.keyPrefix}-download-pdf'),
+            label: 'Tải PDF',
+            icon: Icons.download_rounded,
+            onPressed: _pdf == null ? null : () => downloadBytes(_pdf!, '${widget.fileName}.pdf', kPdfMime),
+          )
+        else ...[
+          AppOutlineButton(
+            key: ValueKey('${widget.keyPrefix}-download-pdf'),
+            label: 'Tải PDF',
+            icon: Icons.download_rounded,
+            onPressed: _pdf == null ? null : () => downloadBytes(_pdf!, '${widget.fileName}.pdf', kPdfMime),
+          ),
+          AppButton(
+            key: ValueKey('${widget.keyPrefix}-send'),
+            label: widget.sendLabel,
+            icon: Icons.send_rounded,
+            loading: _sending,
+            onPressed: _pdf == null ? null : _send,
+          ),
+        ],
       ],
     );
   }

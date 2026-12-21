@@ -5,6 +5,7 @@ import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
+import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Status pill of an exam: "Chờ xác nhận", "Đã xác nhận", "Chưa được duyệt", "Đã cập nhật kết quả".
@@ -43,6 +44,8 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
   late final _name = TextEditingController(text: widget.exam?.name);
   late final _date = TextEditingController(text: widget.exam == null ? '' : formatDate(widget.exam!.examDate));
   late final _location = TextEditingController(text: widget.exam?.location);
+  late final _time = TextEditingController(text: widget.exam?.examTime);
+  late String? _commune = widget.exam?.commune;
   late final _deadline = TextEditingController(
     text: widget.exam?.registrationDeadline == null ? '' : formatDate(widget.exam!.registrationDeadline!.toLocal()),
   );
@@ -56,7 +59,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _date, _location, _deadline, _decision, _resultsDue, _note]) {
+    for (final c in [_name, _date, _location, _time, _deadline, _decision, _resultsDue, _note]) {
       c.dispose();
     }
     super.dispose();
@@ -77,6 +80,8 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
         name: _name.text,
         examDate: parseDate(_date.text)!,
         location: _location.text,
+        examTime: parseExamTime(_time.text),
+        commune: _commune,
         registrationDeadline: endOfDay(parseDate(_deadline.text)),
         note: _note.text,
         clubId: old?.clubId ?? (federation ? null : state.activeClubId),
@@ -126,7 +131,29 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
             DateField(label: 'Hạn chốt danh sách (hết ngày)', controller: _deadline),
           ]),
           const SizedBox(height: 16),
-          AppTextField(label: 'Địa điểm thi', controller: _location, maxLength: 200),
+          FormRow(children: [
+            AppTextField(
+              key: const ValueKey('exam-time'),
+              label: 'Giờ thi',
+              controller: _time,
+              maxLength: 5,
+              hint: 'VD: 07:30',
+              validator: (v) => (v ?? '').trim().isEmpty || parseExamTime(v!) != null
+                  ? null
+                  : 'Giờ theo dạng 24 giờ, VD 07:30 hoặc 14:00.',
+            ),
+            SearchPickField(
+              key: const ValueKey('exam-commune'),
+              label: 'Xã, phường, đặc khu',
+              title: 'Xã, phường, đặc khu tổ chức thi (tỉnh Lâm Đồng)',
+              hint: 'Chọn xã, phường, đặc khu',
+              value: _commune,
+              options: kLamDongCommunes,
+              onChanged: (v) => setState(() => _commune = v),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          AppTextField(label: 'Địa điểm thi', controller: _location, maxLength: 200, hint: 'VD: Nhà thi đấu …, số … đường …'),
           if (federation) ...[
             const SizedBox(height: 16),
             FormRow(children: [

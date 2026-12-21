@@ -10,6 +10,7 @@ import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Belt promotion exams: public schedule, then (signed in) the club opens its exam,
@@ -737,6 +738,7 @@ class _ApplicationPanel extends StatelessWidget {
               ),
             ),
         ]),
+        if (exam.isClubExam) _ExamRequestBlock(exam: exam, canSend: canSend && exam.clubId == clubId),
         if (docs.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -744,6 +746,91 @@ class _ApplicationPanel extends StatelessWidget {
           )
         else
           for (final d in docs) DocumentTile(doc: d),
+      ]),
+    );
+  }
+}
+
+/// "Tờ trình tổ chức thi lên đai" of a club exam, made by the site on the federation's form from
+/// the list as it stands. The club sends it with "Gửi tờ trình & danh sách": the PDF sent keeps the
+/// count of that moment, and a later list can be sent again. The signed copy still goes through
+/// "Gửi đơn đã ký".
+class _ExamRequestBlock extends StatelessWidget {
+  final BeltExam exam;
+  final bool canSend;
+
+  const _ExamRequestBlock({required this.exam, required this.canSend});
+
+  Future<void> _open(BuildContext context) {
+    final state = AppScope.read(context);
+    final request = examRequest(state, exam);
+    final fileName = exportFileName(['to trinh to chuc thi len dai', exam.name]);
+    return showExamRequestPreview(
+      context,
+      request: request,
+      fileName: fileName,
+      send: !canSend
+          ? null
+          : (pdf) async {
+              if (request.rows.isEmpty) throw const AppException('Danh sách dự thi chưa có ai, chưa gửi được tờ trình.');
+              await state.sendDocument(
+                ClubDocument(
+                  clubId: exam.clubId,
+                  toFederation: true,
+                  kind: DocumentKind.examApplication,
+                  examId: exam.id,
+                  title: 'Tờ trình tổ chức thi lên đai (bản tự tạo, ${request.rows.length} võ sinh) – ${exam.name}',
+                  fileName: '',
+                ),
+                PickedFile(pdf, '$fileName.pdf', kPdfMime),
+              );
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text('Đã gửi tờ trình và danh sách ${request.rows.length} võ sinh cho liên đoàn.'),
+                ));
+              }
+            },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final count = state.examEntries.where((e) => e.examId == exam.id).length;
+    final missing = [
+      if ((exam.examTime ?? '').isEmpty) 'giờ thi',
+      if ((exam.commune ?? '').isEmpty) 'xã, phường',
+      if ((exam.location ?? '').trim().isEmpty) 'địa điểm',
+    ];
+    return Container(
+      key: const ValueKey('exam-request'),
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: UIColor.page, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Tờ trình tổ chức thi lên đai (tự tạo theo mẫu liên đoàn)', style: AppTextStyle.label),
+        const SizedBox(height: 4),
+        Text(
+          'Danh sách hiện có $count võ sinh. Tờ trình và danh sách chấm thi lấy số liệu theo danh sách lúc xem hoặc lúc gửi.',
+          style: AppTextStyle.small,
+        ),
+        if (missing.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Kỳ thi chưa có ${missing.join(', ')}: tờ trình để dòng chấm. Bổ sung bằng nút "Sửa kỳ thi".',
+            key: const ValueKey('exam-request-missing'),
+            style: AppTextStyle.small.copyWith(color: UIColor.warning),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          AppOutlineButton(
+            key: const ValueKey('exam-request-open'),
+            label: canSend ? 'Xem & gửi tờ trình' : 'Xem tờ trình',
+            icon: Icons.description_outlined,
+            onPressed: () => _open(context),
+          ),
+        ]),
       ]),
     );
   }
