@@ -81,12 +81,7 @@ class SetEntryExport {
         category,
         categorySex(t, r.category),
         team ? 't' : '',
-        team
-            ? _cut(
-                [unit, 'Đội ${r.teamNo ?? 1}', if ((teamCategories[r.clubId]?.length ?? 0) > 1) category].join(' - '),
-                240,
-              )
-            : '',
+        team ? teamName(unit, r.teamNo, category, manyCategories: (teamCategories[r.clubId]?.length ?? 0) > 1) : '',
         '$from',
         '$tooOld',
       ]);
@@ -178,6 +173,11 @@ class SetEntryExport {
   static const String _personChars = '.,:;\\/"\'<>*';
 
   static String clubName(String s) => _cut(clean(s, _nameChars), 230);
+
+  /// A team's name in SET: "Unit - Đội n", plus " - category" when the unit has teams in more
+  /// than one team category ([unit] and [category] already cleaned).
+  static String teamName(String unit, int? teamNo, String category, {required bool manyCategories}) =>
+      _cut([unit, 'Đội ${teamNo ?? 1}', if (manyCategories) category].join(' - '), 240);
 
   static String categoryName(String s) => _cut(clean(s, _nameChars), 240);
 

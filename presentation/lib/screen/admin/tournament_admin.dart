@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
+import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart' show showTournamentExportsDialog;
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/certificate_print.dart';
@@ -1873,6 +1874,19 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
         if (t.categories.isEmpty)
           Text('Giải đấu chưa có nội dung thi đấu.', style: AppTextStyle.muted)
         else ...[
+          // the medals Sportdata SET recorded, matched to the registrations, instead of picking each
+          if (state.canManageTournament(t.id)) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AppOutlineButton(
+                key: const ValueKey('results-import-set'),
+                label: 'Nhập kết quả từ SET',
+                icon: Icons.upload_file_rounded,
+                onPressed: () => showSetResultsImportDialog(context, t.id!),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           AppDropdown<String>(
             label: 'Nội dung',
             value: category,
