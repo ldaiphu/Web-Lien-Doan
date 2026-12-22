@@ -153,6 +153,9 @@ abstract class LienDoanRepository {
   /// blank form (null removes it).
   Future<void> saveCertificateSetup(String tournamentId, CertificatePrintLayout layout, String? formPath);
 
+  /// Keeps [tournamentId]'s medal standings from visitors and clubs ([hidden]) or shows them again.
+  Future<void> setMedalTallyHidden(String tournamentId, bool hidden);
+
   /// Picture of a tournament's blank certificate form (private documents); returns its path.
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file);
 
@@ -892,6 +895,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             .update({'certificate_layout': layout.toJson(), 'certificate_form_path': formPath})
             .eq('id', tournamentId)
             .select('id');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<void> setMedalTallyHidden(String tournamentId, bool hidden) => _guard(() async {
+        final rows = await _db.from('tournaments').update({'medal_tally_hidden': hidden}).eq('id', tournamentId).select('id');
         if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
       });
 

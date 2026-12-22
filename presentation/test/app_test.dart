@@ -2095,6 +2095,56 @@ void main() {
     expect(rows(find.byType(PodiumScreen)), ['medal-tally-row:c1', 'medal-tally-row:c2']);
   });
 
+  testWidgets('the tournament staff keep the medal standings for the award ceremony', (tester) async {
+    final repo = FakeRepository();
+    repo.resultList.addAll([
+      for (final (i, club) in ['c1', 'c2'].indexed)
+        TournamentResult(
+            id: 'h$i', tournamentId: 't1', category: 'Kata cá nhân nam', place: i + 1, clubId: club, fullName: 'VĐV $i',
+            clubName: repo.clubList.firstWhere((c) => c.id == club).name),
+    ]);
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    final toggle = find.byKey(const ValueKey('medal-tally-toggle'));
+    expect(find.text('Ẩn tổng sắp với khách'), findsOneWidget);
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(repo.tournamentList.firstWhere((t) => t.id == 't1').medalTallyHidden, isTrue);
+    // the staff still see the table, with a warning and the button to reveal it
+    expect(find.byKey(const ValueKey('medal-tally-hidden-badge')), findsOneWidget);
+    expect(find.byKey(const ValueKey('medal-tally-row:c1')), findsOneWidget);
+    expect(find.text('Công bố tổng sắp'), findsOneWidget);
+
+    // visitors get a placeholder, and the results dialog shows only the medals of each category
+    await state.signOut();
+    await state.refresh();
+    await _openNav(tester, 'Giải đấu');
+    expect(find.byKey(const ValueKey('medal-tally-kept')), findsOneWidget);
+    expect(find.byKey(const ValueKey('medal-tally-row:c1')), findsNothing);
+    expect(find.byKey(const ValueKey('medal-tally-toggle')), findsNothing);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Kết quả').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('results-tally-kept')), findsOneWidget);
+    expect(find.byKey(const ValueKey('results-view:tally')), findsNothing);
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('VĐV 0')), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+
+    // revealed: everyone sees it again
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await _openNav(tester, 'Giải đấu');
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await state.signOut();
+    await state.refresh();
+    await _openNav(tester, 'Giải đấu');
+    expect(find.byKey(const ValueKey('medal-tally-kept')), findsNothing);
+    expect(find.byKey(const ValueKey('medal-tally-row:c1')), findsOneWidget);
+  });
+
   testWidgets('a unit outside the federation signs up for one tournament', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);

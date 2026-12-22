@@ -431,6 +431,10 @@ class Tournament {
   /// Picture of the blank certificate form (private documents, never printed).
   final String? certificateFormPath;
 
+  /// The medal standings are kept from visitors and clubs until the award ceremony reveals them;
+  /// the tournament's staff still see them. Saved apart from the rest ([toJson] leaves it out).
+  final bool medalTallyHidden;
+
   const Tournament({
     this.id,
     required this.name,
@@ -464,6 +468,7 @@ class Tournament {
     this.cardLayout = CardLayout.standard,
     this.certificatePrint = CertificatePrintLayout.standard,
     this.certificateFormPath,
+    this.medalTallyHidden = false,
   });
 
   /// The categories come back in [sortCategories] order, whatever order they were saved in.
@@ -512,6 +517,7 @@ class Tournament {
         cardLayout: CardLayout.fromJson(j['card_layout']),
         certificatePrint: CertificatePrintLayout.fromJson(j['certificate_layout']),
         certificateFormPath: j['certificate_form_path'] as String?,
+        medalTallyHidden: j['medal_tally_hidden'] as bool? ?? false,
       );
   }
 
@@ -571,6 +577,7 @@ class Tournament {
     bool clearDeadline = false,
     DateTime? resultsPublishedAt,
     bool clearResultsPublished = false,
+    bool? medalTallyHidden,
   }) =>
       Tournament(
         id: id,
@@ -605,6 +612,7 @@ class Tournament {
         cardLayout: cardLayout ?? this.cardLayout,
         certificatePrint: certificatePrint ?? this.certificatePrint,
         certificateFormPath: clearCertificateForm ? null : (certificateFormPath ?? this.certificateFormPath),
+        medalTallyHidden: medalTallyHidden ?? this.medalTallyHidden,
       );
 
   CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;

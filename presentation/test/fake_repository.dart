@@ -419,6 +419,15 @@ class FakeRepository implements LienDoanRepository {
   }
 
   @override
+  Future<void> setMedalTallyHidden(String tournamentId, bool hidden) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    final i = tournamentList.indexWhere((t) => t.id == tournamentId);
+    tournamentList[i] = tournamentList[i].copyWith(medalTallyHidden: hidden);
+  }
+
+  @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) async => 'certificate-forms/$tournamentId/${_next('form')}.jpg';
 
   /// The federation's forms as saved, and the next certificate number per year.

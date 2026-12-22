@@ -117,6 +117,14 @@ class _ResultsViewState extends State<_ResultsView> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final t = widget.tournament;
+    // kept for the award ceremony: visitors and clubs get the medals of each category only
+    if (!state.canSeeMedalTally(t)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(kTallyKeptNote, key: const ValueKey('results-tally-kept'), style: AppTextStyle.muted),
+        const SizedBox(height: 14),
+        ResultsBoard(tournament: t),
+      ]);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Align(
         alignment: Alignment.centerLeft,
@@ -141,6 +149,7 @@ class _ResultsViewState extends State<_ResultsView> {
       if (!_tally)
         ResultsBoard(tournament: t)
       else ...[
+        if (t.medalTallyHidden) ...[const MedalTallyHiddenBadge(), const SizedBox(height: 12)],
         MedalTallyTable(tally: state.medalTallyOf(t)),
         const SizedBox(height: 14),
         ExportButtons(table: () => medalTallyExport(state, t), fileName: exportFileName(['tong sap huy chuong', t.name])),
@@ -154,9 +163,36 @@ class _ResultsViewState extends State<_ResultsView> {
 /// Podium screen "category" that shows the medal standings instead of one category.
 const kPodiumTally = '__tong_sap__';
 
+/// What visitors and clubs read while a tournament's standings are kept for the award ceremony.
+const kTallyKeptNote = 'Bảng tổng sắp huy chương đang được giữ kín và sẽ công bố tại lễ trao giải.';
+
+/// Tells the tournament's staff that visitors and clubs don't see the standings now.
+class MedalTallyHiddenBadge extends StatelessWidget {
+  const MedalTallyHiddenBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('medal-tally-hidden-badge'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(color: UIColor.redSoft, borderRadius: BorderRadius.circular(9)),
+        child: Row(children: [
+          const Icon(Icons.visibility_off_outlined, size: 18, color: UIColor.redText),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Đang ẩn với khách và các CLB: chỉ ban tổ chức giải thấy bảng này. '
+              'Bấm "Công bố tổng sắp" khi trao giải.',
+              style: AppTextStyle.muted.copyWith(color: UIColor.redText),
+            ),
+          ),
+        ]),
+      );
+}
+
 /// "Tổng sắp huy chương" on the tournaments page: the standings of one tournament with results
 /// (the one picked on the page when it has some, else the latest), a picker for the others,
-/// downloads, and for those who run the tournament, the podium screen.
+/// downloads, and for those who run the tournament, the podium screen and "Ẩn tổng sắp" /
+/// "Công bố tổng sắp", which keeps the standings from visitors and clubs until the ceremony.
 class MedalTallySection extends StatefulWidget {
   /// The tournament picked on the page.
   final String? preferredId;
@@ -180,14 +216,18 @@ class _MedalTallySectionState extends State<MedalTallySection> {
         withResults.where((t) => t.id == widget.preferredId).firstOrNull ??
         withResults.first;
     final tally = state.medalTallyOf(t);
+    final seen = state.canSeeMedalTally(t);
+    final manage = state.canManageTournament(t.id);
     return Padding(
       key: const ValueKey('medal-tally'),
       padding: const EdgeInsets.only(bottom: 26),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Tổng sắp huy chương',
-          note: '${withResults.length > 1 ? '' : '${t.name} · '}${tally.categories} nội dung đã có kết quả · '
-              '${tally.rows.length} đơn vị đoạt huy chương',
+          note: !seen
+              ? '${withResults.length > 1 ? '' : '${t.name} · '}công bố tại lễ trao giải'
+              : '${withResults.length > 1 ? '' : '${t.name} · '}${tally.categories} nội dung đã có kết quả · '
+                  '${tally.rows.length} đơn vị đoạt huy chương',
           trailing: withResults.length < 2
               ? null
               : SizedBox(
@@ -203,21 +243,43 @@ class _MedalTallySectionState extends State<MedalTallySection> {
         const SizedBox(height: 14),
         AppPanel(
           padding: EdgeInsets.all(isPhone(context) ? 14 : 22),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            MedalTallyTable(tally: tally),
-            const SizedBox(height: 16),
-            Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              ExportButtons(table: () => medalTallyExport(state, t), fileName: exportFileName(['tong sap huy chuong', t.name])),
-              if (state.canManageTournament(t.id))
-                AppOutlineButton(
-                  key: const ValueKey('medal-tally-project'),
-                  label: 'Chiếu lên màn hình 2',
-                  icon: Icons.connected_tv_outlined,
-                  compact: true,
-                  onPressed: () => projectPodium(t.id!, kPodiumTally, open: true),
-                ),
-            ]),
-          ]),
+          child: !seen
+              ? const AppEmptyState(
+                  key: ValueKey('medal-tally-kept'),
+                  icon: Icons.emoji_events_outlined,
+                  title: 'Tổng sắp huy chương sẽ công bố tại lễ trao giải',
+                  message: 'Ban tổ chức đang giữ kín bảng tổng sắp. Kết quả từng nội dung vẫn xem được ở nút "Kết quả" của giải.',
+                )
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (t.medalTallyHidden) ...[const MedalTallyHiddenBadge(), const SizedBox(height: 14)],
+                  MedalTallyTable(tally: tally),
+                  const SizedBox(height: 16),
+                  Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    ExportButtons(table: () => medalTallyExport(state, t), fileName: exportFileName(['tong sap huy chuong', t.name])),
+                    if (manage)
+                      AppOutlineButton(
+                        key: const ValueKey('medal-tally-project'),
+                        label: 'Chiếu lên màn hình 2',
+                        icon: Icons.connected_tv_outlined,
+                        compact: true,
+                        onPressed: () => projectPodium(t.id!, kPodiumTally, open: true),
+                      ),
+                    if (manage)
+                      AppOutlineButton(
+                        key: const ValueKey('medal-tally-toggle'),
+                        label: t.medalTallyHidden ? 'Công bố tổng sắp' : 'Ẩn tổng sắp với khách',
+                        icon: t.medalTallyHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        compact: true,
+                        onPressed: () => runWithFeedback(
+                          context,
+                          () => state.setMedalTallyHidden(t, !t.medalTallyHidden),
+                          success: t.medalTallyHidden
+                              ? 'Đã công bố: mọi người xem được bảng tổng sắp (máy đang mở trang cần tải lại).'
+                              : 'Đã ẩn bảng tổng sắp với khách và các CLB.',
+                        ),
+                      ),
+                  ]),
+                ]),
         ),
       ]),
     );

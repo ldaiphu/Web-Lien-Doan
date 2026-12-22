@@ -1437,6 +1437,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether this session sees [t]'s medal standings: always, unless the tournament's staff keep
+  /// them for the award ceremony; its owners, edit and view grantees still see them.
+  bool canSeeMedalTally(Tournament t) => !t.medalTallyHidden || canViewTournament(t.id);
+
+  /// Keeps [t]'s medal standings from visitors and clubs, or shows them again.
+  Future<void> setMedalTallyHidden(Tournament t, bool hidden) async {
+    await repo.setMedalTallyHidden(t.id!, hidden);
+    tournaments = [for (final x in tournaments) x.id == t.id ? x.copyWith(medalTallyHidden: hidden) : x];
+    notifyListeners();
+  }
+
   /// Picture of [t]'s blank certificate form, private; returns its path (saved with the layout).
   Future<String> uploadCertificateForm(Tournament t, PickedFile file) => repo.uploadCertificateForm(t.id!, file);
 
