@@ -1,0 +1,1429 @@
+// Renders the picture guide "Hướng dẫn công việc của Thư ký giải": the organiser's work on a tournament,
+// from creating it to the medal standings. The screens are taken from the real app, driven step by step
+// on made-up demo data (no real club, person or account), then laid out one step per page with numbered
+// marks. One 1920 × 1080 PNG per page and a PDF of all pages (A4 landscape).
+//
+//   cd presentation
+//   flutter test tool/secretary_guide/secretary_guide_test.dart --dart-define=SECRETARY_GUIDE_OUT=<absolute folder>
+//
+// Without SECRETARY_GUIDE_OUT the test is skipped. PDF previews and the podium screen open in a browser
+// window, which a test cannot draw, so the pages describe them in words instead of showing them.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:pdf/pdf.dart' as pdf;
+// ignore: depend_on_referenced_packages
+import 'package:pdf/widgets.dart' as pw;
+import 'package:presentation/app.dart';
+import 'package:presentation/screen/admin/set_results_import.dart';
+import 'package:presentation/screen/shell/app_shell.dart';
+import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/tournaments/tournaments_page.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/export_buttons.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+import '../../test/fake_repository.dart';
+import '../../test/preview_results_export.dart' show seedResultsExportDemo;
+
+const _out = String.fromEnvironment('SECRETARY_GUIDE_OUT');
+
+/// `--dart-define=SECRETARY_GUIDE_RAW=true` also keeps every whole screen in `<out>/raw/`.
+const _raw = bool.fromEnvironment('SECRETARY_GUIDE_RAW');
+
+/// The app is driven at 1200 logical px wide (other sizes where a page needs it) and captured at 2×;
+/// pages are laid out at 1600 × 900 and saved at 1.2× (1920 × 1080).
+const _desktop = Size(1200, 860);
+const _shotRatio = 2.0;
+const _page = Size(1600, 900);
+const _ratio = 1.2;
+
+const _title = 'Hướng dẫn công việc của Thư ký giải';
+const _secretary = 'tk.giai';
+
+// Visibly made-up units, people and tournament.
+const _units = {'c1': 'CLB Karate Mẫu Một', 'c2': 'CLB Karate Mẫu Hai', 'c3': 'CLB Karate Mẫu Ba'};
+const _tournamentName = 'Giải mẫu Karate các CLB mở rộng năm 2027';
+const _guestUnit = 'Võ đường Karate Mẫu Bốn';
+const _kataBoys = 'Kata cá nhân nam từ 11-15 tuổi';
+const _kumite45 = 'Kumite cá nhân nam từ 11-15 tuổi 45kg';
+
+void main() {
+  testWidgets(_title, (tester) async {
+    await _loadFonts();
+    debugDisableShadows = false;
+    final dir = Directory(_out)..createSync(recursive: true);
+    try {
+      final shots = await _capture(tester);
+      final pages = _pages(shots);
+      await _render(tester, pages, dir);
+    } finally {
+      debugDisableShadows = true;
+      // ignore: invalid_use_of_visible_for_testing_member
+      SetResultsImportDialog.debugPick = null;
+      tester.view.reset();
+    }
+  }, skip: _out.isEmpty, timeout: const Timeout(Duration(minutes: 10)));
+}
+
+// ------------------------------------------------------------------ demo data
+
+FakeRepository _demo() {
+  final repo = FakeRepository();
+  seedResultsExportDemo(repo);
+  repo.users
+    ..remove(FakeRepository.viewerEmail)
+    ..[loginToEmail(_secretary)] = (StaffRole.tournamentSecretary, null, null)
+    ..[loginToEmail('ketoan')] = (StaffRole.accountant, null, null);
+  repo.tournamentGrants[loginToEmail('ketoan')] = {'t1': TournamentAccessLevel.view};
+
+  // made-up names for every unit, in the clubs, the directory and the results
+  repo.clubList
+    ..clear()
+    ..addAll([for (final MapEntry(:key, :value) in _units.entries) Club(id: key, name: value)]);
+  repo.contactList
+    ..clear()
+    ..addAll(const [
+      ClubContact(id: 'c1', name: 'CLB Karate Mẫu Một', area: 'Đà Lạt'),
+      ClubContact(id: 'c2', name: 'CLB Karate Mẫu Hai', area: 'Bảo Lộc'),
+      ClubContact(id: 'c3', name: 'CLB Karate Mẫu Ba', area: 'Đức Trọng'),
+    ]);
+  final results = [...repo.resultList];
+  repo.resultList
+    ..clear()
+    ..addAll([
+      for (final r in results)
+        TournamentResult(
+          id: r.id,
+          tournamentId: r.tournamentId,
+          category: r.category,
+          place: r.place,
+          registrationId: r.registrationId,
+          clubId: r.clubId,
+          fullName: r.fullName.startsWith('Đồng đội') ? 'Đồng đội ${_units[r.clubId]}' : r.fullName,
+          clubName: _units[r.clubId],
+          enteredAt: r.enteredAt,
+        ),
+    ]);
+  // the first category's two forms were printed earlier
+  repo.printMarks['t1'] = {
+    'res1|Tạ Văn Mười Một': DateTime(2027, 3, 21, 9, 30),
+    'res2|Nguyễn Văn Một': DateTime(2027, 3, 21, 9, 30),
+  };
+
+  // the tournament as the organisers set it up
+  final t = repo.tournamentList.single;
+  repo.tournamentList[0] = Tournament(
+    id: t.id,
+    name: t.name,
+    startDate: t.startDate,
+    days: t.days,
+    location: t.location,
+    decisionNo: '12/QĐ-LĐKLĐ',
+    registrationOpensAt: DateTime(2026, 12, 1),
+    registrationDeadline: t.registrationDeadline,
+    description: 'Mỗi đơn vị gửi danh sách có chữ ký và đóng lệ phí trước ngày họp chuyên môn.',
+    categories: t.categories,
+    categoryAges: t.categoryAges,
+    categoryKinds: t.categoryKinds,
+    feeIndividual1: t.feeIndividual1,
+    feeIndividual2: t.feeIndividual2,
+    feeTeam4: t.feeTeam4,
+    feeLate: 50000,
+    signerName: 'Phạm Văn Mẫu',
+    signerTitle: 'Trưởng ban tổ chức',
+    certificateIssuer: 'Liên đoàn Karate tỉnh Lâm Đồng',
+  );
+
+  // the units' tournament accounts: one made with a club's tournament code, one unit outside the federation
+  repo.tournamentAccountList.addAll(const [
+    Coach(userId: 'u-ta1', email: 'clb.mau.ba@karatelamdong.test', fullName: 'Hoàng Văn Mẫu', clubId: 'c3', active: true, tournamentId: 't1'),
+  ]);
+
+  // one unit's fee is in
+  repo.feeList.add(FeeConfirmation(kind: FeeKind.tournament, eventId: 't1', clubId: 'c1', confirmedAt: DateTime(2027, 3, 1, 10)));
+  return repo;
+}
+// ------------------------------------------------------------------ capture
+
+/// One screen: the picture at [_shotRatio], the part to show and numbered marks (logical px).
+class _Shot {
+  final ui.Image image;
+  final Rect crop;
+  final List<(int, Rect)> marks;
+
+  /// Numbers drawn beside their box instead of on its top edge, where they would cover text.
+  final Map<int, AxisDirection> badgeAt;
+
+  const _Shot(this.image, this.crop, this.marks, [this.badgeAt = const {}]);
+}
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+/// The button (filled, outlined or text) around [label].
+Finder _btn(String label) => find.ancestor(of: find.text(label), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton));
+
+Finder _btnIn(Finder scope, String label) =>
+    find.descendant(of: scope, matching: _btn(label));
+
+Finder _field(String label) => find.widgetWithText(AppField, label);
+
+/// The bordered box around [f] (list rows, panels drawn as bordered containers).
+Finder _boxOf(Finder f) => find.ancestor(
+      of: f,
+      matching: find.byWidgetPredicate((w) => w is Container && w.decoration is BoxDecoration && (w.decoration! as BoxDecoration).border != null),
+    );
+
+/// The nearest bordered box around a text [text] that holds a button [button]: the list row, not a
+/// summary elsewhere on the page that repeats the name.
+Finder _rowOf(String text, String button) {
+  for (final e in _boxOf(find.text(text)).evaluate()) {
+    final box = find.byElementPredicate((x) => x == e);
+    if (_btnIn(box, button).evaluate().isNotEmpty) return box;
+  }
+  throw StateError('no row "$text" with a button "$button"');
+}
+
+Finder _inDialog(Finder f) => find.descendant(of: find.byType(Dialog).last, matching: f);
+
+Finder _panelOf(Finder f) => find.ancestor(of: f, matching: find.byType(AppPanel));
+
+/// The visible card of the dialog on top.
+Finder _dialog() => find.descendant(of: find.byType(Dialog).last, matching: find.byType(Material)).first;
+
+class _Cam {
+  _Cam(this.tester);
+
+  final WidgetTester tester;
+  final _shotKey = GlobalKey();
+  late AppState state;
+  Size _size = _desktop;
+
+  Future<void> resize(Size size) async {
+    _size = size;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    await settle();
+  }
+
+  Future<void> open(FakeRepository repo) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = _desktop;
+    state = AppState(repo);
+    await tester.pumpWidget(RepaintBoundary(key: _shotKey, child: LienDoanApp(state: state)));
+    await state.init();
+    await settle();
+  }
+
+  Future<void> settle() async {
+    for (var round = 0; round < 2; round++) {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        for (final e in find.byType(Image).evaluate().toList()) {
+          final provider = (e.widget as Image).image;
+          await precacheImage(provider, e, onError: (_, _) {}).timeout(const Duration(seconds: 3), onTimeout: () {});
+        }
+      });
+    }
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+
+  Rect rect(Finder f, {double pad = 6}) {
+    expect(f, findsWidgets, reason: 'not on screen: $f');
+    return tester.getRect(f.first).inflate(pad);
+  }
+
+  Rect union(List<Finder> fs, {double pad = 6}) => fs.map((f) => rect(f, pad: 0)).reduce((a, b) => a.expandToInclude(b)).inflate(pad);
+
+  Future<void> reveal(Finder f, {double alignment = 0.5}) async {
+    final context = tester.element(f.first);
+    if (Scrollable.maybeOf(context) != null) await Scrollable.ensureVisible(context, alignment: alignment);
+    await settle();
+  }
+
+  Future<void> tap(Finder f) async {
+    await settle();
+    expect(f, findsWidgets, reason: 'nothing to tap: $f');
+    final r = tester.getRect(f.first);
+    // hidden by the screen edge, or by the area it scrolls in (a dialog's body)
+    var view = Offset.zero & _size;
+    // the nearest Scrollable comes first
+    final scrollable = find.ancestor(of: f.first, matching: find.byType(Scrollable));
+    if (scrollable.evaluate().isNotEmpty) {
+      final box = tester.renderObject<RenderBox>(scrollable.first);
+      view = view.intersect(box.localToGlobal(Offset.zero) & box.size);
+    }
+    if (r.top < view.top || r.bottom > view.bottom) await reveal(f);
+    await tester.tap(f.first, warnIfMissed: false);
+    await settle();
+  }
+
+  Future<void> type(Finder field, String text) async {
+    final input = find.descendant(of: field, matching: find.byType(EditableText));
+    await tester.enterText(input.first, text);
+    await settle();
+  }
+
+  /// Captures the screen; [crop] defaults to all of it.
+  Future<_Shot> shot({Rect? crop, List<(int, Rect)> marks = const [], Map<int, AxisDirection> badgeAt = const {}}) async {
+    await settle();
+    final screen = Offset.zero & _size;
+    final boundary = _shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = (await tester.runAsync(() => boundary.toImage(pixelRatio: _shotRatio)))!;
+    if (_raw) await _dump(image);
+    return _Shot(image, (crop ?? screen).intersect(screen), [for (final (n, r) in marks) (n, r.intersect(screen))], badgeAt);
+  }
+
+  var _dumped = 0;
+
+  /// Saves the whole screen to `<out>/raw/`, to check a run.
+  Future<void> _dump(ui.Image image) async {
+    final data = (await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.png)))!;
+    final dir = Directory('$_out/raw')..createSync(recursive: true);
+    File('${dir.path}/${(++_dumped).toString().padLeft(2, '0')}.png').writeAsBytesSync(data.buffer.asUint8List());
+  }
+
+  /// Closes only the dialog on top.
+  Future<void> closeTop() async {
+    Navigator.of(tester.element(find.byType(Dialog).last)).pop();
+    await settle();
+  }
+
+  Future<void> closeDialogs() async {
+    for (var i = 0; i < 4 && find.byType(Dialog).evaluate().isNotEmpty; i++) {
+      Navigator.of(tester.element(find.byType(Dialog).last)).pop();
+      await settle();
+    }
+  }
+}
+
+/// Drives the app through the thư ký giải's work and keeps every screen the pages need, by name.
+Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
+  final shots = <String, _Shot>{};
+  final cam = _Cam(tester);
+  await cam.open(_demo());
+  final state = cam.state;
+
+  // ---- signing in: "Quản trị viên" asks for the federation account
+  state.go(AppPage.admin);
+  await cam.settle();
+  final login = _field('Tên tài khoản hoặc email');
+  final password = _field('Mật khẩu');
+  await cam.type(login, _secretary);
+  await cam.type(password, FakeRepository.password);
+  final signIn = find.descendant(of: find.byType(AccessGate), matching: _btn('Đăng nhập'));
+  shots['login'] = await cam.shot(
+    crop: cam.union([find.text('Đăng nhập liên đoàn'), signIn, find.text('Quên mật khẩu?')], pad: 40),
+    marks: [
+      (1, cam.rect(login, pad: 3)),
+      (2, cam.rect(password, pad: 3)),
+      (3, cam.rect(signIn, pad: 3)),
+    ],
+  );
+  await cam.tap(signIn);
+  state.go(AppPage.admin);
+  await cam.settle();
+  expect(state.isStaff, isTrue, reason: 'the thư ký giải did not sign in');
+
+  // ---- the admin page: what waits, the tournaments tab and its list
+  await cam.resize(const Size(1200, 1100));
+  await cam.tap(_key('admin-tab:$_kTabTournaments'));
+  final nav = find.descendant(of: find.byType(Sidebar), matching: find.text('Quản trị viên'));
+  var row = _rowOf(_tournamentName, 'Chỉnh sửa');
+  shots['admin'] = await cam.shot(crop: Rect.fromLTRB(0, 0, 1200, cam.rect(row).bottom + 30), marks: [
+    (1, cam.rect(find.ancestor(of: nav, matching: find.byType(InkWell)).first)),
+    (2, cam.rect(_key('admin-todo'))),
+    (3, cam.rect(_key('admin-tab:$_kTabTournaments'))),
+    (4, cam.rect(_key('tournament-create'))),
+    (5, cam.rect(row, pad: 3)),
+  ]);
+
+  // ---- the row's buttons
+  // wide enough for all the buttons on one line, so no number covers another button
+  await cam.resize(const Size(1700, 900));
+  row = _rowOf(_tournamentName, 'Chỉnh sửa');
+  await cam.reveal(row);
+  final rowRect = cam.rect(row, pad: 12);
+  final lastButton = cam.rect(_btnIn(row, 'Xóa'), pad: 0);
+  shots['row'] = await cam.shot(crop: Rect.fromLTRB(rowRect.left, rowRect.top, lastButton.right + 24, rowRect.bottom + 16), marks: [
+    (1, cam.rect(_btnIn(row, 'Lệ phí'), pad: 3)),
+    (2, cam.rect(_btnIn(row, 'Quyền truy cập'), pad: 3)),
+    (3, cam.rect(_key('tournament-exports:t1'), pad: 3)),
+    (4, cam.rect(_btnIn(row, 'Xuất thẻ'), pad: 3)),
+    (5, cam.rect(_btnIn(row, 'Kết quả & trao huy chương'), pad: 3)),
+    (6, cam.rect(_btnIn(row, 'Khóa ngay'), pad: 3)),
+    (7, cam.rect(_btnIn(row, 'Chỉnh sửa'), pad: 3)),
+    (8, cam.rect(_btnIn(row, 'Xóa'), pad: 3)),
+  ], badgeAt: const {
+    1: AxisDirection.down, 2: AxisDirection.down, 3: AxisDirection.down, 4: AxisDirection.down,
+    5: AxisDirection.down, 6: AxisDirection.down, 7: AxisDirection.down, 8: AxisDirection.down,
+  });
+  await cam.resize(_desktop);
+
+  // ---- the tournament form, step by step (the same form makes a new tournament)
+  await cam.resize(const Size(1200, 1000));
+  await cam.tap(_btnIn(row, 'Chỉnh sửa'));
+  const stepNames = ['info', 'categories', 'fees', 'media', 'review'];
+  Rect stepRow() => cam.union([for (final n in stepNames) _key('tournament-step:$n')], pad: 6);
+  final save = _btn('Lưu thay đổi');
+  await cam.tap(_key('tournament-step:info'));
+  shots['form-info'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, stepRow()),
+    (2, cam.union([_field('Tên giải đấu *'), _field('Số quyết định tổ chức')])),
+    (3, cam.union([_field('Ngày bắt đầu thi đấu *'), _field('Số ngày thi đấu *')])),
+    (4, cam.union([_field('Bắt đầu đăng ký (từ đầu ngày)'), _field('Hạn đăng ký (hết ngày)')])),
+    (5, cam.union([_field('Địa điểm'), _field('Ghi chú cho câu lạc bộ')])),
+    (6, cam.rect(find.ancestor(of: find.textContaining('file điều lệ'), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton)))),
+    (7, cam.union([_btn('Tiếp tục'), save])),
+  ], badgeAt: const {6: AxisDirection.down});
+  await cam.tap(_key('tournament-step:categories'));
+  shots['form-categories'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, stepRow()),
+    (2, cam.union([_key('new-category-name'), _key('new-category-add')])),
+    (3, cam.rect(find.ancestor(of: find.textContaining(RegExp(r'^Cá nhân \(\d+\)$')), matching: find.byType(Scrollbar)).first, pad: 2)),
+    (4, cam.rect(find.ancestor(of: _key('allow-age-up'), matching: find.byType(Row)).first)),
+  ]);
+  await cam.tap(_key('tournament-step:fees'));
+  shots['form-fees'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, stepRow()),
+    (2, cam.union([_field('Cá nhân – nội dung thứ 1'), _field('Đồng đội tối đa 7 người (mỗi đội)')])),
+    (3, cam.rect(_field('Lệ phí đăng ký muộn (mỗi VĐV đăng ký sau hạn)'))),
+    (4, cam.union([
+      _field('Người ký giấy chứng nhận của giải (chỉ hiện ở trang xác nhận mã QR)'),
+      _field('Cơ quan cấp giấy chứng nhận (phần xác nhận trên giấy chứng nhận của giải)'),
+    ])),
+  ]);
+  await cam.tap(_key('tournament-step:media'));
+  Finder slot(String label, Type type) => find.ancestor(of: find.text(label), matching: find.byType(type)).first;
+  shots['form-media'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, stepRow()),
+    (2, cam.union([slot('Ảnh nền thẻ giải (ngang)', Wrap), slot('Logo giải (thẻ và màn hình trao huy chương)', Wrap)])),
+    (3, cam.union([slot('Phôi thẻ vận động viên', Row), slot('Phôi thẻ cán bộ đơn vị', Row)])),
+    (4, cam.rect(_btn('Chỉnh vùng thông tin trên thẻ'))),
+    (5, cam.rect(_key('card-logo'))),
+  ], badgeAt: const {4: AxisDirection.right, 5: AxisDirection.right});
+  await cam.tap(_key('tournament-step:review'));
+  shots['form-review'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, stepRow()),
+    (2, cam.union([find.text('Đã đủ để lưu'), find.text('Lệ phí chỉ gồm chữ số, tối đa 1 tỷ đồng')])),
+    (3, cam.rect(_boxOf(find.text('Tên giải')).first, pad: 2)),
+    (4, cam.rect(save)),
+  ], badgeAt: const {2: AxisDirection.right});
+  await cam.closeDialogs();
+
+  // ---- fees
+  await cam.resize(const Size(1440, 900));
+  row = _rowOf(_tournamentName, 'Chỉnh sửa');
+  await cam.tap(_btnIn(row, 'Lệ phí'));
+  shots['fees'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_inDialog(_btn('Xác nhận đã nộp đủ')))),
+    (2, cam.rect(_inDialog(_btn('Đã nộp · Hủy')))),
+    (3, cam.union([_inDialog(_btn('Danh sách VĐV kèm lệ phí')), _inDialog(_btn('Bảng tổng hợp lệ phí'))])),
+  ]);
+  await cam.closeDialogs();
+  await cam.resize(const Size(1200, 900));
+
+  // ---- access for other staff
+  await cam.tap(_btnIn(_rowOf(_tournamentName, 'Chỉnh sửa'), 'Quyền truy cập'));
+  final grantText = find.descendant(of: _dialog(), matching: find.textContaining('ketoan')).first;
+  final dialogRect = cam.rect(_dialog(), pad: 0);
+  final textRect = cam.rect(grantText, pad: 0);
+  shots['access'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, Rect.fromLTRB(dialogRect.left + 14, textRect.top - 14, dialogRect.right - 14, textRect.bottom + 30)),
+    (2, cam.rect(find.descendant(of: _dialog(), matching: find.byType(AppDropdown<TournamentAccessLevel?>)).last)),
+  ], badgeAt: const {2: AxisDirection.down});
+  await cam.closeDialogs();
+
+  // ---- "Danh sách tổng đăng ký"
+  await cam.resize(const Size(1500, 1500));
+  final overview = _key('tournament-overview');
+  final regTitle = find.textContaining('Danh sách tổng đăng ký');
+  await cam.reveal(regTitle, alignment: 0);
+  final regPanel = _panelOf(overview).first;
+  final dropdowns = find.descendant(of: regPanel, matching: find.byType(AppDropdown<String?>));
+  final firstExport = find.descendant(of: overview, matching: _key('tournament-export:athletes'));
+  final top = cam.union([regTitle, overview], pad: 22);
+  shots['overview'] = await cam.shot(crop: Rect.fromLTRB(top.left, top.top, top.right, cam.rect(firstExport).bottom + 18), marks: [
+    (1, cam.rect(regTitle, pad: 8)),
+    (2, cam.union([dropdowns.at(0), dropdowns.at(1)], pad: 6)),
+    (3, cam.rect(find.ancestor(of: find.text('Đơn vị tham gia'), matching: find.byType(Wrap)).first)),
+    (4, cam.union([find.descendant(of: overview, matching: find.text('Xuất danh sách')), firstExport], pad: 8)),
+  ], badgeAt: const {1: AxisDirection.right});
+
+  // ---- the units' tournament accounts
+  await cam.resize(const Size(1200, 900));
+  await cam.reveal(_key('tournament-accounts'), alignment: 0.3);
+  shots['accounts'] = await cam.shot(crop: cam.rect(_key('tournament-accounts'), pad: 18), marks: [
+    (1, cam.rect(_key('tournament-account:u-ta1'), pad: 3)),
+    (2, cam.rect(_btn('Đặt lại mật khẩu'))),
+    (3, cam.rect(_key('tournament-account-lock:u-ta1'))),
+    (4, cam.rect(_key('tournament-account-remove:u-ta1'))),
+  ], badgeAt: const {2: AxisDirection.down, 3: AxisDirection.down, 4: AxisDirection.down});
+
+  // ---- the exports
+  await cam.reveal(_key('tournament-exports:t1'));
+  await cam.tap(_key('tournament-exports:t1'));
+  shots['exports'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_inDialog(_key('tournament-export:athletes')), pad: -3)),
+    (2, cam.rect(_inDialog(_key('tournament-export:units')), pad: -3)),
+    (3, cam.rect(_inDialog(_key('tournament-export:results')), pad: -3)),
+    (4, cam.rect(_inDialog(_key('tournament-export:officials')), pad: -3)),
+    (5, cam.rect(_inDialog(_key('tournament-export:fees')), pad: -3)),
+    (6, cam.rect(_inDialog(_key('tournament-export:set')), pad: -3)),
+  ], badgeAt: const {
+    1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left,
+    4: AxisDirection.left, 5: AxisDirection.left, 6: AxisDirection.left,
+  });
+  await cam.closeDialogs();
+
+  // ---- A6 cards
+  await cam.tap(_btnIn(_rowOf(_tournamentName, 'Chỉnh sửa'), 'Xuất thẻ'));
+  shots['cards'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_inDialog(_field('Đơn vị')))),
+    (2, cam.rect(_inDialog(find.byWidgetPredicate((w) => w is SegmentedButton)).first)),
+    (3, cam.union([_inDialog(_btn('Tải ảnh (ZIP)')), _inDialog(_btn('Tải PDF (A6)'))])),
+  ]);
+  await cam.closeDialogs();
+
+  // ---- "Giải đấu": a unit that sent its list straight to the organisers
+  state.go(AppPage.tournaments);
+  await cam.resize(const Size(1200, 1000));
+  await cam.tap(find.descendant(of: find.byType(TournamentCard), matching: _btn('Đăng ký')).first);
+  final bar = find.byType(ClubBar);
+  await cam.reveal(bar, alignment: 0.05);
+  Rect below(Finder top, Finder bottom) {
+    final t = cam.rect(top, pad: 14);
+    return Rect.fromLTRB(t.left, t.top, t.right, cam.rect(bottom, pad: 14).bottom);
+  }
+  final barPick = find.descendant(of: bar, matching: find.byType(AppDropdown<String?>));
+  shots['bar'] = await cam.shot(crop: below(bar, _field('Giải đấu *')), marks: [
+    (1, cam.rect(barPick)),
+    (2, cam.rect(_key('tournament-unit-add'))),
+    (3, cam.rect(find.byWidgetPredicate((w) => w is SegmentedButton))),
+  ]);
+  await cam.tap(_key('tournament-unit-add'));
+  await cam.type(_key('tournament-unit-name'), 'Karate Mẫu');
+  shots['unit-match'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('tournament-unit-name'))),
+    (2, cam.rect(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('tournament-unit-match:')))),
+    (3, cam.rect(_key('tournament-unit-save'))),
+  ]);
+  await cam.type(_key('tournament-unit-name'), _guestUnit);
+  await cam.tap(_key('tournament-unit-save'));
+  await cam.settle();
+  await cam.reveal(bar, alignment: 0.05);
+  shots['unit-form'] = await cam.shot(crop: below(bar, _field('Giới tính *')), marks: [
+    (1, cam.rect(barPick)),
+    (2, cam.rect(_btn('Đổi tên đơn vị'))),
+    (3, cam.rect(_field('Đơn vị (câu lạc bộ) *'))),
+    (4, cam.union([_field('Chọn hồ sơ có sẵn (không bắt buộc)'), _field('Giới tính *')])),
+  ], badgeAt: const {2: AxisDirection.right});
+
+  // ---- results and certificates
+  state.go(AppPage.admin);
+  await cam.resize(const Size(1200, 1060));
+  await cam.tap(_key('admin-tab:$_kTabTournaments'));
+  await cam.tap(_btnIn(_rowOf(_tournamentName, 'Chỉnh sửa'), 'Kết quả & trao huy chương'));
+  final category = _field('Nội dung');
+  final podium = _btn('Mở màn hình 2 (bục trao huy chương)');
+  final cr = cam.rect(category, pad: 0);
+  final pr = cam.rect(podium, pad: 0);
+  shots['results'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(category)),
+    (2, Rect.fromLTRB(cr.left - 6, cr.bottom + 8, cr.right + 6, pr.top - 10)),
+    (3, cam.rect(_key('results-import-set'))),
+    (4, cam.rect(podium)),
+    (5, cam.rect(_key('results-publish'))),
+    (6, cam.rect(_key('results-print-forms'))),
+    (7, cam.rect(_key('results-export'))),
+  ]);
+
+  // ---- medals from SET
+  // ignore: invalid_use_of_visible_for_testing_member
+  SetResultsImportDialog.debugPick = () async => PickedFile(utf8.encode(_setCsv), 'ket-qua-SET.csv', 'text/csv');
+  await cam.tap(_key('results-import-set'));
+  await cam.tap(_key('set-results-pick'));
+  shots['set'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('set-results-tool'))),
+    (2, cam.rect(_key('set-results-pick'))),
+    (3, cam.rect(_key('set-results-summary'), pad: 8)),
+    (4, cam.rect(_key('set-results-save'))),
+  ]);
+  await cam.closeTop();
+
+  // ---- printing on the forms
+  await cam.resize(const Size(1200, 860));
+  await cam.tap(_key('results-print-forms'));
+  for (var i = 0; i < 10 && find.byKey(const ValueKey('certificate-print-marks-loading')).evaluate().isNotEmpty; i++) {
+    await cam.settle();
+  }
+  await cam.reveal(find.descendant(of: _dialog(), matching: _field('Nội dung')), alignment: 0);
+  shots['forms'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(find.descendant(of: _dialog(), matching: _field('Nội dung')))),
+    (2, cam.rect(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('certificate-printed:')), pad: 4)),
+    (3, cam.rect(_key('certificate-print-all'), pad: 4)),
+    (4, cam.rect(_key('certificate-layout'))),
+    (5, cam.rect(_key('certificate-test-page'))),
+    (6, cam.rect(_key('certificate-print-go'))),
+  ], badgeAt: const {3: AxisDirection.left});
+  await cam.resize(const Size(1200, 1100));
+  await cam.tap(_key('certificate-layout'));
+  Finder rowOf(String key) => find.ancestor(of: _key(key), matching: find.byType(Row)).first;
+  shots['layout'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('certificate-canvas'), pad: 2)),
+    (2, cam.rect(find.ancestor(of: _inDialog(find.text('Thành tích')), matching: find.byType(Wrap)).first)),
+    (3, cam.union([rowOf('certificate-x-less'), _inDialog(find.byWidgetPredicate((w) => w is SegmentedButton))])),
+    (4, cam.rect(_key('certificate-form-pick'))),
+    (5, cam.rect(_key('certificate-layout-save'))),
+  ], badgeAt: const {2: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.left});
+  await cam.closeDialogs();
+
+  // ---- medal standings on "Giải đấu"
+  state.go(AppPage.tournaments);
+  await cam.resize(const Size(1200, 900));
+  final tally = _key('medal-tally');
+  await cam.reveal(tally, alignment: 0);
+  final tr = cam.rect(tally, pad: 0);
+  shots['tally'] = await cam.shot(crop: Rect.fromLTRB(tr.left - 14, tr.top - 14, tr.right + 14, tr.bottom - 12), marks: [
+    (1, cam.rect(find.byType(MedalTallyTable), pad: 4)),
+    (2, cam.rect(find.byType(ExportButtons))),
+    (3, cam.rect(_key('medal-tally-project'))),
+  ]);
+  return shots;
+}
+
+const _kTabTournaments = 'Giải đấu';
+
+/// SET's results file as its tool writes it: two new medals and one the site already has.
+final _setCsv = [
+  '"event";"category";"team";"place";"place_real";"person";"birth";"club";"team_name"',
+  for (final r in const [
+    [_tournamentName, _kumite45, '', '1', '1', 'Hoàng_Văn Bảy', '2012-01-01', 'CLB Karate Mẫu Hai(CLB Karate Mẫu Hai)', ''],
+    [_tournamentName, _kumite45, '', '2', '2', 'Phạm_Văn Bốn', '2012-01-01', 'CLB Karate Mẫu Một(CLB Karate Mẫu Một)', ''],
+    [_tournamentName, _kataBoys, '', '1', '1', 'Lý_Văn_Mười Hai', '2012-01-01', 'CLB Karate Mẫu Ba(CLB Karate Mẫu Ba)', ''],
+  ])
+    r.map((f) => '"$f"').join(';'),
+].join('\r\n');
+// ------------------------------------------------------------------ pages
+
+class _Spec {
+  final String file;
+  final String kicker;
+  final String title;
+  final IconData icon;
+  final List<String> steps;
+  final String? note;
+  final bool warning;
+  final _Shot? shot;
+  final Widget? body;
+
+  const _Spec({
+    required this.file,
+    required this.kicker,
+    required this.title,
+    required this.icon,
+    this.steps = const [],
+    this.note,
+    this.warning = false,
+    this.shot,
+    this.body,
+  });
+}
+
+
+const _start = 'Bắt đầu';
+const _partA = 'Phần A · Chuẩn bị giải';
+const _partB = 'Phần B · Trong thời gian đăng ký';
+const _partC = 'Phần C · Trước ngày thi';
+const _partD = 'Phần D · Ngày thi và sau giải';
+
+List<_Spec> _pages(Map<String, _Shot> s) => [
+      const _Spec(
+        file: 'bia',
+        kicker: 'Liên đoàn Karate tỉnh Lâm Đồng · karatelamdong.com',
+        title: _title,
+        icon: Icons.menu_book_rounded,
+        body: _Contents(),
+      ),
+      _Spec(
+        file: 'dang-nhap',
+        kicker: _start,
+        title: 'Đăng nhập tài khoản thư ký giải',
+        icon: Icons.login_rounded,
+        shot: s['login'],
+        steps: const [
+          'Mở **karatelamdong.com/quan-tri** (hoặc bấm **"Đăng nhập · Đăng ký"** ở cuối thanh bên trái). Nhập **tên tài khoản** Master cấp cho bạn.',
+          'Nhập **mật khẩu**.',
+          'Bấm **"Đăng nhập"**.',
+        ],
+        note: 'Quên mật khẩu: **Master đặt lại** cho bạn (liên đoàn không lưu mật khẩu). Để yên **30 phút**, trang tự đăng xuất; phút cuối có thanh đếm ngược, bấm "Tiếp tục làm việc" để ở lại.',
+      ),
+      _Spec(
+        file: 'quan-tri-vien',
+        kicker: _start,
+        title: 'Trang Quản trị viên, tab "Giải đấu"',
+        icon: Icons.dashboard_outlined,
+        shot: s['admin'],
+        steps: const [
+          'Vào mục **"Quản trị viên"** ở thanh bên trái.',
+          '**"Việc cần xử lý"** nhắc những việc đang chờ, ví dụ đơn vị chưa được xác nhận lệ phí. Bấm **"Mở"** để chuyển tới chỗ cần làm.',
+          'Tab **"Giải đấu"** là nơi làm mọi việc của thư ký giải.',
+          '**"Tạo giải đấu"** mở biểu mẫu tạo giải mới theo từng bước.',
+          'Mỗi giải là một khung: ngày thi, số nội dung, số lượt VĐV, còn bao nhiêu ngày đăng ký, lệ phí đã xác nhận, số huy chương; bên dưới là các nút (trang sau).',
+        ],
+        note: 'Thư ký giải được gắn với **một giải** chỉ làm việc trên giải đó và không tạo hoặc xóa giải được: việc này do Master làm.',
+      ),
+      const _Spec(
+        file: 'quy-trinh-giai',
+        kicker: _start,
+        title: 'Các việc của thư ký giải, từ đầu đến cuối',
+        icon: Icons.account_tree_outlined,
+        body: _Flow(),
+      ),
+      _Spec(
+        file: 'cac-nut-cua-giai',
+        kicker: _partA,
+        title: 'Các nút trên khung một giải',
+        icon: Icons.touch_app_outlined,
+        shot: s['row'],
+        steps: const [
+          '**"Lệ phí"**: xem lệ phí từng đơn vị và xác nhận đơn vị đã nộp.',
+          '**"Quyền truy cập"**: cho tài khoản khác của liên đoàn xem hoặc sửa giải này.',
+          '**"Xuất danh sách"**: tải danh sách VĐV, đơn vị, cán bộ, kết quả, lệ phí, file cho phần mềm SET.',
+          '**"Xuất thẻ"**: tải thẻ A6 của VĐV và cán bộ đơn vị để in.',
+          '**"Kết quả & trao huy chương"**: nhập kết quả, chiếu bục trao huy chương, cập nhật hồ sơ, in giấy chứng nhận.',
+          '**"Khóa ngay"**: đóng đăng ký ngay bây giờ (hạn đăng ký thành hôm nay). Khi đã khóa, nút thành **"Mở lại 7 ngày"**.',
+          '**"Chỉnh sửa"**: mở lại biểu mẫu của giải (các trang sau).',
+          '**"Xóa"**: xóa giải cùng mọi đăng ký. Không hoàn tác được.',
+        ],
+      ),
+      _Spec(
+        file: 'tao-giai-1-thong-tin',
+        kicker: _partA,
+        title: 'Tạo giải, bước 1: Thông tin giải',
+        icon: Icons.edit_note_rounded,
+        shot: s['form-info'],
+        steps: const [
+          'Biểu mẫu có **5 bước**; bấm vào tên bước để chuyển. Bước đã đủ có dấu tích xanh.',
+          '**Tên giải** (bắt buộc) và **số quyết định** tổ chức.',
+          '**Ngày bắt đầu thi đấu** và **số ngày thi đấu** (bắt buộc).',
+          '**Bắt đầu đăng ký** (từ đầu ngày) và **hạn đăng ký** (hết ngày): CLB chỉ đăng ký được trong khoảng này.',
+          '**Địa điểm** và **ghi chú cho câu lạc bộ** (hiện trên trang Giải đấu).',
+          'Tải **file điều lệ** (PDF hoặc Word) để CLB tải về.',
+          '**"Tiếp tục"** sang bước sau. Khi sửa một giải có sẵn, **"Lưu thay đổi"** lưu ngay ở bước nào cũng được.',
+        ],
+        note: 'Sau hạn đăng ký chỉ quản trị viên nhập được: đăng ký đó tính là **đăng ký muộn**, cộng lệ phí muộn và báo cho Master.',
+      ),
+      _Spec(
+        file: 'tao-giai-2-noi-dung',
+        kicker: _partA,
+        title: 'Bước 2: Nội dung thi đấu',
+        icon: Icons.format_list_bulleted_rounded,
+        shot: s['form-categories'],
+        steps: const [
+          'Đang ở bước **"Nội dung thi đấu"**.',
+          'Thêm một nội dung: gõ **tên** (VD: Kata cá nhân nam), chọn **cá nhân / đồng đội**, **giới tính**, **lứa tuổi**, rồi bấm **"Thêm"**.',
+          'Danh sách **tự sắp xếp**: Kata trước Kumite, lứa tuổi nhỏ trước, nam trước nữ, hạng cân nhẹ trước. Bấm vào một nội dung để sửa, dấu X để xóa.',
+          'Bật **"Cho phép đăng ký vượt lên 1 nhóm tuổi"** nếu điều lệ cho phép; tắt thì VĐV chỉ đăng ký đúng nhóm tuổi.',
+        ],
+        note: 'Trang web dùng giới tính và lứa tuổi của nội dung để **chỉ cho CLB chọn nội dung hợp** với từng VĐV.',
+      ),
+      _Spec(
+        file: 'tao-giai-3-le-phi',
+        kicker: _partA,
+        title: 'Bước 3: Lệ phí và giấy chứng nhận',
+        icon: Icons.payments_outlined,
+        shot: s['form-fees'],
+        steps: const [
+          'Đang ở bước **"Lệ phí & chứng nhận"**.',
+          '**Lệ phí** (đồng, chỉ gõ chữ số): cá nhân nội dung thứ 1, từ nội dung thứ 2, đội tối đa 4 người, đội tối đa 7 người. Để trống nếu không thu.',
+          '**Lệ phí đăng ký muộn**, tính cho mỗi VĐV đăng ký sau hạn.',
+          '**Người ký** (họ tên, chức vụ) và **cơ quan cấp** giấy chứng nhận của giải: hiện ở trang xác nhận khi quét mã QR.',
+        ],
+        note: 'Trang web tự tính lệ phí của từng đơn vị theo các mức này (trang **"Lệ phí"**).',
+      ),
+      _Spec(
+        file: 'tao-giai-4-anh-phoi',
+        kicker: _partA,
+        title: 'Bước 4: Ảnh, logo và phôi thẻ',
+        icon: Icons.image_outlined,
+        shot: s['form-media'],
+        steps: const [
+          'Đang ở bước **"Ảnh & phôi thẻ"**.',
+          '**Ảnh nền** khung giải (ảnh ngang) và **logo giải** (in trên thẻ và màn hình trao huy chương).',
+          '**Phôi thẻ** VĐV và phôi thẻ cán bộ đơn vị, khổ A6 dọc. Không tải: trang web dùng mẫu có sẵn.',
+          '**"Chỉnh vùng thông tin trên thẻ"**: kéo vùng in ảnh, họ tên, đơn vị, nội dung cho khớp phôi.',
+          'Góc trái trên thẻ in **logo giải** hoặc **logo liên đoàn**.',
+        ],
+        note: 'Phôi thẻ cán bộ phải để trống **2,5 cm phía dưới** để trang web in chức danh (Trưởng đoàn, Huấn luyện viên, Săn sóc viên).',
+      ),
+      _Spec(
+        file: 'tao-giai-5-xem-lai',
+        kicker: _partA,
+        title: 'Bước 5: Xem lại và lưu',
+        icon: Icons.fact_check_outlined,
+        shot: s['form-review'],
+        steps: const [
+          'Đang ở bước **"Xem lại & lưu"**.',
+          'Danh sách kiểm tra: mục nào còn thiếu hiện đỏ, có nút **"Sửa"** để quay về đúng chỗ.',
+          'Tóm tắt từng bước; **"Sửa"** ở cuối dòng để chỉnh.',
+          'Bấm **"Tạo giải đấu"** (giải mới) hoặc **"Lưu thay đổi"**. Giải mới hiện ngay cho CLB trên trang Giải đấu.',
+        ],
+        note: 'Đóng biểu mẫu khi còn thay đổi chưa lưu, trang hỏi **"Bỏ các thay đổi?"** trước khi đóng.',
+      ),
+      _Spec(
+        file: 'quyen-truy-cap',
+        kicker: _partA,
+        title: 'Cấp quyền giải cho tài khoản khác',
+        icon: Icons.admin_panel_settings_outlined,
+        shot: s['access'],
+        steps: const [
+          'Bấm **"Quyền truy cập"** trên khung giải. Mỗi dòng là một tài khoản của liên đoàn (kế toán, chủ tịch, BCH…).',
+          'Chọn **"Chỉ xem"** (xem danh sách, thẻ, kết quả, tải về) hoặc **"Xem và sửa"** (thêm sửa thông tin giải, đăng ký, kết quả). **"Không có quyền"** để thu lại.',
+        ],
+        note: 'Lệ phí, cấp quyền, tạo và xóa giải **chỉ Master và thư ký giải** làm được, kể cả khi đã cấp "Xem và sửa".',
+      ),
+      _Spec(
+        file: 'tong-dang-ky',
+        kicker: _partB,
+        title: 'Danh sách tổng đăng ký',
+        icon: Icons.groups_2_outlined,
+        shot: s['overview'],
+        steps: const [
+          'Cuối tab "Giải đấu" là **"Danh sách tổng đăng ký"**.',
+          'Chọn **giải** và **câu lạc bộ** (hoặc "Tất cả câu lạc bộ").',
+          '**Tổng quan giải**: số đơn vị, VĐV (nam / nữ), lượt thi đấu và số đội, cán bộ đơn vị, đăng ký muộn, danh sách có chữ ký đã gửi, lệ phí đã xác nhận. Bên dưới: đơn vị chưa đăng ký cán bộ, và số lượt theo từng nội dung.',
+          '**"Xuất danh sách"**: tải danh sách ra Excel, Word, PDF (như nút trên khung giải).',
+        ],
+      ),
+      _Spec(
+        file: 'nhap-thay-don-vi',
+        kicker: _partB,
+        title: 'Nhập đăng ký thay một đơn vị',
+        icon: Icons.how_to_reg_outlined,
+        shot: s['bar'],
+        steps: const [
+          'Mở trang **"Giải đấu"**, chọn giải. Thanh trên cùng: chọn **đơn vị** cần nhập.',
+          '**"Thêm đơn vị tham gia giải"**: tạo đơn vị gửi danh sách thẳng cho ban tổ chức, không qua trang web (trang sau).',
+          'Chọn **"Vận động viên"** hoặc **"Cán bộ đơn vị"** rồi điền biểu mẫu như CLB vẫn làm.',
+        ],
+        note: 'Thư ký giải nhập được cả **sau hạn đăng ký**; khi đó đăng ký tính là đăng ký muộn.',
+      ),
+      _Spec(
+        file: 'them-don-vi',
+        kicker: _partB,
+        title: 'Thêm đơn vị tham gia giải',
+        icon: Icons.add_business_outlined,
+        shot: s['unit-match'],
+        steps: const [
+          'Gõ **tên đơn vị**.',
+          'Khi gõ, trang liệt kê **CLB của liên đoàn** và đơn vị đã có trong giải có tên giống. Nếu đúng là đơn vị đó, bấm **"Chọn"**, đừng tạo trùng.',
+          'Tên mới hẳn: bấm **"Thêm đơn vị"**.',
+        ],
+        note: 'Đơn vị thêm ở đây **không có tài khoản** và không hiện ở trang Liên hệ; chỉ dùng cho giải này, ghi "(ngoài LĐ)" trong danh sách.',
+      ),
+      _Spec(
+        file: 'nhap-vdv-don-vi-moi',
+        kicker: _partB,
+        title: 'Nhập VĐV cho đơn vị vừa thêm',
+        icon: Icons.person_add_alt_outlined,
+        shot: s['unit-form'],
+        steps: const [
+          'Đơn vị mới được **chọn sẵn** trên thanh trên cùng.',
+          '**"Đổi tên đơn vị"**: tên in trên thẻ, kết quả và giấy chứng nhận của giải này.',
+          'Ô **"Đơn vị"** đã điền sẵn.',
+          'Nhập **họ tên, năm sinh, giới tính**, ảnh thẻ, rồi chọn nội dung ở cuối biểu mẫu và bấm đăng ký.',
+        ],
+        note: 'Nhập nhiều người một lần: **"Đăng ký theo bảng"** (mỗi dòng một hồ sơ, tick các nội dung hợp với người đó).',
+      ),
+      _Spec(
+        file: 'tai-khoan-giai',
+        kicker: _partB,
+        title: 'Tài khoản đăng ký giải của các đơn vị',
+        icon: Icons.manage_accounts_outlined,
+        shot: s['accounts'],
+        steps: const [
+          'Mỗi dòng là một **tài khoản tạo bằng mã giải** (hoặc của đơn vị ngoài liên đoàn): người phụ trách, tên đăng nhập, đơn vị.',
+          '**"Đặt lại mật khẩu"** khi người dùng quên: gõ mật khẩu mới (ít nhất 8 ký tự), bấm "Đặt mật khẩu" rồi báo cho họ.',
+          '**Khóa** tạm thời / **mở khóa** tài khoản.',
+          '**"Gỡ"**: tài khoản không đăng ký được nữa; các đăng ký đã có vẫn giữ.',
+        ],
+        note: 'Các tài khoản này **tự xóa 7 ngày sau khi giải kết thúc**.',
+      ),
+      _Spec(
+        file: 'le-phi',
+        kicker: _partB,
+        title: 'Xác nhận lệ phí của từng đơn vị',
+        icon: Icons.price_check_rounded,
+        shot: s['fees'],
+        steps: const [
+          'Bấm **"Lệ phí"** trên khung giải. Mỗi dòng là một đơn vị: số VĐV, số nội dung, số đội, đăng ký muộn, **tổng lệ phí**. Đơn vị nộp đủ: bấm **"Xác nhận đã nộp đủ"**.',
+          'Đã xác nhận: dòng ghi **"Đã nộp"**; bấm **"Hủy"** nếu xác nhận nhầm.',
+          'Tải **danh sách VĐV kèm lệ phí** hoặc **bảng tổng hợp lệ phí** (Excel, Word, PDF).',
+        ],
+        note: '**Mã QR trên thẻ** VĐV và cán bộ của một đơn vị chỉ hợp lệ khi lệ phí của đơn vị đó **đã được xác nhận**.',
+        warning: true,
+      ),
+      _Spec(
+        file: 'xuat-danh-sach',
+        kicker: _partC,
+        title: 'Xuất danh sách của giải',
+        icon: Icons.download_rounded,
+        shot: s['exports'],
+        steps: const [
+          '**Vận động viên**, theo đơn vị: Kata cá nhân, Kata đồng đội, Kumite cá nhân, Kumite đồng đội; mỗi đội in liền nhau.',
+          '**Tên các đơn vị** tham gia.',
+          '**Kết quả thi đấu**: Vàng, Bạc, Đồng, Đồng của từng nội dung, theo thứ tự đã nhập kết quả.',
+          '**Cán bộ đơn vị**: trưởng đoàn, huấn luyện viên, săn sóc viên.',
+          '**Lệ phí**: bảng tổng hợp của các đơn vị.',
+          '**File CSV cho phần mềm SET (Sportdata)**: nội dung, VĐV, cán bộ. Nhập vào SET **một lần** sau khi khóa đăng ký, trước khi bốc thăm, theo thứ tự nội dung, VĐV, cán bộ.',
+        ],
+        note: 'Bấm **"Xuất danh sách"** trên khung giải để mở cửa sổ này.',
+      ),
+      _Spec(
+        file: 'xuat-the',
+        kicker: _partC,
+        title: 'Xuất thẻ VĐV và cán bộ đơn vị',
+        icon: Icons.badge_outlined,
+        shot: s['cards'],
+        steps: const [
+          'Chọn **đơn vị** hoặc "Tất cả đơn vị".',
+          'Chọn **tất cả**, chỉ **vận động viên** hoặc chỉ **cán bộ đơn vị**.',
+          'Tải **ảnh (ZIP)** hoặc **PDF khổ A6** để in.',
+        ],
+        note: 'Mỗi thẻ có **mã QR**; quét mã sẽ thấy thẻ hợp lệ hay chưa (đã xác nhận lệ phí hay chưa).',
+      ),
+      _Spec(
+        file: 'ket-qua',
+        kicker: _partD,
+        title: 'Nhập kết quả và trao huy chương',
+        icon: Icons.emoji_events_outlined,
+        shot: s['results'],
+        steps: const [
+          'Bấm **"Kết quả & trao huy chương"** trên khung giải, chọn **nội dung**. Số trong ngoặc là số hạng đã có (3/4).',
+          'Chọn người (hoặc đội) cho **Vàng, Bạc, Đồng, Đồng**: lưu ngay khi chọn.',
+          '**"Nhập kết quả từ SET"**: lấy huy chương phần mềm SET đã ghi (trang sau).',
+          '**"Mở màn hình 2"**: bục trao huy chương với ảnh, tên, đơn vị; kéo cửa sổ sang màn hình thứ hai, bấm F11.',
+          'Xong giải: **"Cập nhật thành tích vào hồ sơ"**: huy chương vào hồ sơ thành viên, cấp giấy chứng nhận có mã QR.',
+          '**"In lên phôi"**: in giấy chứng nhận lên phôi giấy.',
+          '**"Xuất kết quả"**: bảng kết quả thi đấu (Excel, Word, PDF).',
+        ],
+        note: 'Cập nhật nhầm: nút **"Hủy cập nhật vào hồ sơ"** hiện sau khi cập nhật, gỡ huy chương khỏi hồ sơ và thu hồi giấy; sửa xong cập nhật lại, **mã QR đã in vẫn dùng được**.',
+      ),
+      _Spec(
+        file: 'nhap-tu-set',
+        kicker: _partD,
+        title: 'Nhập kết quả từ phần mềm SET',
+        icon: Icons.upload_file_rounded,
+        shot: s['set'],
+        steps: const [
+          '**"Tải công cụ xuất kết quả (.bat)"** một lần, chép vào thư mục SET (cạnh Start-SET.exe). SET chạy một máy: đóng SET trước. Bấm đúp công cụ: nó tạo file **ket-qua-SET.csv**.',
+          '**"Chọn file"** ket-qua-SET.csv.',
+          'Xem lại: **"Mới"** (chưa có trên web), **"Thay"** (khác kết quả đang có), **"Giống"**. Dòng đỏ là chỗ trang không khớp được: nhập tay.',
+          'Bấm **"Nhập n kết quả"**.',
+        ],
+        note: 'Công cụ chỉ **đọc** dữ liệu SET, không sửa gì. Nhập lại file mới bao nhiêu lần cũng được.',
+      ),
+      _Spec(
+        file: 'in-len-phoi',
+        kicker: _partD,
+        title: 'In giấy chứng nhận lên phôi',
+        icon: Icons.print_outlined,
+        shot: s['forms'],
+        steps: const [
+          'Chọn **nội dung** cần in (hoặc tất cả). Thứ tự giống bảng kết quả đã xuất.',
+          'Giấy **đã in** ghi "Đã in" và giờ in, và **không được chọn sẵn**; muốn in lại thì tick vào.',
+          '**"Chọn tất cả"** hoặc tick từng giấy.',
+          '**"Căn chỉnh vị trí in"**: đặt các dòng cho khớp phôi (trang sau).',
+          '**"In trang thử"** trên giấy trắng, đặt lên phôi soi đèn để so.',
+          'Bấm **"In n giấy"**.',
+        ],
+        note: 'Giấy ghi **"chưa có mã QR"** khi kết quả chưa cập nhật vào hồ sơ: bấm **"Cập nhật thành tích vào hồ sơ"** trước khi in.',
+        warning: true,
+      ),
+      _Spec(
+        file: 'can-chinh',
+        kicker: _partD,
+        title: 'Căn chỉnh vị trí in trên phôi',
+        icon: Icons.tune_rounded,
+        shot: s['layout'],
+        steps: const [
+          'Trang A4 ngang: bấm vào một dòng rồi **kéo**, hoặc dùng phím mũi tên (0,5 mm; giữ Shift: 2 mm).',
+          'Chọn dòng cần chỉnh: **họ tên, đơn vị, thành tích, nội dung, mã QR**.',
+          'Chỉnh **cách mép, cỡ chữ, độ dài**, căn trái / giữa / phải.',
+          '**"Tải ảnh phôi"**: ảnh chụp phôi trống làm nền để căn cho dễ (không bao giờ được in ra).',
+          'Bấm **"Lưu cho giải này"**.',
+        ],
+        note: 'Khi in: khổ **A4 ngang**, tỷ lệ **100 %**, lề **"Không"**. Máy in lệch: chỉnh **độ lệch máy in** ngay trong cửa sổ này (lưu riêng cho từng máy).',
+      ),
+      _Spec(
+        file: 'tong-sap',
+        kicker: _partD,
+        title: 'Tổng sắp huy chương',
+        icon: Icons.leaderboard_outlined,
+        shot: s['tally'],
+        steps: const [
+          'Trang **"Giải đấu"** có **bảng tổng sắp**: xếp theo số Vàng, rồi Bạc, rồi Đồng. Ai cũng xem được.',
+          'Tải bảng tổng sắp ra **Excel, Word, PDF**.',
+          '**"Chiếu lên màn hình 2"**: hiện bảng tổng sắp trên màn hình lớn ở bế mạc.',
+        ],
+      ),
+      const _Spec(
+        file: 'ghi-nho',
+        kicker: 'Ghi nhớ',
+        title: 'Những điều cần nhớ',
+        icon: Icons.lightbulb_outline_rounded,
+        body: _Reminders(),
+      ),
+    ];
+
+/// The cover: what each part holds.
+class _Contents extends StatelessWidget {
+  const _Contents();
+
+  static const _parts = [
+    ('Phần A · Chuẩn bị giải', Icons.edit_calendar_outlined, [
+      'Các nút trên khung một giải',
+      'Tạo giải theo 5 bước: thông tin, nội dung, lệ phí, ảnh và phôi thẻ',
+      'Cấp quyền xem / sửa cho tài khoản khác',
+    ]),
+    ('Phần B · Trong thời gian đăng ký', Icons.how_to_reg_outlined, [
+      'Danh sách tổng đăng ký',
+      'Nhập đăng ký thay đơn vị, thêm đơn vị ngoài',
+      'Tài khoản giải, xác nhận lệ phí',
+    ]),
+    ('Phần C · Trước ngày thi', Icons.download_rounded, [
+      'Xuất danh sách, file cho phần mềm SET',
+      'Xuất thẻ VĐV và cán bộ đơn vị',
+    ]),
+    ('Phần D · Ngày thi và sau giải', Icons.emoji_events_outlined, [
+      'Kết quả, bục trao huy chương, nhập từ SET',
+      'Cập nhật hồ sơ, in giấy chứng nhận lên phôi',
+      'Tổng sắp huy chương',
+    ]),
+  ];
+
+  Widget _part(String title, IconData icon, List<String> items) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 14),
+          decoration: BoxDecoration(
+            color: UIColor.white,
+            border: Border.all(color: UIColor.line),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, color: UIColor.red, size: 36),
+            const SizedBox(height: 10),
+            Text(title, style: _t(24, weight: FontWeight.w800, height: 1.25)),
+            const SizedBox(height: 20),
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 3, right: 10),
+                    child: Icon(Icons.check_circle_rounded, color: UIColor.success, size: 24),
+                  ),
+                  Expanded(child: Text(item, style: _t(20, color: UIColor.textBody))),
+                ]),
+              ),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _rich(
+          'Bộ ảnh hướng dẫn từng bước những việc **thư ký giải** làm trên trang web, từ lúc tạo giải đến khi in giấy chứng nhận. '
+          'Số đỏ trên ảnh ứng với số thứ tự của bước bên trái.',
+          size: 20,
+        ),
+        const SizedBox(height: 20),
+        Expanded(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final (i, (title, icon, items)) in _parts.indexed) ...[
+              if (i > 0) const SizedBox(width: 20),
+              _part(title, icon, items),
+            ],
+          ]),
+        ),
+        const SizedBox(height: 12),
+        const _Note('Thư ký giải có **toàn quyền phần giải đấu như Master**: tạo, sửa giải, đăng ký, lệ phí, kết quả và cấp quyền cho tài khoản khác.'),
+      ]);
+}
+
+/// The life of a tournament, who does each step.
+class _Flow extends StatelessWidget {
+  const _Flow();
+
+  static const _steps = [
+    ('Thư ký giải', 'Tạo giải: thông tin, nội dung, lệ phí, phôi thẻ', true),
+    ('Thư ký giải', 'Cấp quyền xem / sửa cho tài khoản khác (nếu cần)', true),
+    ('CLB', 'Đăng ký VĐV, cán bộ; gửi danh sách có chữ ký; nộp lệ phí', false),
+    ('Thư ký giải', 'Theo dõi tổng đăng ký, nhập thay đơn vị, xác nhận lệ phí', true),
+    ('Thư ký giải', 'Khóa đăng ký, xuất danh sách, file SET, in thẻ', true),
+    ('Thư ký giải', 'Ngày thi: nhập kết quả, chiếu bục trao huy chương', true),
+    ('Thư ký giải', 'Cập nhật thành tích vào hồ sơ (cấp giấy có mã QR)', true),
+    ('Thư ký giải', 'In giấy chứng nhận lên phôi, tổng sắp huy chương', true),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _rich('Ô đỏ là việc của **thư ký giải**, ô xám là việc của **câu lạc bộ**. Các trang sau đi lần lượt từng bước.', size: 20),
+        const SizedBox(height: 24),
+        for (final row in [_steps.sublist(0, 4), _steps.sublist(4)]) ...[
+          Row(children: [
+            for (final (i, (who, what, ours)) in row.indexed) ...[
+              if (i > 0) const Icon(Icons.arrow_forward_rounded, color: UIColor.textMuted, size: 34),
+              Expanded(
+                child: Container(
+                  height: 196,
+                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                  decoration: BoxDecoration(
+                    color: ours ? UIColor.redSoft : UIColor.white,
+                    border: Border.all(color: ours ? UIColor.redLine : UIColor.line, width: 1.5),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      _Badge(_steps.indexOf((who, what, ours)) + 1, size: 34),
+                      const SizedBox(width: 10),
+                      Text(who.toUpperCase(),
+                          style: _t(16, weight: FontWeight.w800, color: ours ? UIColor.redDark : UIColor.textMuted).copyWith(letterSpacing: 1.2)),
+                    ]),
+                    const SizedBox(height: 12),
+                    Text(what, style: _t(19, weight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 26),
+        ],
+        const _Note('Đơn vị **không đăng ký qua web** (gửi danh sách thẳng cho ban tổ chức): thư ký giải thêm đơn vị và nhập thay ở bước 4.'),
+      ]);
+}
+
+class _Reminders extends StatelessWidget {
+  const _Reminders();
+
+  static const _items = [
+    'Sau mỗi lần trang web được cập nhật, nếu thấy giao diện cũ: bấm **Ctrl + Shift + R** để tải lại.',
+    'Để yên **30 phút** trang tự đăng xuất; việc đang nhập dở chưa lưu sẽ mất.',
+    '**Mã QR** trên thẻ chỉ hợp lệ sau khi **xác nhận lệ phí** của đơn vị; giấy chứng nhận chỉ có mã QR sau khi **cập nhật thành tích vào hồ sơ**.',
+    'File SET: nhập vào SET **một lần**, sau khi khóa đăng ký và trước khi bốc thăm. Thay đổi sau đó sửa tay trong SET.',
+    'In lên phôi: khổ **A4 ngang**, tỷ lệ **100 %**, lề **"Không"**; in trang thử trước khi in hàng loạt.',
+    '**"Hủy cập nhật vào hồ sơ"** chỉ dùng khi cập nhật nhầm: huy chương được gỡ, giấy bị thu hồi cho tới khi cập nhật lại.',
+    'Tài khoản giải của các đơn vị và đăng ký chưa xác nhận lệ phí của đơn vị ngoài **tự xóa 7 ngày sau khi giải kết thúc**.',
+    'Cần đặt lại mật khẩu hoặc gặp lỗi: liên hệ **Master**.',
+  ];
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final item in _items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 22),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Padding(
+                padding: EdgeInsets.only(right: 16, top: 3),
+                child: Icon(Icons.check_circle_rounded, color: UIColor.success, size: 32),
+              ),
+              Expanded(child: _rich(item, size: 23)),
+            ]),
+          ),
+      ]);
+}
+
+// ------------------------------------------------------------------ rendering
+
+Future<void> _render(WidgetTester tester, List<_Spec> pages, Directory dir) async {
+  tester.view.devicePixelRatio = _ratio;
+  tester.view.physicalSize = _page * _ratio;
+  final pngs = <Uint8List>[];
+  for (var i = 0; i < pages.length; i++) {
+    final key = GlobalKey();
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: RepaintBoundary(key: key, child: _Slide(page: i + 1, total: pages.length, spec: pages[i])),
+    ));
+    await tester.pump();
+    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final bytes = (await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: _ratio);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    }))!;
+    pngs.add(bytes);
+    File('${dir.path}/${(i + 1).toString().padLeft(2, '0')} - ${pages[i].file}.png').writeAsBytesSync(bytes);
+  }
+  final doc = pw.Document(title: _title);
+  for (final png in pngs) {
+    doc.addPage(pw.Page(
+      pageFormat: pdf.PdfPageFormat.a4.landscape,
+      margin: const pw.EdgeInsets.all(18),
+      build: (_) => pw.Center(child: pw.Image(pw.MemoryImage(png), fit: pw.BoxFit.contain)),
+    ));
+  }
+  final bytes = (await tester.runAsync(doc.save))!;
+  File('${dir.path}/Huong dan cong viec Thu ky giai.pdf').writeAsBytesSync(bytes);
+}
+
+Future<void> _loadFonts() async {
+  final manifest = (json.decode(await rootBundle.loadString('FontManifest.json')) as List<dynamic>).cast<Map<String, dynamic>>();
+  for (final entry in manifest) {
+    final loader = FontLoader(entry['family'] as String);
+    for (final font in (entry['fonts'] as List<dynamic>).cast<Map<String, dynamic>>()) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
+}
+
+TextStyle _t(double size, {FontWeight weight = FontWeight.w400, Color color = UIColor.ink, double height = 1.4}) =>
+    AppTextStyle.body.copyWith(fontSize: size, fontWeight: weight, color: color, height: height);
+
+/// Text where **…** is bold.
+Widget _rich(String text, {double size = 19, Color color = UIColor.textBody, Color strong = UIColor.ink}) {
+  final parts = text.split('**');
+  return Text.rich(TextSpan(children: [
+    for (var i = 0; i < parts.length; i++)
+      TextSpan(text: parts[i], style: i.isOdd ? _t(size, weight: FontWeight.w700, color: strong) : _t(size, color: color)),
+  ]));
+}
+
+class _Slide extends StatelessWidget {
+  final int page;
+  final int total;
+  final _Spec spec;
+
+  const _Slide({required this.page, required this.total, required this.spec});
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: UIColor.page,
+        child: SizedBox.fromSize(
+          size: _page,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              color: UIColor.sidebar,
+              padding: const EdgeInsets.fromLTRB(44, 22, 44, 22),
+              child: Row(children: [
+                Container(
+                  width: 70,
+                  height: 70,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: UIColor.red, shape: BoxShape.circle),
+                  child: Icon(spec.icon, color: UIColor.white, size: 36),
+                ),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(spec.kicker.toUpperCase(),
+                        style: _t(16, weight: FontWeight.w700, color: UIColor.brandRing, height: 1.2).copyWith(letterSpacing: 1.5)),
+                    const SizedBox(height: 6),
+                    Text(spec.title, style: _t(34, weight: FontWeight.w800, color: UIColor.white, height: 1.15)),
+                  ]),
+                ),
+                const FederationLogo(size: 64),
+              ]),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(44, 26, 44, 8),
+                child: spec.body ??
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                        flex: 9,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          _Steps(spec.steps),
+                          if (spec.note != null) ...[const SizedBox(height: 6), _Note(spec.note!, warning: spec.warning)],
+                        ]),
+                      ),
+                      const SizedBox(width: 32),
+                      Expanded(flex: 14, child: _ShotView(spec.shot!)),
+                    ]),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(44, 8, 44, 12),
+              child: Row(children: [
+                Expanded(
+                  child: Text('$_title · karatelamdong.com · ảnh chụp trên dữ liệu mẫu',
+                      style: _t(14, color: UIColor.textMuted)),
+                ),
+                Text('Trang $page/$total', style: _t(14, weight: FontWeight.w700, color: UIColor.textMuted)),
+              ]),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Numbered instructions; the numbers match the marks on the picture.
+class _Steps extends StatelessWidget {
+  final List<String> items;
+
+  const _Steps(this.items);
+
+  @override
+  Widget build(BuildContext context) {
+    final size = items.length > 6 ? 16.5 : (items.length > 4 ? 17.5 : 19.0);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (var i = 0; i < items.length; i++)
+        Padding(
+          padding: EdgeInsets.only(bottom: items.length > 6 ? 9 : 13),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _Badge(i + 1, size: 32),
+            const SizedBox(width: 14),
+            Expanded(child: _rich(items[i], size: size)),
+          ]),
+        ),
+    ]);
+  }
+}
+
+class _Badge extends StatelessWidget {
+  final int n;
+  final double size;
+
+  const _Badge(this.n, {this.size = 32});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        margin: const EdgeInsets.only(top: 1),
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(color: UIColor.red, shape: BoxShape.circle),
+        child: Text('$n', style: _t(size * 0.5, weight: FontWeight.w800, color: UIColor.white, height: 1)),
+      );
+}
+
+class _Note extends StatelessWidget {
+  final String text;
+  final bool warning;
+
+  const _Note(this.text, {this.warning = false});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          color: warning ? UIColor.redSoft : UIColor.successSoft,
+          border: Border.all(color: warning ? UIColor.redLine : UIColor.pillText.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(warning ? Icons.warning_amber_rounded : Icons.lightbulb_outline_rounded,
+              color: warning ? UIColor.redText : UIColor.success, size: 24),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _rich(text,
+                size: 16, color: warning ? UIColor.redText : UIColor.success, strong: warning ? UIColor.redDark : UIColor.success),
+          ),
+        ]),
+      );
+}
+
+/// The screen part, as large as fits, in a frame that hugs it, with the numbered marks.
+class _ShotView extends StatelessWidget {
+  final _Shot shot;
+
+  const _ShotView(this.shot);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final crop = shot.crop;
+        final k = math.min(c.maxWidth / crop.width, c.maxHeight / crop.height);
+        final size = Size(crop.width * k, crop.height * k);
+        return Align(
+          alignment: Alignment.topCenter,
+          child: Container(
+            width: size.width,
+            height: size.height,
+            decoration: BoxDecoration(
+              color: UIColor.white,
+              border: Border.all(color: UIColor.line, width: 1.5),
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: const [BoxShadow(color: UIColor.shadow, blurRadius: 18, offset: Offset(0, 6))],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: CustomPaint(size: size, painter: _ShotPainter(shot)),
+          ),
+        );
+      });
+}
+
+class _ShotPainter extends CustomPainter {
+  final _Shot shot;
+
+  _ShotPainter(this.shot);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final crop = shot.crop;
+    final k = size.width / crop.width;
+    final src = Rect.fromLTRB(crop.left * _shotRatio, crop.top * _shotRatio, crop.right * _shotRatio, crop.bottom * _shotRatio);
+    canvas.drawImageRect(shot.image, src, Offset.zero & size, Paint()..filterQuality = FilterQuality.high);
+    Rect place(Rect r) => Rect.fromLTRB((r.left - crop.left) * k, (r.top - crop.top) * k, (r.right - crop.left) * k, (r.bottom - crop.top) * k);
+    for (final (_, r) in shot.marks) {
+      final box = RRect.fromRectAndRadius(place(r), const Radius.circular(8));
+      canvas.drawRRect(box, Paint()..color = UIColor.red.withValues(alpha: 0.07));
+      canvas.drawRRect(
+        box,
+        Paint()
+          ..color = UIColor.red
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+    }
+    const radius = 15.0;
+    final placed = <Offset>[];
+    for (final (n, r) in shot.marks) {
+      final box = place(r);
+      // the number sits on the box's top-left corner (top centre for a small button), kept inside
+      // the picture and clear of the numbers already placed
+      final side = shot.badgeAt[n];
+      var centre = switch (side) {
+        AxisDirection.down => Offset(box.center.dx, box.bottom + 4),
+        AxisDirection.left => Offset(box.left - radius - 6, box.center.dy),
+        AxisDirection.right => Offset(box.right + radius + 6, box.center.dy),
+        _ => Offset(box.width < 260 ? box.center.dx : box.left - 4, box.top - 4),
+      };
+      centre = Offset(
+        centre.dx.clamp(radius + 2, size.width - radius - 2),
+        centre.dy.clamp(radius + 2, size.height - radius - 2),
+      );
+      for (var i = 0; i < 8 && placed.any((p) => (p - centre).distance < 2 * radius + 6); i++) {
+        centre = centre.translate(2 * radius + 8, 0);
+      }
+      placed.add(centre);
+      canvas.drawCircle(centre.translate(0, 2), radius + 1, Paint()..color = UIColor.shadow);
+      canvas.drawCircle(centre, radius + 2, Paint()..color = UIColor.white);
+      canvas.drawCircle(centre, radius, Paint()..color = UIColor.red);
+      final text = TextPainter(
+        text: TextSpan(text: '$n', style: _t(16, weight: FontWeight.w800, color: UIColor.white, height: 1)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      text.paint(canvas, centre - Offset(text.width / 2, text.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ShotPainter old) => old.shot != shot;
+}
+
