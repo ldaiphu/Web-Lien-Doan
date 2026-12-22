@@ -347,6 +347,9 @@ abstract class LienDoanRepository {
   Future<List<AppNotification>> notifications();
   Future<void> markNotificationsRead(List<int> ids);
 
+  /// Removes notifications from this user's bell only (others still see them).
+  Future<void> hideNotifications(List<int> ids);
+
   // achievements
   Future<List<Achievement>> achievements();
   Future<void> saveAchievement(Achievement achievement);
@@ -1483,7 +1486,15 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<List<AppNotification>> notifications() => _guard(() async {
         final user = _db.auth.currentUser;
         if (user == null) return const <AppNotification>[];
-        final rows = await _db.from('notifications').select().order('created_at', ascending: false).limit(40);
+        // Read a wider window, then drop the ones this user cleared from the bell.
+        final recent = await _db.from('notifications').select().order('created_at', ascending: false).limit(200);
+        if (recent.isEmpty) return const <AppNotification>[];
+        final hides = await _db
+            .from('notification_hides')
+            .select('notification_id')
+            .inFilter('notification_id', [for (final r in recent) r['id']]);
+        final hidden = {for (final r in hides) (r['notification_id'] as num).toInt()};
+        final rows = recent.where((r) => !hidden.contains((r['id'] as num).toInt())).take(40).toList();
         if (rows.isEmpty) return const <AppNotification>[];
         final reads = await _db
             .from('notification_reads')
@@ -1500,6 +1511,14 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         if (ids.isEmpty) return;
         await _db
             .from('notification_reads')
+            .upsert([for (final id in ids) {'notification_id': id}], onConflict: 'notification_id,user_id', ignoreDuplicates: true);
+      });
+
+  @override
+  Future<void> hideNotifications(List<int> ids) => _guard(() async {
+        if (ids.isEmpty) return;
+        await _db
+            .from('notification_hides')
             .upsert([for (final id in ids) {'notification_id': id}], onConflict: 'notification_id,user_id', ignoreDuplicates: true);
       });
 

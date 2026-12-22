@@ -1296,10 +1296,14 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<List<AppNotification>> notifications() async => [
         for (final n in notificationList)
-          AppNotification(id: n.id, createdAt: n.createdAt, title: n.title, body: n.body, page: n.page, read: readIds.contains(n.id)),
+          if (!hiddenIds.contains(n.id))
+            AppNotification(id: n.id, createdAt: n.createdAt, title: n.title, body: n.body, page: n.page, read: readIds.contains(n.id)),
       ];
   @override
   Future<void> markNotificationsRead(List<int> ids) async => readIds.addAll(ids);
+  final hiddenIds = <int>{};
+  @override
+  Future<void> hideNotifications(List<int> ids) async => hiddenIds.addAll(ids);
   @override
   Future<List<BeltExamEntry>> beltExamEntries() async => entryList
       .where((e) => _staff || e.clubId == _club || examList.any((x) => x.id == e.examId && x.clubId != null && x.clubId == _club))

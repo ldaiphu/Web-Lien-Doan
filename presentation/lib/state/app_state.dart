@@ -1044,6 +1044,22 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Removes notifications from this account's bell; others still see them.
+  Future<void> hideNotifications(Iterable<int> ids) async {
+    final drop = ids.toSet();
+    if (drop.isEmpty) return;
+    final before = notifications;
+    notifications = [for (final n in notifications) if (!drop.contains(n.id)) n];
+    notifyListeners();
+    try {
+      await repo.hideNotifications(drop.toList());
+    } catch (_) {
+      notifications = before;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   /// Opens the page a notification points to.
   void openNotification(AppNotification n) {
     final target = AppPage.values.where((p) => p.name == n.page).firstOrNull;
