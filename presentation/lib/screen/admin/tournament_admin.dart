@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
+import 'package:presentation/screen/admin/category_import_dialog.dart';
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
 import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart' show showTournamentExportsDialog;
@@ -472,6 +473,32 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     _category.clear();
   }
 
+  /// "Lấy nội dung từ điều lệ": adds the categories ticked in the dialog, with their settings.
+  Future<void> _importCategories() async {
+    final picked = await showCategoryImportDialog(
+      context,
+      categories: _categories,
+      ages: _ages,
+      kinds: _kinds,
+      genders: _genders,
+      regulation: _regulation,
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    var added = 0;
+    _change(() {
+      _error = null;
+      for (final c in picked) {
+        if (_categories.contains(c.name)) continue;
+        _categories = [..._categories, c.name];
+        if (c.age != null) _ages[c.name] = c.age!;
+        if (c.kind.isTeam) _kinds[c.name] = c.kind;
+        if (c.gender != null) _genders[c.name] = c.gender!;
+        added++;
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm $added nội dung từ điều lệ.')));
+  }
+
   Future<void> _editCategory(String c) async {
     final result = await showDialog<(String, AgeGroup?, CategoryKind, String?)>(
       context: context,
@@ -844,6 +871,16 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
               add,
             ]);
           }),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppOutlineButton(
+            key: const ValueKey('category-import-open'),
+            icon: Icons.auto_fix_high_rounded,
+            label: 'Lấy nội dung từ điều lệ',
+            onPressed: _importCategories,
+          ),
         ),
         const SizedBox(height: 10),
         if (_categories.isEmpty)

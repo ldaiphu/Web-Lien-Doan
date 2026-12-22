@@ -3,6 +3,7 @@ library;
 export 'src/athlete_loans.dart';
 export 'src/belts.dart';
 export 'src/card_export.dart';
+export 'src/category_import.dart';
 export 'src/category_order.dart';
 export 'src/vi_text.dart';
 export 'src/certificate_print.dart';
