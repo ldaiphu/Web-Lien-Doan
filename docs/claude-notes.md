@@ -890,6 +890,12 @@ Last updated 2026-12-22. These notes travel with the repo, so they hold what the
        14. The Trưởng CLB profile in steps, with "Lưu tạm". Done.
        15. Small 11 px grey text: raise it to 12–13 px with more contrast. Done.
   2. One full guide video for the federation's users, made with the apps on the Windows machine (`presentation/tool/guide_video/`). Tell the user which apps to download if they would make the video better ("cần ứng dụng nào để tối ưu video thì báo để tôi tải về"), for example a Vietnamese voice for narration.
+     - Started 2026-12-22. The user chose a series of short lessons for Trưởng CLB, a Windows Vietnamese voice, and both layouts ("cả 2 kiểu": every lesson for desktops and for phones).
+     - The lessons are the picture guides' flows: `Guide(layout:)` with `--dart-define=GUIDE_VIDEO=phone|desktop` makes `club_head_guide_test.dart` and `tournament_guide_test.dart` write lessons (`g.lesson(n, …)`, `g.saveVideo`) instead of guide pages. 1 account and profile, 2 club and HLV / trợ giảng accounts, 3 members, 4 athletes, 5 officials, fees and cards, 6 profiles, "Đăng ký theo bảng" and results, 7 belt exams, 8 the account of a unit outside the federation (for the "Giải đấu" page's `tournament_guest` videos).
+       - Desktop frames: the site at 1280 × 720 taken at 1.2×, on a dark page with the step number on the left and the text below. Phone frames: the picture guide's page. `g.nav` / `g.signInButton` / `g.openDrawer` follow the layout.
+       - The voice reads `guideSpeech(title. text)`, or the shot's `say:`.
+     - `tool/guide_video/make_videos.ps1 -Out <folder>` renders both guides in both layouts, then `build_lesson.ps1` speaks each line with WinRT `SpeechSynthesizer` (offline), puts it on its slide in PowerPoint (`AddMediaObject2` off the slide + effect 83) and exports MP4 + .pptx. Tried end to end with the English voice (`-AnyVoice`): lesson 3, 2:19, 1080p, stereo.
+     - **Waiting for the user to install the Vietnamese voice** ("Microsoft An": Settings > Time & language > Speech > Add voices). Then build all 16 videos, let the user watch them, and only then upload to "Video hướng dẫn".
 
 ## Open items (user side)
 - The electronic certificates need the two blank form pictures on live (none was uploaded on 2026-12-15): the kế toán (or a master) uploads each once with "Tải ảnh phôi" → "Lưu cho liên đoàn" (History, 2026-12-15).

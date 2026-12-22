@@ -5,6 +5,9 @@
 //   cd presentation
 //   flutter test tool/club_head_guide/club_head_guide_test.dart --dart-define=HEAD_GUIDE_OUT=<absolute folder>
 //
+// With --dart-define=GUIDE_VIDEO=phone (or desktop) it writes the guide videos' lessons 1, 2, 3
+// and 7 instead (see tool/guide_video/make_videos.ps1).
+//
 // Without HEAD_GUIDE_OUT the test is skipped. All data is made up: the club, the people, the
 // phone (a retired prefix) and the papers, which are drawings stamped "BẢN MẪU". No real person,
 // club or account appears. The federation's side (verifying, confirming, grading) is done
@@ -71,7 +74,7 @@ void main() {
 
   testWidgets('Hướng dẫn Trưởng CLB', (tester) async {
     final repo = _DemoRepository();
-    final g = Guide(tester, repo, _book, files: repo.files, login: _login);
+    final g = Guide(tester, repo, _book, files: repo.files, login: _login, layout: guideVideoLayout());
     debugDisableShadows = false;
     try {
       await useLiveLook(tester, repo, repo.files);
@@ -80,7 +83,7 @@ void main() {
       await _partProfile(g);
       await _partMembers(g);
       await _partExam(g);
-      await g.save(_out);
+      g.video ? await g.saveVideo(_out) : await g.save(_out);
     } finally {
       debugNetworkImageHttpClientProvider = null;
       debugDisableShadows = true;
@@ -93,6 +96,12 @@ void main() {
 
 Future<void> _partAccount(Guide<_DemoRepository> g) async {
   g.part(0);
+  g.lesson(
+    1,
+    'Tạo tài khoản và hồ sơ Trưởng CLB',
+    'Đăng ký tài khoản Trưởng CLB bằng họ tên và số điện thoại đã báo cho liên đoàn, điền **hồ sơ** và gửi **giấy tờ** '
+        'để liên đoàn xác thực.',
+  );
   await g.shot(
     'Báo họ tên và số điện thoại cho liên đoàn',
     'Liên đoàn lập sẵn **danh sách Trưởng CLB**. Trước khi đăng ký, hãy báo **họ tên và số điện thoại** của bạn cho liên đoàn. '
@@ -151,11 +160,14 @@ Future<void> _partAccount(Guide<_DemoRepository> g) async {
 Future<void> _signInAgain(Guide<_DemoRepository> g) async {
   await g.state.signOut();
   await g.settle();
-  final login = find.byTooltip('Đăng nhập');
+  final login = g.signInButton;
   await g.shot(
     'Lần sau: đăng nhập',
-    'Lần sau vào trang, bấm **biểu tượng đăng nhập** ở góc trên bên phải (trên máy tính là nút **“Đăng nhập · Đăng ký”** '
-        'ở cuối thanh bên trái).',
+    g.phone
+        ? 'Lần sau vào trang, bấm **biểu tượng đăng nhập** ở góc trên bên phải (trên máy tính là nút **“Đăng nhập · Đăng ký”** '
+            'ở cuối thanh bên trái).'
+        : 'Lần sau vào trang, bấm nút **“Đăng nhập · Đăng ký”** ở cuối thanh bên trái (trên điện thoại là **biểu tượng đăng nhập** '
+            'ở góc trên bên phải).',
     boxes: [g.rect(login)],
   );
   await g.tap(login);
@@ -263,6 +275,12 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
 
   // The federation verifies the profile.
   await g.asStaff(() async => g.repo.reviewProfile(g.repo.headId, approve: true));
+  g.lesson(
+    2,
+    'Câu lạc bộ, tài khoản HLV và trợ giảng',
+    'Hồ sơ được xác thực thì **thêm câu lạc bộ** để liên đoàn xác nhận, rồi tạo tài khoản cho **HLV** và **trợ giảng** '
+        'của câu lạc bộ. Cuối bài: cách đăng nhập lần sau.',
+  );
   final name = find.descendant(of: _addClub, matching: find.byType(EditableText));
   expect(name, findsOneWidget, reason: 'no form for the first club');
   await g.tester.enterText(name.first, _club);
@@ -294,16 +312,16 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   await g.shot(
     'Câu lạc bộ đã được xác thực',
     'Câu lạc bộ được xác thực thì tài khoản mở đủ các trang: **Hồ sơ thành viên**, **Giải đấu**, **Thi thăng đai**, **Văn bản**… '
-        'Trên điện thoại, bấm **nút ba gạch** ở góc trên bên trái để mở danh sách trang.',
-    boxes: [g.rect(find.descendant(of: find.byType(Drawer), matching: find.text('Hồ sơ thành viên')), pad: 10)],
+        '${g.phone ? 'Trên điện thoại, bấm **nút ba gạch** ở góc trên bên trái để mở danh sách trang.' : 'Các trang nằm ở **thanh bên trái**.'}',
+    boxes: [g.rect(find.descendant(of: g.nav, matching: find.text('Hồ sơ thành viên')), pad: 10)],
   );
-  final mine = find.descendant(of: find.byType(Drawer), matching: find.text('Câu lạc bộ của tôi'));
+  final mine = find.descendant(of: g.nav, matching: find.text('Câu lạc bộ của tôi'));
   await g.tap(mine);
   final coachButton = guideButton(find.text('Tạo tài khoản HLV'));
   await g.reveal(coachButton);
   await g.shot(
     'Tạo tài khoản HLV và trợ giảng',
-    'Mở **“Câu lạc bộ của tôi”** (trong danh sách trang). Mỗi câu lạc bộ có **một tài khoản HLV** và **một tài khoản trợ giảng**: '
+    'Mở **“Câu lạc bộ của tôi”** (${g.phone ? 'trong danh sách trang' : 'cuối thanh bên trái'}). Mỗi câu lạc bộ có **một tài khoản HLV** và **một tài khoản trợ giảng**: '
         'bấm **“Tạo tài khoản HLV”** hoặc **“Tạo tài khoản Trợ giảng”**.',
     boxes: [g.union([coachButton, guideButton(find.text('Tạo tài khoản Trợ giảng'))])],
   );
@@ -329,6 +347,12 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
 
 Future<void> _partMembers(Guide<_DemoRepository> g) async {
   g.part(1);
+  g.lesson(
+    3,
+    'Nhập hồ sơ thành viên',
+    'Mỗi võ sinh, HLV có một **hồ sơ**: họ tên, năm sinh, cấp đai, **ảnh chân dung** và giấy chứng nhận. '
+        'Hồ sơ dùng để đăng ký giải và thi thăng đai.',
+  );
   g.state.go(AppPage.athletes);
   await g.settle();
   final add = guideButton(find.text('Thêm hồ sơ'));
@@ -401,6 +425,12 @@ Future<void> _partMembers(Guide<_DemoRepository> g) async {
 
 Future<void> _partExam(Guide<_DemoRepository> g) async {
   g.part(2);
+  g.lesson(
+    7,
+    'Thi thăng đai',
+    'Câu lạc bộ **mở kỳ thi**, lập **danh sách dự thi** và gửi **tờ trình**; liên đoàn xác nhận, chấm kết quả '
+        'và cấp **giấy chứng nhận** vào hồ sơ.',
+  );
   g.state.go(AppPage.exams);
   await g.settle();
   final open = guideButton(find.text('Mở kỳ thi thăng đai'));

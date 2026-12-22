@@ -6,6 +6,9 @@
 //   cd presentation
 //   flutter test tool/tournament_guide/tournament_guide_test.dart --dart-define=TOURNAMENT_GUIDE_OUT=<absolute folder>
 //
+// With --dart-define=GUIDE_VIDEO=phone (or desktop) it writes the guide videos' lessons 4, 5, 6
+// and 8 instead (see tool/guide_video/make_videos.ps1).
+//
 // Without TOURNAMENT_GUIDE_OUT the test is skipped. All data is made up: the tournament, the
 // units, the people, the phones (a retired prefix) and the signed list, a drawing stamped
 // "BẢN MẪU". No real person, club or account appears. The organisers' side (confirming the fee,
@@ -73,7 +76,7 @@ void main() {
 
   testWidgets('Hướng dẫn đăng ký giải đấu', (tester) async {
     final repo = _DemoRepository();
-    final g = Guide(tester, repo, _book, files: repo.files, login: _unitLogin);
+    final g = Guide(tester, repo, _book, files: repo.files, login: _unitLogin, layout: guideVideoLayout());
     debugDisableShadows = false;
     try {
       await useLiveLook(tester, repo, repo.files);
@@ -82,7 +85,7 @@ void main() {
       await _partAthletes(g);
       await _partOfficials(g);
       await _partClubAndResults(g);
-      await g.save(_out);
+      g.video ? await g.saveVideo(_out) : await g.save(_out);
     } finally {
       debugNetworkImageHttpClientProvider = null;
       debugDisableShadows = true;
@@ -95,6 +98,12 @@ void main() {
 
 Future<void> _partAccount(Guide<_DemoRepository> g) async {
   g.part(0);
+  g.lesson(
+    8,
+    'Tài khoản giải đấu cho đơn vị ngoài liên đoàn',
+    'Đơn vị **ngoài liên đoàn** tự tạo **tài khoản giải đấu** để đăng ký một giải. '
+        'Câu lạc bộ của liên đoàn không cần: dùng tài khoản Trưởng CLB hoặc HLV đã có.',
+  );
   g.state.go(AppPage.tournaments);
   await g.settle();
   final card = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'TournamentCard');
@@ -106,11 +115,14 @@ Future<void> _partAccount(Guide<_DemoRepository> g) async {
     boxes: [g.rect(card)],
   );
 
-  final signIn = find.byTooltip('Đăng nhập');
+  final signIn = g.signInButton;
   await g.shot(
     'Đăng nhập hoặc đăng ký',
-    'Muốn đăng ký thi đấu thì cần tài khoản. Bấm **biểu tượng đăng nhập** ở góc trên bên phải '
-        '(trên máy tính là nút **“Đăng nhập · Đăng ký”** ở cuối thanh bên trái).',
+    g.phone
+        ? 'Muốn đăng ký thi đấu thì cần tài khoản. Bấm **biểu tượng đăng nhập** ở góc trên bên phải '
+            '(trên máy tính là nút **“Đăng nhập · Đăng ký”** ở cuối thanh bên trái).'
+        : 'Muốn đăng ký thi đấu thì cần tài khoản. Bấm nút **“Đăng nhập · Đăng ký”** ở cuối thanh bên trái '
+            '(trên điện thoại là **biểu tượng đăng nhập** ở góc trên bên phải).',
     boxes: [g.rect(signIn)],
   );
   await g.tap(signIn);
@@ -165,6 +177,12 @@ Future<void> _partAccount(Guide<_DemoRepository> g) async {
 
 Future<void> _partAthletes(Guide<_DemoRepository> g) async {
   g.part(1);
+  g.lesson(
+    4,
+    'Đăng ký vận động viên dự giải',
+    'Đăng ký **vận động viên**: họ tên, năm sinh, ảnh chân dung, chọn **nhiều nội dung** một lần, và **lập đội** cho nội dung '
+        'đồng đội. Câu lạc bộ của liên đoàn và đơn vị ngoài liên đoàn làm như nhau.',
+  );
   final unitName = find.byKey(const ValueKey('unit-name'));
   await g.reveal(guideField('Giải đấu *'), alignment: 0.05);
   await g.shot(
@@ -181,7 +199,7 @@ Future<void> _partAthletes(Guide<_DemoRepository> g) async {
   await g.shot(
     'Họ tên, năm sinh, giới tính',
     'Nhập **họ và tên**, **năm sinh** và **giới tính** của vận động viên. Đơn vị ngoài liên đoàn nhập tay; '
-        'câu lạc bộ của liên đoàn chọn từ **hồ sơ có sẵn** (Phần 4).',
+        'câu lạc bộ của liên đoàn chọn từ **hồ sơ có sẵn** (${g.video ? 'Bài 6' : 'Phần 4'}).',
     boxes: [g.union([guideField('Họ và tên *'), guideField('Giới tính *')])],
   );
 
@@ -249,6 +267,11 @@ Future<void> _partAthletes(Guide<_DemoRepository> g) async {
 
 Future<void> _partOfficials(Guide<_DemoRepository> g) async {
   g.part(2);
+  g.lesson(
+    5,
+    'Cán bộ đơn vị, lệ phí và thẻ thi đấu',
+    'Đăng ký **trưởng đoàn, HLV**; xem **lệ phí**; gửi **danh sách có chữ ký**; khi lệ phí được xác nhận, tải **thẻ A6** có mã QR.',
+  );
   final official = find.text('Cán bộ đơn vị').first;
   await g.reveal(official, alignment: 0.2);
   await g.tap(official);
@@ -327,6 +350,12 @@ Future<void> _partOfficials(Guide<_DemoRepository> g) async {
 
 Future<void> _partClubAndResults(Guide<_DemoRepository> g) async {
   g.part(3);
+  g.lesson(
+    6,
+    'Đăng ký từ hồ sơ, theo bảng, và xem kết quả',
+    'Câu lạc bộ của liên đoàn đăng ký từ **hồ sơ thành viên**, nhiều người một lúc bằng **“Đăng ký theo bảng”**; '
+        'sau giải xem **kết quả** và **tổng sắp huy chương**.',
+  );
   await g.state.signOut();
   await g.signInAs(_headLogin);
   g.state.go(AppPage.tournaments);
