@@ -16,16 +16,18 @@ import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Add / edit an athlete profile.
-Future<void> showAthleteForm(BuildContext context, {Athlete? athlete}) => showDialog(
+/// [clubId]: the unit a new profile belongs to (default: the club the page acts on).
+Future<void> showAthleteForm(BuildContext context, {Athlete? athlete, String? clubId}) => showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AthleteFormDialog(athlete: athlete),
+      builder: (_) => AthleteFormDialog(athlete: athlete, clubId: clubId),
     );
 
 class AthleteFormDialog extends StatefulWidget {
   final Athlete? athlete;
+  final String? clubId;
 
-  const AthleteFormDialog({super.key, this.athlete});
+  const AthleteFormDialog({super.key, this.athlete, this.clubId});
 
   @override
   State<AthleteFormDialog> createState() => _AthleteFormDialogState();
@@ -94,7 +96,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   void initState() {
     super.initState();
     final state = AppScope.read(context);
-    _clubId = widget.athlete?.clubId ?? state.activeClubId;
+    _clubId = widget.athlete?.clubId ?? widget.clubId ?? state.activeClubId;
   }
 
   @override
@@ -109,6 +111,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
     if (!_form.currentState!.validate()) return;
     final state = AppScope.read(context);
     final clubId = state.isStaff ? _clubId : state.session.club?.clubId;
+    final compact = state.isGuestClub(clubId);
     if (clubId == null) {
       setState(() => _error = 'Vui lòng chọn câu lạc bộ.');
       return;
@@ -172,7 +175,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
         removeClubDecision: _removeDecision,
         federationCert: _fedPhoto,
         removeFederationCert: _removeFedPhoto,
-        addFiles: _position.isOfficial ? _newFiles : const [],
+        addFiles: _position.isOfficial && !compact ? _newFiles : const [],
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -414,9 +417,16 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final editing = widget.athlete != null;
+    // a unit outside the federation: what registering needs, kept only for its tournament
+    final compact = state.isGuestClub(state.isStaff ? _clubId : state.session.club?.clubId);
+    final positions = compact
+        ? const [MemberPosition.student, MemberPosition.coach, MemberPosition.assistant, MemberPosition.other]
+        : MemberPosition.values;
     return AppDialog(
       title: editing ? 'Chỉnh sửa hồ sơ' : 'Thêm hồ sơ',
-      subtitle: 'Các trường có dấu * là bắt buộc.',
+      subtitle: compact
+          ? 'Các trường có dấu * là bắt buộc. Hồ sơ được xóa 7 ngày sau khi giải kết thúc.'
+          : 'Các trường có dấu * là bắt buộc.',
       body: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -451,12 +461,18 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           FormRow(children: [
             AppDropdown<MemberPosition>(
               label: 'Chức vụ *',
-              value: _position,
-              items: [for (final p in MemberPosition.values) (p, p.label)],
+              value: positions.contains(_position) ? _position : null,
+              hint: 'Chọn chức vụ',
+              items: [for (final p in positions) (p, p.label)],
               onChanged: (v) => setState(() => _position = v ?? MemberPosition.student),
             ),
             if (_position == MemberPosition.other)
-              AppTextField(label: 'Ghi rõ chức vụ *', controller: _positionOther, maxLength: 80, hint: 'VD: Kế toán CLB')
+              AppTextField(
+                label: 'Ghi rõ chức vụ *',
+                controller: _positionOther,
+                maxLength: 80,
+                hint: compact ? 'VD: Trưởng đoàn, Săn sóc viên' : 'VD: Kế toán CLB',
+              )
             else
               const SizedBox(),
           ]),
@@ -482,14 +498,14 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
               note: 'Bắt buộc khi thêm Trưởng CLB: chụp rõ toàn bộ quyết định của Liên đoàn Karate tỉnh Lâm Đồng.',
             ),
           ],
-          if (_position.isOfficial) ...[
+          if (_position.isOfficial && !compact) ...[
             const SizedBox(height: 16),
             _officialSection(state),
           ],
           const SizedBox(height: 16),
           FormRow(children: [
             AppTextField(label: 'Số điện thoại', controller: _phone, keyboardType: TextInputType.phone, maxLength: 30),
-            if (state.isStaff)
+            if (state.isStaff && !compact)
               AppDropdown<String>(
                 label: 'Câu lạc bộ *',
                 value: _clubId,
@@ -502,7 +518,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
                 label: 'Câu lạc bộ *',
                 child: InputDecorator(
                   decoration: appInputDecoration(),
-                  child: Text(state.session.club?.clubName ?? '—', style: AppTextStyle.input),
+                  child: Text(state.isStaff ? state.clubName(_clubId) : state.session.club?.clubName ?? '—', style: AppTextStyle.input),
                 ),
               ),
           ]),
@@ -523,18 +539,23 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
               onChanged: (v) => setState(() => _belt = v),
             ),
           ]),
-          const SizedBox(height: 18),
-          Text('Giấy chứng nhận cấp đai (tối đa 3 giấy cao nhất · khung A4 ngang hoặc dọc)', style: AppTextStyle.label),
-          const SizedBox(height: 4),
-          Text('Ghi số chứng nhận và ngày cấp ngay dưới từng giấy.', style: AppTextStyle.small),
-          const SizedBox(height: 8),
-          Wrap(spacing: 16, runSpacing: 16, children: [
-            for (var i = 0; i < _certificates.length + 1 && i < 3; i++) _certificateSlot(i),
-          ]),
-          const SizedBox(height: 6),
-          Text('Ảnh được lưu trên máy chủ, chỉ câu lạc bộ của bạn và liên đoàn xem được.', style: AppTextStyle.small),
-          const SizedBox(height: 18),
-          _federationCertSection(),
+          if (compact) ...[
+            const SizedBox(height: 12),
+            Text('Ảnh được lưu trên máy chủ, chỉ đơn vị của bạn và ban tổ chức giải xem được.', style: AppTextStyle.small),
+          ] else ...[
+            const SizedBox(height: 18),
+            Text('Giấy chứng nhận cấp đai (tối đa 3 giấy cao nhất · khung A4 ngang hoặc dọc)', style: AppTextStyle.label),
+            const SizedBox(height: 4),
+            Text('Ghi số chứng nhận và ngày cấp ngay dưới từng giấy.', style: AppTextStyle.small),
+            const SizedBox(height: 8),
+            Wrap(spacing: 16, runSpacing: 16, children: [
+              for (var i = 0; i < _certificates.length + 1 && i < 3; i++) _certificateSlot(i),
+            ]),
+            const SizedBox(height: 6),
+            Text('Ảnh được lưu trên máy chủ, chỉ câu lạc bộ của bạn và liên đoàn xem được.', style: AppTextStyle.small),
+            const SizedBox(height: 18),
+            _federationCertSection(),
+          ],
           if (_error != null) ...[const SizedBox(height: 16), AppNotice(_error!, error: true)],
         ]),
       ),
@@ -572,6 +593,7 @@ class _AthleteDetailDialog extends StatelessWidget {
     final a = state.athleteById(athlete.id) ?? athlete;
     final phone = isPhone(context);
     final certified = a.isCertified;
+    final guestUnit = state.isGuestClub(a.clubId);
 
     Widget info(IconData icon, String label, String value) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           AppIconBadge(icon, size: 32),
@@ -650,54 +672,12 @@ class _AthleteDetailDialog extends StatelessWidget {
           info(Icons.sports_martial_arts_rounded, 'Cấp đai', a.beltRank ?? 'Chưa cập nhật'),
         ]),
         const SizedBox(height: 20),
-        _BeltCertificates(athlete: a),
-        const SizedBox(height: 12),
-        Container(
-          key: const ValueKey('federation-cert-view'),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: UIColor.surfaceSoft,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: UIColor.line),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            // number and date of issue on the title line, next to their paper
-            Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text('Giấy chứng nhận Liên đoàn', style: AppTextStyle.h3),
-              if (a.hasFederationCert)
-                Text(
-                  'Số ${a.federationCertNo ?? '—'} · Ngày cấp ${formatDate(a.federationCertDate)}',
-                  key: const ValueKey('federation-cert-line'),
-                  style: AppTextStyle.bodyStrong.copyWith(color: UIColor.redText),
-                ),
-            ]),
-            if (!a.hasFederationCert) ...[
-              const SizedBox(height: 6),
-              Text('Chưa có giấy chứng nhận Liên đoàn.', style: AppTextStyle.muted),
-            ] else ...[
-              if (a.federationCertPath != null) ...[
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: InkWell(
-                    onTap: () => showImageViewer(context, a.federationCertPath!, 'Giấy chứng nhận Liên đoàn'),
-                    child: StorageImage(
-                      path: a.federationCertPath,
-                      width: 170,
-                      height: 120,
-                      fit: BoxFit.contain,
-                      placeholder: 'Giấy chứng nhận',
-                      radius: 6,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ]),
-        ),
-        if (a.position == MemberPosition.clubHead) ...[
+        // a guest unit's profile has no papers or medals of the federation
+        if (!guestUnit) ...[
+          _BeltCertificates(athlete: a),
           const SizedBox(height: 12),
           Container(
+            key: const ValueKey('federation-cert-view'),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: UIColor.surfaceSoft,
@@ -705,31 +685,76 @@ class _AthleteDetailDialog extends StatelessWidget {
               border: Border.all(color: UIColor.line),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Quyết định thành lập câu lạc bộ', style: AppTextStyle.h3),
-              const SizedBox(height: 6),
-              if (a.clubDecisionPath == null)
-                Text('Chưa tải ảnh quyết định thành lập CLB của liên đoàn (khổ A4 dọc).', style: AppTextStyle.muted.copyWith(color: UIColor.redText))
-              else
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: InkWell(
-                    onTap: () => showImageViewer(context, a.clubDecisionPath!, 'Quyết định thành lập CLB'),
-                    child: StorageImage(path: a.clubDecisionPath, width: 120, height: 170, fit: BoxFit.contain, placeholder: 'A4 dọc', radius: 6),
+              // number and date of issue on the title line, next to their paper
+              Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text('Giấy chứng nhận Liên đoàn', style: AppTextStyle.h3),
+                if (a.hasFederationCert)
+                  Text(
+                    'Số ${a.federationCertNo ?? '—'} · Ngày cấp ${formatDate(a.federationCertDate)}',
+                    key: const ValueKey('federation-cert-line'),
+                    style: AppTextStyle.bodyStrong.copyWith(color: UIColor.redText),
                   ),
-                ),
+              ]),
+              if (!a.hasFederationCert) ...[
+                const SizedBox(height: 6),
+                Text('Chưa có giấy chứng nhận Liên đoàn.', style: AppTextStyle.muted),
+              ] else ...[
+                if (a.federationCertPath != null) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: () => showImageViewer(context, a.federationCertPath!, 'Giấy chứng nhận Liên đoàn'),
+                      child: StorageImage(
+                        path: a.federationCertPath,
+                        width: 170,
+                        height: 120,
+                        fit: BoxFit.contain,
+                        placeholder: 'Giấy chứng nhận',
+                        radius: 6,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ]),
           ),
+          if (a.position == MemberPosition.clubHead) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: UIColor.surfaceSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: UIColor.line),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('Quyết định thành lập câu lạc bộ', style: AppTextStyle.h3),
+                const SizedBox(height: 6),
+                if (a.clubDecisionPath == null)
+                  Text('Chưa tải ảnh quyết định thành lập CLB của liên đoàn (khổ A4 dọc).', style: AppTextStyle.muted.copyWith(color: UIColor.redText))
+                else
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: () => showImageViewer(context, a.clubDecisionPath!, 'Quyết định thành lập CLB'),
+                      child: StorageImage(path: a.clubDecisionPath, width: 120, height: 170, fit: BoxFit.contain, placeholder: 'A4 dọc', radius: 6),
+                    ),
+                  ),
+              ]),
+            ),
+          ],
+          if (a.position.isOfficial) ...[
+            const SizedBox(height: 12),
+            _OfficialInfo(athlete: a),
+          ],
+          const SizedBox(height: 20),
+          _Achievements(athlete: a),
         ],
-        if (a.position.isOfficial) ...[
-          const SizedBox(height: 12),
-          _OfficialInfo(athlete: a),
-        ],
-        const SizedBox(height: 20),
-        _Achievements(athlete: a),
       ]),
       actions: [
         AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
-        if (state.canEdit)
+        if (state.canEditAthletesOf(a.clubId))
           AppButton(
             label: 'Chỉnh sửa',
             icon: Icons.edit_outlined,

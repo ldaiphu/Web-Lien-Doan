@@ -103,7 +103,9 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
       return searchMatches(text, query);
     }).toList();
     final showClub = state.isStaff && state.adminClubId == null;
-    final canEdit = state.canEdit;
+    final canEdit = state.canEditAthletesOf(state.activeClubId);
+    // a unit outside the federation: profiles for its tournament only
+    final guest = state.isGuestUnitAccount;
     // the club's own accounts and staff who read the profiles (brief "điều chỉnh lần 5")
     final canExportOfficials = state.clubFullAccess || state.canViewProfiles;
     final phone = isPhone(context);
@@ -112,7 +114,9 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
       AppPageHeader(
         eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
         title: 'Hồ sơ thành viên',
-        subtitle: 'Trưởng CLB, HLV, trợ giảng và võ sinh: ảnh, chức vụ, cấp đai, giấy chứng nhận và thành tích.',
+        subtitle: guest
+            ? 'Vận động viên và cán bộ của đơn vị: nhập trước để đăng ký thi đấu nhanh hơn.'
+            : 'Trưởng CLB, HLV, trợ giảng và võ sinh: ảnh, chức vụ, cấp đai, giấy chứng nhận và thành tích.',
         trailing: canEdit || canExportOfficials
             ? Wrap(spacing: 10, runSpacing: 10, children: [
                 // masters and VIP clubs; a Trưởng CLB without VIP learns how to get it
@@ -131,6 +135,14 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
               ])
             : null,
       ),
+      if (guest) ...[
+        const SizedBox(height: 16),
+        const AppNotice(
+          key: ValueKey('guest-profiles-note'),
+          'Hồ sơ của đơn vị ngoài liên đoàn chỉ dùng cho giải đấu: chọn hồ sơ có sẵn khi đăng ký vận động viên, cán bộ đơn vị '
+          'hoặc "Đăng ký theo bảng". Tất cả hồ sơ được xóa 7 ngày sau khi giải kết thúc.',
+        ),
+      ],
       const SizedBox(height: 20),
       const ClubBar(),
       const SizedBox(height: 20),
@@ -144,6 +156,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
             textValue: !showClub,
             icon: Icons.apartment_outlined,
           ),
+        if (!guest)
         AppStatCard(
           label: 'Có chứng nhận cấp đai',
           value: '${all.where((a) => a.isCertified).length}',

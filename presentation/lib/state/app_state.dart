@@ -337,6 +337,23 @@ class AppState extends ChangeNotifier {
   /// May add / edit / delete club member data.
   bool get canEdit => clubFullAccess || isMaster;
 
+  /// A unit outside the federation (guest unit, "ngoài LĐ").
+  bool isGuestClub(String? id) => clubById(id)?.guest ?? false;
+
+  /// The tournament account of a guest unit: it also keeps its people in "Hồ sơ thành viên", deleted
+  /// with the unit 7 days after its tournament (SQL purge_finished_tournament_accounts).
+  bool get isGuestUnitAccount => isTournamentOnly && isGuestClub(activeClubId);
+
+  /// May add, edit and delete the profiles of [clubId]: [canEdit], or a guest unit for its own
+  /// tournament account and for whoever manages its tournament (SQL can_edit_guest_athletes).
+  bool canEditAthletesOf(String? clubId) {
+    if (canEdit) return true;
+    final c = clubById(clubId);
+    if (c == null || !c.guest) return false;
+    if (isTournamentOnly) return clubId == activeClubId;
+    return isStaff && c.guestTournamentId != null && canManageTournament(c.guestTournamentId);
+  }
+
   /// May add / edit registrations for [tournamentId].
   bool canEditRegistrationsOf(String? tournamentId) => isClub || canManageTournament(tournamentId);
 
@@ -388,7 +405,7 @@ class AppState extends ChangeNotifier {
         AppPage.home || AppPage.overview || AppPage.contact => !isTournamentOnly,
         AppPage.tournaments => true,
         AppPage.exams => !isTournamentOnly,
-        AppPage.athletes => !hasDataAccess || clubFullAccess || canViewProfiles,
+        AppPage.athletes => !hasDataAccess || clubFullAccess || canViewProfiles || isGuestUnitAccount,
         AppPage.documents => !hasDataAccess || clubFullAccess || canViewDocuments,
         AppPage.admin => !hasDataAccess || hasAdminPage,
       };

@@ -4,6 +4,7 @@ import 'package:presentation/screen/overview/guide_videos_section.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
+import 'package:presentation/screen/tournaments/guest_profiles_dialog.dart';
 import 'package:presentation/screen/tournaments/registration_grid.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/tournament_unit_dialog.dart';
@@ -525,14 +526,25 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       else ...[
         ClubBar(
           // units that sent their list straight to the organisers, entered by them
+          // and the profiles of a unit outside the federation, entered for it before registering
           staffAction: selected != null && state.canManageTournament(selected.id)
-              ? AppOutlineButton(
-                  key: const ValueKey('tournament-unit-add'),
-                  label: 'Thêm đơn vị tham gia giải',
-                  icon: Icons.add_business_outlined,
-                  compact: true,
-                  onPressed: () => showAddTournamentUnitDialog(context, selected),
-                )
+              ? Wrap(spacing: 8, runSpacing: 8, children: [
+                  AppOutlineButton(
+                    key: const ValueKey('tournament-unit-add'),
+                    label: 'Thêm đơn vị tham gia giải',
+                    icon: Icons.add_business_outlined,
+                    compact: true,
+                    onPressed: () => showAddTournamentUnitDialog(context, selected),
+                  ),
+                  if (state.adminClubId case final unit? when state.isGuestClub(unit) && state.canEditAthletesOf(unit))
+                    AppOutlineButton(
+                      key: const ValueKey('guest-profiles-open'),
+                      label: 'Hồ sơ của đơn vị (${state.athletes.where((a) => a.clubId == unit).length})',
+                      icon: Icons.badge_outlined,
+                      compact: true,
+                      onPressed: () => showGuestProfilesDialog(context, unit),
+                    ),
+                ])
               : null,
         ),
         const SizedBox(height: 18),
@@ -856,7 +868,9 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
   Widget _form(AppState state, Tournament? tournament) {
     final clubId = state.activeClubId;
     final members = clubId == null ? <Athlete>[] : state.visibleAthletes;
-    final staffOfClub = members.where((a) => a.position.isStaffOfClub).toList();
+    // a unit outside the federation writes "Trưởng đoàn", "Săn sóc viên" under "Khác"
+    final guestUnit = state.isGuestClub(clubId);
+    final staffOfClub = members.where((a) => a.position.isStaffOfClub || (guestUnit && a.position.isOfficial)).toList();
     // athletes other clubs agreed to lend for this tournament
     final loans = tournament == null ? const <AthleteLoan>[] : state.borrowedAthletes(tournament.id, clubId);
     final lentBy = {for (final l in loans) l.athleteId: l.fromClubName};
