@@ -86,7 +86,7 @@ class HomePage extends StatelessWidget {
                   const _CoachGuide(),
                   const SizedBox(height: 28),
                   Text(
-                    '© ${DateTime.now().year} Liên đoàn Karate tỉnh Lâm Đồng · ${state.federation.slogan.text}',
+                    ['© ${DateTime.now().year} Liên đoàn Karate tỉnh Lâm Đồng', state.federation.slogan.text].where((s) => s.isNotEmpty).join(' · '),
                     textAlign: TextAlign.center,
                     style: dark ? AppTextStyle.small.copyWith(color: UIColor.onDarkMuted) : AppTextStyle.small,
                   ),
@@ -137,8 +137,10 @@ class _Hero extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
             child: LayoutBuilder(builder: (context, c) {
               final split = c.maxWidth >= 980;
-              final beside = split && slogan.position.beside;
               final clip = state.federation.homeClipPath != null;
+              // with neither photos nor a clip the slogan and the buttons take the whole width
+              final hasMedia = clip || state.federation.heroImages.isNotEmpty;
+              final beside = split && hasMedia && slogan.position.beside;
               // beside the photos the slogan takes 4/11 of the width (3/11 when a clip is there too)
               final textFlex = clip ? 3 : 4;
               final textWidth = beside ? (c.maxWidth - 40) * textFlex / 11 : c.maxWidth;
@@ -159,13 +161,15 @@ class _Hero extends StatelessWidget {
                   ),
               ]);
               final text = Column(crossAxisAlignment: cross, mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: Column(crossAxisAlignment: cross, children: [
-                    SloganView(key: const ValueKey('home-slogan'), slogan: slogan, size: size, onDark: dark),
-                  ]),
-                ),
-                SizedBox(height: phone ? 20 : 28),
+                if (slogan.text.isNotEmpty) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: Column(crossAxisAlignment: cross, children: [
+                      SloganView(key: const ValueKey('home-slogan'), slogan: slogan, size: size, onDark: dark),
+                    ]),
+                  ),
+                  SizedBox(height: phone ? 20 : 28),
+                ],
                 buttons,
               ]);
               // masters change the slogan, the photos, the clip and the band colour from below the photos
@@ -186,14 +190,13 @@ class _Hero extends StatelessWidget {
                   )
                 else if (slogan.position == SloganPosition.above) ...[
                   text,
-                  gap,
-                  media,
+                  if (hasMedia) ...[gap, media],
                   ...tools,
                 ] else ...[
                   // below the photos, and on narrow screens whatever the masters chose for wide ones
-                  media,
+                  if (hasMedia) media,
                   ...tools,
-                  gap,
+                  if (hasMedia || state.isMaster) gap,
                   text,
                 ],
                 SizedBox(height: phone ? 22 : 30),

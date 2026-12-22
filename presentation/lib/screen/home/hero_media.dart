@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -6,16 +7,13 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/web_frame.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Built-in home photo, shown until masters upload their own.
-const String kHomeHeroAsset = 'assets/images/home_hero.jpg';
-
 /// Seconds between two home photos when they slide by themselves.
 const Duration kHeroInterval = Duration(seconds: 5);
 
 /// The home photos and, left of them, the masters' short portrait clip. The photo frame takes the
 /// first photo's proportions (capped at [maxHeight]); every photo is shown whole inside it, never
 /// cropped or covered. The clip is as tall as the frame, at 9:16. On narrow widths the clip goes
-/// below the photos.
+/// below the photos. With neither photos nor a clip it shows nothing: there is no built-in photo.
 class HeroMedia extends StatefulWidget {
   final double maxHeight;
 
@@ -67,9 +65,9 @@ class _HeroMediaState extends State<HeroMedia> {
     final state = AppScope.of(context);
     final f = state.federation;
     final photos = f.heroImages;
-    final first = photos.isEmpty ? const AssetImage(kHomeHeroAsset) as ImageProvider : NetworkImage(state.publicImageUrl(photos.first));
-    _measure(first, photos.firstOrNull ?? kHomeHeroAsset);
     final clip = state.homeClipUrl;
+    if (photos.isEmpty && clip == null) return const SizedBox.shrink();
+    if (photos.isNotEmpty) _measure(NetworkImage(state.publicImageUrl(photos.first)), photos.first);
     final phone = isPhone(context);
     final radius = BorderRadius.circular(phone ? 12 : 16);
     return LayoutBuilder(builder: (context, c) {
@@ -92,6 +90,11 @@ class _HeroMediaState extends State<HeroMedia> {
             height: h,
             child: ClipRRect(borderRadius: radius, child: ColoredBox(color: UIColor.boardBlack, child: webClip(clip!))),
           );
+      if (photos.isEmpty) {
+        // only the clip, as tall as the frame allows
+        final h = math.min(widget.maxHeight, width * 16 / 9);
+        return Center(child: clipBox(h * 9 / 16, h));
+      }
       if (clip == null) {
         final h = (width / a).clamp(120.0, widget.maxHeight);
         return Align(alignment: Alignment.centerRight, child: carousel(width, h));
@@ -126,7 +129,7 @@ class _HeroMediaState extends State<HeroMedia> {
 
 /// The home photos one at a time: swipe (or drag with the mouse) sideways, the arrows on wide
 /// screens, or the dots; with [autoplay] the next one comes every [kHeroInterval], pausing while
-/// the pointer is over the photos. No photo: the built-in one.
+/// the pointer is over the photos.
 class HeroCarousel extends StatefulWidget {
   final List<String> photos;
   final bool autoplay;
@@ -188,12 +191,12 @@ class _HeroCarouselState extends State<HeroCarousel> {
   Widget _photo(int i) {
     Widget loading(BuildContext context, Widget child, int? frame, bool sync) =>
         sync || frame != null ? child : const ColoredBox(color: UIColor.homeBlackSoft, child: SizedBox.expand());
-    final fallback = Image.asset(kHomeHeroAsset, fit: BoxFit.contain, frameBuilder: loading);
+    // a photo that cannot load leaves the dark frame empty
     return ColoredBox(
       color: UIColor.homeBlackSoft,
       child: widget.photos.isEmpty
-          ? fallback
-          : Image.network(widget.photos[i], fit: BoxFit.contain, frameBuilder: loading, errorBuilder: (_, _, _) => fallback),
+          ? const SizedBox.expand()
+          : Image.network(widget.photos[i], fit: BoxFit.contain, frameBuilder: loading, errorBuilder: (_, _, _) => const SizedBox.expand()),
     );
   }
 

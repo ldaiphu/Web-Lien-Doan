@@ -344,11 +344,8 @@ enum SloganEffect {
 }
 
 /// The home page slogan, edited by masters: two lines (the second on the red band), font, size,
-/// position next to the photos and an entrance effect.
+/// position next to the photos and an entrance effect. Empty lines show nothing: there is no built-in slogan.
 class HomeSlogan {
-  static const defaultLine1 = 'Tinh thần võ đạo';
-  static const defaultLine2 = 'Kết nối câu lạc bộ';
-
   /// Smallest and largest [size] masters can pick (pixels on a wide screen; phones scale it down).
   static const minSize = 24;
   static const maxSize = 110;
@@ -369,8 +366,8 @@ class HomeSlogan {
   final bool uppercase;
 
   const HomeSlogan({
-    this.line1 = defaultLine1,
-    this.line2 = defaultLine2,
+    this.line1 = '',
+    this.line2 = '',
     this.font = SloganFont.anton,
     this.size,
     this.position = SloganPosition.left,
@@ -384,8 +381,8 @@ class HomeSlogan {
   factory HomeSlogan.fromJson(Map<String, dynamic> j) {
     final size = (j['size'] as num?)?.toInt();
     return HomeSlogan(
-      line1: (j['line1'] as String?)?.trim() ?? defaultLine1,
-      line2: (j['line2'] as String?)?.trim() ?? defaultLine2,
+      line1: (j['line1'] as String?)?.trim() ?? '',
+      line2: (j['line2'] as String?)?.trim() ?? '',
       font: SloganFont.parse(j['font']),
       size: size?.clamp(minSize, maxSize),
       position: SloganPosition.parse(j['position']),
@@ -406,7 +403,7 @@ class HomeSlogan {
         'uppercase': uppercase,
       };
 
-  /// "Tinh thần võ đạo – Kết nối câu lạc bộ" (the footer line).
+  /// "Đoàn kết – Hội nhập" (the footer line); empty without a slogan.
   String get text => [line1.trim(), line2.trim()].where((l) => l.isNotEmpty).join(' – ');
 
   HomeSlogan copyWith({

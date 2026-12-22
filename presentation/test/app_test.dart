@@ -132,8 +132,9 @@ void main() {
   testWidgets('home page: federation name, news, upcoming events and every sidebar link', (tester) async {
     await _pump(tester, FakeRepository());
     expect(find.text('LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG'), findsWidgets);
-    expect(find.text('TINH THẦN VÕ ĐẠO'), findsOneWidget);
-    expect(find.text('KẾT NỐI CÂU LẠC BỘ'), findsOneWidget);
+    // no built-in slogan or photo: neither shows until masters set them
+    expect(find.byKey(const ValueKey('home-slogan')), findsNothing);
+    expect(find.byKey(const ValueKey('home-photos')), findsNothing);
     expect(find.text('Thông báo kỳ thi thăng đai quý I'), findsOneWidget);
     expect(find.text('Tập huấn trọng tài tháng 12'), findsOneWidget);
     // News filter: "Tin tức" heading, no "Thông báo" chip.
@@ -2046,51 +2047,17 @@ void main() {
     expect(rows(find.byType(PodiumScreen)), ['medal-tally-row:c1', 'medal-tally-row:c2']);
   });
 
-  testWidgets('a club\'s tournament code is checked first and makes a tournament-only account', (tester) async {
-    final repo = FakeRepository();
-    repo.clubList[1] = Club(id: 'c2', name: 'Karate Center', tournamentCode: 'GiaiC2-2099', tournamentCodeExpiresAt: DateTime(2099, 6, 30));
-    final state = await _pump(tester, repo);
-    await tester.tap(find.widgetWithText(AppButton, 'Đăng ký tài khoản').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('signup-kind:code')));
-    await tester.pumpAndSettle();
-    expect(find.text('Đăng ký tài khoản giải đấu'), findsOneWidget);
-    final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextFormField));
-    expect(fields, findsOneWidget);
-    // the old club codes no longer make accounts
-    await tester.enterText(fields.at(0), FakeRepository.validCode);
-    await tester.tap(_button('Kiểm tra mã'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Mã câu lạc bộ không còn dùng để tạo tài khoản'), findsOneWidget);
-    await tester.enterText(fields.at(0), 'GiaiC2-2099');
-    await tester.tap(_button('Kiểm tra mã'));
-    await tester.pumpAndSettle();
-    expect(find.text('Đăng ký tài khoản giải đấu'), findsOneWidget);
-    expect(find.text('Mã giải đấu GiaiC2-2099 hợp lệ'), findsOneWidget);
-    expect(find.text('Câu lạc bộ: Karate Center'), findsOneWidget);
-    expect(find.text('Họ và tên người phụ trách *'), findsOneWidget);
-    // nothing to fill in from a tournament code
-    // name, phone, username, contact email, password, repeat
-    expect(tester.widget<TextFormField>(fields.at(0)).controller!.text, isEmpty);
-    await tester.enterText(fields.at(0), 'Võ Phụ Trách');
-    await tester.enterText(fields.at(1), '0912345678');
-    await tester.enterText(fields.at(2), 'center.giai');
-    await tester.enterText(fields.at(4), FakeRepository.password);
-    await tester.enterText(fields.at(5), FakeRepository.password);
-    await tester.tap(_button('Tạo tài khoản'));
-    await tester.pumpAndSettle();
-    expect(state.isCoach, isTrue);
-    expect(state.clubFullAccess, isFalse);
-    expect(state.session.club?.clubName, 'Karate Center');
-  });
-
-  testWidgets('a unit outside the federation signs up for one tournament without a code', (tester) async {
+  testWidgets('a unit outside the federation signs up for one tournament', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);
     await tester.tap(find.widgetWithText(AppButton, 'Đăng ký tài khoản').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tài khoản giải đấu (không cần mã)'));
+    // tournament codes are gone: only Trưởng CLB and the unit outside the federation
+    expect(find.byKey(const ValueKey('signup-kind:code')), findsNothing);
+    expect(find.textContaining('mã giải'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('signup-kind:guest')));
     await tester.pumpAndSettle();
+    expect(find.textContaining('không cần mã'), findsNothing);
     expect(find.text('Mã câu lạc bộ / mã giải đấu *'), findsNothing);
     expect(find.text('Chức vụ trong câu lạc bộ *'), findsNothing);
 

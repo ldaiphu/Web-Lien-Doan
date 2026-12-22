@@ -1328,7 +1328,7 @@ void main() {
       final old = FederationInfo.fromJson({'hero_path': 'hero/a.jpg'});
       expect(old.heroImages, ['hero/a.jpg']);
       expect(old.heroAutoplay, isTrue);
-      expect(old.slogan.text, 'Tinh thần võ đạo – Kết nối câu lạc bộ');
+      expect(old.slogan.text, isEmpty); // no slogan until masters set one
       expect(old.slogan.position, SloganPosition.left);
       expect(FederationInfo.empty.heroImages, isEmpty);
       // the first photo follows the list

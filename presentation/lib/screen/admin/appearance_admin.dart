@@ -1,6 +1,5 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-import 'package:presentation/screen/home/hero_media.dart' show kHomeHeroAsset;
 import 'package:presentation/screen/home/home_hero_tools.dart' show showHeroPhotosDialog;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
@@ -18,8 +17,11 @@ class AppearanceAdmin extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final f = state.federation;
-    Widget preview(String? path, {required String fallbackAsset, double width = 220, double height = 124, bool round = false}) {
-      final fallback = Image.asset(fallbackAsset, width: width, height: height, fit: round ? BoxFit.contain : BoxFit.cover);
+    Widget preview(String? path, {String? fallbackAsset, double width = 220, double height = 124, bool round = false}) {
+      // no picture and no built-in one: an empty frame
+      final fallback = fallbackAsset == null
+          ? SizedBox(width: width, height: height, child: Center(child: Text('Chưa có ảnh', style: AppTextStyle.small)))
+          : Image.asset(fallbackAsset, width: width, height: height, fit: round ? BoxFit.contain : BoxFit.cover);
       final image = path == null
           ? fallback
           : Image.network(
@@ -68,7 +70,7 @@ class AppearanceAdmin extends StatelessWidget {
         item(
           f.heroImages.length > 1 ? 'Ảnh trang chủ (${f.heroImages.length} ảnh)' : 'Ảnh trang chủ',
           'Ảnh ngang, nên rộng từ 2400 px: dùng ảnh gốc, ảnh gửi qua Zalo bị nén nên hiện mờ. Nhiều ảnh thì lướt ngang.',
-          preview(f.heroImages.firstOrNull, fallbackAsset: kHomeHeroAsset),
+          preview(f.heroImages.firstOrNull),
           AppOutlineButton(
             label: 'Sửa ảnh trang chủ',
             icon: Icons.collections_outlined,

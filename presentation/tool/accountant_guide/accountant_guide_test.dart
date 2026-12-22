@@ -773,10 +773,11 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           'Chọn nhóm kỳ thi: **"Chờ xác nhận"** (CLB mới đề nghị), "Đã xác nhận", "Đã có kết quả", "Không duyệt", "Tất cả".',
           'Mỗi dòng ghi CLB tổ chức, ngày thi, địa điểm, số thí sinh, số đơn và file kết quả đã gửi.',
-          'Hồ sơ đủ: bấm **"Xác nhận kỳ thi"** (trang sau).',
+          'Chờ CLB gửi **Tờ trình** (CLB gửi sau khi chốt danh sách), rồi mới bấm **"Xác nhận kỳ thi"** (trang sau).',
           'Chưa đạt: bấm **"Không duyệt"** và ghi lý do; CLB nhận thông báo kèm lý do.',
           'Bấm **"Danh sách"** để mở trang kỳ thi: xem **Tờ trình** và danh sách thí sinh CLB gửi.',
         ],
+        note: 'Chỉ **xác nhận kỳ thi** và **cấp quyết định tổ chức thi** khi CLB **đã gửi Tờ trình**: tờ trình gửi sau khi chốt danh sách nên số thí sinh mới chính xác.',
       ),
       _Spec(
         file: 'xac-nhan-hop-thoai',
@@ -799,7 +800,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.groups_rounded,
         shot: s['board'],
         steps: const [
-          'Bấm **"QĐ Ban giám khảo"** trên dòng kỳ thi. Nhập **số quyết định**; **ngày ra quyết định** và **ngày Tờ trình** của CLB đã điền sẵn, sửa nếu cần.',
+          'Lập khi CLB đã gửi **Tờ trình** và kỳ thi đã xác nhận. Bấm **"QĐ Ban giám khảo"** trên dòng kỳ thi. Nhập **số quyết định**; **ngày ra quyết định** và **ngày Tờ trình** của CLB đã điền sẵn, sửa nếu cần.',
           '**"Chọn từ BCH"** điền nhanh một người trong Ban chấp hành.',
           'Mỗi dòng: Ông/Bà, họ tên, chức vụ, vai trò (Trưởng ban, Phó ban, Ủy viên, Thư ký).',
           '**"Thêm thành viên"** (tối đa 15 người).',
@@ -1397,8 +1398,8 @@ class _Flow extends StatelessWidget {
   const _Flow();
 
   static const _steps = [
-    ('CLB', 'Mở kỳ thi, lập danh sách, gửi Tờ trình và đơn có chữ ký', false),
-    ('Kế toán', 'Xác nhận kỳ thi, chọn hạn gửi file kết quả', true),
+    ('CLB', 'Mở kỳ thi, chốt danh sách, rồi gửi Tờ trình và đơn có chữ ký', false),
+    ('Kế toán', 'Có Tờ trình: xác nhận kỳ thi, chọn hạn gửi file kết quả', true),
     ('Kế toán', 'Quyết định Ban giám khảo, gửi quyết định tổ chức', true),
     ('CLB', 'Tổ chức thi, gửi file kết quả từ nơi thi', false),
     ('Kế toán', 'Chấm kết quả từng thí sinh, lưu', true),

@@ -93,7 +93,7 @@ class _SloganDialogState extends State<_SloganDialog> {
     final ok = await runWithFeedback(
       context,
       () => AppScope.read(context).saveHomeSlogan(reset ? null : s),
-      success: reset ? 'Đã dùng lại slogan mặc định.' : 'Đã lưu slogan.',
+      success: reset ? 'Đã xóa slogan.' : 'Đã lưu slogan.',
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -241,7 +241,7 @@ class _SloganDialogState extends State<_SloganDialog> {
         ]),
       ]),
       actions: [
-        AppOutlineButton(label: 'Slogan mặc định', onPressed: _saving ? null : () => _save(reset: true)),
+        AppOutlineButton(key: const ValueKey('slogan-clear'), label: 'Xóa slogan', danger: true, onPressed: _saving ? null : () => _save(reset: true)),
         AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
         AppButton(key: const ValueKey('slogan-save'), label: 'Lưu', loading: _saving, onPressed: _save),
       ],
@@ -309,7 +309,7 @@ class _HeroPhotosDialogState extends State<_HeroPhotosDialog> {
       maxWidth: 640,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (_items.isEmpty)
-          Text('Chưa có ảnh: trang chủ đang dùng ảnh mặc định.', style: AppTextStyle.muted)
+          Text('Chưa có ảnh: trang chủ không hiện ảnh.', style: AppTextStyle.muted)
         else
           for (final (i, item) in _items.indexed)
             Container(
