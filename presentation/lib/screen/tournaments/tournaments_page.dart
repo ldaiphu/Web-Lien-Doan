@@ -17,6 +17,7 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
+import 'package:presentation/widgets/tab_strip.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Public tournament schedule with regulations and results; registration of athletes (VĐV,
@@ -58,11 +59,19 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
   String? _status;
   bool _statusError = false;
 
-  @override
-  Map<String, Object?> keepOnBack() => {'tournaments-picked': _tournamentId};
+  /// Tab of the registration panel picked by the user: [_tabForm], [_tabList], [_tabSigned] or
+  /// [_tabLoans]; null = the form while registrations may change, else the list.
+  String? _tab;
+  static const _tabForm = 'form', _tabList = 'list', _tabSigned = 'signed', _tabLoans = 'loans';
 
   @override
-  void restoreOnBack(Map<String, Object?> kept) => _tournamentId = kept['tournaments-picked'] as String?;
+  Map<String, Object?> keepOnBack() => {'tournaments-picked': _tournamentId, 'tournaments-tab': _tab};
+
+  @override
+  void restoreOnBack(Map<String, Object?> kept) {
+    _tournamentId = kept['tournaments-picked'] as String?;
+    _tab = kept['tournaments-tab'] as String?;
+  }
 
   @override
   void dispose() {
@@ -105,6 +114,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
   void _pickTournament(String id) {
     setState(() {
       _tournamentId = id;
+      _tab = _tabForm;
       _category = null;
       _picked.clear();
       _clearTeam();
@@ -196,6 +206,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       _photo = null;
       _existingPhoto = r.portraitPath;
       _status = null;
+      _tab = _tabForm;
     });
     Scrollable.ensureVisible(_formAnchor.currentContext!, duration: const Duration(milliseconds: 300));
   }
@@ -288,13 +299,21 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       await state.saveRegistrations(items);
       final keepTournament = t.id;
       final keepCategory = _teamMode(t) ? _category : null;
+      final edited = _editingId != null;
       _reset();
       setState(() {
         _tournamentId = keepTournament;
         _category = keepCategory;
-        _status = done;
         _statusError = false;
+        // an edit came from the list: back there; new entries stay on the form for the next one
+        if (edited) {
+          _status = null;
+          _tab = _tabList;
+        } else {
+          _status = done;
+        }
       });
+      if (edited && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
     } catch (e) {
       _fail(AppException.from(e).message);
     } finally {
@@ -467,6 +486,8 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
     final team = _teamMode(selected);
     // a club entering people for an open tournament has its form first, the medal standings after it
     final tallyLast = state.hasDataAccess && !state.isStaff && selected != null && selected.isOpen;
+    final tabs = _tabsFor(state, selected);
+    final tab = tabs.any((x) => x.$1 == _tab) ? _tab! : (canChange || tabs.isEmpty ? _tabForm : _tabList);
     return PageBody(children: [
       const AppPageHeader(
         eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
@@ -554,6 +575,52 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
           key: _formAnchor,
           padding: EdgeInsets.all(phone ? 18 : 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppDropdown<String>(
+              label: 'Giải đấu *',
+              value: selected?.id,
+              hint: 'Chọn giải đấu',
+              items: [
+                for (final t in _listed(state))
+                  (t.id!, '${t.name}${t.notYetOpen ? ' (chưa mở đăng ký)' : (t.isOpen ? '' : ' (đã khóa)')}'),
+              ],
+              onChanged: (v) => setState(() {
+                _tournamentId = v;
+                _category = null;
+                _picked.clear();
+                _clearTeam();
+              }),
+            ),
+            if (selected != null && state.activeClubId != null) ...[
+              const SizedBox(height: 14),
+              UnitNameRow(tournament: selected, clubId: state.activeClubId!),
+            ],
+            // one part at a time: the form, the people entered, the signed list, the loans
+            if (tabs.length > 1) ...[
+              const SizedBox(height: 18),
+              TabStrip(
+                key: const ValueKey('registration-tabs'),
+                tabs: tabs,
+                selected: tab,
+                keyPrefix: 'reg-tab',
+                onSelect: (v) => setState(() {
+                  _tab = v;
+                  if (v != _tabForm) _status = null;
+                }),
+              ),
+            ],
+            const SizedBox(height: 20),
+            if (tab == _tabList && selected != null)
+              _RegisteredList(
+                tournament: selected,
+                onEdit: canChange ? _edit : null,
+                onDelete: canChange ? _delete : null,
+                officialsFirst: _coach,
+              )
+            else if (tab == _tabSigned && selected != null)
+              _SignedListPanel(tournament: selected)
+            else if (tab == _tabLoans && selected != null)
+              AthleteLoansPanel(tournament: selected)
+            else ...[
             Text(
               _editingId != null
                   ? 'Sửa đăng ký'
@@ -605,26 +672,6 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
                   ),
               ]),
             ],
-            const SizedBox(height: 20),
-            AppDropdown<String>(
-              label: 'Giải đấu *',
-              value: selected?.id,
-              hint: 'Chọn giải đấu',
-              items: [
-                for (final t in _listed(state))
-                  (t.id!, '${t.name}${t.notYetOpen ? ' (chưa mở đăng ký)' : (t.isOpen ? '' : ' (đã khóa)')}'),
-              ],
-              onChanged: (v) => setState(() {
-                _tournamentId = v;
-                _category = null;
-                _picked.clear();
-                _clearTeam();
-              }),
-            ),
-            if (selected != null && state.activeClubId != null) ...[
-              const SizedBox(height: 14),
-              UnitNameRow(tournament: selected, clubId: state.activeClubId!),
-            ],
             if (locked && selected.notYetOpen) ...[
               const SizedBox(height: 16),
               AppNotice(
@@ -662,27 +709,43 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
                   loading: _saving,
                   onPressed: _submit,
                 ),
-                if (_editingId != null) AppOutlineButton(label: 'Hủy sửa', onPressed: _reset),
+                if (_editingId != null)
+                  AppOutlineButton(
+                    label: 'Hủy sửa',
+                    onPressed: () {
+                      _reset();
+                      setState(() => _tab = _tabList);
+                    },
+                  ),
               ]),
             ],
-            _RegisteredList(
-              tournament: selected,
-              onEdit: canChange ? _edit : null,
-              onDelete: canChange ? _delete : null,
-            ),
+            ],
           ]),
         ),
-        if (selected != null) AthleteLoansPanel(tournament: selected),
-        if (selected != null) ...[
-          const SizedBox(height: 18),
-          _SignedListPanel(tournament: selected),
-        ],
       ],
       if (tallyLast) ...[
         const SizedBox(height: 26),
         MedalTallySection(preferredId: selected.id),
       ],
     ]);
+  }
+
+  /// The registration panel's tabs for [t], with counts: the form, the people entered, the
+  /// signed lists and, when there is anything to show, the loans.
+  List<TabItem> _tabsFor(AppState state, Tournament? t) {
+    if (t == null) return const [];
+    final people = groupCards(state.visibleRegistrations.where((r) => r.tournamentId == t.id).toList()).length;
+    final clubId = state.activeClubId;
+    final signed = state.documents
+        .where((d) => d.kind == DocumentKind.tournamentList && d.tournamentId == t.id && (clubId == null || d.clubId == clubId))
+        .length;
+    return [
+      (_tabForm, Icons.how_to_reg_outlined, _editingId != null ? 'Sửa đăng ký' : 'Đăng ký'),
+      (_tabList, Icons.groups_outlined, 'Đã đăng ký ($people)'),
+      (_tabSigned, Icons.draw_outlined, 'Danh sách có chữ ký ($signed)'),
+      if (AthleteLoansPanel.shows(state, t))
+        (_tabLoans, Icons.swap_horiz_rounded, 'Mượn VĐV (${AthleteLoansPanel.loansOf(state, t).length})'),
+    ];
   }
 
   Widget _clubField(AppState state) => AppField(
@@ -1268,8 +1331,8 @@ class _SignedListPanel extends StatelessWidget {
             ExportButtons(table: table, fileName: exportFileName([file, tournament.name, ?club])),
           ]),
         );
-    return AppPanel(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    // a tab of the registration panel
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Danh sách có chữ ký HLV',
           note: state.isClub
@@ -1307,8 +1370,7 @@ class _SignedListPanel extends StatelessWidget {
           )
         else
           for (final d in docs) DocumentTile(doc: d),
-      ]),
-    );
+      ]);
   }
 }
 
@@ -1361,20 +1423,39 @@ class _FeeSummary extends StatelessWidget {
   }
 }
 
-/// Registrations of the active club, grouped per person: athletes, then the club's officials.
-class _RegisteredList extends StatelessWidget {
+/// Registrations of the active club, grouped per person, under two small tabs: the athletes, or
+/// the club's officials.
+class _RegisteredList extends StatefulWidget {
   final Tournament? tournament;
   final ValueChanged<Registration>? onEdit;
   final ValueChanged<Registration>? onDelete;
 
-  const _RegisteredList({required this.tournament, this.onEdit, this.onDelete});
+  /// Opens on the officials (the form was entering one).
+  final bool officialsFirst;
+
+  const _RegisteredList({required this.tournament, this.onEdit, this.onDelete, this.officialsFirst = false});
+
+  @override
+  State<_RegisteredList> createState() => _RegisteredListState();
+}
+
+class _RegisteredListState extends State<_RegisteredList> {
+  late bool _officials = widget.officialsFirst;
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final t = tournament;
+    final t = widget.tournament;
+    final onEdit = widget.onEdit, onDelete = widget.onDelete;
     final regs = state.visibleRegistrations.where((r) => t == null || r.tournamentId == t.id).toList();
-    if (regs.isEmpty) return const SizedBox();
+    if (regs.isEmpty) {
+      return const AppEmptyState(
+        key: ValueKey('registered-none'),
+        icon: Icons.groups_outlined,
+        title: 'Chưa có lượt đăng ký nào cho giải này',
+        message: 'Người được đăng ký ở thẻ "Đăng ký" hoặc bằng "Đăng ký theo bảng" sẽ hiện ở đây.',
+      );
+    }
     // Fees: the club's own, or masters and the thư ký giải.
     final fees = t != null && t.hasFees && state.canSeeTournamentFees(t.id) ? TournamentFees.compute(t, state.registrations) : null;
     int byName(List<Registration> a, List<Registration> b) {
@@ -1385,15 +1466,10 @@ class _RegisteredList extends StatelessWidget {
     final groups = groupCards(regs);
     final athletes = groups.where((g) => !g.first.isCoach).toList()..sort(byName);
     final officials = groups.where((g) => g.first.isCoach).toList()..sort(byName);
-    Widget heading(String text) => Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 2),
-          child: Text(text, style: AppTextStyle.h3),
-        );
-    return Container(
-      margin: const EdgeInsets.only(top: 22),
-      padding: const EdgeInsets.only(top: 20),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: UIColor.line))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final shown = _officials ? officials : athletes;
+    final phone = isPhone(context);
+    // a tab of the registration panel
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text('Danh sách đã đăng ký', style: AppTextStyle.h2),
           if (t != null)
@@ -1405,14 +1481,41 @@ class _RegisteredList extends StatelessWidget {
             ),
         ]),
         if (t != null && fees != null) _FeeSummary(tournament: t),
-        heading('Vận động viên (${athletes.length})'),
-        if (athletes.isEmpty) Text('Chưa đăng ký vận động viên.', style: AppTextStyle.muted),
-        for (final g in athletes) _PersonRow(group: g, fees: fees, onEdit: onEdit, onDelete: onDelete),
-        heading('Cán bộ đơn vị: trưởng đoàn, HLV, săn sóc viên (${officials.length})'),
-        if (officials.isEmpty) Text('Chưa đăng ký cán bộ đơn vị.', style: AppTextStyle.muted),
-        for (final g in officials) _PersonRow(group: g, fees: fees, onEdit: onEdit, onDelete: onDelete),
-      ]),
-    );
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<bool>(
+            key: const ValueKey('registered-view'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: false,
+                icon: phone ? null : const Icon(Icons.sports_martial_arts_rounded, size: 16),
+                label: Text('Vận động viên (${athletes.length})', key: const ValueKey('registered-view:athletes'), style: AppTextStyle.label),
+              ),
+              ButtonSegment(
+                value: true,
+                icon: phone ? null : const Icon(Icons.badge_outlined, size: 16),
+                label: Text('Cán bộ đơn vị (${officials.length})', key: const ValueKey('registered-view:officials'), style: AppTextStyle.label),
+              ),
+            ],
+            selected: {_officials},
+            onSelectionChanged: (v) => setState(() => _officials = v.first),
+          ),
+        ),
+        if (_officials)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('Trưởng đoàn, huấn luyện viên, săn sóc viên.', style: AppTextStyle.small),
+          ),
+        const SizedBox(height: 4),
+        if (shown.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Text(_officials ? 'Chưa đăng ký cán bộ đơn vị.' : 'Chưa đăng ký vận động viên.', style: AppTextStyle.muted),
+          ),
+        for (final g in shown) _PersonRow(group: g, fees: fees, onEdit: onEdit, onDelete: onDelete),
+      ]);
   }
 }
 

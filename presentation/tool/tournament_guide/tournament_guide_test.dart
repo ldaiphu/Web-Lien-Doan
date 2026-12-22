@@ -225,16 +225,18 @@ Future<void> _partAthletes(Guide<_DemoRepository> g) async {
     boxes: [g.rect(chips)],
   );
   await g.tap(guideButton(find.text('Đăng ký')).last);
+  await _regTab(g, 'list');
   final person = find.ancestor(of: find.text('Đặng Minh Khoa'), matching: guidePanel('_PersonRow'));
-  await g.reveal(person, alignment: 0.1);
+  await g.reveal(find.byKey(const ValueKey('registration-tabs')), alignment: 0.02);
   await g.shot(
     'Danh sách đã đăng ký',
-    'Người vừa đăng ký hiện trong **“Danh sách đã đăng ký”** với các nội dung và **lệ phí**. '
+    'Bấm thẻ **“Đã đăng ký”**: người vừa đăng ký hiện ở đây với các nội dung và **lệ phí**. '
         'Mỗi nội dung là một lượt đăng ký; bấm **“Sửa”** hoặc **“Xóa”** dưới từng nội dung (trước hạn chót).',
-    boxes: [g.rect(person, pad: 4)],
+    boxes: [g.rect(_tabKey('list')), g.rect(person, pad: 4)],
   );
 
   // A team: the members are typed in, since a unit outside the federation has no profiles.
+  await _regTab(g, 'form');
   await g.tap(find.byKey(const ValueKey('reg-category:$_kataTeam')));
   final addPerson = guideButton(find.text('Thêm người'));
   for (final (i, (name, year)) in const [('Đặng Minh Khoa', '2013'), ('Lý Gia Long', '2012'), ('Tô Hoàng Phúc', '2014')].indexed) {
@@ -254,6 +256,7 @@ Future<void> _partAthletes(Guide<_DemoRepository> g) async {
     boxes: [g.union([newPeople, guidePanel('_NewMemberRow').at(1)])],
   );
   await g.tap(guideButton(find.text('Đăng ký cho đội')));
+  await _regTab(g, 'list');
   final long = find.ancestor(of: find.text('Lý Gia Long'), matching: guidePanel('_PersonRow'));
   await g.reveal(long, alignment: 0.3);
   await g.shot(
@@ -268,6 +271,7 @@ Future<void> _partAthletes(Guide<_DemoRepository> g) async {
 
 Future<void> _partOfficials(Guide<_DemoRepository> g) async {
   g.part(2);
+  await _regTab(g, 'form');
   final official = find.text('Cán bộ đơn vị').first;
   await g.reveal(official, alignment: 0.2);
   await g.tap(official);
@@ -287,22 +291,24 @@ Future<void> _partOfficials(Guide<_DemoRepository> g) async {
   );
   await g.tap(guideButton(find.text('Đăng ký')).last);
 
+  await _regTab(g, 'list');
   final fee = find.textContaining('Lệ phí thi đấu của đơn vị');
   await g.reveal(fee, alignment: 0.3);
   await g.shot(
     'Lệ phí của đơn vị',
-    'Trang tự cộng **lệ phí** theo điều lệ: nội dung thứ nhất, nội dung thứ hai trở đi, mỗi đội. '
+    'Ở thẻ **“Đã đăng ký”**, trang tự cộng **lệ phí** theo điều lệ: nội dung thứ nhất, nội dung thứ hai trở đi, mỗi đội. '
         'Nộp lệ phí theo hướng dẫn của ban tổ chức; khi **thư ký giải xác nhận**, dòng này chuyển màu xanh.',
     boxes: [g.rect(fee, pad: 14)],
   );
 
+  await _regTab(g, 'signed');
   final signed = find.text('Danh sách có chữ ký HLV');
-  await g.reveal(signed, alignment: 0.05);
+  await g.reveal(signed, alignment: 0.2);
   await g.shot(
     'Xuất danh sách và ký',
-    'Ở **“Danh sách có chữ ký HLV”**: **1.** xuất danh sách vận động viên, cán bộ (Excel, Word, PDF) · **2.** in ra, HLV hoặc '
+    'Bấm thẻ **“Danh sách có chữ ký”**: **1.** xuất danh sách vận động viên, cán bộ (Excel, Word, PDF) · **2.** in ra, HLV hoặc '
         'người phụ trách **ký tên** · **3.** chụp hoặc quét bản đã ký.',
-    boxes: [g.union([signed, find.text('Cán bộ đơn vị').last])],
+    boxes: [g.rect(_tabKey('signed')), g.union([signed, find.text('Cán bộ đơn vị').last])],
   );
   debugPickFile = () async => PickedFile(_art['list']!, 'danh-sach-da-ky.jpg', 'image/png');
   final send = guideButton(find.text('Gửi danh sách đã ký'));
@@ -318,6 +324,7 @@ Future<void> _partOfficials(Guide<_DemoRepository> g) async {
   );
 
   await g.asStaff(g.repo.confirmUnitFee);
+  await _regTab(g, 'list');
   await g.reveal(fee, alignment: 0.3);
   await g.shot(
     'Lệ phí đã được xác nhận',
@@ -449,16 +456,18 @@ Future<void> _videoClubEntries(Guide<_DemoRepository> g) async {
   );
   await g.tap(find.byKey(const ValueKey('grid-save')));
   await g.closeDialogs();
+  await _regTab(g, 'list');
   final huy = find.ancestor(of: find.text('Nguyễn Gia Huy'), matching: guidePanel('_PersonRow'));
-  await g.reveal(huy, alignment: 0.1);
+  await g.reveal(find.byKey(const ValueKey('registration-tabs')), alignment: 0.02);
   await g.shot(
     'Danh sách đã đăng ký',
-    'Các lượt vừa đăng ký hiện trong **“Danh sách đã đăng ký”**, mỗi người một dòng với nội dung và **lệ phí**. '
+    'Bấm thẻ **“Đã đăng ký”**: các lượt vừa đăng ký hiện ở đây, mỗi người một dòng với nội dung và **lệ phí**. '
         'Bấm **“Sửa”** hoặc **“Xóa”** dưới từng nội dung (trước hạn chót).',
-    boxes: [g.rect(huy, pad: 4)],
+    boxes: [g.rect(_tabKey('list')), g.rect(huy, pad: 4)],
   );
 
   // a team, ticked from the profiles
+  await _regTab(g, 'form');
   final teamChip = find.byKey(const ValueKey('reg-category:$_kataTeam'));
   await g.reveal(teamChip, alignment: 0.3);
   await g.tap(teamChip);
@@ -491,29 +500,32 @@ Future<void> _videoClubEntries(Guide<_DemoRepository> g) async {
   );
   await g.tap(guideButton(find.text('Đăng ký')).last);
 
+  await _regTab(g, 'list');
   final fee = find.textContaining('Lệ phí thi đấu của đơn vị');
   await g.reveal(fee, alignment: 0.3);
   await g.shot(
     'Lệ phí của câu lạc bộ',
-    'Trang tự cộng **lệ phí** theo điều lệ: nội dung thứ nhất, nội dung thứ hai trở đi, mỗi đội. '
+    'Ở thẻ **“Đã đăng ký”**, trang tự cộng **lệ phí** theo điều lệ: nội dung thứ nhất, nội dung thứ hai trở đi, mỗi đội. '
         'Nộp lệ phí theo hướng dẫn của ban tổ chức; khi **thư ký giải xác nhận**, dòng này chuyển màu xanh.',
     boxes: [g.rect(fee, pad: 14)],
   );
 
+  await _regTab(g, 'signed');
   final signed = find.text('Danh sách có chữ ký HLV');
   debugPickFile = () async => PickedFile(_art['list']!, 'danh-sach-da-ky.jpg', 'image/png');
   final send = guideButton(find.text('Gửi danh sách đã ký'));
   await g.tap(send);
   debugPickFile = null;
-  await g.reveal(signed, alignment: 0.05);
+  await g.reveal(signed, alignment: 0.2);
   await g.shot(
     'Danh sách có chữ ký HLV',
-    'Xuất danh sách vận động viên, cán bộ (Excel, Word, PDF), in ra để **HLV ký tên**, rồi bấm **“Gửi danh sách đã ký”** '
-        'và chọn ảnh chụp hoặc bản quét. Bản đã gửi hiện ngay bên dưới.',
-    boxes: [g.union([signed, send])],
+    'Bấm thẻ **“Danh sách có chữ ký”**: xuất danh sách vận động viên, cán bộ (Excel, Word, PDF), in ra để **HLV ký tên**, '
+        'rồi bấm **“Gửi danh sách đã ký”** và chọn ảnh chụp hoặc bản quét. Bản đã gửi hiện ngay bên dưới.',
+    boxes: [g.rect(_tabKey('signed')), g.union([signed, send])],
   );
 
   await g.asStaff(() => g.repo.confirmFeeOf('c-mau'));
+  await _regTab(g, 'list');
   final cards = guideButton(find.text('Xem / tải tất cả thẻ'));
   await g.reveal(cards, alignment: 0.3);
   await g.tap(cards);
@@ -786,3 +798,9 @@ void _signedList(Canvas c, Size s) {
   greyLine(c, w * 0.66, h * 0.8, w * 0.24);
   stampSample(c, s);
 }
+
+/// The registration panel's tab [tab] on "Giải đấu": form, list, signed or loans.
+Finder _tabKey(String tab) => find.byKey(ValueKey('reg-tab:$tab'));
+
+/// Opens the registration panel's tab [tab].
+Future<void> _regTab(Guide<_DemoRepository> g, String tab) => g.tap(_tabKey(tab));

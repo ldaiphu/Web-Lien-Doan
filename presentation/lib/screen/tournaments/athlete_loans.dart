@@ -12,14 +12,28 @@ class AthleteLoansPanel extends StatelessWidget {
 
   const AthleteLoansPanel({super.key, required this.tournament});
 
+  /// Loans of [t] this session sees: a club's own both ways, every loan for staff without a club.
+  static List<AthleteLoan> loansOf(AppState state, Tournament t) {
+    final clubId = state.activeClubId;
+    return [
+      for (final l in state.athleteLoans)
+        if (l.tournamentId == t.id && (clubId == null || l.fromClubId == clubId || l.toClubId == clubId)) l,
+    ];
+  }
+
+  /// The active club may ask to borrow an athlete for [t].
+  static bool canAsk(AppState state, Tournament t) =>
+      state.activeClubId != null && state.canEditRegistrationsOf(t.id) && (t.isOpen || state.canManageTournament(t.id));
+
+  /// Whether the "Mượn VĐV" tab has anything to show.
+  static bool shows(AppState state, Tournament t) => canAsk(state, t) || loansOf(state, t).isNotEmpty;
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final clubId = state.activeClubId;
     final loans = [for (final l in state.athleteLoans) if (l.tournamentId == tournament.id) l];
-    final canAsk = clubId != null &&
-        state.canEditRegistrationsOf(tournament.id) &&
-        (tournament.isOpen || state.canManageTournament(tournament.id));
+    final canAsk = AthleteLoansPanel.canAsk(state, tournament);
     if (loans.isEmpty && !canAsk) return const SizedBox();
     // a club sees its own loans both ways; staff without a club chosen see every loan of the tournament
     final groups = clubId == null
@@ -29,11 +43,8 @@ class AthleteLoansPanel extends StatelessWidget {
             ('CLB mình mượn VĐV', [for (final l in loans) if (l.toClubId == clubId) l]),
           ];
     final shown = groups.where((g) => g.$2.isNotEmpty).toList();
-    // its own gap above, so nothing is left behind when the panel is hidden
-    return Padding(
-      padding: const EdgeInsets.only(top: 18),
-      child: AppPanel(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    // a tab of the registration panel on the tournaments page
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Mượn VĐV',
           note: 'Võ sinh của CLB khác thi đấu cho CLB mình trong giải này khi CLB gốc đồng ý. '
@@ -56,9 +67,7 @@ class AthleteLoansPanel extends StatelessWidget {
           const SizedBox(height: 8),
           for (final l in items) _LoanRow(loan: l),
         ],
-      ]),
-      ),
-    );
+      ]);
   }
 }
 

@@ -49,6 +49,14 @@ Future<void> _openNav(WidgetTester tester, String label) async {
 
 Finder _button(String label) => find.widgetWithText(AppButton, label);
 
+/// Opens a tab of the registration panel on "Giải đấu": form, list, signed or loans.
+Future<void> _regTab(WidgetTester tester, String tab) async {
+  final key = find.byKey(ValueKey('reg-tab:$tab'));
+  await tester.ensureVisible(key);
+  await tester.tap(key);
+  await tester.pumpAndSettle();
+}
+
 /// Opens one position of the board on "Tổng quan" (its button label, upper case).
 Future<void> _openBoardGroup(WidgetTester tester, String label) async {
   await tester.ensureVisible(find.text(label));
@@ -418,6 +426,37 @@ void main() {
     expect(repo.removedDocumentFiles, [first]); // the draft shared every file with the profile sent
   });
 
+  testWidgets('"Sửa" in the registered list opens the form tab, and saving goes back to the list', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await state.saveRegistration(const Registration(
+        tournamentId: 't1', clubId: 'c1', fullName: 'Nguyễn Văn An', birthYear: 2010, gender: 'Nam', category: 'Kata cá nhân nam'));
+    await _openNav(tester, 'Giải đấu');
+    // registrations open: the panel starts on the form
+    expect(find.text('Đăng ký vận động viên'), findsOneWidget);
+    await _regTab(tester, 'list');
+    await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Sửa'));
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Sửa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Danh sách đã đăng ký'), findsNothing);
+    expect(find.text('Sửa đăng ký'), findsNWidgets(2)); // the tab and the form's title
+    await tester.ensureVisible(_button('Lưu thay đổi'));
+    await tester.tap(_button('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Danh sách đã đăng ký'), findsOneWidget);
+    expect(find.text('Đã lưu đăng ký vận động viên.'), findsOneWidget); // in the snackbar
+
+    // "Hủy sửa" goes back to the list too
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Sửa').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Hủy sửa'));
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy sửa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Danh sách đã đăng ký'), findsOneWidget);
+    expect(find.text('Đăng ký'), findsWidgets);
+  });
+
   testWidgets('tournaments are public; registration needs a login and locks after the deadline', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);
@@ -437,11 +476,27 @@ void main() {
       category: 'Kata cá nhân nam',
     ));
     await tester.pumpAndSettle();
+    // the form, the people entered and the signed lists are tabs of one panel
+    expect(find.byKey(const ValueKey('registration-tabs')), findsOneWidget);
+    expect(find.text('Danh sách đã đăng ký'), findsNothing);
+    expect(find.text('Đã đăng ký (1)'), findsOneWidget);
+    await _regTab(tester, 'list');
     expect(find.text('Danh sách đã đăng ký'), findsOneWidget);
+    // athletes and officials are two small tabs of the list
     expect(find.text('Vận động viên (1)'), findsOneWidget);
-    expect(find.textContaining('Cán bộ đơn vị: trưởng đoàn, HLV, săn sóc viên (0)'), findsOneWidget);
+    expect(find.text('Cán bộ đơn vị (0)'), findsOneWidget);
     expect(find.text('Thẻ VĐV'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('registered-view:officials')));
+    await tester.pumpAndSettle();
+    expect(find.text('Thẻ VĐV'), findsNothing);
+    expect(find.text('Chưa đăng ký cán bộ đơn vị.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('registered-view:athletes')));
+    await tester.pumpAndSettle();
+    expect(find.text('Thẻ VĐV'), findsOneWidget);
+    expect(find.text('Danh sách có chữ ký HLV'), findsNothing);
+    await _regTab(tester, 'signed');
     expect(find.text('Danh sách có chữ ký HLV'), findsOneWidget);
+    expect(find.text('Thẻ VĐV'), findsNothing);
 
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Xem danh sách'));
     await tester.pumpAndSettle();
@@ -1771,9 +1826,14 @@ void main() {
     expect(tournamentFeeSummaryExport(state, t).rows.single.last, 'Chưa xác nhận');
 
     await _openNav(tester, 'Giải đấu');
+    await _regTab(tester, 'list');
     expect(find.textContaining('Lệ phí thi đấu của đơn vị: 600.000 đ'), findsOneWidget);
     expect(find.text('Kata đồng đội nam · Đội 1'), findsNWidgets(2));
+    expect(find.text('Thẻ cán bộ'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('registered-view:officials')));
+    await tester.pumpAndSettle();
     expect(find.text('Thẻ cán bộ'), findsOneWidget);
+    expect(find.text('Cán bộ đơn vị (1)'), findsOneWidget);
 
     // The QR on the card opens /the/<code>: not valid until the fee is confirmed.
     final code = state.registrations.first.cardCode!;
@@ -2441,7 +2501,9 @@ void main() {
     }
 
     // typed in by hand (case and accents aside), a member of Karate Center is refused without a loan
+    await _regTab(tester, 'loans');
     expect(find.text('Chưa có phiếu mượn nào.'), findsOneWidget);
+    await _regTab(tester, 'form');
     await tester.enterText(field('Họ và tên *'), 'le van CUONG');
     await tester.enterText(field('Năm sinh *'), '2009');
     await _pick(tester, genderField, 'Nam');
@@ -2450,6 +2512,7 @@ void main() {
     expect(repo.registrationList, isEmpty);
 
     // the club asks Karate Center to lend him for this tournament
+    await _regTab(tester, 'loans');
     await tester.ensureVisible(find.text('Xin mượn VĐV'));
     await tester.tap(find.text('Xin mượn VĐV'));
     await tester.pumpAndSettle();
@@ -2464,13 +2527,16 @@ void main() {
     expect(repo.loanList.single.toClubId, 'c1');
     expect(find.text('CLB mình mượn VĐV (1)'), findsOneWidget);
     expect(find.text('Chờ CLB gốc đồng ý'), findsOneWidget);
+    expect(find.text('Mượn VĐV (1)'), findsOneWidget);
     // not offered before the home club agrees
+    await _regTab(tester, 'form');
     expect(_itemsOf<String?>(tester, _profileField).where((s) => s.contains('Cường')), isEmpty);
 
     // Karate Center agrees; in this tournament he then competes only for Quang Trung
     await state.signOut();
     await state.signIn(homeEmail, FakeRepository.password);
     await _openNav(tester, 'Giải đấu');
+    await _regTab(tester, 'loans');
     expect(find.text('CLB khác xin mượn VĐV của CLB mình (1)'), findsOneWidget);
     expect(find.text('Ghi chú: Thiếu người đội Kata'), findsOneWidget);
     await tester.ensureVisible(_button('Đồng ý'));
@@ -2478,6 +2544,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.loanList.single.status, LoanStatus.approved);
     expect(find.text('Đã đồng ý'), findsOneWidget);
+    await _regTab(tester, 'form');
     await _pick(tester, _profileField, 'Lê Văn Cường · 2009');
     await register();
     expect(find.text('Võ sinh này đã được cho CLB khác mượn trong giải này.'), findsOneWidget);
@@ -2497,6 +2564,7 @@ void main() {
     // a loan in use cannot be withdrawn
     await tester.pump(const Duration(seconds: 5)); // the earlier snackbars go, so the refusal shows at once
     await tester.pumpAndSettle();
+    await _regTab(tester, 'loans');
     await tester.ensureVisible(find.widgetWithText(AppOutlineButton, 'Hủy phiếu'));
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Hủy phiếu'));
     await tester.pumpAndSettle();
