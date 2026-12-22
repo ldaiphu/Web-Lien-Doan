@@ -895,7 +895,9 @@ Last updated 2026-12-22. These notes travel with the repo, so they hold what the
        - Desktop frames: the site at 1280 × 720 taken at 1.2×, on a dark page with the step number on the left and the text below. Phone frames: the picture guide's page. `g.nav` / `g.signInButton` / `g.openDrawer` follow the layout.
        - The voice reads `guideSpeech(title. text)`, or the shot's `say:`.
      - `tool/guide_video/make_videos.ps1 -Out <folder>` renders both guides in both layouts, then `build_lesson.ps1` speaks each line with WinRT `SpeechSynthesizer` (offline), puts it on its slide in PowerPoint (`AddMediaObject2` off the slide + effect 83) and exports MP4 + .pptx. Tried end to end with the English voice (`-AnyVoice`): lesson 3, 2:19, 1080p, stereo.
-     - **Waiting for the user to install the Vietnamese voice** ("Microsoft An": Settings > Time & language > Speech > Add voices). Then build all 16 videos, let the user watch them, and only then upload to "Video hướng dẫn".
+     - The user asked Claude to install the voice ("bạn làm thay tôi"): `Add-WindowsCapability -Online -Name Language.TextToSpeech~~~vi-VN~0.0.1.0`, run elevated (UAC), gives "Microsoft An" (WinRT only, not System.Speech). `guideSpeech` reads CLB, HLV, CCCD, A6, QR and the site's name in words.
+     - Built on 2026-12-22: all 16 videos, 1:26 to 3:42, 14 to 41 MB (under the 50 MB limit), with their .pptx, copied to the Windows Desktop folder "Video huong dan su dung website" ("May tinh", "Dien thoai"). The user uploads them to "Video hướng dẫn" themselves ("video lưu ra ngoài desktop tôi sẽ tự tải lên"). Lesson 8 suits the "Giải đấu" page's `tournament_guest` placement.
+     - Rebuild after UI changes on these screens: `make_videos.ps1 -Out <folder>` (about 40 minutes for all 16; `-Lessons` and `-Layout` narrow it).
 
 ## Open items (user side)
 - The electronic certificates need the two blank form pictures on live (none was uploaded on 2026-12-15): the kế toán (or a master) uploads each once with "Tải ảnh phôi" → "Lưu cho liên đoàn" (History, 2026-12-15).

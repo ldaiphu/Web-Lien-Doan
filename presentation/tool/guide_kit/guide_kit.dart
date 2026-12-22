@@ -58,9 +58,17 @@ class _Lesson {
   final slides = <(String title, Uint8List png, String say)>[];
 }
 
-/// [text] as the voice should read it: no bold marks, no signs a voice reads badly.
+/// [text] as the voice should read it: no bold marks, no signs a voice reads badly, abbreviations
+/// in full words.
 String guideSpeech(String text) => composeVi(text)
     .replaceAll('**', '')
+    .replaceAll(guideSite, 'karate lâm đồng chấm com')
+    .replaceAll(RegExp(r'\bCLB\b'), 'câu lạc bộ')
+    .replaceAll(RegExp(r'\bHLV\b'), 'huấn luyện viên')
+    .replaceAll(RegExp(r'\bCCCD\b'), 'căn cước công dân')
+    .replaceAll(RegExp(r'\bA6\b'), 'A 6')
+    .replaceAll(RegExp(r'\bQR\b'), 'Q R')
+    .replaceAll(' n lượt', ' số lượt')
     .replaceAll('×', ' nhân ')
     .replaceAll('…', '.')
     .replaceAll('·', ',')
