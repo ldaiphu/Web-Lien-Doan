@@ -1,20 +1,20 @@
 # Builds one narrated guide video from a lesson folder written by Guide.saveVideo
 # (tool/guide_kit/guide_kit.dart): numbered 1920 x 1080 PNGs and lesson.json, which says what the
-# voice reads on each. Each line is spoken offline, by default by Piper with a Vietnamese female
-# voice (setup_piper.ps1 installs both), with -Engine windows by a Windows voice; it is put on its
-# slide in PowerPoint, and the slide lasts as long as its line. Saves the .pptx next to the MP4, so
-# a line can be recorded again by hand in PowerPoint and the video exported again.
+# voice reads on each. Each line is spoken offline, by default by the Windows voice "Microsoft An"
+# (a man), with -Engine piper by Piper's Vietnamese female voice (setup_piper.ps1 installs it).
+# It is put on its slide in PowerPoint, and the slide lasts as long as its line. Saves the .pptx
+# next to the MP4, so a line can be recorded again by hand and the video exported again.
 #
 #   powershell -ExecutionPolicy Bypass -File build_lesson.ps1 -Dir <lesson folder> -Out <file.mp4>
 #
-# Needs PowerPoint (2013 or later). -Engine windows needs a Vietnamese Windows voice ("Microsoft An",
-# a man: Settings > Time & language > Speech > Add voices > Vietnamese); -AnyVoice then uses the
-# first voice found instead, to try the script on a machine without one. This file stays ASCII: the
-# lines come from lesson.json.
+# Needs PowerPoint (2013 or later) and, by default, a Vietnamese Windows voice ("Microsoft An":
+# Settings > Time & language > Speech > Add voices > Vietnamese); -AnyVoice uses the first voice
+# found instead, to try the script on a machine without one. This file stays ASCII: the lines
+# come from lesson.json.
 param(
   [Parameter(Mandatory = $true)][string]$Dir,
   [Parameter(Mandatory = $true)][string]$Out,
-  [ValidateSet('piper', 'windows')][string]$Engine = 'piper',
+  [ValidateSet('windows', 'piper')][string]$Engine = 'windows',
   [string]$PiperDir = $(if (Test-Path 'D:\Tools\piper') { 'D:\Tools\piper' } else { Join-Path $env:LOCALAPPDATA 'piper' }),
   [double]$LengthScale = 1.0,
   [string]$Language = 'vi-VN',

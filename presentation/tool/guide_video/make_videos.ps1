@@ -6,10 +6,11 @@
 #     outside the federation
 #       tool/tournament_guide/tournament_guide_test.dart
 # The guides render their lessons with --dart-define=GUIDE_VIDEO=<layout>, then build_lesson.ps1
-# speaks and exports each one (Piper's Vietnamese female voice by default: run setup_piper.ps1 once).
+# speaks and exports each one (the Windows voice "Microsoft An", a man, by default; -Engine piper
+# for Piper's female voice, after setup_piper.ps1).
 #
 #   powershell -ExecutionPolicy Bypass -File tool/guide_video/make_videos.ps1 -Out <absolute folder>
-#     [-Layout phone|desktop|both] [-Lessons 1,3] [-FramesOnly] [-Engine piper|windows] [-AnyVoice]
+#     [-Layout phone|desktop|both] [-Lessons 1,3] [-FramesOnly] [-Engine windows|piper] [-AnyVoice]
 #
 # Writes <Out>\May tinh\<name>.mp4 and <Out>\Dien thoai\<name>.mp4 (each with its .pptx), and keeps
 # the frames under <Out>\_frames. Windows only (PowerPoint). This file stays ASCII.
@@ -18,7 +19,7 @@ param(
   [ValidateSet('phone', 'desktop', 'both')][string]$Layout = 'both',
   [int[]]$Lessons = @(),
   [switch]$FramesOnly,
-  [ValidateSet('piper', 'windows')][string]$Engine = 'piper',
+  [ValidateSet('windows', 'piper')][string]$Engine = 'windows',
   [switch]$AnyVoice
 )
 $ErrorActionPreference = 'Stop'
