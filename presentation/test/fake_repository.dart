@@ -395,7 +395,7 @@ class FakeRepository implements LienDoanRepository {
     final role = users[email]?.$1;
     if (role == null) throw const AppException('Không tìm thấy tài khoản quản trị.');
     if (role == StaffRole.master || role == StaffRole.tournamentSecretary) {
-      throw const AppException('Tài khoản Master và thư ký giải đã có quyền với giải đấu, không cần cấp thêm.');
+      throw const AppException('Tài khoản admin Liên đoàn và thư ký giải đã có quyền với giải đấu, không cần cấp thêm.');
     }
     final grants = tournamentGrants.putIfAbsent(email, () => {});
     if (level == null) {
@@ -1608,7 +1608,7 @@ class FakeRepository implements LienDoanRepository {
   Future<void> switchHeadClub(String clubId) async {
     final email = session.email!;
     if (!headLinks.any((h) => h.userId == email && h.clubId == clubId && h.approved)) {
-      throw const AppException('Câu lạc bộ này chưa được Master hoặc Kế toán xác thực.');
+      throw const AppException('Câu lạc bộ này chưa được admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực.');
     }
     final (role, _, coach) = users[email]!;
     users[email] = (role, clubId, coach);
@@ -1692,7 +1692,7 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<DateTime?> setClubVip(String userId, int months) async {
-    if (!_admin) throw const AppException('Chỉ tài khoản Master mới thực hiện được thao tác này.');
+    if (!_admin) throw const AppException('Chỉ tài khoản admin Liên đoàn mới thực hiện được thao tác này.');
     if (months == 0) {
       vips.remove(userId);
       return null;

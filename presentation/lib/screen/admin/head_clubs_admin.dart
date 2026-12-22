@@ -39,7 +39,7 @@ class HeadClubsAdmin extends StatelessWidget {
         review
             ? 'Đối chiếu CCCD, đơn và quyết định thành lập với thông tin khai báo và với bản liên đoàn lưu. Hồ sơ được xác '
                 'thực thì Trưởng CLB thêm được câu lạc bộ.'
-            : 'Chế độ chỉ xem: Master hoặc Kế toán xác thực.',
+            : 'Chế độ chỉ xem: admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực.',
         [for (final p in profiles) _ProfileCard(person: p)],
         'Không có hồ sơ nào chờ xác thực.',
       ),

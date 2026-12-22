@@ -645,7 +645,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
                 AppNotice(
                   'Đã quá hạn đăng ký: người nhập bây giờ là đăng ký muộn'
                   '${selected.feeLate == null || !state.canSeeTournamentFees(selected.id) ? '' : ', cộng ${formatVnd(selected.feeLate)} lệ phí muộn mỗi VĐV'}'
-                  ' và Master nhận thông báo kèm tài khoản đã nhập.',
+                  ' và admin Liên đoàn nhận thông báo kèm tài khoản đã nhập.',
                   error: true,
                 ),
               ],

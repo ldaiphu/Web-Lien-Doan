@@ -440,7 +440,7 @@ class AppState extends ChangeNotifier {
     final unslotted = masters.where((s) => s.masterSlot == null).toList()
       ..sort((a, b) => (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)));
     final i = unslotted.indexWhere((s) => s.userId == m.userId);
-    return i >= 0 && i < free.length ? 'Master ${free[i]}' : m.roleLabel;
+    return i >= 0 && i < free.length ? 'Admin Liên đoàn ${free[i]}' : m.roleLabel;
   }
 
   int get unreadNotifications => notifications.where((n) => !n.read).length;

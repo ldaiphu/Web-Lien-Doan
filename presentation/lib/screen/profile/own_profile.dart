@@ -69,11 +69,11 @@ class _OwnProfileViewState extends State<OwnProfileView> {
     final note = state.myProfile?.reviewNote;
     return switch (s) {
       ProfileState.missing when head => 'Liên đoàn cần hồ sơ Trưởng CLB của bạn: thông tin như hồ sơ Ban chấp hành, kèm ảnh CCCD hai '
-          'mặt, đơn thành lập CLB và quyết định thành lập CLB. Master hoặc Kế toán liên đoàn xác thực hồ sơ${state.isClubless ? ', '
+          'mặt, đơn thành lập CLB và quyết định thành lập CLB. admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực hồ sơ${state.isClubless ? ', '
               'sau đó bạn thêm câu lạc bộ của mình.' : '; trong lúc chờ, câu lạc bộ của bạn vẫn làm việc bình thường.'} '
           'Chưa đủ giấy tờ thì bấm "Lưu tạm" và điền tiếp sau, trên máy này hay máy khác.',
       ProfileState.missing => 'Vui lòng điền hồ sơ cá nhân trước khi làm việc. Hồ sơ dùng được ngay, không cần chờ xác thực.',
-      ProfileState.pending => 'Hồ sơ đang chờ Master hoặc Kế toán liên đoàn xác thực. Sửa họ tên, năm sinh hay giấy tờ thì hồ sơ '
+      ProfileState.pending => 'Hồ sơ đang chờ admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực. Sửa họ tên, năm sinh hay giấy tờ thì hồ sơ '
           'được xác thực lại.',
       ProfileState.rejected => 'Hồ sơ chưa được xác thực${note == null ? '' : ': $note'}. Vui lòng sửa và gửi lại.',
       ProfileState.approved => 'Hồ sơ đã được liên đoàn xác thực.',
@@ -596,7 +596,7 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
       const SizedBox(height: 8),
       Text(
         _head
-            ? 'Sau khi gửi, Master hoặc Kế toán liên đoàn xác thực hồ sơ. Sửa họ tên, năm sinh hay giấy tờ sau này thì hồ sơ '
+            ? 'Sau khi gửi, admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực hồ sơ. Sửa họ tên, năm sinh hay giấy tờ sau này thì hồ sơ '
                 'được xác thực lại.'
             : 'Hồ sơ dùng được ngay sau khi lưu; Trưởng CLB và liên đoàn xem được.',
         style: AppTextStyle.small,

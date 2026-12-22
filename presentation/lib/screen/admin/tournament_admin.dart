@@ -185,8 +185,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               : state.canManageTournaments
                   ? 'Tài khoản thư ký giải được giao một giải: toàn quyền với giải này, kể cả lệ phí và cấp quyền cho tài khoản '
                       'khác; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
-                  : 'Các giải Master hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
-                      'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do Master và thư ký giải quản lý.',
+                  : 'Các giải admin Liên đoàn hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
+                      'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do admin Liên đoàn và thư ký giải quản lý.',
         ),
         if (create || all.length > 3) ...[
           const SizedBox(height: 14),
@@ -714,7 +714,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       const SizedBox(height: 6),
       Text(
         'Câu lạc bộ đăng ký từ ngày bắt đầu đến hết hạn đăng ký; sau hạn chỉ quản trị viên nhập được (đăng ký muộn, cộng '
-        'lệ phí muộn và báo cho Master).',
+        'lệ phí muộn và báo cho admin Liên đoàn).',
         style: AppTextStyle.small,
       ),
       const SizedBox(height: 16),
@@ -953,7 +953,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
           ),
           const SizedBox(height: 16),
         ] else ...[
-          Text('Lệ phí của giải do Master và thư ký giải đặt.', style: AppTextStyle.small),
+          Text('Lệ phí của giải do admin Liên đoàn và thư ký giải đặt.', style: AppTextStyle.small),
           const SizedBox(height: 12),
         ],
         AppField(
@@ -1676,7 +1676,7 @@ class _TournamentAccessDialogState extends State<TournamentAccessDialog> {
         Text(
           '"Chỉ xem": danh sách đăng ký, thẻ, kết quả và danh sách có chữ ký của giải, tải về Excel / Word / PDF. '
           '"Xem và sửa": thêm chỉnh sửa thông tin giải, đăng ký (kể cả đăng ký muộn) và kết quả. '
-          'Lệ phí, cấp quyền, tạo và xóa giải chỉ Master và thư ký giải làm được.',
+          'Lệ phí, cấp quyền, tạo và xóa giải chỉ admin Liên đoàn và thư ký giải làm được.',
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 8),

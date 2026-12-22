@@ -324,7 +324,7 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
                 'Kỳ thi đã kết thúc: kết quả đã được cập nhật vào hồ sơ và cấp giấy chứng nhận. '
                     'Nếu cập nhật nhầm, bấm "Hủy cập nhật vào hồ sơ".',
               ExamStatus.completed => 'Kỳ thi đã kết thúc: kết quả đã được cập nhật vào hồ sơ và cấp giấy chứng nhận.',
-              _ when !state.canManageExams => 'Chỉ kế toán và quản trị viên chấm kết quả.',
+              _ when !state.canManageExams => 'Chỉ Văn phòng Liên đoàn và admin Liên đoàn chấm kết quả.',
               _ => 'Chỉ chấm được kết quả khi kỳ thi đã được xác nhận.',
             }),
             const SizedBox(height: 14),

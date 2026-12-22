@@ -423,7 +423,7 @@ class _NoForm extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             missing
-                ? 'Bản điện tử dùng ảnh phôi ${kind.label.toLowerCase()} của liên đoàn làm nền. Kế toán tải ảnh phôi trống (đã bỏ '
+                ? 'Bản điện tử dùng ảnh phôi ${kind.label.toLowerCase()} của liên đoàn làm nền. Văn phòng Liên đoàn tải ảnh phôi trống (đã bỏ '
                     'chữ ký và con dấu) trong "Căn chỉnh vị trí in" rồi bấm "Lưu cho liên đoàn".'
                 : 'Kiểm tra kết nối mạng rồi mở lại.',
             style: AppTextStyle.small,

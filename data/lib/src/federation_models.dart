@@ -16,15 +16,15 @@ String? _blank(String? v) {
 /// Federation accounts. Masters (at most two: Master 1 and Master 2) can do everything;
 /// the other roles get the rights listed in the federation's Word file.
 enum StaffRole {
-  master('master', 'Master', 'Quyền quản trị tối cao: xem, chỉnh sửa, xóa mọi thứ và tạo tài khoản'),
+  master('master', 'Admin Liên đoàn', 'Quyền quản trị tối cao: xem, chỉnh sửa, xóa mọi thứ và tạo tài khoản'),
   president('chu_tich', 'Chủ tịch liên đoàn',
       'Xem và tải về mọi trang, kể cả trang quản trị viên (không chỉnh sửa); giải đấu theo quyền được cấp'),
   board('bch', 'Ban chấp hành', 'Xem toàn bộ hồ sơ thành viên và tổng quan; số liệu tổng hợp giải đấu, thi thăng đai'),
-  accountant('ke_toan', 'Kế toán',
+  accountant('ke_toan', 'Văn phòng Liên đoàn',
       'Quản lý thi thăng đai và lệ phí thi đai, cấp mã và xác thực Trưởng CLB, câu lạc bộ và xuất dữ liệu; giải đấu theo quyền được cấp'),
   media('truyen_thong', 'Truyền thông', 'Quản lý tin tức'),
   tournamentSecretary('thu_ky_giai', 'Thư ký giải',
-      'Toàn quyền phần giải đấu như Master: tạo, sửa, xóa giải, đăng ký, lệ phí, kết quả, thành tích và cấp quyền '
+      'Toàn quyền phần giải đấu như admin Liên đoàn: tạo, sửa, xóa giải, đăng ký, lệ phí, kết quả, thành tích và cấp quyền '
           'xem / sửa từng giải cho tài khoản khác (có thể giới hạn trong một giải)'),
   generalSecretary('tong_thu_ky', 'Tổng thư ký',
       'Xem toàn bộ tổng quan, thi thăng đai, hồ sơ thành viên, văn bản và xuất dữ liệu; quản lý Ban chấp hành và hồ sơ pháp lý; '
@@ -107,7 +107,7 @@ class StaffMember {
   String get login => loginName(email);
 
   /// "Master 1", "Master 2" or the role name.
-  String get roleLabel => role == StaffRole.master ? (masterSlot == null ? 'Master' : 'Master $masterSlot') : role.label;
+  String get roleLabel => role == StaffRole.master ? (masterSlot == null ? 'Admin Liên đoàn' : 'Admin Liên đoàn $masterSlot') : role.label;
 }
 
 /// What a master or the thư ký giải grants another staff account on one tournament.

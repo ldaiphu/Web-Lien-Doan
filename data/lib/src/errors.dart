@@ -71,8 +71,8 @@ class AppException implements Exception {
       if (m.contains('athlete_not_found')) return const AppException('Không tìm thấy hồ sơ võ sinh.');
       if (m.contains('tournament_closed')) return const AppException('Giải đấu này chưa mở hoặc đã hết hạn đăng ký.');
       if (m.contains('result_admin_only')) return const AppException('Chỉ liên đoàn mới được nhập kết quả thi.');
-      if (m.contains('last_master')) return const AppException('Phải còn ít nhất một tài khoản Master.');
-      if (m.contains('not_master')) return const AppException('Chỉ tài khoản Master mới thực hiện được thao tác này.');
+      if (m.contains('last_master')) return const AppException('Phải còn ít nhất một tài khoản admin Liên đoàn.');
+      if (m.contains('not_master')) return const AppException('Chỉ tài khoản admin Liên đoàn mới thực hiện được thao tác này.');
       if (m.contains('not_allowed_contact')) {
         return const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
       }
@@ -121,7 +121,7 @@ class AppException implements Exception {
       if (m.contains('invalid_schedule') || m.contains('clubs_schedule_slots_valid')) {
         return const AppException('Lịch tập chưa đúng: mỗi khung giờ cần ít nhất một thứ và giờ kết thúc sau giờ bắt đầu.');
       }
-      if (m.contains('max_masters')) return const AppException('Chỉ được có tối đa 2 tài khoản Master (Master 1 và Master 2).');
+      if (m.contains('max_masters')) return const AppException('Chỉ được có tối đa 2 tài khoản admin Liên đoàn (Admin Liên đoàn 1 và 2).');
       if (m.contains('code_taken')) return const AppException('Mã này đang được dùng (mã CLB hoặc mã giải đấu khác).');
       if (m.contains('exam_results_closed')) {
         return const AppException('Đã hết thời hạn gửi file kết quả thi (hoặc kỳ thi chưa được xác nhận).');
@@ -148,10 +148,10 @@ class AppException implements Exception {
       if (m.contains('invalid_vip_months')) return const AppException('Số tháng VIP phải từ 0 đến 12.');
       if (m.contains('vip_not_head')) return const AppException('Chỉ tài khoản Trưởng CLB mới được kích hoạt VIP.');
       if (m.contains('fees_owner_only')) {
-        return const AppException('Chỉ Master và thư ký giải mới thay đổi được lệ phí của giải đấu.');
+        return const AppException('Chỉ admin Liên đoàn và thư ký giải mới thay đổi được lệ phí của giải đấu.');
       }
       if (m.contains('access_not_grantable')) {
-        return const AppException('Tài khoản Master và thư ký giải đã có quyền với giải đấu, không cần cấp thêm.');
+        return const AppException('Tài khoản admin Liên đoàn và thư ký giải đã có quyền với giải đấu, không cần cấp thêm.');
       }
       if (m.contains('invalid_access_level')) return const AppException('Mức quyền không hợp lệ.');
       if (m.contains('staff_not_found')) return const AppException('Không tìm thấy tài khoản quản trị.');
@@ -231,7 +231,7 @@ String? _headClubMessage(String m) {
   if (m.contains('too_many_requests')) return 'Bạn đang có 10 câu lạc bộ chờ xác thực. Vui lòng chờ liên đoàn xử lý.';
   if (m.contains('head_link_not_found')) return 'Không tìm thấy câu lạc bộ này trong tài khoản (có thể đã bị gỡ).';
   if (m.contains('head_current_club')) return 'Không bỏ được câu lạc bộ đang làm việc. Hãy chuyển sang câu lạc bộ khác trước.';
-  if (m.contains('head_club_not_approved')) return 'Câu lạc bộ này chưa được Master hoặc Kế toán xác thực.';
+  if (m.contains('head_club_not_approved')) return 'Câu lạc bộ này chưa được admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực.';
   if (m.contains('already_reviewed')) return 'Đề nghị này đã được xử lý. Hãy tải lại trang.';
   if (m.contains('club_has_head')) return 'Câu lạc bộ này đã có Trưởng CLB khác.';
   return null;
@@ -293,7 +293,7 @@ String _functionMessage(FunctionException e) {
     'club_not_yours' => 'Câu lạc bộ này chưa được liên đoàn xác thực cho tài khoản Trưởng CLB của bạn.',
     'not_club_staff' => 'Tài khoản này không phải HLV hoặc trợ giảng của câu lạc bộ bạn.',
     'invalid_login' => 'Tên đăng nhập 3–32 ký tự (chữ không dấu, số, dấu chấm, gạch) hoặc một email hợp lệ.',
-    'max_masters' => 'Chỉ được có tối đa 2 tài khoản Master (Master 1 và Master 2).',
+    'max_masters' => 'Chỉ được có tối đa 2 tài khoản admin Liên đoàn (Admin Liên đoàn 1 và 2).',
     'cannot_demote_self' => 'Không thể tự hạ quyền của chính mình.',
     'is_club_account' => 'Email này là tài khoản câu lạc bộ, không dùng làm tài khoản quản trị.',
     'email_exists' => 'Email này đã có tài khoản. Hãy đăng nhập hoặc dùng email khác.',
@@ -303,10 +303,10 @@ String _functionMessage(FunctionException e) {
     'weak_password' => 'Mật khẩu cần ít nhất 8 ký tự.',
     'invalid_name' => 'Vui lòng nhập họ và tên.',
     'invalid_role' => 'Vai trò không hợp lệ.',
-    'not_master' => 'Chỉ tài khoản Master mới thực hiện được thao tác này.',
-    'not_allowed' => 'Bạn không có quyền với tài khoản này (chỉ Master và thư ký của giải đó).',
+    'not_master' => 'Chỉ tài khoản admin Liên đoàn mới thực hiện được thao tác này.',
+    'not_allowed' => 'Bạn không có quyền với tài khoản này (chỉ admin Liên đoàn và thư ký của giải đó).',
     'not_authenticated' => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-    'last_master' => 'Phải còn ít nhất một tài khoản Master.',
+    'last_master' => 'Phải còn ít nhất một tài khoản admin Liên đoàn.',
     'cannot_remove_self' => 'Không thể tự gỡ quyền của chính mình.',
     'not_found' => 'Không tìm thấy tài khoản.',
     'invalid_phone' => 'Vui lòng nhập số điện thoại hợp lệ (8–12 chữ số).',

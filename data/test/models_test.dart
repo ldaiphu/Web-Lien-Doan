@@ -373,7 +373,7 @@ void main() {
       expect(isValidUsername('ab'), isFalse);
       expect(isValidUsername('có dấu'), isFalse);
       final m = StaffMember.fromJson({'user_id': 'u', 'email': 'x@y.z', 'role': 'master', 'master_slot': 2});
-      expect(m.roleLabel, 'Master 2');
+      expect(m.roleLabel, 'Admin Liên đoàn 2');
     });
 
     test('categories carry an age group', () {
@@ -506,7 +506,7 @@ void main() {
     });
 
     test('maps the new server errors', () {
-      expect(AppException.from(const PostgrestException(message: 'max_masters', code: 'P0001')).message, contains('Master 1'));
+      expect(AppException.from(const PostgrestException(message: 'max_masters', code: 'P0001')).message, contains('Admin Liên đoàn 1'));
       expect(AppException.from(const FunctionException(status: 409, details: {'error': 'position_taken'})).message,
           contains('1 HLV và 1 trợ giảng'));
       expect(AppException.from(const PostgrestException(message: 'exam_results_closed', code: 'P0001')).message,

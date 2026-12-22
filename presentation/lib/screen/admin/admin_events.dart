@@ -424,7 +424,7 @@ class ExamFeesDialog extends StatelessWidget {
       maxWidth: 820,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
-          'Mã QR trên giấy chứng nhận thăng đai chỉ hợp lệ sau khi kế toán xác nhận câu lạc bộ đã nộp đủ lệ phí thi.'
+          'Mã QR trên giấy chứng nhận thăng đai chỉ hợp lệ sau khi Văn phòng Liên đoàn xác nhận câu lạc bộ đã nộp đủ lệ phí thi.'
           '${canConfirm ? '' : ' Chế độ chỉ xem.'}',
           style: AppTextStyle.small,
         ),

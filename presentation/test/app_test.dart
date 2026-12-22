@@ -327,7 +327,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.myProfile?.status, ProfileStatus.pending);
     expect(repo.uploadedProfileFiles, hasLength(5));
-    expect(find.textContaining('Hồ sơ đang chờ Master hoặc Kế toán liên đoàn xác thực'), findsOneWidget);
+    expect(find.textContaining('Hồ sơ đang chờ admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực'), findsOneWidget);
     expect(state.profileGate, isTrue); // still no club
 
     // Next time the account signs in with the username alone and comes back here.
@@ -335,7 +335,7 @@ void main() {
     await state.signIn('truong.moi', FakeRepository.password);
     await tester.pumpAndSettle();
     expect(state.isClubless, isTrue);
-    expect(find.textContaining('Hồ sơ đang chờ Master hoặc Kế toán liên đoàn xác thực'), findsOneWidget);
+    expect(find.textContaining('Hồ sơ đang chờ admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực'), findsOneWidget);
   });
 
   testWidgets('"Lưu tạm" keeps the Trưởng CLB profile, files included, until it is sent', (tester) async {
@@ -492,7 +492,7 @@ void main() {
     await tester.tap(_button('Đăng nhập'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Master'), findsWidgets);
+    expect(find.textContaining('Admin Liên đoàn'), findsWidgets);
     for (final tab in [
       'CLB & tài khoản',
       'Ban chấp hành',
@@ -1110,7 +1110,7 @@ void main() {
     }
     expect(find.text('2. Quyết định tổ chức kỳ thi'), findsOneWidget);
     expect(find.text('Quyết định tổ chức kỳ thi – Kỳ thi thăng đai quý I/2099'), findsOneWidget);
-    expect(find.textContaining('Gửi file kết quả thi tại nơi thi cho kế toán'), findsOneWidget);
+    expect(find.textContaining('Gửi file kết quả thi tại nơi thi cho Văn phòng Liên đoàn'), findsOneWidget);
     expect(_button('Gửi quyết định tổ chức'), findsNothing);
     expect(state.canDeleteDocument(repo.documentList.single), isFalse);
 
@@ -3013,7 +3013,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Giấy chứng nhận'), findsOneWidget);
     expect(find.text('Lệ phí thi đấu (đồng; để trống nếu không thu)'), findsNothing);
-    expect(find.text('Lệ phí của giải do Master và thư ký giải đặt.'), findsOneWidget);
+    expect(find.text('Lệ phí của giải do admin Liên đoàn và thư ký giải đặt.'), findsOneWidget);
     await tester.ensureVisible(_button('Lưu thay đổi'));
     await tester.tap(_button('Lưu thay đổi'));
     await tester.pumpAndSettle();
@@ -3316,7 +3316,7 @@ void main() {
     await _openNav(tester, 'Hồ sơ thành viên');
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý · VIP'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('liên hệ Master liên đoàn'), findsOneWidget);
+    expect(find.textContaining('liên hệ admin Liên đoàn'), findsOneWidget);
     await tester.tap(_button('Đã hiểu'));
     await tester.pumpAndSettle();
     await state.signIn(FakeRepository.coachEmail, FakeRepository.password);

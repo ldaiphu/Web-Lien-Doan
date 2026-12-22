@@ -653,7 +653,7 @@ class _StaffAdminState extends State<StaffAdmin> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const AppSectionHeader(
                 title: 'Tạo tài khoản quản trị',
-                note: 'Chỉ Master vào được trang này. Master đặt tên đăng nhập và mật khẩu cho các tài khoản cấp dưới; '
+                note: 'Chỉ admin Liên đoàn vào được trang này. Admin Liên đoàn đặt tên đăng nhập và mật khẩu cho các tài khoản cấp dưới; '
                     'mật khẩu không được lưu lại, quên thì đặt lại mật khẩu mới.',
               ),
               const SizedBox(height: 18),
@@ -691,7 +691,7 @@ class _StaffAdminState extends State<StaffAdmin> {
                 AppDropdown<StaffRole>(
                   label: 'Vai trò',
                   value: _role,
-                  items: [for (final r in roles) (r, r == StaffRole.master ? 'Master ${masters + 1}' : r.label)],
+                  items: [for (final r in roles) (r, r == StaffRole.master ? 'Admin Liên đoàn ${masters + 1}' : r.label)],
                   onChanged: (v) => setState(() => _role = v ?? StaffRole.board),
                 ),
               ]),
@@ -728,12 +728,12 @@ class _StaffAdminState extends State<StaffAdmin> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           AppSectionHeader(
             title: 'Tài khoản quản trị',
-            note: '${members.length} tài khoản · $masters/$kMaxMasters Master',
+            note: '${members.length} tài khoản · $masters/$kMaxMasters admin Liên đoàn',
           ),
           if (masters > kMaxMasters) ...[
             const SizedBox(height: 12),
             AppNotice(
-              'Đang có $masters tài khoản Master, tối đa $kMaxMasters. Hãy chuyển bớt tài khoản sang vai trò khác.',
+              'Đang có $masters tài khoản admin Liên đoàn, tối đa $kMaxMasters. Hãy chuyển bớt tài khoản sang vai trò khác.',
               error: true,
             ),
           ],

@@ -257,7 +257,7 @@ class _AddHeadClubFormState extends State<AddHeadClubForm> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await state.addHeadClub(name, file: fromProfile == null ? _decision : null, existingPath: fromProfile);
-      messenger.showSnackBar(const SnackBar(content: Text('Đã gửi. Câu lạc bộ dùng được sau khi Master hoặc Kế toán xác thực.')));
+      messenger.showSnackBar(const SnackBar(content: Text('Đã gửi. Câu lạc bộ dùng được sau khi admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực.')));
       if (!mounted) return;
       setState(() {
         _name.clear();
@@ -491,7 +491,7 @@ class _MyClubsDialogState extends State<_MyClubsDialog> {
     return AppDialog(
       title: addOnly ? 'Thêm câu lạc bộ mới' : 'Câu lạc bộ của tôi',
       subtitle: addOnly
-          ? 'Câu lạc bộ thêm dùng được sau khi Master hoặc Kế toán liên đoàn xác thực; '
+          ? 'Câu lạc bộ thêm dùng được sau khi admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực; '
               'sau đó chọn câu lạc bộ ở tên câu lạc bộ trên đầu trang.'
           : 'Tài khoản Trưởng CLB làm việc với một câu lạc bộ tại một thời điểm. Mỗi câu lạc bộ có 1 tài khoản HLV '
               'và 1 tài khoản trợ giảng do Trưởng CLB tạo. Câu lạc bộ thêm dùng được sau khi liên đoàn xác thực.',

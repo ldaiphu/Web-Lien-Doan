@@ -891,8 +891,8 @@ class _FederationDecisionPanel extends StatelessWidget {
           note: state.canManageExams
               ? 'Gửi file $what cho ${clubId == null ? 'tất cả câu lạc bộ' : state.clubName(clubId)} (đổi ở thanh phía trên).'
               : plan
-                  ? 'Kế toán liên đoàn gửi quyết định tổ chức kỳ thi cho câu lạc bộ.'
-                  : 'Kế toán liên đoàn gửi quyết định công nhận kết quả sau khi chấm; kết quả trên trang này là kết quả liên đoàn công bố.',
+                  ? 'Văn phòng Liên đoàn gửi quyết định tổ chức kỳ thi cho câu lạc bộ.'
+                  : 'Văn phòng Liên đoàn gửi quyết định công nhận kết quả sau khi chấm; kết quả trên trang này là kết quả liên đoàn công bố.',
         ),
         if (plan && state.canManageExams && exam.judges.isNotEmpty)
           Padding(
@@ -978,7 +978,7 @@ class _ResultFilePanel extends StatelessWidget {
         AppSectionHeader(
           key: const ValueKey('exam-results'),
           title: '3. Kết quả thi đai',
-          note: '${state.isClub ? 'Gửi file kết quả thi tại nơi thi cho kế toán liên đoàn chấm kết quả.' : state.canManageExams ? 'File kết quả câu lạc bộ gửi từ nơi thi. Bấm "Chấm kết quả" để chọn kết quả từng võ sinh, lưu và xuất quyết định công nhận.' : 'File kết quả câu lạc bộ gửi từ nơi thi để kế toán chấm kết quả.'}'
+          note: '${state.isClub ? 'Gửi file kết quả thi tại nơi thi cho Văn phòng Liên đoàn chấm kết quả.' : state.canManageExams ? 'File kết quả câu lạc bộ gửi từ nơi thi. Bấm "Chấm kết quả" để chọn kết quả từng võ sinh, lưu và xuất quyết định công nhận.' : 'File kết quả câu lạc bộ gửi từ nơi thi để Văn phòng Liên đoàn chấm kết quả.'}'
               '\n$note',
         ),
         const SizedBox(height: 14),

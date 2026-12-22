@@ -287,7 +287,7 @@ class _Details extends StatelessWidget {
           if (c.feePending) ...[
             const SizedBox(height: 8),
             Text(
-              'Giấy chứng nhận có hiệu lực khi kế toán liên đoàn xác nhận câu lạc bộ đã nộp đủ lệ phí thi thăng đai.',
+              'Giấy chứng nhận có hiệu lực khi Văn phòng Liên đoàn xác nhận câu lạc bộ đã nộp đủ lệ phí thi thăng đai.',
               style: AppTextStyle.body.copyWith(color: UIColor.redText),
             ),
           ],
@@ -421,7 +421,7 @@ class _CardDetails extends StatelessWidget {
           child: Text(
             c.feeConfirmed
                 ? 'Đơn vị đã nộp đủ lệ phí thi đấu (đã được liên đoàn xác nhận). Thẻ có hiệu lực tại giải.'
-                : 'Liên đoàn chưa xác nhận đơn vị nộp đủ lệ phí thi đấu. Thẻ có hiệu lực sau khi kế toán '
+                : 'Liên đoàn chưa xác nhận đơn vị nộp đủ lệ phí thi đấu. Thẻ có hiệu lực sau khi admin Liên đoàn '
                     'hoặc thư ký giải xác nhận.',
             style: AppTextStyle.body.copyWith(color: c.feeConfirmed ? UIColor.ink : UIColor.redText),
           ),
