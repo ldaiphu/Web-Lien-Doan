@@ -166,7 +166,7 @@ class _GuestVideosDialog extends StatelessWidget {
     final manage = state.canManageGuideVideos;
     return AppDialog(
       title: 'Video hướng dẫn tạo tài khoản cho đơn vị ngoài',
-      subtitle: 'Đơn vị ngoài liên đoàn (không có mã CLB) tự tạo tài khoản để đăng ký thi đấu một giải.',
+      subtitle: 'Đơn vị ngoài liên đoàn tự tạo tài khoản để đăng ký thi đấu một giải.',
       maxWidth: 720,
       body: videos.isEmpty
           ? AppEmptyState(

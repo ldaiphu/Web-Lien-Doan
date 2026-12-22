@@ -498,7 +498,7 @@ class _CoachGuide extends StatelessWidget {
   const _CoachGuide();
 
   static const _steps = [
-    (Icons.person_add_alt_1_outlined, 'Đăng ký tài khoản', 'Trưởng CLB dùng mã riêng do liên đoàn cấp; HLV và trợ giảng nhận tài khoản từ Trưởng CLB.'),
+    (Icons.person_add_alt_1_outlined, 'Đăng ký tài khoản', 'Trưởng CLB đăng ký bằng họ tên và số điện thoại có trong danh sách của liên đoàn; HLV và trợ giảng nhận tài khoản từ Trưởng CLB.'),
     (Icons.photo_camera_front_outlined, 'Nhập hồ sơ thành viên', 'Chụp ảnh chân dung, chọn chức vụ, cấp đai và tải giấy chứng nhận.'),
     (Icons.assignment_turned_in_outlined, 'Đăng ký thi đai, giải đấu', 'Mở kỳ thi, lập danh sách, gửi đơn có chữ ký; đăng ký VĐV và HLV.'),
     (Icons.mark_email_read_outlined, 'Nhận quyết định', 'Nhận quyết định thăng đai và văn bản của liên đoàn ngay trên trang.'),

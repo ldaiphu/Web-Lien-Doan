@@ -465,6 +465,8 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
     // Staff without rights on the selected tournament only see the live statistics.
     final seesRegistrations = !state.isStaff || (selected != null && state.canViewTournament(selected.id));
     final team = _teamMode(selected);
+    // a club entering people for an open tournament has its form first, the medal standings after it
+    final tallyLast = state.hasDataAccess && !state.isStaff && selected != null && selected.isOpen;
     return PageBody(children: [
       const AppPageHeader(
         eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
@@ -508,7 +510,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
         }),
       const SizedBox(height: 26),
       // medal standings by unit, for everyone once a tournament has results
-      MedalTallySection(preferredId: selected?.id),
+      if (!tallyLast) MedalTallySection(preferredId: selected?.id),
       if (state.isStaff && selected != null) ...[
         TournamentLiveStats(tournament: selected),
         const SizedBox(height: 26),
@@ -675,6 +677,10 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
           const SizedBox(height: 18),
           _SignedListPanel(tournament: selected),
         ],
+      ],
+      if (tallyLast) ...[
+        const SizedBox(height: 26),
+        MedalTallySection(preferredId: selected.id),
       ],
     ]);
   }

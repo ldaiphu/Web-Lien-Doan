@@ -135,6 +135,17 @@ class _OverviewPageState extends State<OverviewPage> with KeepOnBack {
             message: 'Quản trị viên chưa tạo giải đấu nào.',
           ),
         )
+      else if (isPhone(context))
+        // one low panel; the tournament's name is already in the picker above
+        AppStatRow(stats: [
+          AppStatCard(label: 'Đơn vị tham gia', value: n(_eventStats?.clubs), icon: Icons.apartment_outlined),
+          AppStatCard(
+            label: 'VĐV nam / nữ',
+            value: _eventStats == null ? '…' : '${_eventStats!.male} / ${_eventStats!.female}',
+            icon: Icons.people_outline_rounded,
+          ),
+          AppStatCard(label: 'HLV', value: n(_eventStats?.coaches), icon: Icons.sports_outlined),
+        ])
       else
         ResponsiveGrid(columns: cols, children: [
           AppStatCard(

@@ -41,6 +41,17 @@ jobs:
           --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
         working-directory: presentation
+      # karatelamdong.com serves the scripts with max-age=14400 (the zone's Browser Cache TTL), while
+      # index.html is revalidated on every visit. Naming this build in the script URLs lets a browser
+      # load the new build at once instead of the cached one for up to 4 hours.
+      - name: Version the script URLs
+        working-directory: presentation/build/web
+        run: |
+          v="${GITHUB_SHA::12}"
+          sed -i "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?b=$v\"#" index.html
+          sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?b=$v\"#" flutter_bootstrap.js
+          grep -q "flutter_bootstrap.js?b=$v" index.html
+          grep -q "main.dart.js?b=$v" flutter_bootstrap.js
       - uses: actions/setup-node@v5
         with:
           node-version: 22

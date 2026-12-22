@@ -55,37 +55,34 @@ class _ClubsAdminState extends State<ClubsAdmin> {
       ],
       if (views.length > 1) ...[
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            // a white box, readable on any page colour
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: UIColor.white,
-                border: Border.all(color: UIColor.line),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(children: [
-                for (final (v, icon, label) in views)
-                  Material(
-                    key: ValueKey('clubs-view:${v.name}'),
-                    color: v == view ? UIColor.ink : UIColor.transparent,
+          // a white box, readable on any page colour; on phones the choices wrap instead of hiding the last
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: UIColor.white,
+              border: Border.all(color: UIColor.line),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Wrap(spacing: 2, runSpacing: 2, children: [
+              for (final (v, icon, label) in views)
+                Material(
+                  key: ValueKey('clubs-view:${v.name}'),
+                  color: v == view ? UIColor.ink : UIColor.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(9),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(9),
-                      onTap: () => setState(() => _view = v),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                        child: Row(children: [
-                          Icon(icon, size: 16, color: v == view ? UIColor.white : UIColor.iconMuted),
-                          const SizedBox(width: 7),
-                          Text(label, style: AppTextStyle.label.copyWith(color: v == view ? UIColor.white : UIColor.textLabel)),
-                        ]),
-                      ),
+                    onTap: () => setState(() => _view = v),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(icon, size: 16, color: v == view ? UIColor.white : UIColor.iconMuted),
+                        const SizedBox(width: 7),
+                        Text(label, style: AppTextStyle.label.copyWith(color: v == view ? UIColor.white : UIColor.textLabel)),
+                      ]),
                     ),
                   ),
-              ]),
-            ),
+                ),
+            ]),
           ),
           ?export,
         ]),
