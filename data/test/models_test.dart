@@ -694,6 +694,27 @@ void main() {
       expect(CardLayout.fromJson(const {'logo': 'nonsense'}).logo, CardLogo.tournament);
     });
 
+    test('the built-in cover and card background ride in card_layout, apart from the details area', () {
+      expect(CardLayout.standard.cover, isEmpty);
+      expect(CardLayout.standard.background, isEmpty);
+      final picked = CardLayout.fromJson(const {'cover': 'podium', 'background': 'gold'});
+      expect(picked.cover, 'podium');
+      expect(picked.background, 'gold');
+      expect(picked.toJson(), allOf(containsPair('cover', 'podium'), containsPair('background', 'gold')));
+      expect(CardLayout.fromJson(picked.toJson()), picked);
+      expect(picked.sameArea(CardLayout.standard), isTrue);
+      expect(picked == CardLayout.standard, isFalse);
+      // a key that is not a plain word reads as the first picture
+      expect(CardLayout.fromJson(const {'cover': '../x.jpg', 'background': 3}).cover, isEmpty);
+      expect(CardLayout.fromJson(const {'cover': '../x.jpg', 'background': 3}).background, isEmpty);
+      // the layout dialog's reset keeps them
+      expect(picked.copyWith(infoTop: 40).copyWith(cover: 'kata').cover, 'kata');
+      expect(CardLayout.standard.toJson(), isEmpty);
+      expect(FederationInfo.fromJson(const {'gate_bg': 'dojo'}).gateBackground, 'dojo');
+      expect(FederationInfo.fromJson(const {}).gateBackground, isNull);
+      expect(FederationInfo.fromJson(const {'gate_bg': 'dojo'}).copyWith(gateBackground: () => null).gateBackground, isNull);
+    });
+
     test('registration window opens and closes', () {
       final t = Tournament(
         name: 'Giải',

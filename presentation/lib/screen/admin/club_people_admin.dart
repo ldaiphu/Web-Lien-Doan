@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_list.dart';
@@ -660,13 +658,6 @@ class _ClubTileState extends State<_ClubTile> {
         if (contact != null && contact.hasContact)
           Text([?contact.phone, ?contact.address].join(' · '), style: AppTextStyle.small),
         if (state.canManageClubs) ...[
-          const SizedBox(height: 4),
-          Text(
-            club.tournamentCode == null
-                ? 'Mã giải: chưa cấp'
-                : 'Mã giải: ${club.tournamentCode} · ${club.hasActiveTournamentCode ? 'còn hạn đến ${formatDate(club.tournamentCodeExpiresAt?.toLocal())}' : 'đã hết hạn'}',
-            style: AppTextStyle.small,
-          ),
           const SizedBox(height: 6),
           ClubActions(club: club),
         ],
@@ -723,7 +714,7 @@ class _HeadlessClubsPanel extends StatelessWidget {
 
 // ------------------------------------------------------------------ club actions (masters)
 
-/// Masters: contact, rename, tournament code, delete.
+/// Masters: contact, rename, delete.
 class ClubActions extends StatelessWidget {
   final Club club;
 
@@ -736,18 +727,6 @@ class ClubActions extends StatelessWidget {
     );
     if (name == null || name.isEmpty || name == club.name || !context.mounted) return;
     await runWithFeedback(context, () => AppScope.read(context).renameClub(club.id, name), success: 'Đã sửa tên câu lạc bộ.');
-  }
-
-  Future<void> _revoke(BuildContext context) async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Thu hồi mã giải đấu',
-      message: 'Thu hồi mã giải đấu của ${club.name}? Không tạo thêm tài khoản giải đấu bằng mã này được nữa; tài khoản đã tạo '
-          'vẫn giữ nguyên.',
-      confirmLabel: 'Thu hồi',
-    );
-    if (!ok || !context.mounted) return;
-    await runWithFeedback(context, () => AppScope.read(context).revokeTournamentCode(club.id), success: 'Đã thu hồi mã.');
   }
 
   Future<void> _delete(BuildContext context) async {
@@ -764,18 +743,11 @@ class ClubActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final contact = AppScope.of(context).contactFor(club.id);
     return Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      AppOutlineButton(
-        label: 'Mã giải',
-        icon: Icons.emoji_events_outlined,
-        compact: true,
-        onPressed: () => showDialog(context: context, builder: (_) => _CodeDialog(club: club)),
-      ),
       AdminMoreMenu(
         key: ValueKey('club-menu:${club.id}'),
         items: [
           if (contact != null) ('Liên hệ', Icons.contact_phone_outlined, () => showClubContactDialog(context, contact), false),
           ('Đổi tên', Icons.edit_outlined, () => _rename(context), false),
-          if (club.tournamentCode != null) ('Thu hồi mã giải', Icons.key_off_outlined, () => _revoke(context), false),
           ('Xóa câu lạc bộ', Icons.delete_outline_rounded, () => _delete(context), true),
         ],
       ),
@@ -816,131 +788,6 @@ class _NameDialogState extends State<_NameDialog> {
         actions: [
           AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
           AppButton(label: widget.action, icon: widget.icon, onPressed: _done),
-        ],
-      );
-}
-
-/// Sets a club's tournament code (tournament sign-ups only) and the last day it works.
-class _CodeDialog extends StatefulWidget {
-  final Club club;
-
-  const _CodeDialog({required this.club});
-
-  @override
-  State<_CodeDialog> createState() => _CodeDialogState();
-}
-
-class _CodeDialogState extends State<_CodeDialog> {
-  late final _code = TextEditingController(text: widget.club.tournamentCode ?? _randomCode());
-
-  /// The stored end date, or 30 days from now when there is none or it has passed (a renewal).
-  late final _expiry = TextEditingController(text: () {
-    final stored = widget.club.tournamentCodeExpiresAt;
-    final now = DateTime.now();
-    return formatDate(stored != null && stored.isAfter(now) ? stored.toLocal() : now.add(const Duration(days: 30)));
-  }());
-  bool _saving = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _code.dispose();
-    _expiry.dispose();
-    super.dispose();
-  }
-
-  static String _randomCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final r = Random.secure();
-    return List.generate(10, (_) => chars[r.nextInt(chars.length)]).join();
-  }
-
-  Future<void> _pickExpiry() async {
-    final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      firstDate: now,
-      lastDate: DateTime(now.year + 5),
-      initialDate: parseDate(_expiry.text) ?? now.add(const Duration(days: 30)),
-    );
-    if (d != null) setState(() => _expiry.text = formatDate(d));
-  }
-
-  Future<void> _save() async {
-    final code = _code.text.trim();
-    final date = parseDate(_expiry.text);
-    // Valid until the end of the chosen day.
-    final expires = date == null ? null : DateTime(date.year, date.month, date.day, 23, 59, 59);
-    final error = code.length < 6
-        ? 'Mã xác nhận cần ít nhất 6 ký tự.'
-        : expires == null
-            ? 'Ngày hết hạn không hợp lệ (dd/mm/yyyy).'
-            : !expires.isAfter(DateTime.now())
-                ? 'Ngày hết hạn phải ở tương lai.'
-                : null;
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    final state = AppScope.read(context);
-    final c = widget.club;
-    try {
-      await state.setTournamentCode(c.id, code, expires!);
-      if (mounted) {
-        final messenger = ScaffoldMessenger.of(context);
-        Navigator.of(context).pop();
-        messenger.showSnackBar(SnackBar(content: Text('Đã cập nhật mã giải đấu cho ${c.name}.')));
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = AppException.from(e).message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AppDialog(
-        title: 'Mã giải đấu',
-        subtitle: widget.club.name,
-        maxWidth: 560,
-        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Mã giải đấu chỉ tạo tài khoản đăng ký thi đấu ở trang Giải đấu.', style: AppTextStyle.muted),
-          const SizedBox(height: 16),
-          FormRow(children: [
-            AppField(
-              label: 'Mã xác nhận',
-              child: Row(children: [
-                Expanded(child: AppTextField(controller: _code, maxLength: 64, hint: 'Ít nhất 6 ký tự')),
-                const SizedBox(width: 8),
-                Tooltip(
-                  message: 'Tạo mã ngẫu nhiên',
-                  child: AppOutlineButton(label: '', icon: Icons.casino_outlined, onPressed: () => setState(() => _code.text = _randomCode())),
-                ),
-              ]),
-            ),
-            AppField(
-              label: 'Hết hạn (hết ngày)',
-              child: TextFormField(
-                controller: _expiry,
-                style: AppTextStyle.input,
-                decoration: appInputDecoration(hint: 'dd/mm/yyyy').copyWith(
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.calendar_month_outlined, size: 18, color: UIColor.iconMuted),
-                    onPressed: _pickExpiry,
-                  ),
-                ),
-              ),
-            ),
-          ]),
-          if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],
-        ]),
-        actions: [
-          AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
-          AppButton(label: 'Lưu mã', icon: Icons.key_outlined, loading: _saving, onPressed: _save),
         ],
       );
 }

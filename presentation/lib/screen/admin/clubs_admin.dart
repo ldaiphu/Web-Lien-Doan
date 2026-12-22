@@ -490,8 +490,8 @@ class _TournamentAccountsSectionState extends State<_TournamentAccountsSection> 
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppSectionHeader(
           title: 'Tài khoản thi đấu',
-          note: '${all.length} tài khoản chỉ dùng trang Giải đấu, xếp theo giải. Tài khoản tạo bằng mã giải hoặc của đơn vị ngoài '
-              'liên đoàn tự xóa 7 ngày sau khi giải kết thúc.',
+          note: '${all.length} tài khoản chỉ dùng trang Giải đấu, xếp theo giải. Tài khoản của đơn vị ngoài liên đoàn (và '
+              'tài khoản tạo bằng mã giải trước đây) tự xóa 7 ngày sau khi giải kết thúc.',
         ),
         const SizedBox(height: 12),
         if (all.isEmpty)

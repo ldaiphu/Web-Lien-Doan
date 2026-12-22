@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
+import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
@@ -223,7 +224,10 @@ class GatePanel extends StatelessWidget {
           Positioned.fill(
             child: ImageFiltered(
               imageFilter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
-              child: Image.asset('assets/images/gate_bg.jpg', fit: BoxFit.cover),
+              child: Image.asset(
+                pickArt(kGateArt, context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier?.federation.gateBackground).asset,
+                fit: BoxFit.cover,
+              ),
             ),
           ),
           const Positioned.fill(child: ColoredBox(color: UIColor.gateTint)),

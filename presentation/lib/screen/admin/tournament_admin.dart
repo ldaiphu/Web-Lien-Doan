@@ -9,10 +9,12 @@ import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/certificate_print.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/default_art_picker.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/step_chip.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -1006,7 +1008,36 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
               }),
             ),
           ]),
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
+          DefaultArtPicker(
+            key: const ValueKey('cover-art-picker'),
+            title: 'Ảnh nền thẻ giải có sẵn',
+            note: _cover != null || (!_clearCover && old?.coverPath != null)
+                ? 'Đang dùng ảnh tải lên; ảnh có sẵn dùng khi bấm "Dùng mặc định".'
+                : 'Không tải ảnh: thẻ giải dùng ảnh chọn ở đây.',
+            items: kCoverArt,
+            selected: _layout.cover,
+            keyPrefix: 'cover-art',
+            thumbWidth: 112,
+            thumbHeight: 51,
+            onChanged: (k) => _change(() => _layout = _layout.copyWith(cover: k == kCoverArt.first.key ? '' : k)),
+          ),
+          const SizedBox(height: 14),
+          DefaultArtPicker(
+            key: const ValueKey('card-art-picker'),
+            title: 'Nền thẻ A6 có sẵn',
+            note: (_athleteCard != null || (!_clearAthleteCard && old?.athleteCardPath != null)) &&
+                    (_coachCard != null || (!_clearCoachCard && old?.coachCardPath != null))
+                ? 'Đang dùng phôi tải lên cho cả hai loại thẻ; nền có sẵn dùng khi bỏ phôi.'
+                : 'Thẻ không có phôi tải lên dùng nền chọn ở đây; web tự in logo và tên giải lên nền.',
+            items: kCardArt,
+            selected: _layout.background,
+            keyPrefix: 'card-art',
+            thumbWidth: 54,
+            thumbHeight: 76,
+            onChanged: (k) => _change(() => _layout = _layout.copyWith(background: k == kCardArt.first.key ? '' : k)),
+          ),
+          const SizedBox(height: 14),
           Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             AppOutlineButton(
               label: 'Chỉnh vùng thông tin trên thẻ',
@@ -1067,10 +1098,12 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     String money(int i) => formatVnd(fees[i].$2);
     bool has(PickedImage? picked, bool cleared, String? saved) => picked != null || (!cleared && saved != null);
     final pictures = [
-      if (has(_cover, _clearCover, old?.coverPath)) 'ảnh nền',
+      if (has(_cover, _clearCover, old?.coverPath)) 'ảnh nền' else 'ảnh nền có sẵn "${pickArt(kCoverArt, _layout.cover).label}"',
       if (has(_logo, _clearLogo, old?.logoPath)) 'logo',
       if (has(_athleteCard, _clearAthleteCard, old?.athleteCardPath)) 'phôi thẻ VĐV',
       if (has(_coachCard, _clearCoachCard, old?.coachCardPath)) 'phôi thẻ cán bộ',
+      if (!has(_athleteCard, _clearAthleteCard, old?.athleteCardPath) || !has(_coachCard, _clearCoachCard, old?.coachCardPath))
+        'nền thẻ "${pickArt(kCardArt, _layout.background).label}"',
     ];
     final regulation = _regulation != null || (!_clearRegulation && old?.regulationPath != null);
     final summary = <(String, String, _TStep)>[
@@ -1181,31 +1214,34 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         ? Image.memory(picked.bytes, width: 95, height: 134, fit: BoxFit.cover)
         : saved != null
             ? Image.network(state.publicImageUrl(saved), width: 95, height: 134, fit: BoxFit.cover)
-            : Image.asset('assets/images/card_bg_a6.png', width: 95, height: 134, fit: BoxFit.cover);
+            : Image.asset(pickArt(kCardArt, _layout.background).asset, width: 95, height: 134, fit: BoxFit.cover);
+    // Flexible: on phones the label wraps instead of overflowing next to the 95 px preview
     return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
       ClipRRect(borderRadius: BorderRadius.circular(6), child: preview),
       const SizedBox(width: 10),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text(label, style: AppTextStyle.label),
-        const SizedBox(height: 8),
-        AppOutlineButton(
-          label: picked != null || saved != null ? 'Đổi ảnh' : 'Tải lên',
-          icon: Icons.upload_rounded,
-          compact: true,
-          onPressed: () async {
-            final img = await _pickImage();
-            if (img != null) onPicked(img);
-          },
-        ),
-        if (picked != null || saved != null) ...[
-          const SizedBox(height: 6),
-          AppOutlineButton(label: 'Dùng mặc định', compact: true, danger: true, onPressed: onClear),
-        ],
-      ]),
+      Flexible(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(label, style: AppTextStyle.label),
+          const SizedBox(height: 8),
+          AppOutlineButton(
+            label: picked != null || saved != null ? 'Đổi ảnh' : 'Tải lên',
+            icon: Icons.upload_rounded,
+            compact: true,
+            onPressed: () async {
+              final img = await _pickImage();
+              if (img != null) onPicked(img);
+            },
+          ),
+          if (picked != null || saved != null) ...[
+            const SizedBox(height: 6),
+            AppOutlineButton(label: 'Dùng mặc định', compact: true, danger: true, onPressed: onClear),
+          ],
+        ]),
+      ),
     ]);
   }
 
-  /// Photo on the tournament's card (landscape); the default is a karate match.
+  /// Photo on the tournament's card (landscape); without one, the built-in picture picked below.
   Widget _coverSlot() {
     final state = AppScope.of(context);
     final saved = _clearCover ? null : _old?.coverPath;
@@ -1213,7 +1249,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         ? Image.memory(_cover!.bytes, width: 190, height: 134, fit: BoxFit.cover)
         : saved != null
             ? Image.network(state.publicImageUrl(saved), width: 190, height: 134, fit: BoxFit.cover)
-            : Image.asset('assets/images/tournament_cover.jpg', width: 190, height: 134, fit: BoxFit.cover);
+            : Image.asset(pickArt(kCoverArt, _layout.cover).asset, width: 190, height: 134, fit: BoxFit.cover);
     // Wrap: on phones the buttons go under the 190 px preview instead of overflowing.
     return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.end, children: [
       ClipRRect(borderRadius: BorderRadius.circular(6), child: preview),

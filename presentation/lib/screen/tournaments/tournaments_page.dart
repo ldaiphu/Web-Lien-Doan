@@ -9,6 +9,7 @@ import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/tournament_unit_dialog.dart';
 import 'package:presentation/screen/tournaments/unit_name.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
@@ -1086,8 +1087,6 @@ class TournamentCard extends StatelessWidget {
 
   const TournamentCard({super.key, required this.tournament, this.selected = false, required this.onRegister});
 
-  static const coverAsset = 'assets/images/tournament_cover.jpg';
-
   @override
   Widget build(BuildContext context) {
     final t = tournament;
@@ -1100,7 +1099,7 @@ class TournamentCard extends StatelessWidget {
             Expanded(child: Text(text, style: AppTextStyle.small.copyWith(color: UIColor.textBody))),
           ]),
         );
-    final fallback = Image.asset(coverAsset, fit: BoxFit.cover);
+    final fallback = Image.asset(pickArt(kCoverArt, t.cardLayout.cover).asset, fit: BoxFit.cover);
     final cover = t.coverPath == null
         ? fallback
         : Image.network(state.publicImageUrl(t.coverPath!), fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback);

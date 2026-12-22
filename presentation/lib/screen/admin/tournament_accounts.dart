@@ -8,7 +8,7 @@ import 'package:ui_kit/ui_kit.dart';
 
 /// "Tài khoản đăng ký giải" under the tournament overview (brief "điều chỉnh lần 5": "tài khoản
 /// đăng ký tham gia giải sẽ ở trang này"): the tournament-only accounts bound to [tournament],
-/// with mã giải accounts of member clubs and the units outside the federation. Its owners
+/// with the units outside the federation (and accounts member clubs made with a tournament code before). Its owners
 /// (masters, its thư ký giải) reset passwords, lock and remove them; the chủ tịch only looks.
 class TournamentAccountsSection extends StatefulWidget {
   final Tournament tournament;
@@ -93,7 +93,7 @@ class _TournamentAccountsSectionState extends State<TournamentAccountsSection> {
       Text('Tài khoản đăng ký giải${_accounts == null ? '' : ' (${shown.length})'}', style: AppTextStyle.h3),
       const SizedBox(height: 4),
       Text(
-        'Tài khoản tạo bằng mã giải đấu hoặc của đơn vị ngoài liên đoàn, chỉ dùng cho giải này; tự xóa 7 ngày sau khi giải kết thúc.'
+        'Tài khoản của đơn vị ngoài liên đoàn (và tài khoản CLB tạo bằng mã giải trước đây), chỉ dùng cho giải này; tự xóa 7 ngày sau khi giải kết thúc.'
         '${manage ? ' Mật khẩu không được lưu: khi người dùng quên, bấm "Đặt lại mật khẩu".' : ''}',
         style: AppTextStyle.muted,
       ),
@@ -130,7 +130,7 @@ class _TournamentAccountsSectionState extends State<TournamentAccountsSection> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text(c.fullName, style: AppTextStyle.bodyStrong),
-                  AppPill(guest ? 'Đơn vị ngoài LĐ' : 'Mã giải đấu', red: guest),
+                  AppPill(guest ? 'Đơn vị ngoài LĐ' : 'CLB liên đoàn', red: guest),
                   c.active ? const AppPill('Đang hoạt động') : const AppPill('Đã khóa', red: true),
                 ]),
                 Text(['Đăng nhập: ${loginName(c.email)}', ?c.phone, ?c.contactEmail].join(' · '), style: AppTextStyle.small),

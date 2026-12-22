@@ -470,6 +470,9 @@ class FederationInfo {
   /// Background of the executive board section on "Tổng quan" (public-media), null = default.
   final String? boardBgPath;
 
+  /// Built-in picture behind the sign-in panel (a key of the app's list), null = the first.
+  final String? gateBackground;
+
   /// Business Zalo (Zalo OA) number the federation sends its notices from.
   final String? zaloBusiness;
 
@@ -506,6 +509,7 @@ class FederationInfo {
     this.slogan = HomeSlogan.standard,
     this.logoPath,
     this.boardBgPath,
+    this.gateBackground,
     this.zaloBusiness,
     this.colors = const {},
     this.updatedAt,
@@ -532,6 +536,7 @@ class FederationInfo {
         slogan: j['slogan'] is Map ? HomeSlogan.fromJson((j['slogan'] as Map).cast<String, dynamic>()) : HomeSlogan.standard,
         logoPath: _blank(j['logo_path']),
         boardBgPath: _blank(j['board_bg_path']),
+        gateBackground: _blank(j['gate_bg']),
         zaloBusiness: _blank(j['zalo_business']),
         colors: {
           for (final c in FederationColor.values) c: ?_blank(j[c.column]),
@@ -581,6 +586,7 @@ class FederationInfo {
     String? Function()? homeClipPath,
     HomeSlogan? slogan,
     Map<FederationColor, String>? colors,
+    String? Function()? gateBackground,
   }) {
     final photos = heroPaths ?? this.heroPaths;
     return FederationInfo(
@@ -603,6 +609,7 @@ class FederationInfo {
       slogan: slogan ?? this.slogan,
       logoPath: logoPath,
       boardBgPath: boardBgPath,
+      gateBackground: gateBackground == null ? this.gateBackground : gateBackground(),
       zaloBusiness: zaloBusiness,
       colors: colors ?? this.colors,
       updatedAt: updatedAt,

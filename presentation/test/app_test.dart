@@ -1623,10 +1623,18 @@ void main() {
     await tester.tap(find.descendant(of: find.byKey(const ValueKey('card-logo')), matching: find.text('Logo liên đoàn')));
     await tester.pumpAndSettle();
     expect(find.text('Thẻ vận động viên và cán bộ in logo liên đoàn.'), findsOneWidget);
+    // built-in pictures: the podium cover and the gold card background
+    await tester.ensureVisible(find.byKey(const ValueKey('cover-art:podium')));
+    await tester.tap(find.byKey(const ValueKey('cover-art:podium')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('card-art:gold')));
+    await tester.tap(find.byKey(const ValueKey('card-art:gold')));
+    await tester.pumpAndSettle();
     await next();
 
     // the review: every check passes, and the summary takes each step back
     expect(find.textContaining('bố cục thẻ mặc định · thẻ in logo liên đoàn'), findsOneWidget);
+    expect(find.textContaining('ảnh nền có sẵn "Bục trao giải", nền thẻ "Vàng – xanh đậm"'), findsOneWidget);
     expect(find.text('Đã đủ để tạo giải'), findsOneWidget);
     expect(find.textContaining('15/03/2099'), findsOneWidget);
     expect(find.textContaining('đến hết 01/03/2099'), findsOneWidget);
@@ -1656,6 +1664,8 @@ void main() {
     expect(saved.categories, ['Kata cá nhân nữ']);
     expect(saved.feeIndividual1, 150000);
     expect(saved.cardLayout.logo, CardLogo.federation);
+    expect(saved.cardLayout.cover, 'podium');
+    expect(saved.cardLayout.background, 'gold');
     expect(find.text('Đã tạo giải đấu Giải trẻ mùa xuân 2099.'), findsOneWidget);
 
     // an untouched form closes at once
@@ -1666,6 +1676,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(form, findsNothing);
     expect(find.text('Bỏ các thay đổi?'), findsNothing);
+  });
+
+  testWidgets('masters pick the built-in picture behind the sign-in panel', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    Finder asset(String name) =>
+        find.byWidgetPredicate((w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == name);
+    state.go(AppPage.admin);
+    await tester.pumpAndSettle();
+    expect(asset('assets/images/gate_bg.jpg'), findsOneWidget); // the congress photo until one is picked
+
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    final tab = find.byKey(const ValueKey('admin-tab:Giao diện & Zalo'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    final dojo = find.byKey(const ValueKey('gate-art:dojo'));
+    await tester.ensureVisible(dojo);
+    await tester.pumpAndSettle();
+    await tester.tap(dojo);
+    await tester.pumpAndSettle();
+    expect(repo.federation.gateBackground, 'dojo');
+    expect(find.text('Đã đổi nền trang đăng nhập.'), findsOneWidget);
+    // the first picture is stored as no choice
+    await tester.tap(find.byKey(const ValueKey('gate-art:congress')));
+    await tester.pumpAndSettle();
+    expect(repo.federation.gateBackground, isNull);
+    await tester.tap(find.byKey(const ValueKey('gate-art:dojo')));
+    await tester.pumpAndSettle();
+
+    await state.signOut();
+    state.go(AppPage.admin);
+    await tester.pumpAndSettle();
+    expect(find.text('Đăng nhập liên đoàn'), findsOneWidget);
+    expect(asset('assets/images/defaults/gate_dojo.jpg'), findsOneWidget);
+    expect(asset('assets/images/gate_bg.jpg'), findsNothing);
   });
 
   testWidgets('team categories, fees per club and the card QR page that waits for the fee confirmation', (tester) async {

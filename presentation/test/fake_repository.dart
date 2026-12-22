@@ -1465,6 +1465,13 @@ class FakeRepository implements LienDoanRepository {
   }
 
   @override
+  Future<void> saveGateBackground(String? key) async {
+    // federation_info_admin_update (is_admin) and federation_info_gate_bg_valid
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    federation = federation.copyWith(gateBackground: () => key);
+  }
+
+  @override
   Future<void> saveFederationColor(FederationColor which, String? hex) async {
     // federation_info_admin_update (is_admin) and the federation_info_*_color_valid checks
     if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');

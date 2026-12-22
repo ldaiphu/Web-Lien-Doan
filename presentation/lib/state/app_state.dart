@@ -1302,9 +1302,6 @@ class AppState extends ChangeNotifier {
   Future<void> renameClub(String id, String name) => _run(() => repo.renameClub(id, name));
   Future<void> setClubCode(String id, String code, DateTime expiresAt) => _run(() => repo.setClubCode(id, code, expiresAt));
   Future<void> revokeClubCode(String id) => _run(() => repo.revokeClubCode(id));
-  Future<void> setTournamentCode(String id, String code, DateTime expiresAt) =>
-      _run(() => repo.setTournamentCode(id, code, expiresAt));
-  Future<void> revokeTournamentCode(String id) => _run(() => repo.revokeTournamentCode(id));
   Future<void> deleteClub(String id) => _run(() => repo.deleteClub(id));
 
   // ------------------------------------------------------------ admin: tournaments
@@ -2189,6 +2186,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> saveZaloBusiness(String? number) => _run(() => repo.saveZaloBusiness(number));
+
+  /// Picks the built-in picture behind the sign-in panel (null = the first); masters only.
+  Future<void> saveGateBackground(String? key) => _run(() => repo.saveGateBackground(key));
 
   /// A background colour chosen by a master; null restores the default.
   Future<void> saveFederationColor(FederationColor which, Color? color) =>

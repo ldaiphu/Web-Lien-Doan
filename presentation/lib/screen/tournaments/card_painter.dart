@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -21,7 +22,6 @@ import 'package:ui_kit/ui_kit.dart';
 const double kCardInfoTop = 35;
 const double kCardInfoBottom = kCardHeightMm - 25;
 
-const String kDefaultCardBackground = 'assets/images/card_bg_a6.png';
 const String _logoAsset = 'assets/images/logo.png';
 
 /// Everything one card needs, images already decoded.
@@ -425,7 +425,7 @@ Future<CardData> buildCardData(AppState state, List<Registration> group, CardIma
     background = await images.network(state.publicImageUrl(template));
     custom = background != null;
   }
-  background ??= await images.asset(kDefaultCardBackground);
+  background ??= await images.asset(pickArt(kCardArt, tournament?.cardLayout.background).asset);
   final code = group.map((r) => r.cardCode).whereType<String>().firstOrNull;
   return CardData(
     title: tournament?.name ?? 'Giải đấu',

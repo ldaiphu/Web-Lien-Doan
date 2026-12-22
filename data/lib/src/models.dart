@@ -749,6 +749,12 @@ class CardLayout {
   /// own; it is not part of the details area ([sameArea]).
   final CardLogo logo;
 
+  /// Built-in pictures picked for this tournament (keys of the app's list, empty = the first):
+  /// [cover] on the tournament's card when no photo was uploaded, [background] on A6 cards without
+  /// a template (phôi). Kept here like [logo]; not part of the details area.
+  final String cover;
+  final String background;
+
   const CardLayout({
     this.infoTop = 35,
     this.infoBottom = 123,
@@ -756,6 +762,8 @@ class CardLayout {
     this.qrSize = 18,
     this.qrTopRight = true,
     this.logo = CardLogo.tournament,
+    this.cover = '',
+    this.background = '',
   });
 
   static const CardLayout standard = CardLayout();
@@ -778,6 +786,8 @@ class CardLayout {
       qrSize: read('qr_size', standard.qrSize, 14, 28),
       qrTopRight: v['qr_top_right'] is bool ? v['qr_top_right'] as bool : standard.qrTopRight,
       logo: v['logo'] == 'federation' ? CardLogo.federation : CardLogo.tournament,
+      cover: _artKey(v['cover']),
+      background: _artKey(v['background']),
     );
   }
 
@@ -790,9 +800,22 @@ class CardLayout {
           'qr_size': qrSize,
           'qr_top_right': qrTopRight,
           'logo': logo.name,
+          if (cover.isNotEmpty) 'cover': cover,
+          if (background.isNotEmpty) 'background': background,
         };
 
-  CardLayout copyWith({double? infoTop, double? infoBottom, double? margin, double? qrSize, bool? qrTopRight, CardLogo? logo}) =>
+  static String _artKey(Object? v) => v is String && RegExp(r'^[a-z0-9-]{1,30}$').hasMatch(v) ? v : '';
+
+  CardLayout copyWith({
+    double? infoTop,
+    double? infoBottom,
+    double? margin,
+    double? qrSize,
+    bool? qrTopRight,
+    CardLogo? logo,
+    String? cover,
+    String? background,
+  }) =>
       CardLayout(
         infoTop: infoTop ?? this.infoTop,
         infoBottom: infoBottom ?? this.infoBottom,
@@ -800,6 +823,8 @@ class CardLayout {
         qrSize: qrSize ?? this.qrSize,
         qrTopRight: qrTopRight ?? this.qrTopRight,
         logo: logo ?? this.logo,
+        cover: cover ?? this.cover,
+        background: background ?? this.background,
       );
 
   @override
@@ -810,13 +835,15 @@ class CardLayout {
       other.margin == margin &&
       other.qrSize == qrSize &&
       other.qrTopRight == qrTopRight &&
-      other.logo == logo;
+      other.logo == logo &&
+      other.cover == cover &&
+      other.background == background;
 
-  /// The same details area and QR code as [other], whatever the logo.
-  bool sameArea(CardLayout other) => copyWith(logo: other.logo) == other;
+  /// The same details area and QR code as [other], whatever the logo and pictures.
+  bool sameArea(CardLayout other) => copyWith(logo: other.logo, cover: other.cover, background: other.background) == other;
 
   @override
-  int get hashCode => Object.hash(infoTop, infoBottom, margin, qrSize, qrTopRight, logo);
+  int get hashCode => Object.hash(infoTop, infoBottom, margin, qrSize, qrTopRight, logo, cover, background);
 }
 
 /// Age group of a tournament category ("Thiếu niên", 12–14 tuổi).

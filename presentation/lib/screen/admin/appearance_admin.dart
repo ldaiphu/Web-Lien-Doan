@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/home/home_hero_tools.dart' show showHeroPhotosDialog;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
+import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/default_art_picker.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Master only: the federation logo, the home photo, the board background and the
@@ -97,10 +99,39 @@ class AppearanceAdmin extends StatelessWidget {
         ),
       ]),
       const SizedBox(height: 24),
+      const _GateBackground(),
+      const SizedBox(height: 24),
       const _SiteColors(),
       const SizedBox(height: 24),
       const _ZaloBusiness(),
     ]);
+  }
+}
+
+/// The built-in picture behind the sign-in panel (request of 2026-12-22, masters pick it).
+class _GateBackground extends StatelessWidget {
+  const _GateBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return AppPanel(
+      child: DefaultArtPicker(
+        key: const ValueKey('gate-art-picker'),
+        title: 'Nền trang đăng nhập',
+        note: 'Ảnh phía sau khung đăng nhập, đăng ký và quên mật khẩu (được làm mờ). Bấm một ảnh để dùng ngay.',
+        items: kGateArt,
+        selected: state.federation.gateBackground,
+        keyPrefix: 'gate-art',
+        thumbWidth: 160,
+        thumbHeight: 90,
+        onChanged: (k) => runWithFeedback(
+          context,
+          () => state.saveGateBackground(k == kGateArt.first.key ? null : k),
+          success: 'Đã đổi nền trang đăng nhập.',
+        ),
+      ),
+    );
   }
 }
 

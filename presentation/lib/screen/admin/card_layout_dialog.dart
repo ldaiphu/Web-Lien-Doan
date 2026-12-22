@@ -4,6 +4,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -94,7 +95,7 @@ class _CardLayoutDialogState extends State<_CardLayoutDialog> {
 
   Future<(CardData, CardData)> _load() async {
     final state = AppScope.read(context);
-    final fallback = await _images.asset(kDefaultCardBackground);
+    final fallback = await _images.asset(pickArt(kCardArt, _layout.background).asset);
     final logo = await cardLogo(state, _images);
     final ownImage = await _template(widget.logo, widget.logoPath);
     final own = ownImage == null ? null : await cardLogoArt(ownImage);
@@ -189,7 +190,7 @@ class _CardLayoutDialogState extends State<_CardLayoutDialog> {
           label: 'Về bố cục mặc định',
           icon: Icons.restart_alt_rounded,
           compact: true,
-          onPressed: () => setState(() => _layout = CardLayout.standard.copyWith(logo: l.logo)),
+          onPressed: () => setState(() => _layout = CardLayout.standard.copyWith(logo: l.logo, cover: l.cover, background: l.background)),
         ),
       ),
     ]);
