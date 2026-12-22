@@ -6,8 +6,9 @@
 //   cd presentation
 //   flutter test tool/tournament_guide/tournament_guide_test.dart --dart-define=TOURNAMENT_GUIDE_OUT=<absolute folder>
 //
-// With --dart-define=GUIDE_VIDEO=phone (or desktop) it writes the guide videos' lessons 4, 5, 6
-// and 8 instead (see tool/guide_video/make_videos.ps1).
+// With --dart-define=GUIDE_VIDEO=phone (or desktop) it writes three of the guide videos instead: a
+// federation club entering athletes from its profiles ("Đăng ký theo bảng") and its officials, the
+// results, and the account of a unit outside the federation (see tool/guide_video/make_videos.ps1).
 //
 // Without TOURNAMENT_GUIDE_OUT the test is skipped. All data is made up: the tournament, the
 // units, the people, the phones (a retired prefix) and the signed list, a drawing stamped
@@ -37,6 +38,7 @@ const _unitLogin = 'vo.duong.mau';
 const _club = 'CLB Karate Mẫu';
 const _head = 'Trần Văn Mẫu';
 const _headLogin = 'tran.van.mau';
+const _coach = 'Lê Văn Mẫu';
 
 // Categories of the demo tournament.
 const _kata1112m = 'Kata cá nhân nam 11-12 tuổi';
@@ -82,9 +84,14 @@ void main() {
       await useLiveLook(tester, repo, repo.files);
       await g.open();
       await _partAccount(g);
-      await _partAthletes(g);
-      await _partOfficials(g);
-      await _partClubAndResults(g);
+      if (g.video) {
+        await _videoClubEntries(g);
+        await _videoResults(g);
+      } else {
+        await _partAthletes(g);
+        await _partOfficials(g);
+        await _partClubAndResults(g);
+      }
       g.video ? await g.saveVideo(_out) : await g.save(_out);
     } finally {
       debugNetworkImageHttpClientProvider = null;
@@ -99,7 +106,7 @@ void main() {
 Future<void> _partAccount(Guide<_DemoRepository> g) async {
   g.part(0);
   g.lesson(
-    8,
+    7,
     'Tài khoản giải đấu cho đơn vị ngoài liên đoàn',
     'Đơn vị **ngoài liên đoàn** tự tạo **tài khoản giải đấu** để đăng ký một giải. '
         'Câu lạc bộ của liên đoàn không cần: dùng tài khoản Trưởng CLB hoặc HLV đã có.',
@@ -177,12 +184,6 @@ Future<void> _partAccount(Guide<_DemoRepository> g) async {
 
 Future<void> _partAthletes(Guide<_DemoRepository> g) async {
   g.part(1);
-  g.lesson(
-    4,
-    'Đăng ký vận động viên dự giải',
-    'Đăng ký **vận động viên**: họ tên, năm sinh, ảnh chân dung, chọn **nhiều nội dung** một lần, và **lập đội** cho nội dung '
-        'đồng đội. Câu lạc bộ của liên đoàn và đơn vị ngoài liên đoàn làm như nhau.',
-  );
   final unitName = find.byKey(const ValueKey('unit-name'));
   await g.reveal(guideField('Giải đấu *'), alignment: 0.05);
   await g.shot(
@@ -199,7 +200,7 @@ Future<void> _partAthletes(Guide<_DemoRepository> g) async {
   await g.shot(
     'Họ tên, năm sinh, giới tính',
     'Nhập **họ và tên**, **năm sinh** và **giới tính** của vận động viên. Đơn vị ngoài liên đoàn nhập tay; '
-        'câu lạc bộ của liên đoàn chọn từ **hồ sơ có sẵn** (${g.video ? 'Bài 6' : 'Phần 4'}).',
+        'câu lạc bộ của liên đoàn chọn từ **hồ sơ có sẵn** (Phần 4).',
     boxes: [g.union([guideField('Họ và tên *'), guideField('Giới tính *')])],
   );
 
@@ -267,11 +268,6 @@ Future<void> _partAthletes(Guide<_DemoRepository> g) async {
 
 Future<void> _partOfficials(Guide<_DemoRepository> g) async {
   g.part(2);
-  g.lesson(
-    5,
-    'Cán bộ đơn vị, lệ phí và thẻ thi đấu',
-    'Đăng ký **trưởng đoàn, HLV**; xem **lệ phí**; gửi **danh sách có chữ ký**; khi lệ phí được xác nhận, tải **thẻ A6** có mã QR.',
-  );
   final official = find.text('Cán bộ đơn vị').first;
   await g.reveal(official, alignment: 0.2);
   await g.tap(official);
@@ -350,12 +346,6 @@ Future<void> _partOfficials(Guide<_DemoRepository> g) async {
 
 Future<void> _partClubAndResults(Guide<_DemoRepository> g) async {
   g.part(3);
-  g.lesson(
-    6,
-    'Đăng ký từ hồ sơ, theo bảng, và xem kết quả',
-    'Câu lạc bộ của liên đoàn đăng ký từ **hồ sơ thành viên**, nhiều người một lúc bằng **“Đăng ký theo bảng”**; '
-        'sau giải xem **kết quả** và **tổng sắp huy chương**.',
-  );
   await g.state.signOut();
   await g.signInAs(_headLogin);
   g.state.go(AppPage.tournaments);
@@ -413,6 +403,190 @@ Future<void> _partClubAndResults(Guide<_DemoRepository> g) async {
   await g.closeDialogs();
 }
 
+// ------------------------------------------------------------------ videos: a federation club
+
+/// The video on a federation club's entries: athletes from its profiles ("Đăng ký theo bảng"), a
+/// team from profiles, its officials, the fee, the signed list and the cards.
+Future<void> _videoClubEntries(Guide<_DemoRepository> g) async {
+  g.lesson(
+    5,
+    'Đăng ký vận động viên theo bảng và cán bộ CLB',
+    'Câu lạc bộ của liên đoàn đăng ký **vận động viên** từ **hồ sơ có sẵn** bằng **“Đăng ký theo bảng”**, lập đội từ hồ sơ, '
+        'đăng ký **cán bộ CLB**, rồi gửi danh sách có chữ ký và tải **thẻ A6**.',
+  );
+  await g.state.signOut();
+  await g.signInAs(_headLogin);
+  g.state.go(AppPage.tournaments);
+  await g.settle();
+  final bar = guidePanel('ClubBar');
+  final register = guideButton(find.text('Đăng ký')).first;
+  await g.reveal(register, alignment: 0.4);
+  await g.shot(
+    'Mở trang “Giải đấu”',
+    'Đăng nhập bằng tài khoản **Trưởng CLB** hoặc **HLV** rồi mở trang **“Giải đấu”**. Khung trên cùng ghi **câu lạc bộ đang làm việc**. '
+        'Trên thẻ giải, bấm **“Đăng ký”**.',
+    boxes: [g.rect(bar), g.rect(register)],
+  );
+  await g.tap(register);
+
+  final gridButton = find.byKey(const ValueKey('registration-grid'));
+  await g.reveal(gridButton, alignment: 0.2);
+  await g.shot(
+    'Đăng ký theo bảng',
+    'Form đăng ký mở, giải đã được chọn sẵn. Muốn đăng ký nhiều võ sinh một lúc, bấm **“Đăng ký theo bảng”**.',
+    boxes: [g.rect(gridButton)],
+  );
+  await g.tap(gridButton);
+  for (final key in ['grid:m-huy:$_kata1315m', 'grid:m-anh:$_kata1315f', 'grid:m-anh:$_kumite1315f', 'grid:m-minh:$_kumite1315m', 'grid:m-ngoc:$_kata1112f']) {
+    final box = find.byKey(ValueKey(key));
+    if (box.evaluate().isNotEmpty) await g.tap(box);
+  }
+  await g.shot(
+    'Tích nội dung cho từng võ sinh',
+    'Mỗi dòng là một **hồ sơ** của câu lạc bộ, chỉ kèm các nội dung **hợp giới tính và lứa tuổi**. Tích các nội dung muốn thi, '
+        'rồi bấm **“Đăng ký n lượt”** ở cuối. Hồ sơ chưa đăng ký được (thiếu giới tính, không có nội dung hợp tuổi) nằm cuối bảng, có ghi lý do.',
+    boxes: [g.rect(find.byKey(const ValueKey('grid-save')))],
+  );
+  await g.tap(find.byKey(const ValueKey('grid-save')));
+  await g.closeDialogs();
+  final huy = find.ancestor(of: find.text('Nguyễn Gia Huy'), matching: guidePanel('_PersonRow'));
+  await g.reveal(huy, alignment: 0.1);
+  await g.shot(
+    'Danh sách đã đăng ký',
+    'Các lượt vừa đăng ký hiện trong **“Danh sách đã đăng ký”**, mỗi người một dòng với nội dung và **lệ phí**. '
+        'Bấm **“Sửa”** hoặc **“Xóa”** dưới từng nội dung (trước hạn chót).',
+    boxes: [g.rect(huy, pad: 4)],
+  );
+
+  // a team, ticked from the profiles
+  final teamChip = find.byKey(const ValueKey('reg-category:$_kataTeam'));
+  await g.reveal(teamChip, alignment: 0.3);
+  await g.tap(teamChip);
+  for (final name in ['Nguyễn Gia Huy', 'Lê Minh Khang', 'Võ Đức Minh']) {
+    await g.tap(find.ancestor(of: find.textContaining('$name · '), matching: find.byType(FilterChip)));
+  }
+  final fromProfiles = find.text('Chọn từ hồ sơ thành viên');
+  final chips = find.ancestor(of: find.textContaining('Võ Đức Minh · '), matching: find.byType(Wrap)).first;
+  await g.reveal(fromProfiles, alignment: 0.2);
+  await g.shot(
+    'Lập đội từ hồ sơ',
+    'Nội dung **đồng đội** lập đội ở form: chọn nội dung đồng đội, rồi **tích các võ sinh** trong **“Chọn từ hồ sơ thành viên”**. '
+        'Bấm **“Đăng ký cho đội”**. Lệ phí đồng đội tính một lần cho cả đội.',
+    boxes: [g.union([fromProfiles, chips])],
+  );
+  await g.tap(guideButton(find.text('Đăng ký cho đội')));
+
+  // an official, from the coach's profile
+  final official = find.text('Cán bộ đơn vị').first;
+  await g.reveal(official, alignment: 0.2);
+  await g.tap(official);
+  await g.pick('Chức danh trong đoàn *', 'Huấn luyện viên');
+  await g.pick('Chọn hồ sơ có sẵn (không bắt buộc)', '$_coach · Huấn luyện viên');
+  await g.reveal(official, alignment: 0.05);
+  await g.shot(
+    'Đăng ký cán bộ CLB',
+    'Bấm **“Cán bộ đơn vị”**, chọn **chức danh** (trưởng đoàn, huấn luyện viên, săn sóc viên), rồi chọn **hồ sơ có sẵn** của cán bộ: '
+        'họ tên, năm sinh, giới tính và ảnh tự điền. Bấm **“Đăng ký”**. Mỗi cán bộ cũng có thẻ.',
+    boxes: [g.union([official, guideField('Chọn hồ sơ có sẵn (không bắt buộc)')])],
+  );
+  await g.tap(guideButton(find.text('Đăng ký')).last);
+
+  final fee = find.textContaining('Lệ phí thi đấu của đơn vị');
+  await g.reveal(fee, alignment: 0.3);
+  await g.shot(
+    'Lệ phí của câu lạc bộ',
+    'Trang tự cộng **lệ phí** theo điều lệ: nội dung thứ nhất, nội dung thứ hai trở đi, mỗi đội. '
+        'Nộp lệ phí theo hướng dẫn của ban tổ chức; khi **thư ký giải xác nhận**, dòng này chuyển màu xanh.',
+    boxes: [g.rect(fee, pad: 14)],
+  );
+
+  final signed = find.text('Danh sách có chữ ký HLV');
+  debugPickFile = () async => PickedFile(_art['list']!, 'danh-sach-da-ky.jpg', 'image/png');
+  final send = guideButton(find.text('Gửi danh sách đã ký'));
+  await g.tap(send);
+  debugPickFile = null;
+  await g.reveal(signed, alignment: 0.05);
+  await g.shot(
+    'Danh sách có chữ ký HLV',
+    'Xuất danh sách vận động viên, cán bộ (Excel, Word, PDF), in ra để **HLV ký tên**, rồi bấm **“Gửi danh sách đã ký”** '
+        'và chọn ảnh chụp hoặc bản quét. Bản đã gửi hiện ngay bên dưới.',
+    boxes: [g.union([signed, send])],
+  );
+
+  await g.asStaff(() => g.repo.confirmFeeOf('c-mau'));
+  final cards = guideButton(find.text('Xem / tải tất cả thẻ'));
+  await g.reveal(cards, alignment: 0.3);
+  await g.tap(cards);
+  // the cards are drawn off the frame clock (pictures, QR codes): give them real time
+  for (var i = 0; i < 20 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+    await g.tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await g.settle();
+  }
+  await g.shot(
+    'Thẻ vận động viên và cán bộ',
+    'Khi lệ phí được xác nhận, mã QR trên thẻ **hợp lệ**. Bấm **“Xem / tải tất cả thẻ”**: mỗi người một **thẻ khổ A6** '
+        'có ảnh, nội dung thi và mã QR. Tải về, in và ép plastic để mang tới giải.',
+  );
+  await g.closeDialogs();
+}
+
+/// The video on the results: the medal standings, the results of each category, and the medal in
+/// the athlete's profile.
+Future<void> _videoResults(Guide<_DemoRepository> g) async {
+  g.lesson(
+    6,
+    'Xem kết quả',
+    'Sau mỗi nội dung, ban tổ chức nhập kết quả. Xem **tổng sắp huy chương**, **kết quả từng nội dung**, '
+        'và thành tích của võ sinh trong **hồ sơ thành viên**.',
+  );
+  await g.asStaff(() async {
+    await g.repo.enterResults();
+    await g.repo.publishTournamentResults('t-demo');
+  });
+  g.state.go(AppPage.tournaments);
+  await g.settle();
+  final tally = find.byKey(const ValueKey('medal-tally'));
+  await g.reveal(tally, alignment: 0.05);
+  await g.shot(
+    'Tổng sắp huy chương',
+    'Trang **“Giải đấu”** hiện **tổng sắp huy chương** theo đơn vị: xếp theo số huy chương vàng, rồi bạc, rồi đồng. '
+        'Ai cũng xem được, không cần đăng nhập.',
+    boxes: [g.rect(tally)],
+  );
+  final results = guideButton(find.text('Kết quả'));
+  await g.reveal(results);
+  await g.shot(
+    'Nút “Kết quả” trên thẻ giải',
+    'Trên thẻ giải, bấm **“Kết quả”** để mở bảng kết quả của giải.',
+    boxes: [g.rect(results)],
+  );
+  await g.tap(results);
+  final byCategory = find.byKey(const ValueKey('results-view:categories'));
+  await g.tap(byCategory);
+  await g.shot(
+    'Kết quả theo nội dung',
+    'Bấm **“Theo nội dung”** để xem huy chương vàng, bạc, đồng của từng nội dung, với tên vận động viên và đơn vị.',
+    boxes: [g.rect(byCategory)],
+  );
+  await g.closeDialogs();
+
+  g.state.go(AppPage.athletes);
+  await g.settle();
+  final huy = find.text('Nguyễn Gia Huy');
+  await g.reveal(huy);
+  await g.tap(huy);
+  final medal = find.textContaining(_tournament);
+  final medalLine = find.textContaining('Kata cá nhân nam 13');
+  await g.reveal(medal.last, alignment: 0.3);
+  await g.shot(
+    'Thành tích trong hồ sơ thành viên',
+    'Khi ban tổ chức cập nhật kết quả vào hồ sơ, huy chương hiện trong **hồ sơ thành viên** của võ sinh, '
+        'với nội dung, ngày thi và dấu tích xanh **“đã xác nhận”**. Bấm vào tên võ sinh ở trang “Hồ sơ thành viên” để xem.',
+    boxes: [g.union([medal.last, medalLine.last], pad: 10)],
+  );
+  await g.closeDialogs();
+}
+
 // ------------------------------------------------------------------ demo data
 
 class _DemoRepository extends FakeRepository {
@@ -457,11 +631,14 @@ class _DemoRepository extends FakeRepository {
     clubList.add(const Club(id: 'c-mau', name: _club));
     users[loginToEmail(_headLogin)] = (null, 'c-mau', _head);
     positions[loginToEmail(_headLogin)] = MemberPosition.clubHead;
-    for (final (key, name, year, gender, belt) in const [
-      ('huy', 'Nguyễn Gia Huy', 2012, 'Nam', 'Đai xanh dương'),
-      ('anh', 'Phạm Ngọc Anh', 2013, 'Nữ', 'Đai xanh lá'),
-      ('minh', 'Võ Đức Minh', 2014, 'Nam', 'Đai cam'),
-      ('ngoc', 'Hoàng Bảo Ngọc', 2015, 'Nữ', 'Đai vàng'),
+    for (final (key, name, year, gender, belt, position) in const [
+      ('huy', 'Nguyễn Gia Huy', 2012, 'Nam', 'Đai xanh dương', MemberPosition.student),
+      ('anh', 'Phạm Ngọc Anh', 2013, 'Nữ', 'Đai xanh lá', MemberPosition.student),
+      ('khang', 'Lê Minh Khang', 2013, 'Nam', 'Đai vàng', MemberPosition.student),
+      ('minh', 'Võ Đức Minh', 2014, 'Nam', 'Đai cam', MemberPosition.student),
+      ('ngoc', 'Hoàng Bảo Ngọc', 2015, 'Nữ', 'Đai vàng', MemberPosition.student),
+      ('head', _head, 1985, 'Nam', 'Huyền đai Nhị đẳng', MemberPosition.clubHead),
+      ('coach', _coach, 1992, 'Nam', 'Huyền đai Nhất đẳng', MemberPosition.coach),
     ]) {
       final path = 'c-mau/$key.png';
       files[path] = _art[key]!;
@@ -472,7 +649,7 @@ class _DemoRepository extends FakeRepository {
         birthYear: year,
         gender: gender,
         beltRank: belt,
-        position: MemberPosition.student,
+        position: position,
         portraitPath: path,
       ));
     }
@@ -484,24 +661,49 @@ class _DemoRepository extends FakeRepository {
   String get _unitId => clubList.firstWhere((c) => c.name == _unit).id;
 
   /// The organisers confirm the unit's fee.
-  Future<void> confirmUnitFee() async {
+  Future<void> confirmUnitFee() => confirmFeeOf(_unitId);
+
+  /// The organisers confirm the fee of [clubId].
+  Future<void> confirmFeeOf(String clubId) async {
     final t = tournamentList.single;
     final fees = TournamentFees.compute(t, registrationList);
-    await confirmFee(FeeConfirmation(kind: FeeKind.tournament, eventId: t.id!, clubId: _unitId, amount: fees.of(_unitId).total));
+    await confirmFee(FeeConfirmation(kind: FeeKind.tournament, eventId: t.id!, clubId: clubId, amount: fees.of(clubId).total));
   }
 
   /// The organisers enter the medals of three categories.
   Future<void> enterResults() async {
     const t = 't-demo';
-    for (final (category, place, name, club) in [
-      (_kata1315m, 1, 'Đặng Minh Khoa', _unitId),
-      (_kata1315m, 2, 'Nguyễn Gia Huy', 'c-mau'),
-      (_kumite1315m, 1, 'Võ Đức Minh', 'c-mau'),
-      (_kumite1315m, 2, 'Đặng Minh Khoa', _unitId),
-      (_kata1315f, 1, 'Phạm Ngọc Anh', 'c-mau'),
+    // the club's medallists are its profiles, so their medals reach the profiles
+    for (final (category, place, name, club, athlete) in [
+      (_kata1315m, 1, 'Đặng Minh Khoa', _unitId, null),
+      (_kata1315m, 2, 'Nguyễn Gia Huy', 'c-mau', 'm-huy'),
+      (_kumite1315m, 1, 'Võ Đức Minh', 'c-mau', 'm-minh'),
+      (_kumite1315m, 2, 'Đặng Minh Khoa', _unitId, null),
+      (_kata1315f, 1, 'Phạm Ngọc Anh', 'c-mau', 'm-anh'),
     ]) {
-      await saveTournamentResult(TournamentResult(tournamentId: t, category: category, place: place, clubId: club, fullName: name));
+      await saveTournamentResult(
+        TournamentResult(tournamentId: t, category: category, place: place, clubId: club, athleteId: athlete, fullName: name),
+      );
     }
+  }
+
+  /// Keeps the result's profile, which the plain fake leaves out (the database takes it from the entry).
+  @override
+  Future<void> saveTournamentResult(TournamentResult r, {String? id}) async {
+    await super.saveTournamentResult(r, id: id);
+    final s = resultList.removeLast();
+    resultList.add(TournamentResult(
+      id: s.id,
+      tournamentId: s.tournamentId,
+      category: s.category,
+      place: s.place,
+      registrationId: s.registrationId,
+      clubId: s.clubId,
+      athleteId: r.athleteId,
+      fullName: s.fullName,
+      clubName: s.clubName,
+      enteredAt: s.enteredAt,
+    ));
   }
 
   /// Keeps the portrait and the time of entry, which the plain fake leaves out.
@@ -550,6 +752,9 @@ const _looks = <String, GuideLook>{
   'anh': (skin: Color(0xFFF2CDB0), hair: Color(0xFF2B1F1B), style: 2, bg: Color(0xFFE4E0F0)),
   'minh': (skin: Color(0xFFDDAA83), hair: Color(0xFF231C19), style: 0, bg: Color(0xFFF0E3D4)),
   'ngoc': (skin: Color(0xFFF1C9AA), hair: Color(0xFF34251F), style: 1, bg: Color(0xFFDCE8EE)),
+  'khang': (skin: Color(0xFFE3B48E), hair: Color(0xFF261E1A), style: 0, bg: Color(0xFFE6E9D8)),
+  'head': (skin: Color(0xFFDDAF8A), hair: Color(0xFF221B18), style: 0, bg: Color(0xFFE2E6EC)),
+  'coach': (skin: Color(0xFFE9BE9A), hair: Color(0xFF2A201C), style: 0, bg: Color(0xFFEDE4D9)),
 };
 
 Future<Map<String, Uint8List>> _drawArt() async => {

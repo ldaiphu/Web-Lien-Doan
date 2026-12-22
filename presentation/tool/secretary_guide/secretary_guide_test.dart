@@ -664,11 +664,11 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.login_rounded,
         shot: s['login'],
         steps: const [
-          'Mở **karatelamdong.com/quan-tri** (hoặc bấm **"Đăng nhập · Đăng ký"** ở cuối thanh bên trái). Nhập **tên tài khoản** Master cấp cho bạn.',
+          'Mở **karatelamdong.com/quan-tri** (hoặc bấm **"Đăng nhập · Đăng ký"** ở cuối thanh bên trái). Nhập **tên tài khoản** admin Liên đoàn cấp cho bạn.',
           'Nhập **mật khẩu**.',
           'Bấm **"Đăng nhập"**.',
         ],
-        note: 'Quên mật khẩu: **Master đặt lại** cho bạn (liên đoàn không lưu mật khẩu). Để yên **30 phút**, trang tự đăng xuất; phút cuối có thanh đếm ngược, bấm "Tiếp tục làm việc" để ở lại.',
+        note: 'Quên mật khẩu: **admin Liên đoàn đặt lại** cho bạn (liên đoàn không lưu mật khẩu). Để yên **30 phút**, trang tự đăng xuất; phút cuối có thanh đếm ngược, bấm "Tiếp tục làm việc" để ở lại.',
       ),
       _Spec(
         file: 'quan-tri-vien',
@@ -683,7 +683,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**"Tạo giải đấu"** mở biểu mẫu tạo giải mới theo từng bước.',
           'Mỗi giải là một khung: ngày thi, số nội dung, số lượt VĐV, còn bao nhiêu ngày đăng ký, lệ phí đã xác nhận, số huy chương; bên dưới là các nút (trang sau).',
         ],
-        note: 'Thư ký giải được gắn với **một giải** chỉ làm việc trên giải đó và không tạo hoặc xóa giải được: việc này do Master làm.',
+        note: 'Thư ký giải được gắn với **một giải** chỉ làm việc trên giải đó và không tạo hoặc xóa giải được: việc này do admin Liên đoàn làm.',
       ),
       const _Spec(
         file: 'quy-trinh-giai',
@@ -724,7 +724,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Tải **file điều lệ** (PDF hoặc Word) để CLB tải về.',
           '**"Tiếp tục"** sang bước sau. Khi sửa một giải có sẵn, **"Lưu thay đổi"** lưu ngay ở bước nào cũng được.',
         ],
-        note: 'Sau hạn đăng ký chỉ quản trị viên nhập được: đăng ký đó tính là **đăng ký muộn**, cộng lệ phí muộn và báo cho Master.',
+        note: 'Sau hạn đăng ký chỉ quản trị viên nhập được: đăng ký đó tính là **đăng ký muộn**, cộng lệ phí muộn và báo cho admin Liên đoàn.',
       ),
       _Spec(
         file: 'tao-giai-2-noi-dung',
@@ -793,7 +793,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Bấm **"Quyền truy cập"** trên khung giải. Mỗi dòng là một tài khoản của liên đoàn (kế toán, chủ tịch, BCH…).',
           'Chọn **"Chỉ xem"** (xem danh sách, thẻ, kết quả, tải về) hoặc **"Xem và sửa"** (thêm sửa thông tin giải, đăng ký, kết quả). **"Không có quyền"** để thu lại.',
         ],
-        note: 'Lệ phí, cấp quyền, tạo và xóa giải **chỉ Master và thư ký giải** làm được, kể cả khi đã cấp "Xem và sửa".',
+        note: 'Lệ phí, cấp quyền, tạo và xóa giải **chỉ admin Liên đoàn và thư ký giải** làm được, kể cả khi đã cấp "Xem và sửa".',
       ),
       _Spec(
         file: 'tong-dang-ky',
@@ -1060,7 +1060,7 @@ class _Contents extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 12),
-        const _Note('Thư ký giải có **toàn quyền phần giải đấu như Master**: tạo, sửa giải, đăng ký, lệ phí, kết quả và cấp quyền cho tài khoản khác.'),
+        const _Note('Thư ký giải có **toàn quyền phần giải đấu như admin Liên đoàn**: tạo, sửa giải, đăng ký, lệ phí, kết quả và cấp quyền cho tài khoản khác.'),
       ]);
 }
 
@@ -1128,7 +1128,7 @@ class _Reminders extends StatelessWidget {
     'In lên phôi: khổ **A4 ngang**, tỷ lệ **100 %**, lề **"Không"**; in trang thử trước khi in hàng loạt.',
     '**"Hủy cập nhật vào hồ sơ"** chỉ dùng khi cập nhật nhầm: huy chương được gỡ, giấy bị thu hồi cho tới khi cập nhật lại.',
     'Tài khoản giải của các đơn vị và đăng ký chưa xác nhận lệ phí của đơn vị ngoài **tự xóa 7 ngày sau khi giải kết thúc**.',
-    'Cần đặt lại mật khẩu hoặc gặp lỗi: liên hệ **Master**.',
+    'Cần đặt lại mật khẩu hoặc gặp lỗi: liên hệ **admin Liên đoàn**.',
   ];
 
   @override

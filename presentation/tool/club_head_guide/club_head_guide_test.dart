@@ -5,8 +5,9 @@
 //   cd presentation
 //   flutter test tool/club_head_guide/club_head_guide_test.dart --dart-define=HEAD_GUIDE_OUT=<absolute folder>
 //
-// With --dart-define=GUIDE_VIDEO=phone (or desktop) it writes the guide videos' lessons 1, 2, 3
-// and 7 instead (see tool/guide_video/make_videos.ps1).
+// With --dart-define=GUIDE_VIDEO=phone (or desktop) it writes four of the guide videos instead
+// (the account and profile, the HLV and trợ giảng accounts, members, belt exams; see
+// tool/guide_video/make_videos.ps1).
 //
 // Without HEAD_GUIDE_OUT the test is skipped. All data is made up: the club, the people, the
 // phone (a retired prefix) and the papers, which are drawings stamped "BẢN MẪU". No real person,
@@ -253,7 +254,7 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   await g.reveal(waiting);
   await g.shot(
     'Chờ liên đoàn xác thực',
-    'Hồ sơ chuyển sang **“Chờ xác thực”**. Kế toán hoặc Master liên đoàn đối chiếu giấy tờ rồi xác thực. '
+    'Hồ sơ chuyển sang **“Chờ xác thực”**. Kế toán hoặc admin Liên đoàn đối chiếu giấy tờ rồi xác thực. '
         'Mở lại trang hoặc bấm **“Kiểm tra lại”** để xem kết quả.',
     boxes: [g.rect(waiting)],
   );
@@ -277,9 +278,9 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   await g.asStaff(() async => g.repo.reviewProfile(g.repo.headId, approve: true));
   g.lesson(
     2,
-    'Câu lạc bộ, tài khoản HLV và trợ giảng',
+    'Tạo tài khoản HLV, trợ giảng',
     'Hồ sơ được xác thực thì **thêm câu lạc bộ** để liên đoàn xác nhận, rồi tạo tài khoản cho **HLV** và **trợ giảng** '
-        'của câu lạc bộ. Cuối bài: cách đăng nhập lần sau.',
+        'của câu lạc bộ. Cuối video: cách đăng nhập lần sau.',
   );
   final name = find.descendant(of: _addClub, matching: find.byType(EditableText));
   expect(name, findsOneWidget, reason: 'no form for the first club');
@@ -426,7 +427,7 @@ Future<void> _partMembers(Guide<_DemoRepository> g) async {
 Future<void> _partExam(Guide<_DemoRepository> g) async {
   g.part(2);
   g.lesson(
-    7,
+    4,
     'Thi thăng đai',
     'Câu lạc bộ **mở kỳ thi**, lập **danh sách dự thi** và gửi **tờ trình**; liên đoàn xác nhận, chấm kết quả '
         'và cấp **giấy chứng nhận** vào hồ sơ.',

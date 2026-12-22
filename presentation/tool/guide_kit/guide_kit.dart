@@ -41,6 +41,9 @@ const _desktopRatio = 1.2;
 /// desktop browser with the text below it (desktop videos).
 enum GuideLayout { phone, desktop }
 
+/// The heading of every video page.
+const guideVideoHeading = 'VIDEO HƯỚNG DẪN SỬ DỤNG WEBSITE';
+
 /// Which layout a guide renders for its video, from `--dart-define=GUIDE_VIDEO=phone|desktop`;
 /// null renders the picture guide.
 GuideLayout? guideVideoLayout() => switch (const String.fromEnvironment('GUIDE_VIDEO')) {
@@ -49,8 +52,8 @@ GuideLayout? guideVideoLayout() => switch (const String.fromEnvironment('GUIDE_V
       _ => null,
     };
 
-/// One lesson of the guide videos: its number in the series, its name, what it is about, and its
-/// slides (the PNG and what the voice says).
+/// One lesson of the guide videos: its place in the series (it orders the folders and is never
+/// shown), its name, what it is about, and its slides (the PNG and what the voice says).
 class _Lesson {
   _Lesson(this.number, this.name, this.about);
   final int number;
@@ -298,12 +301,12 @@ class Guide<R extends FakeRepository> {
     if (video) {
       expect(_lessons, isNotEmpty, reason: 'a video shot before any g.lesson(…)');
       final lesson = _lessons.last;
-      final label = 'BÀI ${lesson.number}  ·  ${lesson.name.toUpperCase()}';
+      final label = lesson.name.toUpperCase();
       final step = lesson.slides.length + 1;
       final png = (await tester.runAsync(() async {
         final pictures = [for (final (r, bytes) in over) (r, await decodeGuidePng(bytes))];
         return phone
-            ? _stepPage(book, label, step, title, text, screen, boxes, pictures)
+            ? _stepPage(guideVideoHeading, label, step, title, text, screen, boxes, pictures)
             : _desktopPage(label, step, title, text, screen, boxes, pictures);
       }))!;
       screen.dispose();
@@ -315,7 +318,7 @@ class Guide<R extends FakeRepository> {
     final label = 'PHẦN ${_part + 1}  ·  ${book.parts[_part].$1}';
     final png = (await tester.runAsync(() async {
       final pictures = [for (final (r, bytes) in over) (r, await decodeGuidePng(bytes))];
-      return _stepPage(book, label, steps.length, title, text, screen, boxes, pictures);
+      return _stepPage(book.heading, label, steps.length, title, text, screen, boxes, pictures);
     }))!;
     screen.dispose();
     _pages.add(_Page(_part, png));
@@ -326,16 +329,16 @@ class Guide<R extends FakeRepository> {
   Future<void> saveVideo(String out) async {
     expect(video, isTrue);
     for (final lesson in _lessons) {
-      final dir = Directory('$out/Bai ${lesson.number.toString().padLeft(2, '0')} - ${guideAscii(lesson.name)}');
+      final dir = Directory('$out/${lesson.number.toString().padLeft(2, '0')} - ${guideAscii(lesson.name)}');
       if (dir.existsSync()) dir.deleteSync(recursive: true);
       dir.createSync(recursive: true);
       final titles = [for (final s in lesson.slides) s.$1];
       final intro = (await tester.runAsync(
-        () => _introPage(book.heading, 'BÀI', lesson.number, lesson.name.toUpperCase(), lesson.about, titles),
+        () => _introPage(guideVideoHeading, null, null, lesson.name.toUpperCase(), lesson.about, titles),
       ))!;
       File('${dir.path}/00.png').writeAsBytesSync(intro);
       final slides = <Map<String, String>>[
-        {'png': '00.png', 'say': guideSpeech('Bài ${lesson.number}. ${lesson.name}. ${lesson.about}')},
+        {'png': '00.png', 'say': guideSpeech('${lesson.name}. ${lesson.about}')},
       ];
       for (final (i, (_, png, say)) in lesson.slides.indexed) {
         final name = '${(i + 1).toString().padLeft(2, '0')}.png';
@@ -344,7 +347,7 @@ class Guide<R extends FakeRepository> {
       }
       final spec = {
         'number': lesson.number,
-        'title': 'Bài ${lesson.number}: ${lesson.name}',
+        'title': lesson.name,
         'layout': layout.name,
         'slides': slides,
       };
@@ -453,9 +456,9 @@ TextPainter guideLine(String text, TextStyle style, {double width = 2000}) =>
     TextPainter(textDirection: TextDirection.ltr, text: TextSpan(text: text, style: style))..layout(maxWidth: width);
 
 /// The heading, the part's (or lesson's) pill [label] and the footer, shared by the step pages.
-void _frame(Canvas c, GuideBook book, String label) {
+void _frame(Canvas c, String heading, String label) {
   c.drawRect(Offset.zero & guidePageSize, Paint()..color = UIColor.white);
-  guideLine(book.heading, guideStyle(22, weight: FontWeight.w700, color: UIColor.redText).copyWith(letterSpacing: 3))
+  guideLine(heading, guideStyle(22, weight: FontWeight.w700, color: UIColor.redText).copyWith(letterSpacing: 3))
       .paint(c, const Offset(110, 78));
   final pill = guideLine(label, guideStyle(22, weight: FontWeight.w700, color: UIColor.white));
   final box = Rect.fromLTWH(110, 124, pill.width + 40, pill.height + 18);
@@ -467,7 +470,7 @@ void _frame(Canvas c, GuideBook book, String label) {
 }
 
 Future<Uint8List> _stepPage(
-  GuideBook book,
+  String heading,
   String label,
   int step,
   String title,
@@ -478,7 +481,7 @@ Future<Uint8List> _stepPage(
 ) async {
   final rec = ui.PictureRecorder();
   final c = Canvas(rec);
-  _frame(c, book, label);
+  _frame(c, heading, label);
 
   // the phone, on a soft panel at the right
   const panel = Rect.fromLTWH(1160, 0, 760, 1080);
@@ -611,8 +614,8 @@ Future<Uint8List> _desktopPage(
   c.drawCircle(const Offset(96, 96), 46, Paint()..color = UIColor.red);
   final number = guideLine('$step', AppTextStyle.display(48, UIColor.white));
   number.paint(c, Offset(96 - number.width / 2, 96 - number.height / 2));
-  final lesson = guideLine(label.split('  ·  ').first, guideStyle(20, weight: FontWeight.w700, color: UIColor.boardGold), width: 170);
-  lesson.paint(c, Offset(96 - lesson.width / 2, 156));
+  final word = guideLine('BƯỚC', guideStyle(20, weight: FontWeight.w700, color: UIColor.boardGold).copyWith(letterSpacing: 2));
+  word.paint(c, Offset(96 - word.width / 2, 156));
   final site = guideLine(guideSite, guideStyle(15, weight: FontWeight.w700, color: UIColor.sidebarText), width: 176);
   site.paint(c, Offset(96 - site.width / 2, 860));
 
@@ -634,27 +637,32 @@ Future<Uint8List> _desktopPage(
   return _encode(image);
 }
 
-/// The first page of a part ([word] "PHẦN") or a video lesson ("BÀI"): its number, its name, what
-/// it is about and its steps.
-Future<Uint8List> _introPage(String heading, String word, int number, String title, String aboutText, List<String> steps) async {
+/// The first page of a part ([word] "PHẦN" and its [number]) or of a video lesson (neither: lessons
+/// are not numbered): its name, what it is about and its steps.
+Future<Uint8List> _introPage(String heading, String? word, int? number, String title, String aboutText, List<String> steps) async {
   final rec = ui.PictureRecorder();
   final c = Canvas(rec);
   c.drawRect(Offset.zero & guidePageSize, Paint()..color = UIColor.white);
   c.drawRect(const Rect.fromLTWH(0, 0, 720, 1080), Paint()..color = UIColor.boardBlack);
   guideLine(heading, guideStyle(22, weight: FontWeight.w700, color: UIColor.boardGold).copyWith(letterSpacing: 3), width: 560)
       .paint(c, const Offset(90, 96));
-  guideLine(word, AppTextStyle.display(60, UIColor.white)).paint(c, const Offset(90, 250));
-  guideLine('$number'.padLeft(2, '0'), AppTextStyle.display(260, UIColor.red)).paint(c, const Offset(80, 310));
+  if (word != null && number != null) {
+    guideLine(word, AppTextStyle.display(60, UIColor.white)).paint(c, const Offset(90, 250));
+    guideLine('$number'.padLeft(2, '0'), AppTextStyle.display(260, UIColor.red)).paint(c, const Offset(80, 310));
+  } else {
+    c.drawRect(const Rect.fromLTWH(90, 250, 120, 12), Paint()..color = UIColor.red);
+  }
+  final numbered = number != null;
   // long lesson names get smaller rather than run past the footer
-  var nameSize = 64.0;
+  var nameSize = numbered ? 64.0 : 84.0;
   // 1.3: the marks of a second line stay clear of the first
   TextPainter nameAt(double size) => guideLine(title, AppTextStyle.display(size, UIColor.white).copyWith(height: 1.3), width: 560);
   var name = nameAt(nameSize);
-  while (name.height > 280 && nameSize > 36) {
+  while (name.height > (numbered ? 280 : 640) && nameSize > 36) {
     nameSize -= 4;
     name = nameAt(nameSize);
   }
-  name.paint(c, const Offset(90, 680));
+  name.paint(c, Offset(90, numbered ? 680 : 310));
   guideLine(guideSite, guideStyle(22, weight: FontWeight.w700, color: UIColor.boardGold)).paint(c, const Offset(90, 1004));
 
   const x = 820.0, w = 1000.0;

@@ -1,17 +1,22 @@
 # Builds one narrated guide video from a lesson folder written by Guide.saveVideo
 # (tool/guide_kit/guide_kit.dart): numbered 1920 x 1080 PNGs and lesson.json, which says what the
-# voice reads on each. Each line is spoken by a Windows voice (WinRT speech, offline), put on its
+# voice reads on each. Each line is spoken offline, by default by Piper with a Vietnamese female
+# voice (setup_piper.ps1 installs both), with -Engine windows by a Windows voice; it is put on its
 # slide in PowerPoint, and the slide lasts as long as its line. Saves the .pptx next to the MP4, so
 # a line can be recorded again by hand in PowerPoint and the video exported again.
 #
 #   powershell -ExecutionPolicy Bypass -File build_lesson.ps1 -Dir <lesson folder> -Out <file.mp4>
 #
-# Needs PowerPoint (2013 or later) and a Vietnamese voice ("Microsoft An": Settings > Time &
-# language > Speech > Add voices > Vietnamese). -AnyVoice uses the first voice found instead, to try
-# the script on a machine without one. This file stays ASCII: the lines come from lesson.json.
+# Needs PowerPoint (2013 or later). -Engine windows needs a Vietnamese Windows voice ("Microsoft An",
+# a man: Settings > Time & language > Speech > Add voices > Vietnamese); -AnyVoice then uses the
+# first voice found instead, to try the script on a machine without one. This file stays ASCII: the
+# lines come from lesson.json.
 param(
   [Parameter(Mandatory = $true)][string]$Dir,
   [Parameter(Mandatory = $true)][string]$Out,
+  [ValidateSet('piper', 'windows')][string]$Engine = 'piper',
+  [string]$PiperDir = $(if (Test-Path 'D:\Tools\piper') { 'D:\Tools\piper' } else { Join-Path $env:LOCALAPPDATA 'piper' }),
+  [double]$LengthScale = 1.0,
   [string]$Language = 'vi-VN',
   [double]$Rate = 1.0,
   [switch]$AnyVoice,
@@ -25,47 +30,11 @@ $pptx = [IO.Path]::ChangeExtension($Out, '.pptx')
 $null = New-Item -ItemType Directory -Force (Split-Path $Out)
 $spec = Get-Content -Raw -Encoding UTF8 (Join-Path $Dir 'lesson.json') | ConvertFrom-Json
 
-# ------------------------------------------------------------------ the voice (WinRT)
+# ------------------------------------------------------------------ the voice
 
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
-$null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
-$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
-} | Select-Object -First 1
-
-function Wait-Op($op, [Type]$type) {
-  $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op))
-  $null = $task.Wait(-1)
-  return $task.Result
-}
-
-$voices = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices
-$voice = $voices | Where-Object { $_.Language -eq $Language } | Select-Object -First 1
-if ($null -eq $voice) {
-  if (-not $AnyVoice) {
-    $names = ($voices | ForEach-Object { $_.DisplayName + ' (' + $_.Language + ')' }) -join ', '
-    throw "No $Language voice is installed (found: $names). Add one in Settings > Time & language > Speech > Add voices."
-  }
-  $voice = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::DefaultVoice
-}
-$synth = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
-$synth.Voice = $voice
-$synth.Options.SpeakingRate = $Rate
-"Voice: $($voice.DisplayName) ($($voice.Language))"
-
-# Speaks $text into $wav and returns its length in seconds.
-function Save-Speech([string]$text, [string]$wav) {
-  $stream = Wait-Op ($synth.SynthesizeTextToStreamAsync($text)) ([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])
-  $size = [uint32]$stream.Size
-  $reader = New-Object Windows.Storage.Streams.DataReader($stream.GetInputStreamAt(0))
-  $null = Wait-Op ($reader.LoadAsync($size)) ([uint32])
-  $bytes = New-Object byte[] $size
-  $reader.ReadBytes($bytes)
-  $reader.Dispose()
-  $stream.Dispose()
-  [IO.File]::WriteAllBytes($wav, $bytes)
-  # RIFF: the byte rate is in "fmt ", the length of the sound is the size of "data"
+# The length in seconds of the WAV file $bytes. RIFF: the byte rate is in "fmt ", the length of the
+# sound is the size of "data".
+function Get-WavSeconds([byte[]]$bytes, [string]$text) {
   $rate = 0; $data = 0; $at = 12
   while ($at + 8 -le $bytes.Length) {
     $id = [Text.Encoding]::ASCII.GetString($bytes, $at, 4)
@@ -74,8 +43,69 @@ function Save-Speech([string]$text, [string]$wav) {
     if ($id -eq 'data') { $data = [Math]::Min([double]$len, [double]($bytes.Length - $at - 8)); break }
     $at += 8 + $len + ($len % 2)
   }
-  if ($rate -le 0) { throw "Unreadable speech for: $text" }
+  if ($rate -le 0 -or $data -le 0) { throw "Unreadable speech for: $text" }
   return $data / $rate
+}
+
+if ($Engine -eq 'piper') {
+  $piper = Join-Path $PiperDir 'piper\piper.exe'
+  $model = Join-Path $PiperDir 'voices\vi_VN-vais1000-medium-p12.onnx'
+  if (-not (Test-Path $piper) -or -not (Test-Path $model)) {
+    throw "Piper or its voice is missing in $PiperDir. Run tool/guide_video/setup_piper.ps1 first."
+  }
+  "Voice: Piper, $(Split-Path $model -Leaf)"
+  $utf8 = New-Object Text.UTF8Encoding $false
+  # Speaks $text into $wav and returns its length in seconds. Piper reads one line from stdin, as
+  # UTF-8 bytes: the line goes through a file, never through a PowerShell pipe.
+  function Save-Speech([string]$text, [string]$wav) {
+    $txt = [IO.Path]::ChangeExtension($wav, '.txt')
+    [IO.File]::WriteAllText($txt, ($text -replace '\s+', ' ').Trim() + "`n", $utf8)
+    if (Test-Path $wav) { Remove-Item $wav }
+    $log = & cmd /c "`"$piper`" -m `"$model`" --length_scale $LengthScale -f `"$wav`" < `"$txt`" 2>&1"
+    if (-not (Test-Path $wav)) { throw "Piper made no sound for: $text`n$($log -join "`n")" }
+    return Get-WavSeconds ([IO.File]::ReadAllBytes($wav)) $text
+  }
+} else {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
+  $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
+  $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+  } | Select-Object -First 1
+
+  function Wait-Op($op, [Type]$type) {
+    $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op))
+    $null = $task.Wait(-1)
+    return $task.Result
+  }
+
+  $voices = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices
+  $voice = $voices | Where-Object { $_.Language -eq $Language } | Select-Object -First 1
+  if ($null -eq $voice) {
+    if (-not $AnyVoice) {
+      $names = ($voices | ForEach-Object { $_.DisplayName + ' (' + $_.Language + ')' }) -join ', '
+      throw "No $Language voice is installed (found: $names). Add one in Settings > Time & language > Speech > Add voices."
+    }
+    $voice = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::DefaultVoice
+  }
+  $synth = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
+  $synth.Voice = $voice
+  $synth.Options.SpeakingRate = $Rate
+  "Voice: $($voice.DisplayName) ($($voice.Language))"
+
+  # Speaks $text into $wav and returns its length in seconds.
+  function Save-Speech([string]$text, [string]$wav) {
+    $stream = Wait-Op ($synth.SynthesizeTextToStreamAsync($text)) ([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])
+    $size = [uint32]$stream.Size
+    $reader = New-Object Windows.Storage.Streams.DataReader($stream.GetInputStreamAt(0))
+    $null = Wait-Op ($reader.LoadAsync($size)) ([uint32])
+    $bytes = New-Object byte[] $size
+    $reader.ReadBytes($bytes)
+    $reader.Dispose()
+    $stream.Dispose()
+    [IO.File]::WriteAllBytes($wav, $bytes)
+    return Get-WavSeconds $bytes $text
+  }
 }
 
 $audio = Join-Path $Dir 'audio'

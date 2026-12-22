@@ -739,7 +739,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Mở **karatelamdong.com/quan-tri** (hoặc bấm **"Đăng nhập · Đăng ký"** ở cuối thanh bên trái). Nhập **tên tài khoản** kế toán.',
           'Nhập **mật khẩu**.',
           'Bấm **"Đăng nhập"**.',
-          'Quên mật khẩu: **Master đặt lại** cho bạn (liên đoàn không lưu mật khẩu). Bấm "Quên mật khẩu?" để xem số liên hệ.',
+          'Quên mật khẩu: **admin Liên đoàn đặt lại** cho bạn (liên đoàn không lưu mật khẩu). Bấm "Quên mật khẩu?" để xem số liên hệ.',
         ],
         note: 'Để yên **30 phút**, trang tự đăng xuất để bảo vệ dữ liệu. Phút cuối có thanh đếm ngược: bấm "Tiếp tục làm việc" để ở lại.',
       ),
@@ -932,7 +932,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Kế toán bấm **"Tải ảnh phôi"** một lần cho mỗi loại giấy, rồi "Lưu cho liên đoàn".',
           'Có phôi: tải **ảnh JPG** hoặc **PDF A4**.',
         ],
-        note: 'Chỉ kế toán, tổng thư ký, chủ tịch và Master tải được bản điện tử. Giấy bị thu hồi in chữ **"ĐÃ THU HỒI"**; chưa xác nhận lệ phí in **"CHƯA CÓ HIỆU LỰC"**.',
+        note: 'Chỉ kế toán, tổng thư ký, chủ tịch và admin Liên đoàn tải được bản điện tử. Giấy bị thu hồi in chữ **"ĐÃ THU HỒI"**; chưa xác nhận lệ phí in **"CHƯA CÓ HIỆU LỰC"**.',
       ),
       _Spec(
         file: 'quyen-giai-dau',
@@ -941,11 +941,11 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.admin_panel_settings_outlined,
         shot: s['access'],
         steps: const [
-          'Kế toán **không tự có quyền giải đấu**. Nhờ **Master** hoặc **thư ký giải** của giải đó: tab "Giải đấu", nút **"Quyền truy cập"** trên dòng giải, rồi chọn mức cho tài khoản kế toán.',
+          'Kế toán **không tự có quyền giải đấu**. Nhờ **admin Liên đoàn** hoặc **thư ký giải** của giải đó: tab "Giải đấu", nút **"Quyền truy cập"** trên dòng giải, rồi chọn mức cho tài khoản kế toán.',
           '**"Chỉ xem"**: xem đăng ký, kết quả, xuất danh sách.',
           '**"Xem và sửa"**: thêm sửa nội dung đăng ký, nhập kết quả, in giấy chứng nhận, cập nhật vào hồ sơ.',
         ],
-        note: '**Lệ phí giải đấu** do Master và thư ký giải xác nhận; kế toán không thấy phần lệ phí của giải.',
+        note: '**Lệ phí giải đấu** do admin Liên đoàn và thư ký giải xác nhận; kế toán không thấy phần lệ phí của giải.',
         warning: true,
       ),
       _Spec(
@@ -1389,7 +1389,7 @@ class _Contents extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 12),
-        const _Note('Phần giải đấu chỉ dùng được khi **Master hoặc thư ký giải cấp quyền** giải đó cho tài khoản kế toán.'),
+        const _Note('Phần giải đấu chỉ dùng được khi **admin Liên đoàn hoặc thư ký giải cấp quyền** giải đó cho tài khoản kế toán.'),
       ]);
 }
 
@@ -1457,7 +1457,7 @@ class _Reminders extends StatelessWidget {
     'Trang web **không in con dấu, chữ ký**: luôn in ra, ký, đóng dấu rồi gửi bản đã ký.',
     'In lên phôi: khổ **A4**, tỷ lệ **100 %**, lề **"Không"**; in trang thử trước khi in hàng loạt.',
     '**"Hủy cập nhật vào hồ sơ"** chỉ dùng khi cập nhật nhầm: đai và huy chương trở về như trước, giấy bị thu hồi.',
-    'Cần quyền giải đấu, đặt lại mật khẩu hoặc gặp lỗi: liên hệ **Master**.',
+    'Cần quyền giải đấu, đặt lại mật khẩu hoặc gặp lỗi: liên hệ **admin Liên đoàn**.',
   ];
 
   @override
