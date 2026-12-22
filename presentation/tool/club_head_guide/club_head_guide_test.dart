@@ -254,7 +254,7 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   await g.reveal(waiting);
   await g.shot(
     'Chờ liên đoàn xác thực',
-    'Hồ sơ chuyển sang **“Chờ xác thực”**. Kế toán hoặc admin Liên đoàn đối chiếu giấy tờ rồi xác thực. '
+    'Hồ sơ chuyển sang **“Chờ xác thực”**. Văn phòng Liên đoàn hoặc admin Liên đoàn đối chiếu giấy tờ rồi xác thực. '
         'Mở lại trang hoặc bấm **“Kiểm tra lại”** để xem kết quả.',
     boxes: [g.rect(waiting)],
   );
