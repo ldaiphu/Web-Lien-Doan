@@ -1,4 +1,4 @@
-// Renders the picture guide "Hướng dẫn công việc của Kế toán": the kế toán's work on belt exams and,
+// Renders the picture guide "Hướng dẫn công việc của Văn phòng Liên đoàn": the kế toán's work on belt exams and,
 // once a master or the thư ký giải grants it a tournament, on that tournament. The screens are taken
 // from the real app, driven step by step on made-up demo data (no real club, person or account), then
 // laid out one step per page with numbered marks. One 1920 × 1080 PNG per page and a PDF of all pages
@@ -58,7 +58,7 @@ const _examNewName = 'Kỳ thi thăng đai CLB Karate Mẫu Ba tháng 01/2027';
 const _tournamentName = 'Giải mẫu Karate các CLB mở rộng năm 2027';
 
 void main() {
-  testWidgets('Hướng dẫn công việc của Kế toán', (tester) async {
+  testWidgets('Hướng dẫn công việc của Văn phòng Liên đoàn', (tester) async {
     await _loadFonts();
     debugDisableShadows = false;
     final dir = Directory(_out)..createSync(recursive: true);
@@ -725,18 +725,18 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
       _Spec(
         file: 'bia',
         kicker: 'Liên đoàn Karate tỉnh Lâm Đồng · karatelamdong.com',
-        title: 'Hướng dẫn công việc của Kế toán',
+        title: 'Hướng dẫn công việc của Văn phòng Liên đoàn',
         icon: Icons.menu_book_rounded,
         body: const _Contents(),
       ),
       _Spec(
         file: 'dang-nhap',
         kicker: 'Bắt đầu',
-        title: 'Đăng nhập tài khoản kế toán',
+        title: 'Đăng nhập tài khoản Văn phòng Liên đoàn',
         icon: Icons.login_rounded,
         shot: s['login'],
         steps: const [
-          'Mở **karatelamdong.com/quan-tri** (hoặc bấm **"Đăng nhập · Đăng ký"** ở cuối thanh bên trái). Nhập **tên tài khoản** kế toán.',
+          'Mở **karatelamdong.com/quan-tri** (hoặc bấm **"Đăng nhập · Đăng ký"** ở cuối thanh bên trái). Nhập **tên tài khoản** Văn phòng Liên đoàn.',
           'Nhập **mật khẩu**.',
           'Bấm **"Đăng nhập"**.',
           'Quên mật khẩu: **admin Liên đoàn đặt lại** cho bạn (liên đoàn không lưu mật khẩu). Bấm "Quên mật khẩu?" để xem số liên hệ.',
@@ -751,9 +751,9 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         shot: s['admin'],
         steps: const [
           'Vào mục **"Quản trị viên"** ở thanh bên trái.',
-          '**"Việc cần xử lý"** liệt kê việc đang chờ kế toán: hồ sơ Trưởng CLB chờ xác thực, kỳ thi chờ xác nhận, kỳ thi có file kết quả cần chấm, CLB chưa xác nhận lệ phí thi.',
+          '**"Việc cần xử lý"** liệt kê việc đang chờ Văn phòng Liên đoàn: hồ sơ Trưởng CLB chờ xác thực, kỳ thi chờ xác nhận, kỳ thi có file kết quả cần chấm, CLB chưa xác nhận lệ phí thi.',
           'Bấm **"Mở"** ở một dòng để chuyển thẳng tới tab cần làm.',
-          'Các tab của kế toán: **"Thi thăng đai"**, "Xác thực Trưởng CLB", "Ban chấp hành"… Tab "Giải đấu" chỉ hiện khi bạn được cấp quyền một giải (Phần B).',
+          'Các tab của Văn phòng Liên đoàn: **"Thi thăng đai"**, "Xác thực Trưởng CLB", "Ban chấp hành"… Tab "Giải đấu" chỉ hiện khi bạn được cấp quyền một giải (Phần B).',
         ],
         note: 'Hết việc, khung hiện dòng xanh **"Không có việc nào đang chờ"**.',
       ),
@@ -833,7 +833,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'CLB đã nộp đủ: bấm **"Xác nhận đã nộp đủ"** rồi xác nhận lần nữa.',
           'Xác nhận nhầm: bấm **"Đã nộp · Hủy"**.',
         ],
-        note: '**Mã QR** trên giấy chứng nhận đai của một CLB **chỉ hợp lệ sau khi kế toán xác nhận lệ phí** của CLB đó.',
+        note: '**Mã QR** trên giấy chứng nhận đai của một CLB **chỉ hợp lệ sau khi Văn phòng Liên đoàn xác nhận lệ phí** của CLB đó.',
         warning: true,
       ),
       _Spec(
@@ -929,10 +929,10 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           'Mở hồ sơ võ sinh ở **"Hồ sơ thành viên"**; ở giấy chứng nhận cấp qua kỳ thi, bấm **nút tải** cạnh nút mã QR. Thủ khoa chọn thêm được giấy khen.',
           'Chưa có ảnh phôi thì chưa tạo được bản điện tử.',
-          'Kế toán bấm **"Tải ảnh phôi"** một lần cho mỗi loại giấy, rồi "Lưu cho liên đoàn".',
+          'Văn phòng Liên đoàn bấm **"Tải ảnh phôi"** một lần cho mỗi loại giấy, rồi "Lưu cho liên đoàn".',
           'Có phôi: tải **ảnh JPG** hoặc **PDF A4**.',
         ],
-        note: 'Chỉ kế toán, tổng thư ký, chủ tịch và admin Liên đoàn tải được bản điện tử. Giấy bị thu hồi in chữ **"ĐÃ THU HỒI"**; chưa xác nhận lệ phí in **"CHƯA CÓ HIỆU LỰC"**.',
+        note: 'Chỉ Văn phòng Liên đoàn, tổng thư ký, chủ tịch và admin Liên đoàn tải được bản điện tử. Giấy bị thu hồi in chữ **"ĐÃ THU HỒI"**; chưa xác nhận lệ phí in **"CHƯA CÓ HIỆU LỰC"**.',
       ),
       _Spec(
         file: 'quyen-giai-dau',
@@ -941,11 +941,11 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.admin_panel_settings_outlined,
         shot: s['access'],
         steps: const [
-          'Kế toán **không tự có quyền giải đấu**. Nhờ **admin Liên đoàn** hoặc **thư ký giải** của giải đó: tab "Giải đấu", nút **"Quyền truy cập"** trên dòng giải, rồi chọn mức cho tài khoản kế toán.',
+          'Văn phòng Liên đoàn **không tự có quyền giải đấu**. Nhờ **admin Liên đoàn** hoặc **thư ký giải** của giải đó: tab "Giải đấu", nút **"Quyền truy cập"** trên dòng giải, rồi chọn mức cho tài khoản Văn phòng Liên đoàn.',
           '**"Chỉ xem"**: xem đăng ký, kết quả, xuất danh sách.',
           '**"Xem và sửa"**: thêm sửa nội dung đăng ký, nhập kết quả, in giấy chứng nhận, cập nhật vào hồ sơ.',
         ],
-        note: '**Lệ phí giải đấu** do admin Liên đoàn và thư ký giải xác nhận; kế toán không thấy phần lệ phí của giải.',
+        note: '**Lệ phí giải đấu** do admin Liên đoàn và thư ký giải xác nhận; Văn phòng Liên đoàn không thấy phần lệ phí của giải.',
         warning: true,
       ),
       _Spec(
@@ -1066,7 +1066,7 @@ Future<void> _render(WidgetTester tester, List<_Spec> pages, Directory dir) asyn
     pngs.add(bytes);
     File('${dir.path}/${(i + 1).toString().padLeft(2, '0')} - ${pages[i].file}.png').writeAsBytesSync(bytes);
   }
-  final doc = pw.Document(title: 'Hướng dẫn công việc của Kế toán');
+  final doc = pw.Document(title: 'Hướng dẫn công việc của Văn phòng Liên đoàn');
   for (final png in pngs) {
     doc.addPage(pw.Page(
       pageFormat: pdf.PdfPageFormat.a4.landscape,
@@ -1075,7 +1075,7 @@ Future<void> _render(WidgetTester tester, List<_Spec> pages, Directory dir) asyn
     ));
   }
   final bytes = (await tester.runAsync(doc.save))!;
-  File('${dir.path}/Huong dan cong viec Ke toan.pdf').writeAsBytesSync(bytes);
+  File('${dir.path}/Huong dan cong viec Van phong Lien doan.pdf').writeAsBytesSync(bytes);
 }
 
 Future<void> _loadFonts() async {
@@ -1158,7 +1158,7 @@ class _Slide extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(44, 8, 44, 12),
               child: Row(children: [
                 Expanded(
-                  child: Text('Hướng dẫn công việc của Kế toán · karatelamdong.com · ảnh chụp trên dữ liệu mẫu',
+                  child: Text('Hướng dẫn công việc của Văn phòng Liên đoàn · karatelamdong.com · ảnh chụp trên dữ liệu mẫu',
                       style: _t(14, color: UIColor.textMuted)),
                 ),
                 Text('Trang $page/$total', style: _t(14, weight: FontWeight.w700, color: UIColor.textMuted)),
@@ -1376,7 +1376,7 @@ class _Contents extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _rich(
-          'Bộ ảnh hướng dẫn từng bước những việc **kế toán liên đoàn** làm trên trang web. Số đỏ trên ảnh ứng với số thứ tự '
+          'Bộ ảnh hướng dẫn từng bước những việc **Văn phòng Liên đoàn** làm trên trang web. Số đỏ trên ảnh ứng với số thứ tự '
           'của bước bên trái.',
           size: 20,
         ),
@@ -1389,7 +1389,7 @@ class _Contents extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 12),
-        const _Note('Phần giải đấu chỉ dùng được khi **admin Liên đoàn hoặc thư ký giải cấp quyền** giải đó cho tài khoản kế toán.'),
+        const _Note('Phần giải đấu chỉ dùng được khi **admin Liên đoàn hoặc thư ký giải cấp quyền** giải đó cho tài khoản Văn phòng Liên đoàn.'),
       ]);
 }
 
@@ -1399,18 +1399,18 @@ class _Flow extends StatelessWidget {
 
   static const _steps = [
     ('CLB', 'Mở kỳ thi, chốt danh sách, rồi gửi Tờ trình và đơn có chữ ký', false),
-    ('Kế toán', 'Có Tờ trình: xác nhận kỳ thi, chọn hạn gửi file kết quả', true),
-    ('Kế toán', 'Quyết định Ban giám khảo, gửi quyết định tổ chức', true),
+    ('Văn phòng Liên đoàn', 'Có Tờ trình: xác nhận kỳ thi, chọn hạn gửi file kết quả', true),
+    ('Văn phòng Liên đoàn', 'Quyết định Ban giám khảo, gửi quyết định tổ chức', true),
     ('CLB', 'Tổ chức thi, gửi file kết quả từ nơi thi', false),
-    ('Kế toán', 'Chấm kết quả từng thí sinh, lưu', true),
-    ('Kế toán', 'Xuất quyết định công nhận, ký, gửi CLB', true),
-    ('Kế toán', 'Xác nhận lệ phí từng CLB (mã QR hợp lệ)', true),
-    ('Kế toán', 'Cập nhật hồ sơ, in giấy chứng nhận, giấy khen', true),
+    ('Văn phòng Liên đoàn', 'Chấm kết quả từng thí sinh, lưu', true),
+    ('Văn phòng Liên đoàn', 'Xuất quyết định công nhận, ký, gửi CLB', true),
+    ('Văn phòng Liên đoàn', 'Xác nhận lệ phí từng CLB (mã QR hợp lệ)', true),
+    ('Văn phòng Liên đoàn', 'Cập nhật hồ sơ, in giấy chứng nhận, giấy khen', true),
   ];
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _rich('Ô đỏ là việc của **kế toán**, ô xám là việc của **câu lạc bộ**. Các trang sau đi lần lượt từng bước.', size: 20),
+        _rich('Ô đỏ là việc của **Văn phòng Liên đoàn**, ô xám là việc của **câu lạc bộ**. Các trang sau đi lần lượt từng bước.', size: 20),
         const SizedBox(height: 24),
         for (final row in [_steps.sublist(0, 4), _steps.sublist(4)]) ...[
           Row(children: [

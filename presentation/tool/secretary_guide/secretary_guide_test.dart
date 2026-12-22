@@ -790,7 +790,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.admin_panel_settings_outlined,
         shot: s['access'],
         steps: const [
-          'Bấm **"Quyền truy cập"** trên khung giải. Mỗi dòng là một tài khoản của liên đoàn (kế toán, chủ tịch, BCH…).',
+          'Bấm **"Quyền truy cập"** trên khung giải. Mỗi dòng là một tài khoản của liên đoàn (Văn phòng Liên đoàn, chủ tịch, BCH…).',
           'Chọn **"Chỉ xem"** (xem danh sách, thẻ, kết quả, tải về) hoặc **"Xem và sửa"** (thêm sửa thông tin giải, đăng ký, kết quả). **"Không có quyền"** để thu lại.',
         ],
         note: 'Lệ phí, cấp quyền, tạo và xóa giải **chỉ admin Liên đoàn và thư ký giải** làm được, kể cả khi đã cấp "Xem và sửa".',
