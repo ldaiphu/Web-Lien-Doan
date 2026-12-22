@@ -864,6 +864,25 @@ void main() {
       expect(club.withBackground(null).backgroundPath, isNull);
       expect(club.withBackground(null).logoPath, 'club-logos/c/l.png');
     });
+
+    test('clubs of one Trưởng CLB sit next to each other in the directory', () {
+      ClubContact c(String id, String name, [String? group]) =>
+          ClubContact.fromJson({'id': id, 'name': name, 'head_group': ?group});
+      final head = c('z', 'Võ đường Zeta', 'g');
+      expect(head.headGroup, 'g');
+      expect(head.copyWith(phone: '0900').headGroup, 'g');
+      expect(head.withLogo(null).headGroup, 'g');
+      expect(head.withBackground(null).headGroup, 'g');
+      final ordered = orderByHead([
+        c('m', 'CLB Mai'),
+        head,
+        c('b', 'CLB Bình', 'g'),
+        c('a', 'CLB An'),
+        c('k', 'CLB Khánh', 'g'),
+      ], (a, b) => a.compareTo(b));
+      // the group takes the place of "CLB Bình", its first club by name
+      expect(ordered.map((x) => x.name), ['CLB An', 'CLB Bình', 'CLB Khánh', 'Võ đường Zeta', 'CLB Mai']);
+    });
   });
 
   group('Trưởng CLB of several clubs', () {

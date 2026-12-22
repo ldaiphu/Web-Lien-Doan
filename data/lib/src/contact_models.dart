@@ -117,6 +117,10 @@ class ClubContact {
   /// Photo behind the club's card on "Liên hệ" (public-media `club-backgrounds/<club>/`), null = plain card.
   final String? backgroundPath;
 
+  /// Clubs of one Trưởng CLB who heads several share this key (the id of one of them, SQL
+  /// club_directory `head_group`); null for a club whose head runs only it, or without a head.
+  final String? headGroup;
+
   const ClubContact({
     required this.id,
     required this.name,
@@ -134,6 +138,7 @@ class ClubContact {
     this.updatedAt,
     this.logoPath,
     this.backgroundPath,
+    this.headGroup,
   });
 
   /// ISO weekdays the club trains on (from [scheduleSlots]).
@@ -156,6 +161,7 @@ class ClubContact {
         updatedAt: _date(j['updated_at']),
         logoPath: _blank(j['logo_path']),
         backgroundPath: _blank(j['contact_bg_path']),
+        headGroup: _blank(j['head_group']),
       );
 
   /// Parameters of the `update_club_contact` RPC. [listed] is only applied for master/admin.
@@ -205,6 +211,7 @@ class ClubContact {
         updatedAt: updatedAt,
         logoPath: logoPath,
         backgroundPath: backgroundPath,
+        headGroup: headGroup,
       );
 
   /// Same contact with another logo ([path] null: none).
@@ -225,6 +232,7 @@ class ClubContact {
         updatedAt: updatedAt,
         logoPath: path,
         backgroundPath: backgroundPath,
+        headGroup: headGroup,
       );
 
   /// Same contact with another background photo ([path] null: none).
@@ -245,7 +253,21 @@ class ClubContact {
         updatedAt: updatedAt,
         logoPath: logoPath,
         backgroundPath: path,
+        headGroup: headGroup,
       );
+}
+
+/// The directory in name order, with the clubs of one Trưởng CLB moved next to each other: a group
+/// takes the place of its first club by name and keeps its clubs in name order.
+List<ClubContact> orderByHead(List<ClubContact> clubs, int Function(String, String) compareNames) {
+  final sorted = [...clubs]..sort((a, b) => compareNames(a.name, b.name));
+  final placed = <String>{};
+  return [
+    for (final c in sorted)
+      if (!placed.contains(c.id))
+        for (final m in c.headGroup == null ? [c] : sorted.where((x) => x.headGroup == c.headGroup))
+          if (placed.add(m.id)) m,
+  ];
 }
 
 /// Background colours masters choose, each a `#RRGGBB` column of `federation_info`.

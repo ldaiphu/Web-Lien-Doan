@@ -856,6 +856,11 @@ Last updated 2026-12-22. These notes travel with the repo, so they hold what the
   - The "Cán bộ đơn vị" picker of a guest unit also lists its "Khác" profiles.
   - The purge job deletes every profile of a guest unit 7 days after its tournament, with its accounts and unconfirmed registrations; kept registrations and results keep their printed names. Portrait files stay in storage, as before.
   - Tests: `presentation/test/guest_profiles_test.dart`.
+- 2026-12-22: clubs of one Trưởng CLB next to each other on "Liên hệ" (the user asked whether they are merged or placed side by side; neither, so Claude offered two ways and the user chose "cách 1": separate cards, next to each other). The user saw the local preview `presentation/test/preview_contact_groups.dart` (port 5601, a visitor on "Liên hệ") and approved it ("ok"). Migration `20261222170000_directory_head_groups.sql`, run by the user in the SQL Editor (it drops and creates `club_directory`).
+  - `club_directory` returns `head_group`: for a club whose approved Trưởng CLB heads at least two approved clubs, the id of the first of them by id, else null. It names no person or account. `ClubContact.headGroup`.
+  - `orderByHead` (`data/lib/src/contact_models.dart`) keeps name order and moves a group to its first club by name; `AppState.directory` uses it. Each card adds "Cùng Trưởng CLB với: …" (`club-siblings:<id>`). Area filters and search keep each club in its own area.
+  - On 2026-12-22 no Trưởng CLB had two approved clubs on live.
+  - Tests: `data/test/models_test.dart`, `presentation/test/contact_groups_test.dart`.
 ## In progress
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").
   - Read: the WKF Kata rules 2026 (wkf.net) and the WKF Kumite rules 2024; the 2026 Kumite PDF on wkf.net answered with a placeholder image, so its changes come from a news summary (no kicking a fallen opponent, video-review buttons for 1/2/3 points). A national federation may adapt the rules if its tournament bulletin says so (Kata art. 9, Kumite art. 17).

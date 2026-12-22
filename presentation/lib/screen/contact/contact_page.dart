@@ -300,6 +300,11 @@ class ClubContactCard extends StatelessWidget {
     // with the club's photo behind it, the card turns dark and its text light
     final photo = c.backgroundPath;
     final onPhoto = photo != null;
+    // the other clubs of its Trưởng CLB, shown next to it in the directory
+    final siblings = [
+      for (final x in state.directory)
+        if (c.headGroup != null && x.headGroup == c.headGroup && x.id != c.id) x.name,
+    ];
 
     final content = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -348,6 +353,13 @@ class ClubContactCard extends StatelessWidget {
         ),
         if (c.contactPerson != null)
           _InfoLine(icon: Icons.person_outline_rounded, text: 'Phụ trách: ${c.contactPerson}', onPhoto: onPhoto),
+        if (siblings.isNotEmpty)
+          _InfoLine(
+            key: ValueKey('club-siblings:${c.id}'),
+            icon: Icons.account_tree_outlined,
+            text: 'Cùng Trưởng CLB với: ${siblings.join(', ')}',
+            onPhoto: onPhoto,
+          ),
         if (c.schedule != null)
           _InfoLine(
             icon: Icons.schedule_rounded,
@@ -415,7 +427,7 @@ class _InfoLine extends StatelessWidget {
   /// Over the club's background photo: light text.
   final bool onPhoto;
 
-  const _InfoLine({required this.icon, required this.text, this.muted = false, this.strong = false, this.url, this.onPhoto = false});
+  const _InfoLine({super.key, required this.icon, required this.text, this.muted = false, this.strong = false, this.url, this.onPhoto = false});
 
   @override
   Widget build(BuildContext context) {

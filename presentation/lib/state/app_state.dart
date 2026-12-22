@@ -801,7 +801,8 @@ class AppState extends ChangeNotifier {
       tournaments = public[0] as List<Tournament>;
       posts = public[1] as List<Post>;
       beltExams = public[2] as List<BeltExam>;
-      directory = (public[3] as List<ClubContact>)..sort((a, b) => compareVi(a.name, b.name));
+      // by name, with the clubs of one Trưởng CLB next to each other
+      directory = orderByHead(public[3] as List<ClubContact>, compareVi);
       federation = public[4] as FederationInfo;
       results = public[5] as List<TournamentResult>;
       board = (public[6] as List<BoardMember>)
