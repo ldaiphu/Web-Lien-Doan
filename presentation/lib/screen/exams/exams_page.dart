@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show ExamFeesDialog;
 import 'package:presentation/screen/exams/exam_board.dart';
 import 'package:presentation/screen/exams/exam_grading.dart';
+import 'package:presentation/screen/exams/exam_mark_sheet.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/screen/home/home_page.dart';
 import 'package:presentation/state/app_state.dart';
@@ -1071,11 +1072,25 @@ class _ResultFilePanel extends StatelessWidget {
         AppSectionHeader(
           key: const ValueKey('exam-results'),
           title: '3. Kết quả thi đai',
-          note: '${state.isClub ? 'Gửi file kết quả thi tại nơi thi cho Văn phòng Liên đoàn chấm kết quả.' : state.canManageExams ? 'File kết quả câu lạc bộ gửi từ nơi thi. Bấm "Chấm kết quả" để chọn kết quả từng võ sinh, lưu và xuất quyết định công nhận.' : 'File kết quả câu lạc bộ gửi từ nơi thi để Văn phòng Liên đoàn chấm kết quả.'}'
+          note: '${state.isClub ? 'Nhập điểm vào "Bảng chấm thi" rồi gửi kèm ảnh bảng giấy đã ký, hoặc chỉ gửi file kết quả, cho Văn phòng Liên đoàn chấm.' : state.canManageExams ? 'File kết quả câu lạc bộ gửi từ nơi thi. Bấm "Chấm kết quả" để chọn kết quả từng võ sinh, lưu và xuất quyết định công nhận.' : 'File kết quả câu lạc bộ gửi từ nơi thi để Văn phòng Liên đoàn chấm kết quả.'}'
               '\n$note',
         ),
         const SizedBox(height: 14),
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (state.canSeeExamMarks(exam) && (exam.status == ExamStatus.confirmed || exam.status == ExamStatus.completed))
+            state.canMarkExam(exam)
+                ? AppButton(
+                    key: const ValueKey('exam-marks'),
+                    label: 'Bảng chấm thi',
+                    icon: Icons.edit_note_rounded,
+                    onPressed: () => showExamMarkSheet(context, exam),
+                  )
+                : AppOutlineButton(
+                    key: const ValueKey('exam-marks'),
+                    label: 'Bảng chấm thi',
+                    icon: Icons.edit_note_rounded,
+                    onPressed: () => showExamMarkSheet(context, exam),
+                  ),
           if (state.clubFullAccess && own)
             exam.resultsOpen
                 ? UploadDocumentButton(

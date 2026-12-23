@@ -1165,7 +1165,7 @@ void main() {
     }
     expect(find.text('2. Quyết định tổ chức kỳ thi'), findsOneWidget);
     expect(find.text('Quyết định tổ chức kỳ thi – Kỳ thi thăng đai quý I/2099'), findsOneWidget);
-    expect(find.textContaining('Gửi file kết quả thi tại nơi thi cho Văn phòng Liên đoàn'), findsOneWidget);
+    expect(find.textContaining('Nhập điểm vào "Bảng chấm thi"'), findsOneWidget);
     expect(_button('Gửi quyết định tổ chức'), findsNothing);
     expect(state.canDeleteDocument(repo.documentList.single), isFalse);
 

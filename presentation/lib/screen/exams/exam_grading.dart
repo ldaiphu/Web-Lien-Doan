@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/exams/exam_certificate_print.dart';
+import 'package:presentation/screen/exams/exam_mark_sheet.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/screen/exams/exams_page.dart';
 import 'package:presentation/state/app_state.dart';
@@ -42,6 +43,60 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
   ExamResult? _show;
   bool _saving = false;
   String? _error;
+
+  /// The marks the club typed in and sent ("Bảng chấm thi"), and the picks they filled in.
+  ExamMarkSheet _marks = const ExamMarkSheet();
+  Map<String, ExamResult> _filled = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadMarks());
+  }
+
+  /// Reads the club's marks. Once sent, they fill in the candidates still waiting for a result, as
+  /// unsaved picks to compare with the signed paper sheet.
+  Future<void> _loadMarks() async {
+    final state = AppScope.read(context);
+    final exam = state.examById(widget.exam.id) ?? widget.exam;
+    if (!exam.isClubExam) return;
+    final ExamMarkSheet sheet;
+    try {
+      sheet = await state.loadExamMarks(exam.id!);
+    } catch (_) {
+      return; // the window works without them
+    }
+    if (!mounted) return;
+    final fill = {
+      if (sheet.submitted && state.canManageExams && exam.status == ExamStatus.confirmed)
+        for (final e in state.examEntries)
+          if (e.examId == exam.id && e.result == ExamResult.pending && !_draft.containsKey(e.id))
+            if (sheet.rows[e.id] case final m? when m.graded) e.id!: m.result,
+    };
+    setState(() {
+      _marks = sheet;
+      _filled = fill;
+      _draft.addAll(fill);
+    });
+  }
+
+  Future<void> _reopenMarks() async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Mở lại bảng chấm',
+      message: 'Câu lạc bộ sẽ sửa được điểm và phải gửi lại. Kết quả đã lưu ở đây không đổi.',
+      confirmLabel: 'Mở lại',
+    );
+    if (!ok || !mounted) return;
+    final state = AppScope.read(context);
+    final done = await runWithFeedback(context, () => state.reopenExamMarks(widget.exam.id!), success: 'Đã mở lại bảng chấm cho câu lạc bộ.');
+    if (!done || !mounted) return;
+    setState(() {
+      _draft.removeWhere((id, r) => _filled[id] == r);
+      _filled = const {};
+    });
+    await _loadMarks();
+  }
 
   /// The results a candidate can get; picking the chosen one again sets it back to "Chờ kết quả".
   static const _choices = [ExamResult.passed, ExamResult.failed, ExamResult.top, ExamResult.runnerUp];
@@ -134,11 +189,13 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
   }
 
   Future<void> _close() async {
-    if (_draft.isNotEmpty) {
+    // picks the club's marks filled in come back by themselves
+    final own = _draft.entries.where((e) => _filled[e.key] != e.value).length;
+    if (own > 0) {
       final ok = await confirmDialog(
         context,
         title: 'Bỏ kết quả chưa lưu',
-        message: 'Có ${_draft.length} kết quả chưa lưu. Đóng cửa sổ và bỏ các kết quả này?',
+        message: 'Có $own kết quả chưa lưu. Đóng cửa sổ và bỏ các kết quả này?',
         confirmLabel: 'Bỏ và đóng',
       );
       if (!ok || !mounted) return;
@@ -201,6 +258,14 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
         const Icon(Icons.arrow_forward_rounded, size: 14, color: UIColor.iconMuted),
         BeltBadge(e.targetBelt),
       ]),
+      if (_marks.submitted && (_marks.rows[e.id]?.summary ?? '').isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text(
+          'CLB chấm: ${_marks.rows[e.id]!.result.label} (${_marks.rows[e.id]!.summary})',
+          key: ValueKey('grade-marks:${e.id}'),
+          style: AppTextStyle.small.copyWith(color: UIColor.textBody),
+        ),
+      ],
     ]);
     final pick = canEdit
         ? Wrap(spacing: 6, runSpacing: 6, children: [for (final x in _choices) _choice(e, x, r == x)])
@@ -371,6 +436,40 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
             const SizedBox(height: 14),
           ],
           _steps(state, exam, passed: passed, certified: certified, canEdit: canEdit, organizer: organizer),
+          if (exam.isClubExam) ...[
+            const SizedBox(height: 18),
+            _heading('Bảng chấm câu lạc bộ nhập trên web'),
+            Text(
+              _marks.submitted
+                  ? 'Đã gửi lúc ${formatDateTime(_marks.submittedAt)}.${_filled.isEmpty ? '' : ' Kết quả đã điền sẵn bên dưới nhưng '
+                      'chưa lưu: đối chiếu với ảnh bảng giấy có chữ ký giám khảo rồi bấm "Lưu".'}'
+                  : _marks.rows.isEmpty
+                      ? 'Câu lạc bộ chưa nhập bảng chấm.'
+                      : 'Câu lạc bộ đang nhập (${_marks.rows.values.where((m) => m.graded).length}/${all.length} thí sinh), chưa gửi.',
+              key: const ValueKey('grade-marks-status'),
+              style: AppTextStyle.muted,
+            ),
+            if (_marks.submitted) ...[
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                AppOutlineButton(
+                  key: const ValueKey('grade-marks-open'),
+                  label: 'Xem bảng chấm',
+                  icon: Icons.table_chart_outlined,
+                  compact: true,
+                  onPressed: () => showExamMarkSheet(context, exam),
+                ),
+                if (canEdit)
+                  AppOutlineButton(
+                    key: const ValueKey('grade-marks-reopen'),
+                    label: 'Mở lại cho CLB sửa',
+                    icon: Icons.lock_open_rounded,
+                    compact: true,
+                    onPressed: _reopenMarks,
+                  ),
+              ]),
+            ],
+          ],
           const SizedBox(height: 18),
           _heading('File kết quả câu lạc bộ gửi (${files.length})'),
           if (files.isEmpty)

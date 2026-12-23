@@ -1364,6 +1364,47 @@ class FakeRepository implements LienDoanRepository {
   final hiddenIds = <int>{};
   @override
   Future<void> hideNotifications(List<int> ids) async => hiddenIds.addAll(ids);
+  final markRows = <String, ExamMarks>{};
+  final marksSentAt = <String, DateTime>{};
+
+  /// Like SQL can_mark_exam.
+  bool _marksExam(String examId) {
+    final e = examList.firstWhere((x) => x.id == examId);
+    return session.club?.fullAccess == true && e.clubId != null && e.clubId == _club && e.resultsOpen && marksSentAt[examId] == null;
+  }
+
+  @override
+  Future<ExamMarkSheet> examMarks(String examId) async => ExamMarkSheet(
+        rows: {for (final r in markRows.values) if (r.examId == examId) r.entryId: r},
+        submittedAt: marksSentAt[examId],
+      );
+
+  @override
+  Future<void> saveExamMarks(List<ExamMarks> rows) async {
+    for (final r in rows) {
+      if (!_marksExam(r.examId)) throw _notAllowed;
+      markRows[r.entryId] = r;
+    }
+  }
+
+  @override
+  Future<void> submitExamMarks(String examId) async {
+    if (!_marksExam(examId)) throw _notAllowed;
+    if (entryList.any((e) => e.examId == examId && !(markRows[e.id]?.graded ?? false))) {
+      throw const AppException('Còn thí sinh chưa có điểm hoặc kết quả.');
+    }
+    if (!documentList.any((d) => d.examId == examId && d.kind == DocumentKind.examResult)) {
+      throw const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');
+    }
+    marksSentAt[examId] = DateTime.now();
+  }
+
+  @override
+  Future<void> reopenExamMarks(String examId) async {
+    if (!_managesExams) throw _notAllowed;
+    marksSentAt.remove(examId);
+  }
+
   @override
   Future<List<BeltExamEntry>> beltExamEntries() async => entryList
       .where((e) => _staff || e.clubId == _club || examList.any((x) => x.id == e.examId && x.clubId != null && x.clubId == _club))

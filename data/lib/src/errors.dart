@@ -123,6 +123,11 @@ class AppException implements Exception {
       }
       if (m.contains('max_masters')) return const AppException('Chỉ được có tối đa 2 tài khoản admin Liên đoàn (Admin Liên đoàn 1 và 2).');
       if (m.contains('code_taken')) return const AppException('Mã này đang được dùng (mã CLB hoặc mã giải đấu khác).');
+      if (m.contains('exam_marks_missing')) return const AppException('Còn thí sinh chưa có điểm hoặc kết quả.');
+      if (m.contains('exam_paper_sheet_missing')) {
+        return const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');
+      }
+      if (m.contains('exam_not_confirmed')) return const AppException('Kỳ thi không ở bước chấm kết quả.');
       if (m.contains('exam_results_closed')) {
         return const AppException('Đã hết thời hạn gửi file kết quả thi (hoặc kỳ thi chưa được xác nhận).');
       }

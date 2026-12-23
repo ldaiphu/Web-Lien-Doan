@@ -2225,6 +2225,20 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// The accounts of the club that held [exam] (Trưởng CLB, HLV, trợ giảng) work on "Bảng chấm thi".
+  bool ownsExamMarks(BeltExam exam) => clubFullAccess && exam.isClubExam && exam.clubId == activeClubId;
+
+  /// They type while the federation takes results; a sheet already sent is locked besides.
+  bool canMarkExam(BeltExam exam) => ownsExamMarks(exam) && exam.resultsOpen;
+
+  /// Who opens the sheet to read it: the club that held the exam, and the staff who follow exams.
+  bool canSeeExamMarks(BeltExam exam) => exam.isClubExam && (ownsExamMarks(exam) || canManageExams || canViewExams);
+
+  Future<ExamMarkSheet> loadExamMarks(String examId) => repo.examMarks(examId);
+  Future<void> saveExamMarks(List<ExamMarks> rows) => repo.saveExamMarks(rows);
+  Future<void> submitExamMarks(String examId) => repo.submitExamMarks(examId);
+  Future<void> reopenExamMarks(String examId) => repo.reopenExamMarks(examId);
+
   /// Writes the new belt of passed members, issues QR certificates and completes the exam.
   Future<int> publishExamResults(String examId) async {
     final n = await repo.publishExamResults(examId);

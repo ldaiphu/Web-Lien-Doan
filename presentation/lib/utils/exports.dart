@@ -93,31 +93,12 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
 /// candidates by level from the lowest belt up, then club, then entry order, with empty columns for
 /// the marks and "Giám khảo 1" / "Giám khảo 2" under the table. The site keeps no birthplace, so
 /// "Nơi sinh" reads "Lâm Đồng", as on the certificates.
-ExportTable examGradingSheet(AppState s, BeltExam exam, List<BeltExamEntry> entries) {
-  int level(BeltExamEntry e) {
-    final i = examLevelIndex(e.targetBelt);
-    return i < 0 ? kExamTargetBelts.length : i;
-  }
-
+///
+/// With [marks] it prints what the club typed in on the web.
+ExportTable examGradingSheet(AppState s, BeltExam exam, List<BeltExamEntry> entries, {Map<String, ExamMarks>? marks}) {
   final clubs = {for (final e in entries) e.clubId};
   final showClub = clubs.length > 1;
-  // clubs in the order of their first entry
-  final firstEntry = <String, DateTime>{};
-  for (final e in entries) {
-    final at = e.createdAt ?? DateTime(0);
-    if (firstEntry[e.clubId] == null || at.isBefore(firstEntry[e.clubId]!)) firstEntry[e.clubId] = at;
-  }
-  final list = [...entries]
-    ..sort((a, b) {
-      final l = level(a).compareTo(level(b));
-      if (l != 0) return l;
-      final c = firstEntry[a.clubId]!.compareTo(firstEntry[b.clubId]!);
-      if (c != 0) return c;
-      final k = a.clubId.compareTo(b.clubId);
-      if (k != 0) return k;
-      final y = a.birthYear.compareTo(b.birthYear);
-      return y != 0 ? y : compareVi(a.fullName, b.fullName);
-    });
+  final list = examSheetOrder(entries);
   final organizer = exam.isClubExam && exam.clubId != null ? exam.clubId! : (clubs.length == 1 ? clubs.first : null);
   final clubName = organizer == null ? '' : s.clubName(organizer).trim();
   final named = clubName.isEmpty ? '' : (RegExp(r'^(clb|câu lạc bộ)\b', caseSensitive: false).hasMatch(clubName) ? ' $clubName' : ' CLB $clubName');
@@ -153,7 +134,8 @@ ExportTable examGradingSheet(AppState s, BeltExam exam, List<BeltExamEntry> entr
           'Lâm Đồng',
           if (showClub) s.clubName(e.clubId),
           examLevelName(e.targetBelt),
-          '', '', '', '', '', '',
+          for (final p in ExamPart.values) marks?[e.id]?.marks[p]?.label ?? '',
+          _markNote(marks?[e.id]),
         ],
     ],
     unit: 'thí sinh',
@@ -161,6 +143,41 @@ ExportTable examGradingSheet(AppState s, BeltExam exam, List<BeltExamEntry> entr
     signNote: '',
     signersInSheet: true,
   );
+}
+
+/// The note printed next to the marks: an honour or a result chosen by hand, then the judges' note.
+String _markNote(ExamMarks? m) => m == null
+    ? ''
+    : [
+        if (m.result != ExamResult.passed && m.result != ExamResult.pending) m.result.label,
+        if (m.note.trim().isNotEmpty) m.note.trim(),
+      ].join(' · ');
+
+/// Candidates in the order of the grading sheet: level from the lowest belt up, then the club that
+/// entered first, then the oldest.
+List<BeltExamEntry> examSheetOrder(List<BeltExamEntry> entries) {
+  int level(BeltExamEntry e) {
+    final i = examLevelIndex(e.targetBelt);
+    return i < 0 ? kExamTargetBelts.length : i;
+  }
+
+  // clubs in the order of their first entry
+  final firstEntry = <String, DateTime>{};
+  for (final e in entries) {
+    final at = e.createdAt ?? DateTime(0);
+    if (firstEntry[e.clubId] == null || at.isBefore(firstEntry[e.clubId]!)) firstEntry[e.clubId] = at;
+  }
+  return [...entries]
+    ..sort((a, b) {
+      final l = level(a).compareTo(level(b));
+      if (l != 0) return l;
+      final c = firstEntry[a.clubId]!.compareTo(firstEntry[b.clubId]!);
+      if (c != 0) return c;
+      final k = a.clubId.compareTo(b.clubId);
+      if (k != 0) return k;
+      final y = a.birthYear.compareTo(b.birthYear);
+      return y != 0 ? y : compareVi(a.fullName, b.fullName);
+    });
 }
 
 /// Positions counted as club officials (cán bộ CLB): everyone but the students.

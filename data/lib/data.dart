@@ -14,6 +14,7 @@ export 'src/config.dart';
 export 'src/contact_models.dart';
 export 'src/errors.dart';
 export 'src/exam_decision.dart';
+export 'src/exam_marks.dart';
 export 'src/exam_result_import.dart';
 export 'src/export.dart';
 export 'src/export_pdf.dart';

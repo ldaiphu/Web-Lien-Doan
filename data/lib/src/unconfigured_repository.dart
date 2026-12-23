@@ -7,6 +7,7 @@ import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
+import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
@@ -86,6 +87,14 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveExamRecognition(String examId, String? number, DateTime? date) => _fail();
   @override
   Future<void> saveExamBoard(String examId, List<ExamJudge> judges, String? decisionNo) => _fail();
+  @override
+  Future<ExamMarkSheet> examMarks(String examId) => _fail();
+  @override
+  Future<void> saveExamMarks(List<ExamMarks> rows) => _fail();
+  @override
+  Future<void> submitExamMarks(String examId) => _fail();
+  @override
+  Future<void> reopenExamMarks(String examId) => _fail();
   @override
   Future<List<TournamentResult>> tournamentResults() async => const [];
   @override

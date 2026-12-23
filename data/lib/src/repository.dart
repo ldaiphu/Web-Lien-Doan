@@ -8,6 +8,7 @@ import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
+import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
@@ -326,6 +327,16 @@ abstract class LienDoanRepository {
   Future<List<BeltExamEntry>> beltExamEntries();
   Future<void> saveBeltExamEntry(BeltExamEntry entry);
   Future<void> deleteBeltExamEntry(String id);
+
+  /// The judges' marks the organizing club typed in ("Bảng chấm thi").
+  Future<ExamMarkSheet> examMarks(String examId);
+  Future<void> saveExamMarks(List<ExamMarks> rows);
+
+  /// The club sends its marks to the federation, which locks them.
+  Future<void> submitExamMarks(String examId);
+
+  /// The federation gives the marks back to the club for corrections.
+  Future<void> reopenExamMarks(String examId);
   Future<ExamStats> examStats(String examId);
 
   /// Writes the new belt of passed members, issues certificates and completes the exam.
@@ -1447,6 +1458,26 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteBeltExamEntry(String id) => _guard(() => _db.from('belt_exam_entries').delete().eq('id', id));
+
+  @override
+  Future<ExamMarkSheet> examMarks(String examId) => _guard(() async {
+        final rows = await _db.from('belt_exam_marks').select().eq('exam_id', examId);
+        final sheet = await _db.from('belt_exam_mark_sheets').select('submitted_at').eq('exam_id', examId).maybeSingle();
+        return ExamMarkSheet(
+          rows: {for (final r in rows.map(ExamMarks.fromJson)) r.entryId: r},
+          submittedAt: DateTime.tryParse('${sheet?['submitted_at']}')?.toLocal(),
+        );
+      });
+
+  @override
+  Future<void> saveExamMarks(List<ExamMarks> rows) =>
+      _guard(() => _db.from('belt_exam_marks').upsert([for (final r in rows) r.toJson()]));
+
+  @override
+  Future<void> submitExamMarks(String examId) => _guard(() => _db.rpc('submit_exam_marks', params: {'p_exam': examId}));
+
+  @override
+  Future<void> reopenExamMarks(String examId) => _guard(() => _db.rpc('reopen_exam_marks', params: {'p_exam': examId}));
 
   @override
   Future<ExamStats> examStats(String examId) => _guard(() async {
