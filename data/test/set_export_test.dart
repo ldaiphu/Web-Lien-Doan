@@ -98,7 +98,7 @@ void main() {
     expect(x.teams, 2);
   });
 
-  test('categories file: every category in the tournament order, with sex, ages and team mark', () {
+  test('categories file: the youngest age group first, with sex, ages and team mark', () {
     expect(SetEntryExport.csvOf(SetEntryExport.categoryRows(_t)).split('\n'), [
       'Kata cá nhân nam đến 10 tuổi;m;0;11;',
       'Kata đồng đội nam 11-15 tuổi;m;0;16;t',
@@ -106,6 +106,24 @@ void main() {
       'Kumite đồng đội nam;m;0;100;t',
       '',
     ]);
+  });
+
+  test('categories file: within an age group Kata before Kumite, individual before team', () {
+    const kids = AgeGroup('Đến 10 tuổi', maxAge: 10), teens = AgeGroup('11-15', minAge: 11, maxAge: 15);
+    final names = [
+      for (final age in ['đến 10 tuổi', '11-15 tuổi'])
+        for (final kind in ['Kata cá nhân nam', 'Kata đồng đội nam', 'Kumite cá nhân nam', 'Kumite đồng đội nam']) '$kind $age',
+    ];
+    final t = Tournament(
+      id: 't2',
+      name: 'Giải mẫu',
+      startDate: DateTime(2026, 12, 20),
+      days: 1,
+      categories: names.reversed.toList(),
+      categoryAges: {for (final n in names) n: n.contains('đến 10') ? kids : teens},
+      categoryKinds: {for (final n in names) if (n.contains('đồng đội')) n: CategoryKind.team4},
+    );
+    expect(SetEntryExport.youngestFirst(t), names);
   });
 
   test('officials file: coaches as coach, other positions as officials named in Vietnamese', () {

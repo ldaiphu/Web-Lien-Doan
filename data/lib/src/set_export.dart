@@ -120,11 +120,27 @@ class SetEntryExport {
   /// category (t, empty = individual) · 6 entry fee (optional, left empty: the tournament's fees
   /// depend on how many categories a person enters) · 7 external id (optional). Categories nobody
   /// entered are included, so the draws can be set up before the entries come in.
+  /// In [youngestFirst] order, which is the order SET numbers them in.
   static List<List<String>> categoryRows(Tournament t) => [
-        for (final c in t.inCategoryOrder(t.categories))
+        for (final c in youngestFirst(t))
           if (categoryName(c).isNotEmpty)
             [categoryName(c), categorySex(t, c), '${ages(t, c).$1}', '${ages(t, c).$2}', t.isTeam(c) ? 't' : ''],
       ];
+
+  /// One age group after the other, the youngest first; within a group Kata cá nhân, Kata đồng đội,
+  /// Kumite cá nhân, Kumite đồng đội, as in the tournament's order. No age group comes last.
+  static List<String> youngestFirst(Tournament t) {
+    final order = t.inCategoryOrder(t.categories);
+    final keys = [for (final c in order) CategorySortKey.of(c, age: t.categoryAges[c], kind: t.kindOf(c), gender: t.categoryGenders[c])];
+    final at = [for (var i = 0; i < order.length; i++) i]
+      ..sort((a, b) {
+        final from = keys[a].ageFrom.compareTo(keys[b].ageFrom);
+        if (from != 0) return from;
+        final to = keys[a].ageTo.compareTo(keys[b].ageTo);
+        return to != 0 ? to : a.compareTo(b);
+      });
+    return [for (final i in at) order[i]];
+  }
 
   /// SET's role for each of the units' positions ([kCoachRoles]): a coach, or an official with
   /// role 5 ("Others") and the position as its text, so SET prints "Trưởng đoàn" as it is.
