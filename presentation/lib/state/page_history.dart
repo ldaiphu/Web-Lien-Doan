@@ -156,6 +156,11 @@ class PageHistory {
     _backend.replace(location, _entry.toState());
   }
 
+  /// The page shown now changes its address (another admin tab): same entry, same widgets.
+  void rename(String location) {
+    if (_started) _backend.replace(location, _entry.toState());
+  }
+
   /// The browser went to the entry with [state]: the page there takes back what it kept.
   void moved(Object? state) {
     _save();

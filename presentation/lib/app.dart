@@ -125,6 +125,12 @@ class _BrowserMovesState extends State<_BrowserMoves> with WidgetsBindingObserve
     return true;
   }
 
+  /// Back to this browser tab: what came in meanwhile shows without waiting for the next check.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) widget.state.checkNews();
+  }
+
   @override
   Widget build(BuildContext context) => widget.child;
 }

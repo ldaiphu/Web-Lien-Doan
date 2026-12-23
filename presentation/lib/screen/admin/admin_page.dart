@@ -21,16 +21,8 @@ class AdminPage extends StatefulWidget {
   State<AdminPage> createState() => _AdminPageState();
 }
 
-class _AdminPageState extends State<AdminPage> with KeepOnBack {
-  int _tab = 0;
-
-  @override
-  Map<String, Object?> keepOnBack() => {'admin-tab': _tab};
-
-  @override
-  void restoreOnBack(Map<String, Object?> kept) {
-    if (kept['admin-tab'] case final int tab) _tab = tab;
-  }
+class _AdminPageState extends State<AdminPage> {
+  final _tabBar = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +69,7 @@ class _AdminPageState extends State<AdminPage> with KeepOnBack {
       if (state.canManageClubs || president || state.canViewClubPeople)
         // Trưởng CLB with their clubs, club accounts and tournament accounts, one at a time (kế toán and tổng thư ký:
         // the Trưởng CLB only).
-        (Icons.groups_outlined, 'CLB & tài khoản', const ClubsAdmin()),
+        (Icons.groups_outlined, kAdminTabClubs, const ClubsAdmin()),
       if (state.canViewHeadClubs) (Icons.verified_user_outlined, kAdminTabHeads, const HeadClubsAdmin()),
       if (state.canManageBoard) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
       if (state.isMaster) (Icons.palette_outlined, 'Giao diện & Zalo', const AppearanceAdmin()),
@@ -103,7 +95,17 @@ class _AdminPageState extends State<AdminPage> with KeepOnBack {
         ),
       ]);
     }
-    final tab = _tab.clamp(0, tabs.length - 1);
+    // the tab is part of the address: a reload stays on it, and a notification can open another
+    final picked = tabs.indexWhere((t) => adminTabSlug(t.$2) == state.adminTab);
+    final tab = picked < 0 ? 0 : picked;
+    if (state.takeScrollTarget(AppState.adminTabsSection)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _tabBar.currentContext;
+        if (mounted && target != null) {
+          Scrollable.ensureVisible(target, alignment: 0.04, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+        }
+      });
+    }
     return PageBody(children: [
       AppPageHeader(
         eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
@@ -114,12 +116,11 @@ class _AdminPageState extends State<AdminPage> with KeepOnBack {
       const SizedBox(height: 20),
       // what waits for this staff member, each with a button to its tab; the page stays where it is
       AdminTodoPanel(onOpen: (label) {
-        final i = tabs.indexWhere((t) => t.$2 == label);
-        if (i >= 0) setState(() => _tab = i);
+        if (tabs.any((t) => t.$2 == label)) state.pickAdminTab(label);
       }),
       if (followsAdminTodos(state)) const SizedBox(height: 18),
       // every tab in sight: they wrap onto more lines instead of scrolling sideways
-      Container(
+      KeyedSubtree(key: _tabBar, child: Container(
         key: const ValueKey('admin-tabs'),
         width: double.infinity,
         padding: const EdgeInsets.all(4),
@@ -134,7 +135,7 @@ class _AdminPageState extends State<AdminPage> with KeepOnBack {
               borderRadius: BorderRadius.circular(9),
               child: InkWell(
                 borderRadius: BorderRadius.circular(9),
-                onTap: () => setState(() => _tab = i),
+                onTap: () => state.pickAdminTab(label),
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: isPhone(context) ? 11 : 14, vertical: isPhone(context) ? 9 : 10),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -148,7 +149,7 @@ class _AdminPageState extends State<AdminPage> with KeepOnBack {
               ),
             ),
         ]),
-      ),
+      )),
       const SizedBox(height: 18),
       KeyedSubtree(key: ValueKey(tabs[tab].$2), child: tabs[tab].$3),
     ]);

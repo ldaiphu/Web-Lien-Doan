@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:data/data.dart';
 import 'package:flutter/widgets.dart';
+import 'package:presentation/state/admin_tabs.dart';
 import 'package:presentation/state/page_history.dart';
 import 'package:presentation/utils/activity_store.dart';
 import 'package:presentation/utils/exports.dart' show siteOrigin;
@@ -24,7 +25,10 @@ class PickedImage {
 class AppState extends ChangeNotifier {
   final LienDoanRepository repo;
 
-  /// How often notifications (and live statistics) are refreshed; null disables polling (tests).
+  /// How often a signed-in account asks for new notifications; one that came in reloads the data.
+  static const newsInterval = Duration(seconds: 20);
+
+  /// How often live statistics are refreshed; null disables all polling (tests).
   final Duration? pollInterval;
 
   /// A signed-in account is signed out after this long without a click, tap, scroll or key press
@@ -153,7 +157,18 @@ class AppState extends ChangeNotifier {
 
   /// Increases on every poll; live statistics widgets reload when it changes.
   int pollTick = 0;
-  Timer? _poll;
+  Timer? _poll, _newsPoll;
+
+  /// The latest notification the loaded data already covers; null before the first load.
+  int? _lastNews;
+  bool _checkingNews = false;
+
+  /// Counts the reloads: one in the background gives way to any started after it.
+  int _refreshes = 0;
+
+  /// The admin tab shown ([adminTabSlug]; null: the first), part of the page's address, so a
+  /// reload, a bookmark and the browser's back button open the same tab.
+  String? adminTab;
   StreamSubscription<void>? _recovery;
 
   void openExam(String id) {
@@ -580,7 +595,7 @@ class AppState extends ChangeNotifier {
 
   void go(AppPage p) {
     if (page == p || !canOpen(p)) return;
-    history.push(pagePath(p));
+    history.push(addressOf(p));
     page = p;
     notice = null;
     notifyListeners();
@@ -602,9 +617,19 @@ class AppState extends ChangeNotifier {
 
   static String pagePath(AppPage p) => _paths[p]!;
 
+  /// [pagePath], with the tab on the admin page.
+  String addressOf(AppPage p) => p == AppPage.admin && adminTab != null ? '${pagePath(p)}/$adminTab' : pagePath(p);
+
+  /// The admin tab named in [path] ('/quan-tri/thi-thang-dai'), if any.
+  static String? _adminTabAt(String path) {
+    final parts = Uri.parse(path).pathSegments;
+    return parts.length > 1 && '/${parts.first}' == _paths[AppPage.admin] && parts[1].isNotEmpty ? parts[1] : null;
+  }
+
   /// The page at [path] ('/giai-dau', '/giai-dau/'); null for any other address.
   static AppPage? pageAt(String path) {
     final clean = path.length > 1 && path.endsWith('/') ? path.substring(0, path.length - 1) : path;
+    if (_adminTabAt(clean) != null) return AppPage.admin;
     return _paths.entries.where((e) => e.value == clean).firstOrNull?.key;
   }
 
@@ -631,11 +656,12 @@ class AppState extends ChangeNotifier {
   void openAt(String path) {
     final p = pageAt(path);
     if (p != null && canOpen(p)) page = p;
+    if (page == AppPage.admin) adminTab = _adminTabAt(path);
   }
 
   /// The shell is up: from now on every page opened gets its own browser entry.
   Future<void> startHistory() async {
-    await history.start(() => pagePath(page), (location, state) => browserMoved(location, state));
+    await history.start(() => addressOf(page), (location, state) => browserMoved(location, state));
     // "Quay lại" shows from here on
     notifyListeners();
   }
@@ -650,7 +676,7 @@ class AppState extends ChangeNotifier {
       final forward = to != null && to.index > history.entry.index;
       await navigator.maybePop();
       if (!forward) {
-        history.stay(pagePath(page));
+        history.stay(addressOf(page));
         return;
       }
     }
@@ -658,6 +684,7 @@ class AppState extends ChangeNotifier {
     final p = pageAt(Uri.parse(location).path) ?? AppPage.home;
     if (canOpen(p)) {
       page = p;
+      if (p == AppPage.admin) adminTab = _adminTabAt(Uri.parse(location).path);
     } else {
       // the account changed since: this entry shows Trang chủ
       history.replace(pagePath(AppPage.home));
@@ -686,6 +713,7 @@ class AppState extends ChangeNotifier {
   }
 
   static const guideVideosSection = 'guide-videos';
+  static const adminTabsSection = 'admin-tabs';
 
   void showNotice(String message, {bool error = false}) {
     notice = message;
@@ -721,7 +749,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await refresh();
     final every = pollInterval;
-    if (every != null) _poll = Timer.periodic(every, (_) => _onPoll());
+    if (every != null) {
+      _poll = Timer.periodic(every, (_) {
+        pollTick++;
+        notifyListeners();
+      });
+      _newsPoll = Timer.periodic(newsInterval, (_) => checkNews());
+    }
   }
 
   /// Something was clicked, tapped, scrolled or typed: the idle clock starts again.
@@ -774,24 +808,51 @@ class AppState extends ChangeNotifier {
   void dispose() {
     idleCountdown.dispose();
     _poll?.cancel();
+    _newsPoll?.cancel();
     _recovery?.cancel();
     super.dispose();
   }
 
-  Future<void> _onPoll() async {
-    pollTick++;
-    if (hasDataAccess) await loadNotifications();
-    notifyListeners();
+  /// Asks for new notifications (every [newsInterval], when the window gets the focus back, when
+  /// the bell opens). One that came in means the data changed on the server, so what the page
+  /// shows is reloaded in the background.
+  Future<void> checkNews() async {
+    if (!hasDataAccess || _checkingNews) return;
+    _checkingNews = true;
+    final before = session;
+    try {
+      final latest = await repo.notifications();
+      if (!identical(session, before)) return; // signed out or reloaded meanwhile
+      final known = _lastNews;
+      final fresh = known != null && _newestOf(latest) > known;
+      notifications = latest;
+      notifyListeners();
+      if (fresh) unawaited(refresh(quiet: true));
+    } catch (_) {
+      // Keep the last list; the bell is not worth an error banner.
+    } finally {
+      _checkingNews = false;
+    }
   }
 
-  /// Reloads everything the session may see. Detects a revoked/expired club code.
-  Future<void> refresh() async {
-    loading = true;
-    loadError = null;
-    notifyListeners();
+  static int _newestOf(List<AppNotification> list) => list.fold(0, (top, n) => n.id > top ? n.id : top);
+
+  /// Reloads everything the session may see. Detects a revoked/expired club code. [quiet]: in the
+  /// background, without a spinner or an error; it gives way to a reload started after it and to
+  /// a sign-in or sign-out.
+  Future<void> refresh({bool quiet = false}) async {
+    final turn = ++_refreshes;
+    if (!quiet) {
+      loading = true;
+      loadError = null;
+      notifyListeners();
+    }
+    var seen = session;
+    bool overtaken() => quiet && (turn != _refreshes || !identical(session, seen));
     try {
       if (hasDataAccess) {
         final latest = await repo.restoreSession();
+        if (overtaken()) return;
         if (latest.role != session.role) {
           session = SessionInfo.none;
           _clearPrivate();
@@ -799,6 +860,7 @@ class AppState extends ChangeNotifier {
         } else {
           session = latest;
         }
+        seen = session;
       }
       // Grants decide whether the admin page opens, so they come before that check (absent
       // before the migration).
@@ -820,6 +882,7 @@ class AppState extends ChangeNotifier {
         repo.legalDocuments().catchError((_) => <LegalDocument>[]),
         repo.guideVideos().catchError((_) => <GuideVideo>[]),
       ]);
+      if (overtaken()) return;
       tournaments = public[0] as List<Tournament>;
       posts = public[1] as List<Post>;
       beltExams = public[2] as List<BeltExam>;
@@ -866,6 +929,7 @@ class AppState extends ChangeNotifier {
           repo.paymentAccounts().catchError((_) => <PaymentAccount>[]),
           canViewFinance ? repo.financeEntries().catchError((_) => <FinanceEntry>[]) : Future.value(<FinanceEntry>[]),
         ]);
+        if (overtaken()) return;
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
         registrations = data[2] as List<Registration>;
@@ -876,6 +940,7 @@ class AppState extends ChangeNotifier {
         staffMembers = data[7] as List<StaffMember>;
         certificates = data[8] as List<Certificate>;
         notifications = data[9] as List<AppNotification>;
+        _lastNews = _newestOf(notifications);
         feeConfirmations = data[10] as List<FeeConfirmation>;
         headClubs = data[11] as List<HeadClub>;
         headClubRequests = data[12] as List<HeadClub>;
@@ -895,7 +960,8 @@ class AppState extends ChangeNotifier {
         financeEntries = data[23] as List<FinanceEntry>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
-        imageUrls.clear();
+        // In the background the pictures on screen stay; only new ones are signed.
+        if (!quiet) imageUrls.clear();
         _failedUrls.clear();
         await loadImageUrls([
           for (final a in athletes) ...a.imagePaths,
@@ -911,9 +977,9 @@ class AppState extends ChangeNotifier {
         await loadImageUrls([for (final r in results) ?r.portraitPath]);
       }
     } catch (e) {
-      loadError = AppException.from(e).message;
+      if (!quiet) loadError = AppException.from(e).message;
     } finally {
-      loading = false;
+      if (!quiet) loading = false;
       notifyListeners();
     }
   }
@@ -943,6 +1009,7 @@ class AppState extends ChangeNotifier {
     staffMembers = [];
     certificates = [];
     notifications = [];
+    _lastNews = null;
     feeConfirmations = [];
     paymentAccounts = {};
     financeEntries = [];
@@ -1029,6 +1096,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> signOut() async {
     await repo.signOut();
+    pickAdminTab(null); // another account starts at its first tab
     session = SessionInfo.none;
     _clearPrivate();
     notifyListeners();
@@ -1054,14 +1122,6 @@ class AppState extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------ notifications
-
-  Future<void> loadNotifications() async {
-    try {
-      notifications = await repo.notifications();
-    } catch (_) {
-      // Keep the last list; the bell is not worth an error banner.
-    }
-  }
 
   Future<void> markNotificationsRead([Iterable<AppNotification>? which]) async {
     final ids = [for (final n in which ?? notifications) if (!n.read) n.id];
@@ -1089,11 +1149,30 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Opens the page a notification points to.
+  /// Opens the page a notification points to, on the admin page the tab it is about.
   void openNotification(AppNotification n) {
     final target = AppPage.values.where((p) => p.name == n.page).firstOrNull;
     markNotificationsRead([n]);
-    if (target != null) go(target);
+    final tab = adminTabOf(n);
+    if (tab != null) {
+      openAdminTab(tab);
+    } else if (target != null) {
+      go(target);
+    }
+  }
+
+  /// Shows the admin tab called [label] (null: the first) and names it in the address.
+  void pickAdminTab(String? label) {
+    adminTab = label == null ? null : adminTabSlug(label);
+    if (page == AppPage.admin) history.rename(addressOf(page));
+    notifyListeners();
+  }
+
+  /// Opens the admin page on the tab called [label], with the tabs scrolled into view.
+  void openAdminTab(String label) {
+    if (!canOpen(AppPage.admin)) return;
+    pickAdminTab(label);
+    openSection(AppPage.admin, adminTabsSection);
   }
 
   // ------------------------------------------------------------ images

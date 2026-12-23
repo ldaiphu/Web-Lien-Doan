@@ -66,7 +66,7 @@ void main() {
     expect(state.notifications.map((n) => n.id), [1]);
 
     // Reloading keeps them gone.
-    await state.loadNotifications();
+    await state.checkNews();
     expect(state.notifications.map((n) => n.id), [1]);
     expect(repo.notificationList, hasLength(4));
   });

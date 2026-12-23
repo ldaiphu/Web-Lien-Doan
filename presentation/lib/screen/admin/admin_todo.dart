@@ -1,12 +1,10 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/state/admin_tabs.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// Labels of the admin tabs a waiting item opens (they must match the tab labels of the admin page).
-const kAdminTabHeads = 'Xác thực Trưởng CLB';
-const kAdminTabTournaments = 'Giải đấu';
-const kAdminTabExams = 'Thi thăng đai';
+export 'package:presentation/state/admin_tabs.dart';
 
 /// One kind of work waiting for the signed-in staff member, with the admin tab where it is done.
 class AdminTodo {

@@ -87,7 +87,7 @@ class NotificationNavItem extends StatelessWidget {
 /// List of recent notifications; tapping one opens its page.
 Future<void> showNotificationsPanel(BuildContext context) async {
   final state = AppScope.read(context);
-  await state.loadNotifications();
+  await state.checkNews();
   if (!context.mounted) return;
   await showDialog<void>(context: context, builder: (_) => const _NotificationsDialog());
 }
