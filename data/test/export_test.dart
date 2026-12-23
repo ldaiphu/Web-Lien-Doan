@@ -64,6 +64,24 @@ void main() {
     expect(sheet, contains('<mergeCell ref="A1:C1"/>'));
   });
 
+  test('signers print under the table in the sheet only when asked', () {
+    ExportTable table({required bool inSheet}) => ExportTable(
+          title: 'Danh sách thi đai',
+          columns: [for (final c in const ['STT', 'Họ và tên', 'Năm sinh', 'Kata', 'Kumite', 'Ghi chú']) ExportColumn(c)],
+          rows: const [
+            [1, 'Võ Sinh Một', 2015, '', '', ''],
+            [2, 'Võ Sinh Hai', 2016, '', '', ''],
+          ],
+          signers: const ['Giám khảo 1', 'Giám khảo 2'],
+          signersInSheet: inSheet,
+        );
+    final sheet = unzip(table(inSheet: true).toXlsx())['xl/worksheets/sheet1.xml']!;
+    // header on row 5, two rows, one empty row, then the judges under the 2nd and the 3rd-from-last column
+    expect(sheet, contains('<c r="B9" s="6" t="inlineStr"><is><t xml:space="preserve">GIÁM KHẢO 1</t></is></c>'));
+    expect(sheet, contains('<c r="D9" s="6" t="inlineStr"><is><t xml:space="preserve">GIÁM KHẢO 2</t></is></c>'));
+    expect(unzip(table(inSheet: false).toXlsx())['xl/worksheets/sheet1.xml'], isNot(contains('GIÁM KHẢO')));
+  });
+
   test('Word and Excel get letters typed with combining marks as single letters', () {
     final t = ExportTable(
       title: 'Kata ca\u0301 nhân nư\u0303',

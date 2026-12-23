@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/exams/exam_certificate_print.dart';
@@ -7,6 +9,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/utils/web_frame.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
@@ -86,6 +89,48 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+
+  /// Whether [d] is an Excel workbook the grading sheet reader can open.
+  static bool _isXlsx(ClubDocument d) =>
+      d.fileName.toLowerCase().endsWith('.xlsx') || (d.mimeType ?? '').contains('spreadsheetml');
+
+  /// Reads a filled-in grading sheet and puts its results on the candidates as unsaved picks, then
+  /// says what it did and which rows it could not place.
+  Future<void> _readSheet(Future<Uint8List?> Function() load, String source) async {
+    final state = AppScope.read(context);
+    setState(() => _error = null);
+    Uint8List? bytes;
+    try {
+      bytes = await load();
+    } catch (_) {
+      bytes = null;
+    }
+    if (!mounted) return;
+    if (bytes == null) {
+      setState(() => _error = 'Không tải được file "$source". Vui lòng thử lại.');
+      return;
+    }
+    final rows = readGradingSheet(bytes);
+    if (rows == null) {
+      setState(() => _error = 'Không đọc được "$source": web chỉ đọc file Excel (.xlsx) có cột "Họ và tên", "Năm sinh" và '
+          '"Ghi chú". Với ảnh chụp, bản quét hoặc file .xls, hãy mở xem và chấm tay.');
+      return;
+    }
+    final all = state.examEntries.where((e) => e.examId == widget.exam.id).toList();
+    final match = matchGradingRows(rows, all, clubName: state.clubName);
+    final byId = {for (final e in all) e.id: e};
+    setState(() {
+      for (final MapEntry(:key, :value) in match.results.entries) {
+        if (value == byId[key]?.result) {
+          _draft.remove(key);
+        } else {
+          _draft[key] = value;
+        }
+      }
+    });
+    await showDialog<void>(context: context, builder: (_) => _ReadSummary(source: source, match: match, state: state));
   }
 
   Future<void> _close() async {
@@ -336,6 +381,39 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
             Text('Chưa có file kết quả nào. Câu lạc bộ gửi ở mục 3 trang Thi thăng đai.', style: AppTextStyle.muted)
           else
             for (final d in files) DocumentTile(doc: d),
+          if (canEdit) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final d in files.where(_isXlsx))
+                AppOutlineButton(
+                  key: ValueKey('grade-read:${d.id}'),
+                  label: 'Đọc kết quả: ${d.fileName.length > 28 ? '${d.fileName.substring(0, 25)}...' : d.fileName}',
+                  icon: Icons.fact_check_outlined,
+                  compact: true,
+                  onPressed: () => _readSheet(() async {
+                    final url = await state.documentUrl(d);
+                    return url == null ? null : fetchBytes(url);
+                  }, d.fileName),
+                ),
+              AppOutlineButton(
+                key: const ValueKey('grade-read-local'),
+                label: 'Đọc file Excel trên máy',
+                icon: Icons.upload_file_outlined,
+                compact: true,
+                onPressed: () async {
+                  final file = await pickFile(accept: '.xlsx');
+                  if (file == null || !mounted) return;
+                  await _readSheet(() async => file.bytes, file.name);
+                },
+              ),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+              'Web đọc file Excel bảng chấm: "Không đạt" (hoặc "Rớt", "Vắng") ở ghi chú là không đạt, "Thủ khoa" / "Á khoa" '
+              'là danh hiệu, còn lại là Đạt. Kết quả chỉ điền sẵn, chưa lưu: kiểm tra rồi bấm "Lưu".',
+              style: AppTextStyle.small,
+            ),
+          ],
           const SizedBox(height: 18),
           _heading('Danh sách dự thi (${all.length})'),
           const SizedBox(height: 6),
@@ -408,6 +486,60 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
             onPressed: _draft.isEmpty ? null : _save,
           ),
       ],
+    );
+  }
+}
+
+/// What reading a grading sheet did: the results filled in, and the rows to check by hand.
+class _ReadSummary extends StatelessWidget {
+  final String source;
+  final GradingMatch match;
+  final AppState state;
+
+  const _ReadSummary({required this.source, required this.match, required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    int count(ExamResult r) => match.results.values.where((x) => x == r).length;
+    final parts = [
+      for (final r in [ExamResult.passed, ExamResult.top, ExamResult.runnerUp, ExamResult.failed])
+        if (count(r) > 0) '${count(r)} ${r.label}',
+      if (count(ExamResult.pending) > 0) '${count(ExamResult.pending)} chưa có điểm (giữ "Chờ kết quả")',
+    ];
+    Widget list(String key, String title, List<String> lines) => Padding(
+          key: ValueKey(key),
+          padding: const EdgeInsets.only(top: 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('$title (${lines.length})', style: AppTextStyle.label),
+            const SizedBox(height: 4),
+            for (final l in lines) Text('• $l', style: AppTextStyle.body),
+          ]),
+        );
+    return AppDialog(
+      key: const ValueKey('grade-read-summary'),
+      title: 'Đã đọc file kết quả',
+      subtitle: source,
+      maxWidth: 560,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Text(
+          match.results.isEmpty
+              ? 'Không ghép được dòng nào của file với danh sách dự thi.'
+              : 'Đã điền kết quả cho ${match.results.length} thí sinh: ${parts.join(', ')}.',
+          style: AppTextStyle.body,
+        ),
+        if (match.results.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          const AppNotice('Kết quả chưa được lưu. Kiểm tra các dòng màu vàng trong danh sách rồi bấm "Lưu".'),
+        ],
+        if (match.unknown.isNotEmpty)
+          list('grade-read-unknown', 'Không có trong danh sách dự thi, cần chấm tay', [for (final r in match.unknown) r.label]),
+        if (match.doubtful.isNotEmpty)
+          list('grade-read-doubtful', 'Trùng tên, cần chấm tay', [for (final r in match.doubtful) r.label]),
+        if (match.missing.isNotEmpty)
+          list('grade-read-missing', 'Thí sinh không có trong file',
+              [for (final e in match.missing) '${e.fullName} (${e.birthYear}) · ${state.clubName(e.clubId)}']),
+      ]),
+      actions: [AppButton(key: const ValueKey('grade-read-ok'), label: 'Đã hiểu', onPressed: () => Navigator.of(context).pop())],
     );
   }
 }

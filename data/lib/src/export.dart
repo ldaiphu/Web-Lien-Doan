@@ -139,6 +139,10 @@ class ExportTable {
   /// A4 portrait instead of landscape (Word, PDF and the page preview).
   final bool portrait;
 
+  /// Also print [signers] in the Excel sheet, one row under the table, spread across it (Word and
+  /// PDF always print them), e.g. the judges under a grading sheet.
+  final bool signersInSheet;
+
   ExportTable({
     this.issuer = const [kFederationName],
     required this.title,
@@ -163,6 +167,7 @@ class ExportTable {
     this.signNote = '(Ký, ghi rõ họ tên)',
     this.recipients = const [],
     this.portrait = false,
+    this.signersInSheet = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
   /// "Lâm Đồng, ngày ..... tháng ..... năm 2026", left for the signer to fill in.
@@ -490,6 +495,17 @@ class ExportTable {
       for (var i = 0; i < columns.length; i++) {
         final v = i < total.length ? total[i] : null;
         _xlsxCell(b, '${_colName(i)}$n', v, columns[i].money ? _sTotalMoney : _sTotal);
+      }
+      b.write('</row>');
+    }
+    if (signersInSheet && signers.isNotEmpty) {
+      // one empty row, then the signers spread from the second column to the third from last
+      final n = headerRow + rows.length + (total == null ? 2 : 3);
+      final from = columns.length > 1 ? 1 : 0, to = columns.length > 3 ? columns.length - 3 : columns.length - 1;
+      b.write('<row r="$n">');
+      for (var i = 0; i < signers.length; i++) {
+        final col = signers.length == 1 ? from : from + ((to - from) * i / (signers.length - 1)).round();
+        _xlsxCell(b, '${_colName(col)}$n', signers[i].toUpperCase(), _sBold);
       }
       b.write('</row>');
     }

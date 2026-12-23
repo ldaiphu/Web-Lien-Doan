@@ -319,6 +319,23 @@ class _EntriesPanel extends StatelessWidget {
               onPressed: () => showDialog(context: context, builder: (_) => _EntryFormDialog(exam: exam)),
             ),
           ]),
+        if (entries.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          // The judges' grading sheet, by level from the lowest belt up.
+          Wrap(
+            key: const ValueKey('exam-grading-sheet'),
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Danh sách thi đai (bảng chấm, xếp từ đai thấp lên):', style: AppTextStyle.muted),
+              ExportButtons(
+                table: () => examGradingSheet(state, exam, entries),
+                fileName: exportFileName(['danh sach thi dai cham diem', exam.name]),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 10),
         if (entries.isEmpty)
           const AppEmptyState(

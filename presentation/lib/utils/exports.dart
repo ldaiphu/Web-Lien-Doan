@@ -89,6 +89,80 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
   );
 }
 
+/// The grading sheet the judges fill in at the exam ("Danh sách thi đai", the clubs' own form):
+/// candidates by level from the lowest belt up, then club, then entry order, with empty columns for
+/// the marks and "Giám khảo 1" / "Giám khảo 2" under the table. The site keeps no birthplace, so
+/// "Nơi sinh" reads "Lâm Đồng", as on the certificates.
+ExportTable examGradingSheet(AppState s, BeltExam exam, List<BeltExamEntry> entries) {
+  int level(BeltExamEntry e) {
+    final i = examLevelIndex(e.targetBelt);
+    return i < 0 ? kExamTargetBelts.length : i;
+  }
+
+  final clubs = {for (final e in entries) e.clubId};
+  final showClub = clubs.length > 1;
+  // clubs in the order of their first entry
+  final firstEntry = <String, DateTime>{};
+  for (final e in entries) {
+    final at = e.createdAt ?? DateTime(0);
+    if (firstEntry[e.clubId] == null || at.isBefore(firstEntry[e.clubId]!)) firstEntry[e.clubId] = at;
+  }
+  final list = [...entries]
+    ..sort((a, b) {
+      final l = level(a).compareTo(level(b));
+      if (l != 0) return l;
+      final c = firstEntry[a.clubId]!.compareTo(firstEntry[b.clubId]!);
+      if (c != 0) return c;
+      final k = a.clubId.compareTo(b.clubId);
+      if (k != 0) return k;
+      final t = (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
+      return t != 0 ? t : compareVi(a.fullName, b.fullName);
+    });
+  final organizer = exam.isClubExam && exam.clubId != null ? exam.clubId! : (clubs.length == 1 ? clubs.first : null);
+  final clubName = organizer == null ? '' : s.clubName(organizer).trim();
+  final named = clubName.isEmpty ? '' : (RegExp(r'^(clb|câu lạc bộ)\b', caseSensitive: false).hasMatch(clubName) ? ' $clubName' : ' CLB $clubName');
+  final d = exam.examDate;
+  String two(int v) => v.toString().padLeft(2, '0');
+  final day = ' ngày ${two(d.day)}-${two(d.month)}-${d.year}';
+  final where = [if (exam.examTime != null) 'Giờ thi ${exam.examTime}', if (exam.location != null) exam.location!].join(' · ');
+  ExportColumn markOf(String title) => ExportColumn(title, width: 9, center: true);
+  return ExportTable(
+    issuer: _issuer(s, organizer),
+    title: 'Danh sách thi đai$named$day',
+    subtitle: [exam.name, if (where.isNotEmpty) where].join(' · '),
+    columns: [
+      const ExportColumn('STT', width: 6, center: true),
+      const ExportColumn('Họ và tên', width: 26),
+      const ExportColumn('Năm sinh', width: 10, center: true),
+      const ExportColumn('Nơi sinh', width: 12),
+      if (showClub) const ExportColumn('Câu lạc bộ', width: 20),
+      const ExportColumn('Cấp đai thi', width: 16),
+      markOf('Kata'),
+      markOf('Waza'),
+      markOf('Kumite'),
+      markOf('Kihon'),
+      markOf('Thể lực'),
+      const ExportColumn('Ghi chú', width: 14),
+    ],
+    rows: [
+      for (final (i, e) in list.indexed)
+        [
+          i + 1,
+          e.fullName,
+          e.birthYear,
+          'Lâm Đồng',
+          if (showClub) s.clubName(e.clubId),
+          examLevelName(e.targetBelt),
+          '', '', '', '', '', '',
+        ],
+    ],
+    unit: 'thí sinh',
+    signers: const ['Giám khảo 1', 'Giám khảo 2'],
+    signNote: '',
+    signersInSheet: true,
+  );
+}
+
 /// Positions counted as club officials (cán bộ CLB): everyone but the students.
 const kClubOfficialPositions = [MemberPosition.clubHead, MemberPosition.coach, MemberPosition.assistant, MemberPosition.other];
 
