@@ -52,11 +52,39 @@ class FeePayment {
   String get content => feeTransferContent(kind, day, clubName);
 }
 
-/// The transfer QR code with the account, the amount and the note, each easy to copy.
+/// The payment QR code of a club's fee, or why there is none yet.
 class FeePaymentView extends StatelessWidget {
   final FeePayment payment;
 
   const FeePaymentView({super.key, required this.payment});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = payment.account;
+    if (a == null) {
+      return AppNotice(
+        payment.kind == FeeKind.exam
+            ? 'Chưa có mã QR: Văn phòng Liên đoàn chưa cập nhật số tài khoản nhận lệ phí.'
+            : 'Chưa có mã QR: thư ký giải chưa cập nhật số tài khoản nhận lệ phí của giải.',
+      );
+    }
+    return TransferQrView(account: a, amount: payment.amount, content: payment.content, fileName: 'qr le phi ${payment.clubName}');
+  }
+}
+
+/// A transfer QR code with the account, the amount and the note, each easy to copy.
+class TransferQrView extends StatelessWidget {
+  final PaymentAccount account;
+  final int amount;
+  final String content;
+
+  /// Name of the downloaded picture, before it is made file safe.
+  final String fileName;
+
+  /// Text to send along with the picture; offers "Sao chép tin nhắn".
+  final String? message;
+
+  const TransferQrView({super.key, required this.account, required this.amount, required this.content, required this.fileName, this.message});
 
   Widget _line(BuildContext context, String label, String value, {String? copy}) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
@@ -77,35 +105,37 @@ class FeePaymentView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final a = payment.account;
-    if (a == null) {
-      return AppNotice(
-        payment.kind == FeeKind.exam
-            ? 'Chưa có mã QR: Văn phòng Liên đoàn chưa cập nhật số tài khoản nhận lệ phí.'
-            : 'Chưa có mã QR: thư ký giải chưa cập nhật số tài khoản nhận lệ phí của giải.',
-      );
-    }
-    final data = a.vietQr(amount: payment.amount, content: payment.content);
+    final a = account;
+    final data = a.vietQr(amount: amount, content: content);
     final details = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _line(context, 'Ngân hàng', a.bankName),
       _line(context, 'Số tài khoản', a.accountNo, copy: a.accountNo),
       _line(context, 'Chủ tài khoản', a.accountName),
-      _line(context, 'Số tiền', formatVnd(payment.amount), copy: '${payment.amount}'),
-      _line(context, 'Nội dung', payment.content, copy: payment.content),
+      _line(context, 'Số tiền', formatVnd(amount), copy: '$amount'),
+      _line(context, 'Nội dung', content, copy: content),
       const SizedBox(height: 4),
       Text('Quét bằng ứng dụng ngân hàng; số tiền và nội dung đã điền sẵn. Kiểm tra tên người nhận trước khi chuyển.', style: AppTextStyle.small),
       const SizedBox(height: 10),
-      AppOutlineButton(
-        key: const ValueKey('fee-qr-download'),
-        label: 'Tải ảnh QR',
-        icon: Icons.download_rounded,
-        compact: true,
-        onPressed: () => downloadBytes(
-          qrPng(data, scale: 12),
-          '${exportFileName(['qr le phi', payment.clubName])}.png',
-          'image/png',
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        AppOutlineButton(
+          key: const ValueKey('fee-qr-download'),
+          label: 'Tải ảnh QR',
+          icon: Icons.download_rounded,
+          compact: true,
+          onPressed: () => downloadBytes(qrPng(data, scale: 12), '${exportFileName([fileName])}.png', 'image/png'),
         ),
-      ),
+        if (message case final text?)
+          AppOutlineButton(
+            key: const ValueKey('fee-qr-message'),
+            label: 'Sao chép tin nhắn',
+            icon: Icons.copy_rounded,
+            compact: true,
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: text));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã sao chép tin nhắn.')));
+            },
+          ),
+      ]),
     ]);
     final code = Container(
       width: 208,
@@ -122,7 +152,7 @@ class FeePaymentView extends StatelessWidget {
         fit: BoxFit.contain,
         filterQuality: FilterQuality.none,
         gaplessPlayback: true,
-        semanticLabel: 'Mã QR chuyển khoản lệ phí',
+        semanticLabel: 'Mã QR chuyển khoản',
       ),
     );
     return LayoutBuilder(
@@ -154,7 +184,39 @@ class PaymentAccountBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final a = state.paymentAccounts[tournamentId];
+    return AccountBar(
+      account: state.paymentAccounts[tournamentId],
+      label: 'Tài khoản nhận lệ phí',
+      missing: 'Chưa có số tài khoản nhận lệ phí: các đơn vị chưa thấy mã QR.',
+      onEdit: !state.canEditPaymentAccount(tournamentId)
+          ? null
+          : () => showPaymentAccountDialog(
+                context,
+                title: 'Tài khoản nhận lệ phí',
+                subtitle: tournamentId == null ? 'Dùng cho lệ phí của mọi kỳ thi thăng đai' : state.tournamentById(tournamentId)?.name,
+                note: 'Mọi câu lạc bộ, đơn vị đã đăng nhập đều thấy tài khoản này.',
+                tournamentId: tournamentId,
+                current: state.paymentAccounts[tournamentId],
+                onSave: state.savePaymentAccount,
+              ),
+    );
+  }
+}
+
+/// One line with the receiving [account], or a warning that it is [missing].
+class AccountBar extends StatelessWidget {
+  final PaymentAccount? account;
+  final String label;
+  final String missing;
+
+  /// Null hides the button.
+  final VoidCallback? onEdit;
+
+  const AccountBar({super.key, required this.account, required this.label, required this.missing, this.onEdit});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = account;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
@@ -170,17 +232,17 @@ class PaymentAccountBar extends StatelessWidget {
         children: [
           Text(
             a == null
-                ? 'Chưa có số tài khoản nhận lệ phí: các đơn vị chưa thấy mã QR.'
-                : 'Tài khoản nhận lệ phí: ${a.bankName} · ${a.accountNo} · ${a.accountName}',
+                ? missing
+                : '$label: ${a.bankName} · ${a.accountNo} · ${a.accountName}',
             style: a == null ? AppTextStyle.body.copyWith(color: UIColor.deadlineText) : AppTextStyle.bodyStrong,
           ),
-          if (state.canEditPaymentAccount(tournamentId))
+          if (onEdit != null)
             AppOutlineButton(
               key: const ValueKey('payment-account-edit'),
               label: a == null ? 'Nhập số tài khoản' : 'Đổi tài khoản',
               icon: Icons.account_balance_outlined,
               compact: true,
-              onPressed: () => showDialog(context: context, builder: (_) => _PaymentAccountDialog(tournamentId: tournamentId, current: a)),
+              onPressed: onEdit,
             ),
         ],
       ),
@@ -188,11 +250,44 @@ class PaymentAccountBar extends StatelessWidget {
   }
 }
 
+/// Enters or changes a receiving account; [note] says who will see it.
+Future<void> showPaymentAccountDialog(
+  BuildContext context, {
+  required String title,
+  required String? subtitle,
+  required String note,
+  String? tournamentId,
+  required PaymentAccount? current,
+  required Future<void> Function(PaymentAccount) onSave,
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _PaymentAccountDialog(
+        title: title,
+        subtitle: subtitle,
+        note: note,
+        tournamentId: tournamentId,
+        current: current,
+        onSave: onSave,
+      ),
+    );
+
 class _PaymentAccountDialog extends StatefulWidget {
+  final String title;
+  final String? subtitle;
+  final String note;
   final String? tournamentId;
   final PaymentAccount? current;
+  final Future<void> Function(PaymentAccount) onSave;
 
-  const _PaymentAccountDialog({required this.tournamentId, required this.current});
+  const _PaymentAccountDialog({
+    required this.title,
+    required this.subtitle,
+    required this.note,
+    required this.tournamentId,
+    required this.current,
+    required this.onSave,
+  });
 
   @override
   State<_PaymentAccountDialog> createState() => _PaymentAccountDialogState();
@@ -220,7 +315,7 @@ class _PaymentAccountDialogState extends State<_PaymentAccountDialog> {
     if (!valid || bank == null) return;
     setState(() => _saving = true);
     try {
-      await AppScope.read(context).savePaymentAccount(PaymentAccount(
+      await widget.onSave(PaymentAccount(
         tournamentId: widget.tournamentId,
         bankBin: bank.$1,
         accountNo: _no.text.replaceAll(RegExp(r'[\s.]'), ''),
@@ -236,10 +331,8 @@ class _PaymentAccountDialogState extends State<_PaymentAccountDialog> {
 
   @override
   Widget build(BuildContext context) => AppDialog(
-        title: 'Tài khoản nhận lệ phí',
-        subtitle: widget.tournamentId == null
-            ? 'Dùng cho lệ phí của mọi kỳ thi thăng đai'
-            : AppScope.of(context).tournamentById(widget.tournamentId)?.name,
+        title: widget.title,
+        subtitle: widget.subtitle,
         maxWidth: 520,
         body: Form(
           key: _form,
@@ -271,7 +364,7 @@ class _PaymentAccountDialogState extends State<_PaymentAccountDialog> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Mọi câu lạc bộ, đơn vị đã đăng nhập đều thấy tài khoản này. Sau khi lưu, hãy quét thử một mã QR để chắc chắn đúng tên người nhận.',
+              '${widget.note} Sau khi lưu, hãy quét thử một mã QR để chắc chắn đúng tên người nhận.',
               style: AppTextStyle.small,
             ),
             if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],

@@ -2011,12 +2011,13 @@ class AppState extends ChangeNotifier {
   /// Attendance rows of [clubId], with its schedule, and the tuition rows for those who keep them.
   Future<ClubBook> loadClubBook(String clubId) async {
     final tuition = canManageTuition;
-    final rows = await Future.wait<Object>([
+    final rows = await Future.wait<Object?>([
       repo.attendance(clubId),
       repo.offDays(clubId),
       repo.studentTerms(clubId),
       tuition ? repo.tuitionRates(clubId) : Future.value(<TuitionRate>[]),
       tuition ? repo.tuitionPayments(clubId) : Future.value(<TuitionPayment>[]),
+      tuition ? repo.clubPaymentAccount(clubId) : Future.value(),
     ]);
     return ClubBook(
       clubId: clubId,
@@ -2026,6 +2027,7 @@ class AppState extends ChangeNotifier {
       terms: rows[2] as List<StudentTerm>,
       rates: rows[3] as List<TuitionRate>,
       payments: rows[4] as List<TuitionPayment>,
+      account: rows[5] as PaymentAccount?,
     );
   }
 
@@ -2033,6 +2035,7 @@ class AppState extends ChangeNotifier {
       repo.setAttendance(clubId, athleteIds, day, mark);
   Future<void> setOffDay(String clubId, DateTime day, bool off) => repo.setOffDay(clubId, day, off);
   Future<void> saveStudentTerm(StudentTerm term) => repo.saveStudentTerm(term);
+  Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account) => repo.saveClubPaymentAccount(clubId, account);
   Future<void> saveTuitionRate(TuitionRate rate) => repo.saveTuitionRate(rate);
   Future<void> deleteTuitionRate(TuitionRate rate) => repo.deleteTuitionRate(rate.clubId, rate.fromMonth);
   Future<void> saveTuitionPayment(TuitionPayment payment) => repo.saveTuitionPayment(payment);

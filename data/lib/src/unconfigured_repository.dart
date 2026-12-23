@@ -442,4 +442,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveTuitionPayment(TuitionPayment payment) => _fail();
   @override
   Future<void> deleteTuitionPayment(String id) => _fail();
+  @override
+  Future<PaymentAccount?> clubPaymentAccount(String clubId) => _fail();
+  @override
+  Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account) => _fail();
 }

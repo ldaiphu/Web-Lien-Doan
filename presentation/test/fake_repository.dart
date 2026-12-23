@@ -1722,6 +1722,7 @@ class FakeRepository implements LienDoanRepository {
   final termRows = <StudentTerm>[];
   final rateRows = <TuitionRate>[];
   final paymentRows = <TuitionPayment>[];
+  final clubAccounts = <String, PaymentAccount>{};
 
   static const _noVip = AppException('Câu lạc bộ chưa được kích hoạt VIP hoặc đã hết hạn VIP, hoặc tài khoản không có quyền với mục này.');
 
@@ -1809,6 +1810,18 @@ class FakeRepository implements LienDoanRepository {
     _need(_keepsTuition(term.clubId));
     termRows.removeWhere((t) => t.athleteId == term.athleteId);
     if (!term.isEmpty) termRows.add(term);
+  }
+
+  @override
+  Future<PaymentAccount?> clubPaymentAccount(String clubId) async {
+    _need(_keepsTuition(clubId));
+    return clubAccounts[clubId];
+  }
+
+  @override
+  Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account) async {
+    _need(_keepsTuition(clubId));
+    clubAccounts[clubId] = account;
   }
 
   @override

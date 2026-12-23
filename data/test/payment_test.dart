@@ -29,6 +29,19 @@ void main() {
     expect(long.length, lessThanOrEqualTo(25));
   });
 
+  test('tuition notes name every month and the student, at most 25 characters', () {
+    String note(int from, int count, String name) =>
+        tuitionTransferContent([for (var i = 0; i < count; i++) DateTime(2026, from + i)], name);
+    expect(note(12, 1, 'Nguyễn Văn An'), 'HP T12 NGUYEN VAN AN');
+    expect(note(10, 2, 'Nguyễn Văn An'), 'HP T10 T11 NGUYEN VAN AN');
+    expect(note(10, 3, 'Nguyễn Văn An'), 'HP T10 T11 T12 N VAN AN');
+    expect(note(11, 4, 'Nguyễn Hoàng Phương Khánh'), 'HP T11 T12 T1 T2 P KHANH');
+    expect(note(7, 6, 'Nguyễn Văn An'), 'HP 6T T7 DEN T12 N VAN AN');
+    // months owed with a paid one between them
+    expect(tuitionTransferContent([DateTime(2026, 9), DateTime(2026, 11)], 'Nguyễn Văn An'), 'HP T9 T11 NGUYEN VAN AN');
+    expect(note(12, 1, 'A' * 40).length, 25);
+  });
+
   test('bank numbers are unique and six digits', () {
     expect({for (final b in kVietQrBanks) b.$1}.length, kVietQrBanks.length);
     expect(kVietQrBanks.every((b) => RegExp(r'^\d{6}$').hasMatch(b.$1)), isTrue);

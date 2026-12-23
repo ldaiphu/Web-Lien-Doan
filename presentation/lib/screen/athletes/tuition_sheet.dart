@@ -9,6 +9,7 @@ import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
+import 'package:presentation/widgets/fee_payment.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Digits of a typed amount ("1.250.000 đ" → 1250000), null when there are none.
@@ -23,6 +24,45 @@ List<DateTime> _monthChoices(DateTime today, [DateTime? include]) {
   final months = [for (var i = 0; i < 48; i++) addMonths(first, i)];
   if (include != null && !months.contains(monthOf(include))) months.insert(0, monthOf(include));
   return months;
+}
+
+/// The payment QR code of [student]'s tuition for [months], to show or to send to
+/// the parents. The money received is still recorded by hand.
+Future<void> _showTuitionQr(
+  BuildContext context, {
+  required ClubBook book,
+  required Athlete student,
+  required List<DateTime> months,
+  required int amount,
+}) {
+  final club = AppScope.read(context).clubName(book.clubId);
+  final account = book.account;
+  final content = tuitionTransferContent(months, student.fullName);
+  final period = 'tháng ${months.map(monthLabel).join(', ')}';
+  return showDialog(
+    context: context,
+    builder: (_) => AppDialog(
+      key: const ValueKey('tuition-qr-dialog'),
+      title: 'Mã QR học phí',
+      subtitle: '${student.fullName} · $period',
+      maxWidth: 640,
+      body: account == null
+          ? const AppNotice('Chưa có mã QR: nhập số tài khoản nhận học phí ở đầu trang Học phí trước.')
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TransferQrView(
+                account: account,
+                amount: amount,
+                content: content,
+                fileName: 'qr hoc phi ${student.fullName}',
+                message: '$club: học phí $period của ${student.fullName} là ${formatVnd(amount)}.\n'
+                    'Chuyển khoản: ${account.bankName}, số tài khoản ${account.accountNo}, ${account.accountName}.\n'
+                    'Nội dung: $content',
+              ),
+              const SizedBox(height: 14),
+              const AppNotice('Khi nhận được tiền, hãy bấm “Ghi nhận đóng học phí”: trang web không tự biết khoản chuyển đã đến.'),
+            ]),
+    ),
+  );
 }
 
 /// Width of one month of the year table.
@@ -87,6 +127,21 @@ class _TuitionSheetState extends State<TuitionSheet> {
     }, success: 'Đã xóa mức học phí.');
   }
 
+  void _editAccount() {
+    final state = AppScope.read(context);
+    showPaymentAccountDialog(
+      context,
+      title: 'Tài khoản nhận học phí',
+      subtitle: state.clubName(_book.clubId),
+      note: 'Chỉ Trưởng CLB và admin Liên đoàn thấy tài khoản này; phụ huynh thấy khi bạn đưa mã QR.',
+      current: _book.account,
+      onSave: (a) async {
+        await state.saveClubPaymentAccount(_book.clubId, a);
+        await widget.onReload();
+      },
+    );
+  }
+
   void _pay(Athlete a, [DateTime? from]) => showDialog(
         context: context,
         builder: (_) => _PaymentDialog(book: _book, student: a, from: from ?? _book.nextUnpaidMonth(a.id!), onReload: widget.onReload),
@@ -139,17 +194,25 @@ class _TuitionSheetState extends State<TuitionSheet> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('Từ ${monthLabel(r.fromMonth)}: ${r.label}', style: AppTextStyle.small.copyWith(color: UIColor.textLabel)),
+                    Flexible(child: Text('Từ ${monthLabel(r.fromMonth)}: ${r.label}', style: AppTextStyle.small.copyWith(color: UIColor.textLabel))),
                     const SizedBox(width: 2),
                     AppIconButton(icon: Icons.close_rounded, tooltip: 'Xóa mức này', onPressed: () => _deleteRate(r)),
                   ]),
                 ),
             ]),
           ],
+          const SizedBox(height: 14),
+          AccountBar(
+            account: _book.account,
+            label: 'Tài khoản nhận học phí',
+            missing: 'Chưa có số tài khoản nhận học phí: nhập để tạo mã QR cho phụ huynh chuyển khoản.',
+            onEdit: _editAccount,
+          ),
         ]),
       ),
       const SizedBox(height: 16),
-      ResponsiveGrid(columns: phone ? 1 : 3, children: [
+      ResponsiveGrid(
+columns: phone ? 1 : 3, children: [
         AppStatCard(
           label: 'Phải đóng',
           value: formatVnd(due),
@@ -199,7 +262,7 @@ class _TuitionSheetState extends State<TuitionSheet> {
               ]),
               const SizedBox(height: 8),
               Text(
-                'Chạm vào tên võ sinh để xem các lần đóng và thời gian học; chạm vào tháng chưa đóng để ghi nhận.',
+                'Chạm vào tên võ sinh để xem các lần đóng và thời gian học; chạm vào tháng chưa đóng để ghi nhận hoặc lấy mã QR.',
                 style: AppTextStyle.small,
               ),
             ]),
@@ -485,6 +548,22 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     _amount.text = s == null ? '' : groupThousands(s);
   }
 
+  /// For the amount as typed, so a discount is in the code too.
+  void _showQr() {
+    final amount = parseAmount(_amount.text) ?? 0;
+    if (amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nhập số tiền trước khi tạo mã QR.')));
+      return;
+    }
+    _showTuitionQr(
+      context,
+      book: widget.book,
+      student: widget.student,
+      months: [for (var i = 0; i < _months; i++) addMonths(_from, i)],
+      amount: amount,
+    );
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final state = AppScope.read(context);
@@ -589,6 +668,17 @@ class _PaymentDialogState extends State<_PaymentDialog> {
                 : 'Theo đơn giá: ${formatVnd(suggested)}. Nếu có giảm giá cho gói, nhập số tiền thực thu.',
             style: AppTextStyle.small,
           ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppOutlineButton(
+              key: const ValueKey('tuition-qr'),
+              label: 'Mã QR chuyển khoản',
+              icon: Icons.qr_code_2_rounded,
+              compact: true,
+              onPressed: _showQr,
+            ),
+          ),
           const SizedBox(height: 16),
           AppTextField(label: 'Ghi chú', controller: _note, maxLength: 200, hint: 'VD: chuyển khoản, giảm giá anh chị em…'),
         ]),
@@ -690,6 +780,23 @@ class _StudentDialogState extends State<_StudentDialog> {
           AppNotice(
             'Tháng còn nợ: ${[for (final m in owed) '${monthLabel(m)} (${formatVnd(book.chargeOf(_id, m))})'].join(', ')}.',
             error: true,
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppOutlineButton(
+              key: const ValueKey('tuition-qr-debt'),
+              label: 'Mã QR số còn nợ',
+              icon: Icons.qr_code_2_rounded,
+              compact: true,
+              onPressed: () => _showTuitionQr(
+                context,
+                book: book,
+                student: widget.student,
+                months: owed,
+                amount: book.debtOf(_id),
+              ),
+            ),
           ),
         ],
         const SizedBox(height: 20),

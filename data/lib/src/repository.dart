@@ -567,6 +567,10 @@ abstract class LienDoanRepository {
   Future<List<TuitionPayment>> tuitionPayments(String clubId);
   Future<void> saveTuitionPayment(TuitionPayment payment);
   Future<void> deleteTuitionPayment(String id);
+
+  /// The account a club receives tuition on (its tuition keepers only), null until given.
+  Future<PaymentAccount?> clubPaymentAccount(String clubId);
+  Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account);
 }
 
 /// Images of the federation chosen by masters.
@@ -2093,6 +2097,16 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteTuitionPayment(String id) => _guard(() => _db.from('tuition_payments').delete().eq('id', id));
+
+  @override
+  Future<PaymentAccount?> clubPaymentAccount(String clubId) => _guard(() async {
+        final row = await _db.from('club_payment_accounts').select().eq('club_id', clubId).maybeSingle();
+        return row == null ? null : PaymentAccount.fromJson(row);
+      });
+
+  @override
+  Future<void> saveClubPaymentAccount(String clubId, PaymentAccount a) =>
+      _guard(() => _db.from('club_payment_accounts').upsert({...a.toJson()..remove('tournament_id'), 'club_id': clubId}));
 
   String _randomId() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 

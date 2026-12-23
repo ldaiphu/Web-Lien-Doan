@@ -249,7 +249,7 @@ class LegendItem extends StatelessWidget {
               : Text(mark, style: AppTextStyle.bodyStrong.copyWith(color: color, height: 1)),
         ),
         const SizedBox(width: 6),
-        Text(label, style: AppTextStyle.small),
+        Flexible(child: Text(label, style: AppTextStyle.small)),
       ]);
 }
 

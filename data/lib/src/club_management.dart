@@ -6,6 +6,7 @@ library;
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/export.dart';
 import 'package:data/src/models.dart';
+import 'package:data/src/payment.dart';
 
 DateTime _day(Object? v) {
   final d = DateTime.parse(v as String);
@@ -254,6 +255,9 @@ class ClubBook {
   /// Oldest first.
   final List<TuitionRate> rates;
   final List<TuitionPayment> payments;
+
+  /// Where tuition is transferred to, null until the club gives it.
+  final PaymentAccount? account;
   final DateTime today;
 
   final Map<String, Map<DateTime, AttendanceMark>> _byAthlete = {};
@@ -268,6 +272,7 @@ class ClubBook {
     Iterable<StudentTerm> terms = const [],
     Iterable<TuitionRate> rates = const [],
     this.payments = const [],
+    this.account,
     DateTime? today,
   })  : offDays = {for (final d in offDays) dayOf(d)},
         terms = {for (final t in terms) t.athleteId: t},
@@ -300,6 +305,7 @@ class ClubBook {
         terms: terms ?? this.terms.values,
         rates: rates ?? this.rates,
         payments: payments ?? this.payments,
+        account: account,
         today: today,
       );
 
