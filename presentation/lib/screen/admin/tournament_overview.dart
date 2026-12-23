@@ -7,6 +7,7 @@ import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/export_buttons.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Tổng quan giải" above the total registration list (brief "điều chỉnh lần 5"): the numbers the
@@ -79,19 +80,27 @@ class TournamentOverviewPanel extends StatelessWidget {
         ]),
       ],
       const SizedBox(height: 14),
-      AppTable(
+      PagedTable(
+        // another tournament starts on its first page, without the search
+        key: ValueKey('overview-categories:${t.id}'),
+        id: 'overview-categories',
+        searchHint: 'Tìm nội dung, ví dụ: kumite nữ 30kg',
+        unit: 'nội dung',
         minWidth: 560,
         columnWidths: const {1: FixedColumnWidth(90), 2: FixedColumnWidth(70), 3: FixedColumnWidth(70), 4: FixedColumnWidth(70)},
         columns: const ['Nội dung', 'Lượt', 'Đội', 'Nam', 'Nữ'],
         rows: [
           for (final c in o.categories)
-            [
-              Text(t.categoryLabel(c.category), style: c.entries == 0 ? AppTextStyle.muted : AppTextStyle.body),
-              Text(c.entries == 0 ? 'Chưa có' : '${c.entries}', style: c.entries == 0 ? AppTextStyle.muted : AppTextStyle.bodyStrong),
-              Text(c.team ? '${c.teams}' : '–'),
-              Text('${c.men}'),
-              Text('${c.women}'),
-            ],
+            (
+              search: t.categoryLabel(c.category),
+              cells: () => [
+                Text(t.categoryLabel(c.category), style: c.entries == 0 ? AppTextStyle.muted : AppTextStyle.body),
+                Text(c.entries == 0 ? 'Chưa có' : '${c.entries}', style: c.entries == 0 ? AppTextStyle.muted : AppTextStyle.bodyStrong),
+                Text(c.team ? '${c.teams}' : '–'),
+                Text('${c.men}'),
+                Text('${c.women}'),
+              ],
+            ),
         ],
       ),
       const SizedBox(height: 14),

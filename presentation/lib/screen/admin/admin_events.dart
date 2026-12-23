@@ -10,6 +10,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/fee_payment.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Khóa ngay" (deadline = now) or "Mở lại 7 ngày" for a tournament / exam.
@@ -86,6 +87,13 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
     await runWithFeedback(context, () => AppScope.read(context).deleteRegistration(r), success: 'Đã xóa đăng ký.');
   }
 
+  String _categoryText(AppState state, Registration r) => switch (state.tournamentById(r.tournamentId)) {
+        _ when r.isCoach => 'Cán bộ: ${r.category}',
+        final t? when t.isTeam(r.category) => '${t.categoryLabel(r.category)} · Đội ${r.teamNo ?? 1}',
+        final t? => t.categoryLabel(r.category),
+        null => r.category,
+      };
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -150,36 +158,40 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
         if (rows.isEmpty)
           const AppEmptyState(icon: Icons.assignment_outlined, title: 'Chưa có đăng ký phù hợp', message: 'Thử đổi bộ lọc.')
         else
-          AppTable(
+          PagedTable(
+            // another filter starts on its first page, without the search
+            key: ValueKey('registrations:$_tournamentId:$_clubId'),
+            id: 'registrations',
+            searchHint: 'Tìm tên, năm sinh, đơn vị, nội dung',
+            unit: 'đăng ký',
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
             minWidth: 860,
             columnWidths: const {5: FixedColumnWidth(110)},
             columns: const ['Vận động viên', 'Đơn vị', 'Giải đấu', 'Nội dung', 'Ngày đăng ký', 'Thao tác'],
             rows: [
               for (final r in rows)
-                [
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(r.fullName, style: AppTextStyle.bodyStrong),
-                    Text('${r.birthYear} · ${r.gender}', style: AppTextStyle.small),
-                  ]),
-                  Text(state.unitName(r.tournamentId, r.clubId)),
-                  Text(state.tournamentById(r.tournamentId)?.name ?? 'Giải đấu đã xóa'),
-                  Text(switch (state.tournamentById(r.tournamentId)) {
-                    _ when r.isCoach => 'Cán bộ: ${r.category}',
-                    final t? when t.isTeam(r.category) => '${t.categoryLabel(r.category)} · Đội ${r.teamNo ?? 1}',
-                    final t? => t.categoryLabel(r.category),
-                    null => r.category,
-                  }),
-                  Text(formatDate(r.createdAt?.toLocal())),
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    AppIconButton(
-                      icon: Icons.visibility_outlined,
-                      tooltip: 'Xem hồ sơ',
-                      onPressed: state.athleteById(r.athleteId) == null ? null : () => showAthleteDetail(context, state.athleteById(r.athleteId)!),
-                    ),
-                    if (state.canManageTournament(r.tournamentId))
-                      AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa đăng ký', onPressed: () => _delete(r)),
-                  ]),
-                ],
+                (
+                  search: '${r.fullName} ${r.birthYear} ${r.gender} ${state.unitName(r.tournamentId, r.clubId)} ${_categoryText(state, r)}',
+                  cells: () => [
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(r.fullName, style: AppTextStyle.bodyStrong),
+                      Text('${r.birthYear} · ${r.gender}', style: AppTextStyle.small),
+                    ]),
+                    Text(state.unitName(r.tournamentId, r.clubId)),
+                    Text(state.tournamentById(r.tournamentId)?.name ?? 'Giải đấu đã xóa'),
+                    Text(_categoryText(state, r)),
+                    Text(formatDate(r.createdAt?.toLocal())),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      AppIconButton(
+                        icon: Icons.visibility_outlined,
+                        tooltip: 'Xem hồ sơ',
+                        onPressed: state.athleteById(r.athleteId) == null ? null : () => showAthleteDetail(context, state.athleteById(r.athleteId)!),
+                      ),
+                      if (state.canManageTournament(r.tournamentId))
+                        AppIconButton(icon: Icons.delete_outline_rounded, tooltip: 'Xóa đăng ký', onPressed: () => _delete(r)),
+                    ]),
+                  ],
+                ),
             ],
           ),
       ]),

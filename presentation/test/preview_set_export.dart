@@ -74,6 +74,22 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final repo = FakeRepository();
   seedSetDemo(repo);
+  // made-up accounts, enough for more than one page of "Tài khoản đăng ký giải"
+  const people = ['Phan Thị Mẫu', 'Trần Văn Thử', 'Lê Thị Ví Dụ', 'Đỗ Văn Mẫu', 'Bùi Thị Thử'];
+  for (var i = 1; i <= 16; i++) {
+    repo.clubList.add(Club(id: 'g$i', name: 'Võ đường Karate Mẫu số $i', guest: true));
+    repo.tournamentAccountList.add(Coach(
+      userId: 'demo-$i',
+      email: loginToEmail('vo.duong.mau.$i'),
+      fullName: people[i % people.length],
+      phone: '0123 456 7${i.toString().padLeft(2, '0')}',
+      clubId: 'g$i',
+      active: i != 3,
+      fullAccess: false,
+      tournamentId: 't1',
+      createdAt: DateTime(2026, 12, i),
+    ));
+  }
 
   final state = AppState(repo);
   runApp(Directionality(

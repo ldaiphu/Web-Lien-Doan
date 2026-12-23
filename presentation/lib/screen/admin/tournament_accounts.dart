@@ -4,6 +4,7 @@ import 'package:presentation/screen/admin/admin_content.dart' show showResetPass
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Tài khoản đăng ký giải" under the tournament overview (brief "điều chỉnh lần 5": "tài khoản
@@ -105,7 +106,19 @@ class _TournamentAccountsSectionState extends State<TournamentAccountsSection> {
       else if (shown.isEmpty)
         Text('Chưa có tài khoản nào đăng ký riêng cho giải này.', style: AppTextStyle.small)
       else
-        for (final c in shown) _row(state, c, manage),
+        PagedItems<Coach>(
+          // another tournament or club starts on its first page, without the search
+          key: ValueKey('accounts:${t.id}:${widget.clubId}'),
+          id: 'accounts',
+          searchHint: 'Tìm tên, đăng nhập, đơn vị, số điện thoại',
+          unit: 'tài khoản',
+          items: shown,
+          searchOf: (c) => [c.fullName, loginName(c.email), state.unitName(t.id, c.clubId), ?c.phone, ?c.contactEmail].join(' '),
+          builder: (page) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final c in page) _row(state, c, manage)],
+          ),
+        ),
     ]);
   }
 
