@@ -31,6 +31,7 @@ class ExamsPage extends StatefulWidget {
 class _ExamsPageState extends State<ExamsPage> with KeepOnBack {
   final _anchor = GlobalKey();
   String? _examId;
+  PersonSort _sort = PersonSort.beltUp;
 
   @override
   void initState() {
@@ -42,10 +43,13 @@ class _ExamsPageState extends State<ExamsPage> with KeepOnBack {
   }
 
   @override
-  Map<String, Object?> keepOnBack() => {'exams-picked': _examId};
+  Map<String, Object?> keepOnBack() => {'exams-picked': _examId, 'exams-sort': _sort};
 
   @override
-  void restoreOnBack(Map<String, Object?> kept) => _examId = kept['exams-picked'] as String?;
+  void restoreOnBack(Map<String, Object?> kept) {
+    _examId = kept['exams-picked'] as String?;
+    if (kept['exams-sort'] case final PersonSort sort) _sort = sort;
+  }
 
   BeltExam? _selected(AppState state, List<BeltExam> exams) {
     final chosen = exams.where((e) => e.id == _examId).firstOrNull;
@@ -118,6 +122,8 @@ class _ExamsPageState extends State<ExamsPage> with KeepOnBack {
                         exam: exam,
                         exams: exams,
                         onExam: (id) => setState(() => _examId = id),
+                        sort: _sort,
+                        onSort: (v) => setState(() => _sort = v),
                       ),
                       const SizedBox(height: 18),
                       _ExamFeePanel(exam: exam),
@@ -242,7 +248,11 @@ class _EntriesPanel extends StatelessWidget {
   final List<BeltExam> exams;
   final ValueChanged<String?> onExam;
 
-  const _EntriesPanel({required this.exam, required this.exams, required this.onExam});
+  /// Order inside each club.
+  final PersonSort sort;
+  final ValueChanged<PersonSort> onSort;
+
+  const _EntriesPanel({required this.exam, required this.exams, required this.onExam, required this.sort, required this.onSort});
 
   Future<void> _delete(BuildContext context, BeltExamEntry e) async {
     final ok = await confirmDialog(context, title: 'Xóa khỏi danh sách', message: 'Xóa ${e.fullName} khỏi danh sách dự thi?');
@@ -270,10 +280,7 @@ class _EntriesPanel extends StatelessWidget {
       _ => 'Kỳ thi đã hết hạn chốt danh sách lúc ${formatDateTime(exam.registrationDeadline)}. Danh sách đã khóa.',
     };
     final entries = state.visibleExamEntries.where((e) => e.examId == exam.id).toList()
-      ..sort((a, b) {
-        final c = compareVi(state.clubName(a.clubId), state.clubName(b.clubId));
-        return c != 0 ? c : compareVi(a.fullName, b.fullName);
-      });
+      ..sort((a, b) => state.compareExamEntries(a, b, sort: sort));
     // Clubs and visitors see only the results the federation published (the kế toán completes the
     // exam); until then every entry reads "Chờ kết quả".
     final official = exam.status == ExamStatus.completed || state.canManageExams || (state.isStaff && state.canViewExams);
@@ -337,6 +344,16 @@ class _EntriesPanel extends StatelessWidget {
                 fileName: exportFileName(['danh sach thi dai cham diem', exam.name]),
               ),
             ],
+          ),
+        ],
+        if (entries.length > 1) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: phone ? double.infinity : 260,
+              child: PersonSortDropdown(key: const ValueKey('exam-sort'), value: sort, onChanged: onSort),
+            ),
           ),
         ],
         const SizedBox(height: 10),

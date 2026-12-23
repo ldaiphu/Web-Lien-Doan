@@ -332,13 +332,40 @@ class Athlete {
   bool get isCertified => certificatePaths.isNotEmpty || (beltCertificateNo?.trim().isNotEmpty ?? false);
 }
 
-/// List order on the member page: trưởng CLB, HLV, trợ giảng, võ sinh, khác; within each, the
-/// highest current belt first (no belt last); then by [compareNames].
-int compareMembers(Athlete a, Athlete b, int Function(String, String) compareNames) {
+/// Order a list of people can be put in: by belt then birth year, or by birth year then belt.
+enum PersonSort {
+  beltDown('Cấp đai: cao đến thấp'),
+  beltUp('Cấp đai: thấp đến cao'),
+  oldest('Năm sinh: lớn tuổi trước'),
+  youngest('Năm sinh: nhỏ tuổi trước');
+
+  final String label;
+
+  const PersonSort(this.label);
+
+  bool get byYear => this == oldest || this == youngest;
+
+  /// Compares two people by belt position (negative = no belt, always last) and birth year.
+  int compare(int beltA, int yearA, int beltB, int yearB) {
+    int belt(bool up) {
+      if (beltA < 0 || beltB < 0) return (beltA < 0 ? 1 : 0) - (beltB < 0 ? 1 : 0);
+      return up ? beltA.compareTo(beltB) : beltB.compareTo(beltA);
+    }
+
+    final year = this == youngest ? yearB.compareTo(yearA) : yearA.compareTo(yearB);
+    if (byYear) return year != 0 ? year : belt(false);
+    final b = belt(this == beltUp);
+    return b != 0 ? b : year;
+  }
+}
+
+/// List order on the member page: trưởng CLB, HLV, trợ giảng, võ sinh, khác; within each by
+/// [sort] (the highest belt first, then the oldest); then by [compareNames].
+int compareMembers(Athlete a, Athlete b, int Function(String, String) compareNames, {PersonSort sort = PersonSort.beltDown}) {
   final p = a.position.index.compareTo(b.position.index);
   if (p != 0) return p;
-  final belt = beltIndex(b.beltRank).compareTo(beltIndex(a.beltRank));
-  return belt != 0 ? belt : compareNames(a.fullName, b.fullName);
+  final c = sort.compare(beltIndex(a.beltRank), a.birthYear, beltIndex(b.beltRank), b.birthYear);
+  return c != 0 ? c : compareNames(a.fullName, b.fullName);
 }
 
 /// Individual category, or a team of at most 4 or 7 people.

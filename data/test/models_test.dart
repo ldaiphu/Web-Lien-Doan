@@ -1326,6 +1326,22 @@ void main() {
       expect(list.map((a) => a.fullName), ['Z', 'C', 'B', 'A', 'D']);
     });
 
+    test('people sort by belt then birth year, or by birth year then belt; no belt last', () {
+      Athlete p(String name, int year, String? belt) => Athlete(clubId: 'c', fullName: name, birthYear: year, beltRank: belt);
+      final list = [
+        p('A', 2014, 'Đai vàng'),
+        p('B', 2010, 'Đai vàng'),
+        p('C', 2012, 'Đai đỏ'),
+        p('D', 2009, null),
+        p('E', 2010, 'Đai đỏ'),
+      ];
+      String by(PersonSort s) => ([...list]..sort((a, b) => compareMembers(a, b, (x, y) => x.compareTo(y), sort: s))).map((a) => a.fullName).join();
+      expect(by(PersonSort.beltDown), 'ECBAD');
+      expect(by(PersonSort.beltUp), 'BAECD');
+      expect(by(PersonSort.oldest), 'DEBCA');
+      expect(by(PersonSort.youngest), 'ACEBD');
+    });
+
     test('federation certificate on the member profile', () {
       final a = Athlete.fromJson({
         'id': 'a1',

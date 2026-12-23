@@ -66,7 +66,7 @@ void main() {
       expect(sheet.title, 'Danh sách thi đai CLB Quang Trung Karate ngày 15-03-2099');
       expect([for (final c in sheet.columns) c.title],
           ['STT', 'Họ và tên', 'Năm sinh', 'Nơi sinh', 'Câu lạc bộ', 'Cấp đai thi', 'Kata', 'Waza', 'Kumite', 'Kihon', 'Thể lực', 'Ghi chú']);
-      // by level from the lowest; within a level the club that entered first, then entry order
+      // by level from the lowest; within a level the club that entered first, then the oldest
       expect([for (final r in sheet.rows) r[1]], ['Võ Sinh Ba', 'Võ Sinh Hai', 'Võ Sinh Một', 'Võ Sinh Năm', 'Võ Sinh Bốn']);
       expect([for (final r in sheet.rows) r[0]], [1, 2, 3, 4, 5]);
       expect(sheet.rows.first.sublist(3, 6), ['Lâm Đồng', 'Karate Center', 'Đai vàng']);

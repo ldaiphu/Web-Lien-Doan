@@ -22,6 +22,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
   final _search = TextEditingController();
   String? _belt;
   MemberPosition? _position;
+  PersonSort _sort = PersonSort.beltDown;
 
   /// Profile cards with portraits (default) or the Canva-style table / phone list.
   bool _cards = true;
@@ -35,6 +36,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
         'athletes-search': _search.text,
         'athletes-belt': _belt,
         'athletes-position': _position,
+        'athletes-sort': _sort,
         'athletes-cards': _cards,
         'athletes-manage': _manageFor,
       };
@@ -44,6 +46,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     if (kept['athletes-search'] case final String text) _search.text = text;
     _belt = kept['athletes-belt'] as String?;
     _position = kept['athletes-position'] as MemberPosition?;
+    if (kept['athletes-sort'] case final PersonSort sort) _sort = sort;
     if (kept['athletes-cards'] case final bool cards) _cards = cards;
     _manageFor = kept['athletes-manage'] as String?;
   }
@@ -101,7 +104,8 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
           .whereType<String>()
           .join(' ');
       return searchMatches(text, query);
-    }).toList();
+    }).toList()
+      ..sort((a, b) => compareMembers(a, b, compareVi, sort: _sort));
     final showClub = state.isStaff && state.adminClubId == null;
     final canEdit = state.canEditAthletesOf(state.activeClubId);
     // a unit outside the federation: profiles for its tournament only
@@ -197,6 +201,10 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                   items: [(null, 'Tất cả cấp đai'), for (final b in belts) (b, b)],
                   onChanged: (v) => setState(() => _belt = v),
                 ),
+              ),
+              SizedBox(
+                width: phone ? double.infinity : 250,
+                child: PersonSortDropdown(key: const ValueKey('athletes-sort'), value: _sort, onChanged: (v) => setState(() => _sort = v)),
               ),
               Text('${items.length} / ${all.length} hồ sơ', style: AppTextStyle.small),
               _ViewToggle(cards: _cards, listLabel: phone ? 'Danh sách' : 'Bảng', onChanged: (v) => setState(() => _cards = v)),

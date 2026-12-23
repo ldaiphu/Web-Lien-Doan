@@ -115,8 +115,8 @@ ExportTable examGradingSheet(AppState s, BeltExam exam, List<BeltExamEntry> entr
       if (c != 0) return c;
       final k = a.clubId.compareTo(b.clubId);
       if (k != 0) return k;
-      final t = (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0));
-      return t != 0 ? t : compareVi(a.fullName, b.fullName);
+      final y = a.birthYear.compareTo(b.birthYear);
+      return y != 0 ? y : compareVi(a.fullName, b.fullName);
     });
   final organizer = exam.isClubExam && exam.clubId != null ? exam.clubId! : (clubs.length == 1 ? clubs.first : null);
   final clubName = organizer == null ? '' : s.clubName(organizer).trim();
@@ -257,10 +257,7 @@ ExportTable clubOfficialsExport(
 
 ExportTable examExport(AppState s, BeltExam exam, {String? clubId}) {
   final list = s.examEntries.where((e) => e.examId == exam.id && (clubId == null || e.clubId == clubId)).toList()
-    ..sort((a, b) {
-      final c = compareVi(s.clubName(a.clubId), s.clubName(b.clubId));
-      return c != 0 ? c : compareVi(a.fullName, b.fullName);
-    });
+    ..sort(s.compareExamEntries);
   final where = exam.location == null ? '' : ' · ${exam.location}';
   return ExportTable(
     issuer: _issuer(s, clubId),

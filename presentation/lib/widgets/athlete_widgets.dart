@@ -326,3 +326,18 @@ Future<void> showImageViewer(BuildContext context, String path, String title) =>
         }),
       ),
     );
+
+/// Order of a list of people ([PersonSort]): by belt or by birth year.
+class PersonSortDropdown extends StatelessWidget {
+  final PersonSort value;
+  final ValueChanged<PersonSort> onChanged;
+
+  const PersonSortDropdown({super.key, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => AppDropdown<PersonSort>(
+        value: value,
+        items: [for (final s in PersonSort.values) (s, s.label)],
+        onChanged: (v) => onChanged(v ?? value),
+      );
+}

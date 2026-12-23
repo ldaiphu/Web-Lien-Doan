@@ -336,11 +336,7 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
     final state = AppScope.of(context);
     final exam = state.examById(widget.exam.id) ?? widget.exam;
     final canEdit = state.canManageExams && exam.status == ExamStatus.confirmed;
-    final all = state.examEntries.where((e) => e.examId == exam.id).toList()
-      ..sort((a, b) {
-        final c = compareVi(state.clubName(a.clubId), state.clubName(b.clubId));
-        return c != 0 ? c : compareVi(a.fullName, b.fullName);
-      });
+    final all = state.examEntries.where((e) => e.examId == exam.id).toList()..sort(state.compareExamEntries);
     final clubs = {for (final e in all) e.clubId}.toList()..sort((a, b) => compareVi(state.clubName(a), state.clubName(b)));
     final club = clubs.contains(_club) ? _club : null;
     final inClub = all.where((e) => club == null || e.clubId == club).toList();

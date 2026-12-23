@@ -918,6 +918,12 @@ Last updated 2026-12-23. These notes travel with the repo, so they hold what the
   - The note names every month (the user: "đóng tháng 10,11 thì là HP T10 T11"): `tuitionTransferContent`, "HP T10 T11 NGUYEN VAN AN". A VietQR note holds 25 characters, so a long name turns into initials (the given name stays), and from five months on it reads "HP 6T T7 DEN T12 …".
   - `TransferQrView`, `AccountBar` and `showPaymentAccountDialog` (`widgets/fee_payment.dart`) are shared with the fees.
   - Tests: `data/test/payment_test.dart`, `presentation/test/tuition_qr_test.dart`.
+- 2026-12-23: order of the member list and of belt exam candidates (the user: "thêm sắp xếp theo năm sinh theo cấp đai", "danh sách thi thăng đai cũng vậy, nhưng nếu khác CLB thì xếp chung CLB với nhau"). The user saw the local preview `presentation/test/preview_sorting.dart` (port 5605, the demo coach) and approved it ("ok"). No migration.
+  - `PersonSort` (`data/lib/src/models.dart`): belt high to low or low to high (then the oldest first), oldest or youngest first (then the higher belt); no belt always last among equals. `PersonSortDropdown` (`widgets/athlete_widgets.dart`), kept on back.
+  - "Hồ sơ thành viên" (`athletes-sort`): belt high to low by default; officials always come first by position (`compareMembers`, which the member exports use too).
+  - "Danh sách dự thi" (`exam-sort`): one club after the other by name, then the level tried for from the lowest by default (`AppState.compareExamEntries`). "Chấm kết quả" and `examExport` use that default order.
+  - The judges' grading sheet stays by level first, then club; within a club now by birth year. The user was told and may ask for club first.
+  - Tests: `data/test/models_test.dart`, `presentation/test/sorting_test.dart`.
 ## In progress
 - Decisions approving a club's tournament, and automatic decision numbers (the user, 2026-12-23: "hình như chưa có cơ chế tạo quyết định đồng ý tổ chức giải cho các CLB trực thuộc?", then "các quyết định sẽ tự động đánh số n+1 hết chứ"). Not started.
   - **Remind the user on Monday 2026-12-28** ("nhắc lại tôi vào thứ 2 tuần tới"). A session-only reminder was also set, which is lost if that session ends; any session open from that day on should remind them, then remove this line.

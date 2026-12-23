@@ -564,6 +564,15 @@ class AppState extends ChangeNotifier {
     return list..sort((a, b) => compareMembers(a, b, compareVi));
   }
 
+  /// Candidates of a belt exam: one club after the other, each by [sort] on the level they try for
+  /// and the birth year.
+  int compareExamEntries(BeltExamEntry a, BeltExamEntry b, {PersonSort sort = PersonSort.beltUp}) {
+    var c = compareVi(clubName(a.clubId), clubName(b.clubId));
+    if (c == 0) c = a.clubId.compareTo(b.clubId);
+    if (c == 0) c = sort.compare(examLevelIndex(a.targetBelt), a.birthYear, examLevelIndex(b.targetBelt), b.birthYear);
+    return c != 0 ? c : compareVi(a.fullName, b.fullName);
+  }
+
   List<Registration> get visibleRegistrations {
     final club = activeClubId;
     return club == null ? registrations : registrations.where((r) => r.clubId == club).toList();
