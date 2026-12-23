@@ -72,6 +72,7 @@ class SetEntryExport {
       if (t.isTeam(r.category)) (teamCategories[r.clubId] ??= {}).add(r.category);
     }
 
+    final names = spacedNames(t);
     final rows = <List<String>>[];
     for (final r in list) {
       final unit = units[r.clubId]!;
@@ -88,7 +89,7 @@ class SetEntryExport {
         last,
         sex(r.gender),
         '${r.birthYear.toString().padLeft(4, '0')}-01-01',
-        category,
+        names[r.category] ?? category,
         categorySex(t, r.category),
         team ? 't' : '',
         team ? teamName(unit, r.teamNo, category, manyCategories: (teamCategories[r.clubId]?.length ?? 0) > 1) : '',
@@ -120,12 +121,33 @@ class SetEntryExport {
   /// category (t, empty = individual) · 6 entry fee (optional, left empty: the tournament's fees
   /// depend on how many categories a person enters) · 7 external id (optional). Categories nobody
   /// entered are included, so the draws can be set up before the entries come in.
-  /// In [youngestFirst] order, which is the order SET numbers them in.
+  /// In [youngestFirst] order.
   static List<List<String>> categoryRows(Tournament t) => [
-        for (final c in youngestFirst(t))
-          if (categoryName(c).isNotEmpty)
-            [categoryName(c), categorySex(t, c), '${ages(t, c).$1}', '${ages(t, c).$2}', t.isTeam(c) ? 't' : ''],
+        for (final MapEntry(key: c, value: name) in spacedNames(t).entries)
+          [name, categorySex(t, c), '${ages(t, c).$1}', '${ages(t, c).$2}', t.isTeam(c) ? 't' : ''],
       ];
+
+  /// The categories in [youngestFirst] order under the names SET gets. SET sorts every list by category
+  /// name, where "trên 15" comes before "từ 11-15" and "đến 10" last. So the younger the age group, the
+  /// more spaces stand before the age in the name ("nam   đến 10", "nam  từ 11-15", "nam trên 15"): a
+  /// space sorts before any letter, and SET keeps spaces inside a name. The athletes file uses the same names.
+  static Map<String, String> spacedNames(Tournament t) {
+    final order = [for (final c in youngestFirst(t)) if (categoryName(c).isNotEmpty) c];
+    AgeGroup? age(String c) => t.categoryAges[c];
+    final groups = {for (final c in order) if (age(c) case final a?) (a.minAge, a.maxAge)}.toList();
+    String spaced(String c) {
+      final name = categoryName(c);
+      final a = age(c);
+      final at = _beforeAge.firstMatch(name);
+      if (a == null || at == null || at.start == 0) return name;
+      return '${name.substring(0, at.start)}${' ' * (groups.length - groups.indexOf((a.minAge, a.maxAge)))}${name.substring(at.end)}';
+    }
+
+    return {for (final c in order) c: spaced(c)};
+  }
+
+  /// Where the age starts in a category name ("lứa 11-15", "nhóm 2", "từ 11", "đến 10", "trên 15").
+  static final _beforeAge = RegExp(r'\s*(?=lứa|nhóm|từ|đến|dưới|trên|\d)', caseSensitive: false);
 
   /// One age group after the other, the youngest first; within a group Kata cá nhân, Kata đồng đội,
   /// Kumite cá nhân, Kumite đồng đội, as in the tournament's order. No age group comes last.

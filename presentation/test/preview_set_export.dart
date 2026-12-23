@@ -16,7 +16,7 @@ import 'preview_athlete_export.dart' show seedAthleteExportDemo;
 const _note = 'BẢN XEM TRƯỚC · dữ liệu mẫu · đã đăng nhập Master\n'
     'Tab "Giải đấu" → "Xuất danh sách" trên dòng giải mẫu → "File CSV cho phần mềm SET":\n'
     'Nội dung · Vận động viên · Cán bộ (hoặc chọn giải trong "Danh sách tổng đăng ký")\n'
-    'File Nội dung: đến 10 tuổi → 11-15 → trên 15; mỗi lứa Kata cá nhân, Kata đồng đội, Kumite cá nhân, Kumite đồng đội\n'
+    'File Nội dung vào SET: Kata cá nhân, Kata đồng đội, Kumite cá nhân, Kumite đồng đội; mỗi loại đến 10 tuổi → 11-15 → trên 15\n'
     'Nhập vào SET, thẻ "Import": Import Categories (for Athletes) → Import Athlete Entry →\n'
     'Import Coach, Referee, Official Entry (sao lưu thư mục database trước)';
 

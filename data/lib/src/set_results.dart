@@ -174,9 +174,11 @@ class SetResultImport {
   }) {
     final regs = [for (final r in registrations) if (r.tournamentId == t.id && !r.isCoach && r.id != null) r];
     final categories = <String, String>{};
+    final setNames = SetEntryExport.spacedNames(t);
     for (final c in t.categories) {
       categories.putIfAbsent(_key(SetEntryExport.categoryName(c)), () => c);
       categories.putIfAbsent(_key(c), () => c);
+      if (setNames[c] case final name?) categories.putIfAbsent(_key(name), () => c);
     }
     final units = <String, String>{for (final r in regs) r.clubId: _key(SetEntryExport.clubName(unitName(r.clubId)))};
     final teamCategories = <String, Set<String>>{};
