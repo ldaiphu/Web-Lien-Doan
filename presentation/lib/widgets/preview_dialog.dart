@@ -205,6 +205,44 @@ Future<void> showExamRequestPreview(
       ),
     );
 
+/// A unit's "Danh sách đăng ký thi đấu" on the organisers' form, as it stands now. [signed] is the same
+/// list carrying the signed-in head's signature: it adds "Chèn chữ ký của tôi" (off at first), and
+/// [send] (the head who has one) sends the signed PDF shown as the unit's signed list. [noSignature]
+/// (a head without one) says where to add it.
+Future<void> showEntryListPreview(
+  BuildContext context, {
+  required TournamentEntryList list,
+  required String fileName,
+  TournamentEntryList? signed,
+  bool noSignature = false,
+  Future<void> Function(Uint8List pdf)? send,
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _OfficialPreviewDialog(
+        title: 'Xem trước: Danh sách đăng ký thi đấu',
+        subtitle: '${list.entries} lượt đăng ký, ${list.athletes} vận động viên',
+        note: 'Khổ A4 đứng, theo danh sách đã đăng ký lúc này. Gửi bằng chữ ký điện tử thì bật "Chèn chữ ký của tôi"; '
+            'không thì tải về, in, ký tay rồi gửi bản chụp bằng "Gửi danh sách đã ký".',
+        keyPrefix: 'entry-list',
+        fileName: fileName,
+        pdf: (on) async => (on && signed != null ? signed : list).toPdf(await decisionFonts()),
+        docx: (on) => (on && signed != null ? signed : list).toDocx(),
+        toggleLabel: signed == null ? null : 'Chèn chữ ký của tôi',
+        toggleHint: signed == null && noSignature ? 'Bạn chưa có ảnh chữ ký. Thêm ở "Hồ sơ của tôi" → "Chữ ký" để chèn vào danh sách.' : null,
+        send: send == null
+            ? null
+            : (pdf, on) {
+                if (!on) {
+                  throw const AppException('Bật "Chèn chữ ký của tôi" để gửi bản có chữ ký điện tử, '
+                      'hoặc in ra ký tay rồi gửi bản chụp bằng "Gửi danh sách đã ký".');
+                }
+                return send(pdf);
+              },
+        sendLabel: 'Gửi danh sách có chữ ký',
+      ),
+    );
+
 /// The decision forming an exam's judging board, with In, Tải Word, Tải PDF, and [send] for the
 /// unsigned copy.
 Future<void> showExamBoardPreview(

@@ -15,6 +15,7 @@ import 'signature_image.dart';
 import 'vi_text.dart';
 
 part 'exam_board.dart';
+part 'entry_list.dart';
 part 'exam_request.dart';
 
 /// Ground every recognition decision quotes first: the federation's own rules.

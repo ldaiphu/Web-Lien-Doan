@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/overview/guide_videos_section.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
+import 'package:presentation/screen/tournaments/club_reminders.dart';
 import 'package:presentation/screen/tournaments/guest_profiles_dialog.dart';
 import 'package:presentation/screen/tournaments/registration_grid.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
@@ -18,6 +21,7 @@ import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/fee_payment.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/tab_strip.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -595,6 +599,19 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
               const SizedBox(height: 14),
               UnitNameRow(tournament: selected, clubId: state.activeClubId!),
             ],
+            // the club's own to-dos for this tournament: the deadline, its signed list, its fee
+            if (selected != null && !state.isStaff && state.activeClubId != null)
+              ClubRemindersPanel(
+                tournament: selected,
+                onOpen: (kind) => setState(() {
+                  _tab = switch (kind) {
+                    ClubReminderKind.signed => _tabSigned,
+                    ClubReminderKind.fee => _tabList,
+                    _ => _tabForm,
+                  };
+                  if (_tab != _tabForm) _status = null;
+                }),
+              ),
             // one part at a time: the form, the people entered, the signed list, the loans
             if (tabs.length > 1) ...[
               const SizedBox(height: 18),
@@ -1322,6 +1339,53 @@ class _SignedListPanel extends StatelessWidget {
 
   const _SignedListPanel({required this.tournament});
 
+  /// The unit's list on the organisers' form. Only the head, from their own account and for the club they
+  /// work on, may put their signature on it and send it from here.
+  Future<void> _openEntryList(BuildContext context, String clubId) async {
+    final state = AppScope.read(context);
+    final t = tournament;
+    final list = tournamentEntryList(state, t, clubId);
+    if (list.entries == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đơn vị chưa đăng ký vận động viên nào cho giải này.')));
+      return;
+    }
+    final head = state.isClub && state.isClubHead && state.activeClubId == clubId && !state.isGuestClub(clubId);
+    Uint8List? signature;
+    if (head) {
+      try {
+        signature = await state.repo.mySignature();
+      } catch (_) {
+        // without it the list is still made, to be signed by hand
+      }
+    }
+    if (!context.mounted) return;
+    final fileName = exportFileName(['danh sach dang ky thi dau', t.name, state.unitName(t.id, clubId)]);
+    final messenger = ScaffoldMessenger.of(context);
+    await showEntryListPreview(
+      context,
+      list: list,
+      fileName: fileName,
+      signed: signature == null ? null : tournamentEntryList(state, t, clubId, signature: signature),
+      noSignature: head && signature == null,
+      send: signature == null
+          ? null
+          : (pdf) async {
+              await state.sendDocument(
+                ClubDocument(
+                  clubId: clubId,
+                  toFederation: true,
+                  kind: DocumentKind.tournamentList,
+                  tournamentId: t.id,
+                  title: 'Danh sách đăng ký thi đấu (bản tự tạo, chữ ký điện tử, ${list.athletes} VĐV) – ${t.name}',
+                  fileName: '',
+                ),
+                PickedFile(pdf, '$fileName.pdf', kPdfMime),
+              );
+              messenger.showSnackBar(SnackBar(content: Text('Đã gửi danh sách ${list.athletes} vận động viên có chữ ký cho liên đoàn.')));
+            },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -1342,9 +1406,43 @@ class _SignedListPanel extends StatelessWidget {
         AppSectionHeader(
           title: 'Danh sách có chữ ký HLV',
           note: state.isClub
-              ? '1. Xuất danh sách Excel / Word / PDF · 2. In, HLV ký tên · 3. Chụp hoặc quét rồi gửi lại cho liên đoàn.'
+              ? 'Tạo danh sách theo mẫu (Trưởng CLB chèn chữ ký và gửi thẳng), hoặc xuất danh sách, in, ký tên, chụp và gửi lại cho liên đoàn.'
               : 'Bản danh sách các câu lạc bộ đã ký và gửi cho giải này.',
         ),
+        // the organisers' form, made from the unit's entries: the head signs it with their picture and sends
+        // it from here; anyone else downloads it, prints it and signs by hand
+        if (clubId != null)
+          Container(
+            key: const ValueKey('entry-list'),
+            margin: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: UIColor.surfaceSoft,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: UIColor.line),
+            ),
+            child: Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Danh sách đăng ký thi đấu (theo mẫu của giải)', style: AppTextStyle.bodyStrong),
+                  const SizedBox(height: 4),
+                  Text(
+                    state.isClubHead && state.activeClubId == clubId
+                        ? 'Web tự điền theo danh sách đã đăng ký. Bật "Chèn chữ ký của tôi" rồi gửi thẳng cho liên đoàn.'
+                        : 'Web tự điền theo danh sách đã đăng ký. Tải về, in, ký tay rồi gửi bản chụp bằng "Gửi danh sách đã ký".',
+                    style: AppTextStyle.small,
+                  ),
+                ]),
+              ),
+              AppButton(
+                key: const ValueKey('entry-list-open'),
+                label: 'Tạo danh sách',
+                icon: Icons.description_outlined,
+                onPressed: () => _openEntryList(context, clubId),
+              ),
+            ]),
+          ),
         exportRow(
           tournament.hasFees && state.canSeeTournamentFees(tournament.id) ? 'Vận động viên (kèm lệ phí)' : 'Vận động viên',
           () => tournamentExport(state, tournament, clubId: clubId),

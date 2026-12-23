@@ -946,6 +946,89 @@ ExamRequest examRequest(AppState s, BeltExam exam, {Uint8List? signature}) {
   );
 }
 
+/// "Nhóm 2: từ 11 đến 15 tuổi", or the range alone when the group's name only says it.
+String entryGroupHeading(AgeGroup g) {
+  final range = switch ((g.minAge, g.maxAge)) {
+    (final a?, final b?) => 'từ $a đến $b tuổi',
+    (final a?, null) => 'từ $a tuổi trở lên',
+    (null, final b?) => 'đến $b tuổi',
+    _ => '',
+  };
+  if (g.label == g.range) return range.isEmpty ? '' : '${range[0].toUpperCase()}${range.substring(1)}';
+  return range.isEmpty ? g.name.trim() : '${g.name.trim()}: $range';
+}
+
+/// [clubId]'s "Danh sách đăng ký thi đấu" for [t] as entered now: the men's list, then the women's (the
+/// user: "tách danh sách nam danh sách nữ ra"), each by age group (youngest first, categories without one
+/// last), then the tournament's category order; individual entries by name, a team on one line over its
+/// members ("Kumite đồng đội nam 2" when the unit has several in that category). A person goes by their
+/// own gender, a team by its category's (else its first member's). The team leader is its "Trưởng đoàn"
+/// entry, the phone from that person's profile. Signed by the Trưởng CLB, or by the unit's representative
+/// for a unit outside the federation.
+TournamentEntryList tournamentEntryList(AppState s, Tournament t, String clubId, {Uint8List? signature}) {
+  final mine = [for (final r in s.registrations) if (r.tournamentId == t.id && r.clubId == clubId) r];
+  final athletes = [for (final r in mine) if (!r.isCoach) r];
+  final leaders = [for (final r in mine) if (r.isCoach && r.category == 'Trưởng đoàn') r];
+  String phoneOf(Registration r) => s.athletes.where((a) => a.id != null && a.id == r.athleteId).firstOrNull?.phone?.trim() ?? '';
+  String sex(String? g) => switch (composeVi(g ?? '').trim().toLowerCase()) { 'nam' => 'Nam', 'nữ' => 'Nữ', _ => '' };
+  EntryPerson person(Registration r) => (name: r.fullName, year: r.birthYear, gender: r.gender);
+
+  // the rows of one gender, by age group in age order; a category without one goes to a group
+  // without a heading, last
+  List<EntryListGroup> groupsOf(String gender) {
+    final groups = <String, (AgeGroup?, List<EntryListRow>)>{};
+    for (final c in t.inCategoryOrder({for (final r in athletes) r.category})) {
+      final rows = <EntryListRow>[];
+      final entries = athletes.where((r) => r.category == c);
+      if (t.isTeam(c)) {
+        final teams = <int, List<Registration>>{};
+        for (final r in entries) {
+          teams.putIfAbsent(r.teamNo ?? 1, () => []).add(r);
+        }
+        final numbers = teams.keys.toList()..sort();
+        for (final no in numbers) {
+          final members = teams[no]!;
+          final teamSex = sex(t.categoryGenders[c]).isNotEmpty ? sex(t.categoryGenders[c]) : sex(members.first.gender);
+          if (teamSex != gender) continue;
+          rows.add(EntryListRow(numbers.length > 1 ? '$c $no' : c, [for (final r in members) person(r)]));
+        }
+      } else {
+        for (final r in entries.where((r) => sex(r.gender) == gender).toList()..sort((a, b) => compareVi(a.fullName, b.fullName))) {
+          rows.add(EntryListRow(c, [person(r)]));
+        }
+      }
+      if (rows.isEmpty) continue;
+      final g = t.categoryAges[c];
+      groups.putIfAbsent(g == null ? '' : entryGroupHeading(g), () => (g, <EntryListRow>[])).$2.addAll(rows);
+    }
+    int byAge((AgeGroup?, List<EntryListRow>) a, (AgeGroup?, List<EntryListRow>) b) {
+      if (a.$1 == null || b.$1 == null) return a.$1 == null ? (b.$1 == null ? 0 : 1) : -1;
+      final min = (a.$1!.minAge ?? 0).compareTo(b.$1!.minAge ?? 0);
+      return min != 0 ? min : (a.$1!.maxAge ?? 999).compareTo(b.$1!.maxAge ?? 999);
+    }
+
+    final ordered = groups.entries.toList()..sort((a, b) => byAge(a.value, b.value));
+    return [
+      // one group without age groups at all needs no heading
+      for (final e in ordered) EntryListGroup(ordered.length == 1 && e.value.$1 == null ? '' : e.key, e.value.$2),
+    ];
+  }
+
+  return TournamentEntryList(
+    tournamentName: t.name,
+    unitName: s.unitName(t.id, clubId),
+    leaderName: leaders.map((r) => r.fullName.trim()).where((n) => n.isNotEmpty).join(', '),
+    leaderPhone: leaders.map(phoneOf).where((p) => p.isNotEmpty).join(', '),
+    signerTitle: s.isGuestClub(clubId) ? 'ĐẠI DIỆN ĐƠN VỊ' : 'TRƯỞNG CÂU LẠC BỘ',
+    signerName: s.isGuestClub(clubId) ? '' : clubHeadName(s, clubId),
+    signature: signature,
+    sections: [
+      for (final (gender, title) in [('Nam', 'DANH SÁCH NAM'), ('Nữ', 'DANH SÁCH NỮ'), ('', 'CHƯA GHI GIỚI TÍNH')])
+        if (groupsOf(gender) case final groups when groups.isNotEmpty) EntryListSection(title, groups),
+    ],
+  );
+}
+
 /// Name of [clubId]'s Trưởng CLB: the signed-in head's own profile, else the head account the
 /// federation sees, else the member profile marked Trưởng CLB; empty when none is known.
 String clubHeadName(AppState s, String clubId) {
