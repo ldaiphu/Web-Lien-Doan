@@ -893,6 +893,17 @@ Last updated 2026-12-22. These notes travel with the repo, so they hold what the
   - `tool/tournament_guide` taps the tabs before its shots (`_regTab`), and its captions name them; the Desktop picture guide and lesson 5 video were made before this and still show one long panel.
   - Tests: `_regTab` in `app_test.dart`, and "\"Sửa\" in the registered list opens the form tab, and saving goes back to the list".
 ## In progress
+- Decisions approving a club's tournament, and automatic decision numbers (the user, 2026-12-23: "hình như chưa có cơ chế tạo quyết định đồng ý tổ chức giải cho các CLB trực thuộc?", then "các quyết định sẽ tự động đánh số n+1 hết chứ"). Not started.
+  - **Remind the user on Monday 2026-12-28** ("nhắc lại tôi vào thứ 2 tuần tới"). A session-only reminder was also set, which is lost if that session ends; any session open from that day on should remind them, then remove this line.
+  - Today: clubs cannot ask to hold a tournament, and the site makes no such decision. The judging board decision's number is typed by hand, the recognition decision's is left blank and typed after signing; only the club's "Tờ trình" and the belt certificates number themselves.
+  - Proposed: the club sends a request (made as a "Tờ trình xin tổ chức giải"), the federation approves or refuses it, the site makes the decision (Word / PDF, sent to the club), and the tournament can be created from it. One number book per year for every "/QĐ-LĐKRT" decision: the first number set once, a number given only on "Cấp số & tạo quyết định" and kept on reprints, editable, duplicates refused, with a list of the numbers given. Needs a migration: local preview and the user's go-ahead first.
+  - Waiting for the user's answers:
+    1. tournaments, or belt exams too (these have no "đồng ý cho CLB tổ chức" decision either);
+    2. the federation's own forms for the decision and the request, if any;
+    3. who approves: masters only, or the kế toán too;
+    4. whether the club then runs its tournament on the site, or the federation's thư ký giải does (Claude suggested the latter first);
+    5. one shared number series (Claude's suggestion) or one per kind;
+    6. the latest decision number of 2026.
 - Electronic scoreboards for kata and kumite (the user asked on 2026-12-14 whether the site could have them, after "read the karate rules").
   - Read: the WKF Kata rules 2026 (wkf.net) and the WKF Kumite rules 2024; the 2026 Kumite PDF on wkf.net answered with a placeholder image, so its changes come from a news summary (no kicking a fallen opponent, video-review buttons for 1/2/3 points). A national federation may adapt the rules if its tournament bulletin says so (Kata art. 9, Kumite art. 17).
     - Kumite: Yuko 1 (tsuki/uchi), Waza-ari 2 (chudan kick), Ippon 3 (jodan kick, or a technique on a fallen opponent); 3 min seniors and U21, 2 min cadets and juniors, 1.5 min under 14, clock stops at each "Yame", buzzer at 15 s left; win by an 8-point lead, more points at time-up, then Senshu (lost for an avoidance penalty in the last 15 s), then more Ippon, more Waza-ari, then Hantei; penalties Chui 1–3, Hansoku-chui, Hansoku, Shikkaku; teams by bouts won, then points, then an extra bout; elimination with repechage, two bronzes.
