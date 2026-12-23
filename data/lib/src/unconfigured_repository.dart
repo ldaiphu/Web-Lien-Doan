@@ -8,7 +8,9 @@ import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
+import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
+import 'package:data/src/payment.dart';
 import 'package:data/src/repository.dart';
 
 /// Used when the build has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY: the static pages
@@ -130,6 +132,18 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> confirmFee(FeeConfirmation confirmation) => _fail();
   @override
   Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _fail();
+  @override
+  Future<void> saveExamEntryFee(String examId, int fee) => _fail();
+  @override
+  Future<List<PaymentAccount>> paymentAccounts() async => const [];
+  @override
+  Future<void> savePaymentAccount(PaymentAccount account) => _fail();
+  @override
+  Future<List<FinanceEntry>> financeEntries() async => const [];
+  @override
+  Future<void> saveFinanceEntry(FinanceEntry entry) => _fail();
+  @override
+  Future<void> deleteFinanceEntry(String id) => _fail();
   @override
   Future<void> saveFederationImage(FederationImage which, String? path) => _fail();
   @override

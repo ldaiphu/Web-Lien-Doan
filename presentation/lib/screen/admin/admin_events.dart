@@ -9,6 +9,7 @@ import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/fee_payment.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Khóa ngay" (deadline = now) or "Mở lại 7 ngày" for a tournament / exam.
@@ -399,13 +400,15 @@ class ExamFeesDialog extends StatelessWidget {
       title: paid ? 'Hủy xác nhận lệ phí' : 'Xác nhận lệ phí thăng đai',
       message: paid
           ? 'Hủy xác nhận lệ phí thi thăng đai của $club? Mã QR trên giấy chứng nhận đai của đơn vị sẽ báo chưa hợp lệ.'
-          : '$club đã nộp đủ lệ phí thi thăng đai ${e.name}? Mã QR trên giấy chứng nhận đai của đơn vị sẽ hợp lệ.',
+          : '$club đã nộp đủ ${formatVnd(state.examFeeOf(e, clubId))} lệ phí thi thăng đai ${e.name}? Mã QR trên giấy chứng nhận đai của đơn vị sẽ hợp lệ.',
       confirmLabel: paid ? 'Hủy xác nhận' : 'Xác nhận',
     );
     if (!ok || !context.mounted) return;
     await runWithFeedback(
       context,
-      () => paid ? state.cancelFee(FeeKind.exam, e.id!, clubId) : state.confirmFee(FeeKind.exam, e.id!, clubId),
+      () => paid
+          ? state.cancelFee(FeeKind.exam, e.id!, clubId)
+          : state.confirmFee(FeeKind.exam, e.id!, clubId, amount: state.examFeeOf(e, clubId)),
       success: paid ? 'Đã hủy xác nhận lệ phí của $club.' : 'Đã xác nhận lệ phí của $club.',
     );
   }
@@ -421,7 +424,7 @@ class ExamFeesDialog extends StatelessWidget {
     return AppDialog(
       title: 'Lệ phí thi thăng đai',
       subtitle: '${e.name} · ngày thi ${formatDate(e.examDate)}',
-      maxWidth: 820,
+      maxWidth: 940,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
           'Mã QR trên giấy chứng nhận thăng đai chỉ hợp lệ sau khi Văn phòng Liên đoàn xác nhận câu lạc bộ đã nộp đủ lệ phí thi.'
@@ -429,29 +432,54 @@ class ExamFeesDialog extends StatelessWidget {
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 10),
+        const PaymentAccountBar(tournamentId: null),
+        const SizedBox(height: 10),
+        Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text('Lệ phí: ${formatVnd(e.entryFee)} / thí sinh', style: AppTextStyle.bodyStrong),
+          if (canConfirm)
+            AppOutlineButton(
+              key: const ValueKey('exam-fee-edit'),
+              label: 'Đổi mức lệ phí',
+              icon: Icons.edit_outlined,
+              compact: true,
+              onPressed: () => showExamEntryFeeDialog(context, e),
+            ),
+        ]),
+        const SizedBox(height: 10),
         if (clubs.isEmpty)
           Text('Kỳ thi chưa có thí sinh.', style: AppTextStyle.muted)
         else
           AppTable(
-            minWidth: 640,
-            columnWidths: const {0: FlexColumnWidth(5), 1: FlexColumnWidth(2), 2: FlexColumnWidth(2), 3: FlexColumnWidth(4)},
-            columns: const ['Câu lạc bộ', 'Thí sinh', 'Đạt', 'Lệ phí'],
+            minWidth: 860,
+            columnWidths: const {0: FlexColumnWidth(5), 1: FlexColumnWidth(2), 2: FlexColumnWidth(2), 3: FlexColumnWidth(3), 4: FlexColumnWidth(7)},
+            columns: const ['Câu lạc bộ', 'Thí sinh', 'Đạt', 'Lệ phí', 'Trạng thái'],
             rows: [
               for (final c in clubs)
                 [
                   Text(state.clubName(c), style: AppTextStyle.bodyStrong),
                   Text('${entries.where((x) => x.clubId == c).length}'),
                   Text('${entries.where((x) => x.clubId == c && x.result.passes).length}'),
+                  Text(formatVnd(state.examFeeOf(e, c)), style: AppTextStyle.bodyStrong),
                   Builder(builder: (context) {
                     final paid = state.feeConfirmed(FeeKind.exam, e.id, c);
                     if (!canConfirm) return AppPill(paid ? 'Đã nộp đủ' : 'Chưa xác nhận', red: !paid);
-                    return paid
-                        ? AppOutlineButton(label: 'Đã nộp · Hủy', icon: Icons.verified_outlined, compact: true, onPressed: () => _toggle(context, e, c, true))
-                        : AppButton(label: 'Xác nhận đã nộp đủ', onPressed: () => _toggle(context, e, c, false));
+                    return FeeStatusCell(
+                      payment: FeePayment.exam(state, e, c),
+                      paid: paid,
+                      onToggle: (confirm) => _toggle(context, e, c, !confirm),
+                    );
                   }),
                 ],
             ],
           ),
+        if (clubs.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Tổng cộng: ${formatVnd(entries.length * e.entryFee)} · đã xác nhận '
+            '${clubs.where((c) => state.feeConfirmed(FeeKind.exam, e.id, c)).length}/${clubs.length} câu lạc bộ.',
+            style: AppTextStyle.bodyStrong,
+          ),
+        ],
       ]),
     );
   }

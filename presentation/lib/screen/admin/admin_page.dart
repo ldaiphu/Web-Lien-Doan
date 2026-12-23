@@ -6,6 +6,7 @@ import 'package:presentation/screen/admin/admin_todo.dart';
 import 'package:presentation/screen/admin/appearance_admin.dart';
 import 'package:presentation/screen/admin/board_admin.dart';
 import 'package:presentation/screen/admin/clubs_admin.dart';
+import 'package:presentation/screen/admin/finance_admin.dart';
 import 'package:presentation/screen/admin/head_clubs_admin.dart';
 import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/state/app_state.dart';
@@ -84,6 +85,7 @@ class _AdminPageState extends State<AdminPage> with KeepOnBack {
       if (state.hasTournamentAccess)
         (Icons.emoji_events_outlined, kAdminTabTournaments, const Column(children: [TournamentsAdmin(), SizedBox(height: 18), RegistrationsAdmin()])),
       if (state.canManageExams || president) (Icons.workspace_premium_outlined, kAdminTabExams, const ExamsAdmin()),
+      if (state.canViewFinance) (Icons.account_balance_wallet_outlined, 'Thu chi', const FinanceAdmin()),
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
       if (state.canExport) (Icons.file_download_outlined, 'Xuất dữ liệu', const ExportAdmin()),
       if (state.canViewAccounts) (Icons.manage_accounts_outlined, 'Tài khoản quản trị', const StaffAdmin()),

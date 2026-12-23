@@ -438,6 +438,9 @@ class ExamJudge {
 
 /// Belt promotion exam: opened by a club (proposal → confirmed by the federation),
 /// or an older exam organised by the federation itself ([clubId] null).
+/// Belt exam fee per candidate when the office set no other (VND).
+const int kExamEntryFee = 50000;
+
 class BeltExam {
   final String? id;
   final String name;
@@ -475,6 +478,9 @@ class BeltExam {
   /// never by [toJson].
   final List<ExamJudge> judges;
 
+  /// Fee per candidate (VND). Changed only by those who confirm exam fees, never by [toJson].
+  final int entryFee;
+
   const BeltExam({
     this.id,
     required this.name,
@@ -495,6 +501,7 @@ class BeltExam {
     this.recognitionDate,
     this.judges = const [],
     this.createdAt,
+    this.entryFee = kExamEntryFee,
   });
 
   factory BeltExam.fromJson(Map<String, dynamic> j) => BeltExam(
@@ -516,6 +523,7 @@ class BeltExam {
         recognitionNo: j['recognition_no'] as String?,
         recognitionDate: _date(j['recognition_date']),
         createdAt: _date(j['created_at']),
+        entryFee: (j['entry_fee'] as num?)?.toInt() ?? kExamEntryFee,
         judges: [
           for (final x in (j['judges'] as List?) ?? const []) ExamJudge.fromJson(Map<String, dynamic>.from(x as Map)),
         ],
@@ -546,6 +554,7 @@ class BeltExam {
     String? recognitionNo,
     DateTime? recognitionDate,
     List<ExamJudge>? judges,
+    int? entryFee,
   }) =>
       BeltExam(
         id: id,
@@ -567,6 +576,7 @@ class BeltExam {
         recognitionDate: recognitionDate ?? this.recognitionDate,
         createdAt: createdAt,
         judges: judges ?? this.judges,
+        entryFee: entryFee ?? this.entryFee,
       );
 
   bool get isClubExam => clubId != null;

@@ -17,6 +17,7 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
+import 'package:presentation/widgets/fee_payment.dart';
 import 'package:presentation/widgets/tab_strip.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -689,7 +690,12 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
               const SizedBox(height: 16),
               const AppNotice('Tài khoản chỉ xem: không thể thêm hoặc sửa đăng ký.'),
             ] else ...[
-              if (late && _editingId == null) ...[
+              // what a master adds after the deadline is not late (SQL validate_registration)
+              if (late && state.isMaster && _editingId == null) ...[
+                const SizedBox(height: 16),
+                const AppNotice('Đã quá hạn đăng ký: người do admin Liên đoàn thêm không tính là đăng ký muộn, không cộng lệ phí muộn.'),
+              ],
+              if (late && !state.isMaster && _editingId == null) ...[
                 const SizedBox(height: 16),
                 AppNotice(
                   'Đã quá hạn đăng ký: người nhập bây giờ là đăng ký muộn'
@@ -1388,18 +1394,23 @@ class _FeeSummary extends StatelessWidget {
     final clubId = state.activeClubId;
     final String text;
     final bool ok;
+    FeePayment? payment;
     if (clubId != null) {
       final c = fees.of(clubId);
-      ok = state.feeConfirmed(FeeKind.tournament, t.id, clubId);
+      final paid = state.feeConfirmed(FeeKind.tournament, t.id, clubId);
+      final due = FeePayment.tournament(state, t, clubId, c.total);
+      if (due.amount > 0) payment = due;
+      ok = paid && due.amount == 0;
       final parts = [
         if (c.individualFirst > 0) '${c.individualFirst} cá nhân nội dung 1',
         if (c.individualFurther > 0) '${c.individualFurther} cá nhân nội dung 2 trở đi',
         if (c.teams4 > 0) '${c.teams4} đội 4 người',
         if (c.teams7 > 0) '${c.teams7} đội 7 người',
+        if (c.lateTotal > 0) '${c.lateAthletes} VĐV đăng ký muộn ${formatVnd(c.lateTotal)}',
       ];
       text = 'Lệ phí thi đấu của đơn vị: ${formatVnd(c.total)}'
           '${parts.isEmpty ? '' : ' (${parts.join(', ')})'}. '
-          '${ok ? 'Liên đoàn đã xác nhận nộp đủ: mã QR trên thẻ đã hợp lệ.' : 'Chưa được xác nhận nộp đủ: mã QR trên thẻ chỉ hợp lệ sau khi thư ký giải xác nhận.'}';
+          '${paid && !ok ? 'Đã xác nhận trước đó, còn thiếu ${formatVnd(due.amount)} do đăng ký thêm.' : ok ? 'Liên đoàn đã xác nhận nộp đủ: mã QR trên thẻ đã hợp lệ.' : 'Chưa được xác nhận nộp đủ: mã QR trên thẻ chỉ hợp lệ sau khi thư ký giải xác nhận.'}';
     } else {
       final clubs = fees.byClub.keys.toList();
       final done = clubs.where((c) => state.feeConfirmed(FeeKind.tournament, t.id, c)).length;
@@ -1417,7 +1428,21 @@ class _FeeSummary extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(ok ? Icons.verified_outlined : Icons.payments_outlined, size: 20, color: ok ? UIColor.success : UIColor.deadlineText),
         const SizedBox(width: 10),
-        Expanded(child: Text(text, style: AppTextStyle.body.copyWith(color: ok ? UIColor.success : UIColor.deadlineText))),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(text, style: AppTextStyle.body.copyWith(color: ok ? UIColor.success : UIColor.deadlineText)),
+            if (payment case final p?) ...[
+              const SizedBox(height: 8),
+              AppOutlineButton(
+                key: const ValueKey('tournament-fee-qr'),
+                label: 'Mã QR chuyển khoản',
+                icon: Icons.qr_code_2_rounded,
+                compact: true,
+                onPressed: () => showFeeQrDialog(context, p),
+              ),
+            ],
+          ]),
+        ),
       ]),
     );
   }

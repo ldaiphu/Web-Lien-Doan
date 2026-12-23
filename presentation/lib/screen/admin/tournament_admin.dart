@@ -16,6 +16,7 @@ import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/default_art_picker.dart';
+import 'package:presentation/widgets/fee_payment.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/step_chip.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -27,12 +28,6 @@ const int _maxFileBytes = 10 * 1024 * 1024;
 /// Same tournament with another registration deadline (everything else kept).
 Tournament withDeadline(Tournament t, DateTime? deadline) =>
     t.copyWith(registrationDeadline: deadline, clearDeadline: deadline == null);
-
-/// "1.200.000" / "1200000" / "" → 1200000 / null.
-int? parseVnd(String text) {
-  final digits = text.replaceAll(RegExp(r'[.,\s đ]'), '');
-  return digits.isEmpty ? null : int.tryParse(digits);
-}
 
 // ------------------------------------------------------------------ age group picker
 
@@ -978,7 +973,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
               const SizedBox(height: 12),
               FormRow(children: [
                 AppTextField(
-                  label: 'Lệ phí đăng ký muộn (mỗi VĐV đăng ký sau hạn)',
+                  label: 'Lệ phí đăng ký muộn (mỗi VĐV, trừ VĐV admin Liên đoàn thêm)',
                   controller: _feeLate,
                   keyboardType: TextInputType.number,
                   maxLength: 15,
@@ -1529,6 +1524,8 @@ class TournamentFeesDialog extends StatelessWidget {
             padding: EdgeInsets.only(bottom: 12),
             child: AppNotice('Giải chưa đặt mức lệ phí: chỉnh sửa giải để nhập lệ phí từng loại nội dung.', error: true),
           ),
+        PaymentAccountBar(tournamentId: t.id),
+        const SizedBox(height: 10),
         Text(
           canConfirm
               ? 'Bấm "Xác nhận đã nộp đủ" khi đơn vị nộp đủ lệ phí: mã QR trên thẻ VĐV và thẻ cán bộ của đơn vị mới hợp lệ.'
@@ -1569,9 +1566,8 @@ class TournamentFeesDialog extends StatelessWidget {
                     if (!canConfirm) {
                       return AppPill(paid ? 'Đã nộp đủ${at == null ? '' : ' · ${formatDate(at.toLocal())}'}' : 'Chưa xác nhận', red: !paid);
                     }
-                    return paid
-                        ? AppOutlineButton(label: 'Đã nộp · Hủy', icon: Icons.verified_outlined, compact: true, onPressed: () => _toggle(context, t, c, true))
-                        : AppButton(label: 'Xác nhận đã nộp đủ', onPressed: () => _toggle(context, t, c, false));
+                    final payment = FeePayment.tournament(state, t, c.clubId, c.total);
+                    return FeeStatusCell(payment: payment, paid: paid, onToggle: (confirm) => _toggle(context, t, c, !confirm));
                   }),
                 ],
             ],

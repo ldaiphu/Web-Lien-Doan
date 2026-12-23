@@ -79,7 +79,7 @@ List<AdminTodo> adminTodos(AppState state, {DateTime? now}) {
       if (e.status != ExamStatus.confirmed && e.status != ExamStatus.completed) continue;
       if (e.examDate.isBefore(since)) continue;
       final unpaid = {for (final x in state.examEntries) if (x.examId == e.id) x.clubId}
-          .where((c) => !state.feeConfirmed(FeeKind.exam, e.id, c))
+          .where((c) => !state.feeConfirmed(FeeKind.exam, e.id, c) || state.feeDue(FeeKind.exam, e.id!, c, state.examFeeOf(e, c)) > 0)
           .length;
       if (unpaid == 0) continue;
       clubs += unpaid;

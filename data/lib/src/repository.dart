@@ -9,7 +9,9 @@ import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/federation_models.dart';
+import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
+import 'package:data/src/payment.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Who the current browser session is.
@@ -345,6 +347,18 @@ abstract class LienDoanRepository {
   Future<List<FeeConfirmation>> feeConfirmations();
   Future<void> confirmFee(FeeConfirmation confirmation);
   Future<void> cancelFee(FeeKind kind, String eventId, String clubId);
+
+  /// Fee per candidate of a belt exam (kế toán and masters).
+  Future<void> saveExamEntryFee(String examId, int fee);
+
+  /// Bank accounts fees are transferred to: the office's (no tournament) and each tournament's.
+  Future<List<PaymentAccount>> paymentAccounts();
+  Future<void> savePaymentAccount(PaymentAccount account);
+
+  /// Income and expenses the office typed in (kế toán and masters write, the chủ tịch reads).
+  Future<List<FinanceEntry>> financeEntries();
+  Future<void> saveFinanceEntry(FinanceEntry entry);
+  Future<void> deleteFinanceEntry(String id);
 
   // notifications
   Future<List<AppNotification>> notifications();
@@ -1488,6 +1502,46 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       .eq('kind', kind.value)
       .eq('event_id', eventId)
       .eq('club_id', clubId));
+
+  @override
+  Future<void> saveExamEntryFee(String examId, int fee) => _guard(() async {
+        final rows = await _db.from('belt_exams').update({'entry_fee': fee}).eq('id', examId).select('entry_fee');
+        // the guard trigger keeps the old fee for accounts without the right
+        if (rows.isEmpty || rows.first['entry_fee'] != fee) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<List<PaymentAccount>> paymentAccounts() => _guard(() async {
+        final rows = await _db.from('payment_accounts').select();
+        return rows.map(PaymentAccount.fromJson).toList();
+      });
+
+  @override
+  Future<void> savePaymentAccount(PaymentAccount a) =>
+      _guard(() => _db.from('payment_accounts').upsert(a.toJson(), onConflict: 'tournament_id'));
+
+  @override
+  Future<List<FinanceEntry>> financeEntries() => _guard(() async {
+        // a response holds at most 1000 rows
+        const page = 1000;
+        final rows = <Map<String, dynamic>>[];
+        while (true) {
+          final part =
+              await _db.from('finance_entries').select().order('entry_date').order('id').range(rows.length, rows.length + page - 1);
+          rows.addAll(part);
+          if (part.length < page) return rows.map(FinanceEntry.fromJson).toList();
+        }
+      });
+
+  @override
+  Future<void> saveFinanceEntry(FinanceEntry e) => _guard(() async {
+        if (e.id == null) return _db.from('finance_entries').insert(e.toJson());
+        final rows = await _db.from('finance_entries').update(e.toJson()).eq('id', e.id!).select('id');
+        if (rows.isEmpty) throw const AppException('Khoản này không còn hoặc bạn không có quyền sửa.');
+      });
+
+  @override
+  Future<void> deleteFinanceEntry(String id) => _guard(() => _db.from('finance_entries').delete().eq('id', id));
 
   // ------------------------------------------------------------ notifications
 

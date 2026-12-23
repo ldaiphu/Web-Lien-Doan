@@ -947,3 +947,72 @@ String clubHeadName(AppState s, String clubId) {
   }
   return '';
 }
+
+/// Quarterly income and expense report of the federation office: every line, or sums by category.
+ExportTable financeExport(AppState s, FinanceReport r, {required bool summary}) {
+  final rows = <List<Object?>>[];
+  final headings = <int>{};
+  void heading(String text) {
+    headings.add(rows.length);
+    rows.add([text]);
+  }
+
+  void part(String title, List<FinanceLine> lines, List<FinanceSum> sums, {required bool income}) {
+    heading(title);
+    if (summary) {
+      for (final (i, x) in sums.indexed) {
+        rows.add([i + 1, x.category, x.count, income ? x.amount : null, income ? null : x.amount]);
+      }
+    } else {
+      for (final (i, l) in lines.indexed) {
+        final e = l.line;
+        rows.add([
+          i + 1,
+          formatDate(e.date),
+          e.description,
+          e.party ?? '',
+          e.category,
+          income ? e.amount : null,
+          income ? null : e.amount,
+          e.note ?? '',
+        ]);
+      }
+    }
+  }
+
+  part('I. PHẦN THU', r.income, r.incomeByCategory, income: true);
+  part('II. PHẦN CHI', r.expenses, r.expensesByCategory, income: false);
+  final signer = s.federation.signerName ?? '';
+  return ExportTable(
+    title: 'Báo cáo ${summary ? 'tổng hợp' : 'chi tiết'} thu chi ${r.quarter.label}',
+    subtitle: 'Từ ngày ${formatDate(r.quarter.start)} đến ngày ${formatDate(r.quarter.lastDay)}',
+    columns: summary
+        ? const [
+            ExportColumn('STT', width: 6, center: true),
+            ExportColumn('Khoản mục', width: 34),
+            ExportColumn('Số khoản', width: 10, center: true),
+            ExportColumn('Thu (đ)', width: 16, money: true),
+            ExportColumn('Chi (đ)', width: 16, money: true),
+          ]
+        : const [
+            ExportColumn('STT', width: 6, center: true),
+            ExportColumn('Ngày', width: 15, center: true),
+            ExportColumn('Nội dung', width: 34),
+            ExportColumn('Người nộp / nhận', width: 22),
+            ExportColumn('Khoản mục', width: 20),
+            ExportColumn('Thu (đ)', width: 15, money: true),
+            ExportColumn('Chi (đ)', width: 15, money: true),
+            ExportColumn('Ghi chú', width: 18),
+          ],
+    rows: rows,
+    headingRows: headings,
+    totalRow: summary
+        ? ['', 'Cộng phát sinh', r.income.length + r.expenses.length, r.totalIncome, r.totalExpense]
+        : ['', '', 'Cộng phát sinh', '', '', r.totalIncome, r.totalExpense, ''],
+    summary: 'Tồn đầu quý: ${formatVnd(r.opening)}; tổng thu: ${formatVnd(r.totalIncome)}; '
+        'tổng chi: ${formatVnd(r.totalExpense)}; tồn cuối quý: ${formatVnd(r.closing)}.',
+    portrait: summary,
+    signers: ['Người lập biểu', s.federation.signerTitle ?? 'Chủ tịch'],
+    signerNames: ['', signer],
+  );
+}

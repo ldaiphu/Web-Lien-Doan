@@ -531,6 +531,7 @@ class FakeRepository implements LienDoanRepository {
       recognitionNo: number,
       recognitionDate: date,
       judges: e.judges,
+      entryFee: e.entryFee,
     );
   }
 
@@ -559,6 +560,7 @@ class FakeRepository implements LienDoanRepository {
       recognitionNo: e.recognitionNo,
       recognitionDate: e.recognitionDate,
       judges: judges,
+      entryFee: e.entryFee,
     );
   }
   @override
@@ -1148,6 +1150,7 @@ class FakeRepository implements LienDoanRepository {
       recognitionNo: old?.recognitionNo,
       recognitionDate: old?.recognitionDate,
       judges: old?.judges ?? const [],
+      entryFee: old?.entryFee ?? kExamEntryFee,
     ));
   }
 
@@ -1299,6 +1302,54 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<void> cancelFee(FeeKind kind, String eventId, String clubId) async =>
       feeList.removeWhere((f) => f.kind == kind && f.eventId == eventId && f.clubId == clubId);
+
+  bool get _office => session.staffRole == StaffRole.master || session.staffRole == StaffRole.accountant;
+  static const _denied = AppException('Bạn không có quyền thực hiện thao tác này.');
+
+  @override
+  Future<void> saveExamEntryFee(String examId, int fee) async {
+    if (!_office) throw _denied;
+    final i = examList.indexWhere((e) => e.id == examId);
+    examList[i] = examList[i].copyWith(entryFee: fee);
+  }
+
+  final accountList = <PaymentAccount>[];
+  @override
+  Future<List<PaymentAccount>> paymentAccounts() async => [...accountList];
+  @override
+  Future<void> savePaymentAccount(PaymentAccount a) async {
+    if (!(a.tournamentId == null ? _office : _ownsTournament(a.tournamentId))) throw _denied;
+    accountList
+      ..removeWhere((x) => x.tournamentId == a.tournamentId)
+      ..add(a);
+  }
+
+  final financeList = <FinanceEntry>[];
+  var _financeId = 0;
+  @override
+  Future<List<FinanceEntry>> financeEntries() async => _office || session.staffRole == StaffRole.president ? [...financeList] : const [];
+  @override
+  Future<void> saveFinanceEntry(FinanceEntry e) async {
+    if (!_office) throw _denied;
+    financeList
+      ..removeWhere((x) => x.id == e.id)
+      ..add(FinanceEntry(
+        id: e.id ?? 'fin${++_financeId}',
+        kind: e.kind,
+        date: e.date,
+        category: e.category,
+        description: e.description,
+        party: e.party,
+        amount: e.amount,
+        note: e.note,
+      ));
+  }
+
+  @override
+  Future<void> deleteFinanceEntry(String id) async {
+    if (!_office) throw _denied;
+    financeList.removeWhere((x) => x.id == id);
+  }
 
   final notificationList = <AppNotification>[];
   final readIds = <int>{};

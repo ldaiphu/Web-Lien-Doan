@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/admin/admin_events.dart' show ExamFeesDialog;
 import 'package:presentation/screen/exams/exam_board.dart';
 import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
@@ -13,6 +14,7 @@ import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
+import 'package:presentation/widgets/fee_payment.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -118,6 +120,7 @@ class _ExamsPageState extends State<ExamsPage> with KeepOnBack {
                         onExam: (id) => setState(() => _examId = id),
                       ),
                       const SizedBox(height: 18),
+                      _ExamFeePanel(exam: exam),
                       _ExamSteps(exam: exam),
                     ],
                   ]),
@@ -688,6 +691,62 @@ class _EntryFormDialogState extends State<_EntryFormDialog> {
           AppButton(label: 'Thêm', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
         ],
       );
+}
+
+/// The fee of the club in the bar (every candidate times the exam's fee) with its payment QR code, or
+/// the exam's total for staff without a club picked.
+class _ExamFeePanel extends StatelessWidget {
+  final BeltExam exam;
+
+  const _ExamFeePanel({required this.exam});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final club = state.activeClubId;
+    final entries = state.examEntries.where((x) => x.examId == exam.id && (club == null || x.clubId == club)).length;
+    if (exam.status == ExamStatus.rejected || entries == 0) return const SizedBox.shrink();
+    final accepted = exam.status == ExamStatus.confirmed || exam.status == ExamStatus.completed;
+    final total = entries * exam.entryFee;
+    final paid = club != null && state.feeConfirmed(FeeKind.exam, exam.id, club);
+    final due = club == null ? 0 : state.feeDue(FeeKind.exam, exam.id!, club, total);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: AppPanel(
+        key: const ValueKey('exam-fee-panel'),
+        padding: EdgeInsets.all(isPhone(context) ? 16 : 22),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppSectionHeader(
+            title: 'Lệ phí thi thăng đai',
+            note: '$entries thí sinh × ${formatVnd(exam.entryFee)} = ${formatVnd(total)}${club == null ? ' · tất cả câu lạc bộ' : ''}',
+            trailing: state.isStaff && accepted
+                ? AppOutlineButton(
+                    key: const ValueKey('exam-fees-open'),
+                    label: 'Lệ phí từng CLB',
+                    icon: Icons.payments_outlined,
+                    compact: true,
+                    onPressed: () => showDialog(context: context, builder: (_) => ExamFeesDialog(examId: exam.id!)),
+                  )
+                : null,
+          ),
+          if (club != null) ...[
+            const SizedBox(height: 14),
+            if (!accepted)
+              const AppNotice('Mã QR chuyển khoản hiện sau khi Liên đoàn xác nhận kỳ thi và danh sách đã chốt.')
+            else if (due == 0)
+              AppNotice(paid ? 'Liên đoàn đã xác nhận câu lạc bộ nộp đủ lệ phí.' : 'Kỳ thi này không thu lệ phí.')
+            else ...[
+              if (paid) ...[
+                AppNotice('Danh sách tăng sau khi xác nhận lệ phí: còn thiếu ${formatVnd(due)}.', error: true),
+                const SizedBox(height: 14),
+              ],
+              FeePaymentView(payment: FeePayment.exam(state, exam, club)),
+            ],
+          ],
+        ]),
+      ),
+    );
+  }
 }
 
 /// The papers of an exam in the order a club goes through them: 1. the application it sends,

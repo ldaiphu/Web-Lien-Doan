@@ -94,6 +94,12 @@ class AppState extends ChangeNotifier {
   /// Fees the federation confirmed (tournament fees per club, belt-exam fees per club).
   List<FeeConfirmation> feeConfirmations = [];
 
+  /// Receiving bank accounts by tournament id; null = the office's, for belt exams.
+  Map<String?, PaymentAccount> paymentAccounts = {};
+
+  /// The office's income and expense book.
+  List<FinanceEntry> financeEntries = [];
+
   /// Clubs of a Trưởng CLB account (it works on one of them at a time).
   List<HeadClub> headClubs = [];
 
@@ -231,6 +237,13 @@ class AppState extends ChangeNotifier {
 
   /// Kế toán confirms a club's belt-exam fees (belt certificate QR codes become valid).
   bool get canConfirmExamFees => _role({StaffRole.accountant});
+
+  /// The bank account of [tournamentId], or the office's for belt exams (SQL can_edit_payment_account).
+  bool canEditPaymentAccount(String? tournamentId) => tournamentId == null ? canConfirmExamFees : canConfirmFeesOf(tournamentId);
+
+  /// Income and expenses: the kế toán and masters keep them, the chủ tịch reads (SQL can_view_finance).
+  bool get canManageFinance => _role({StaffRole.accountant});
+  bool get canViewFinance => _view({StaffRole.accountant});
 
   /// Club accounts and staff accounts lists (read-only for the president).
   bool get canViewAccounts => isMaster || isPresident;
@@ -840,6 +853,9 @@ class AppState extends ChangeNotifier {
           isClubHead ? repo.myClubStaff().catchError((_) => <ClubPerson>[]) : Future.value(<ClubPerson>[]),
           // the application, decision and note columns come with migration 20261213150000
           canViewClubPeople ? repo.headPaperCopies().catchError((_) => <HeadPaperCopy>[]) : Future.value(<HeadPaperCopy>[]),
+          // absent before migration 20261223090000
+          repo.paymentAccounts().catchError((_) => <PaymentAccount>[]),
+          canViewFinance ? repo.financeEntries().catchError((_) => <FinanceEntry>[]) : Future.value(<FinanceEntry>[]),
         ]);
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
         athletes = data[1] as List<Athlete>;
@@ -866,6 +882,8 @@ class AppState extends ChangeNotifier {
         headInvites = data[19] as List<HeadInvite>;
         myClubStaff = (data[20] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
         headPaperCopies = {for (final c in data[21] as List<HeadPaperCopy>) c.userId: c};
+        paymentAccounts = {for (final a in data[22] as List<PaymentAccount>) a.tournamentId: a};
+        financeEntries = data[23] as List<FinanceEntry>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         imageUrls.clear();
@@ -917,6 +935,8 @@ class AppState extends ChangeNotifier {
     certificates = [];
     notifications = [];
     feeConfirmations = [];
+    paymentAccounts = {};
+    financeEntries = [];
     headClubs = [];
     headClubRequests = [];
     myProfile = null;
@@ -1291,6 +1311,52 @@ class AppState extends ChangeNotifier {
 
   Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _run(() => repo.cancelFee(kind, eventId, clubId));
 
+  Future<void> saveExamEntryFee(String examId, int fee) => _run(() => repo.saveExamEntryFee(examId, fee));
+  Future<void> savePaymentAccount(PaymentAccount account) => _run(() => repo.savePaymentAccount(account));
+
+  /// Belt exam fee of [clubId]: every candidate it entered times the exam's fee.
+  int examFeeOf(BeltExam exam, String clubId) =>
+      examEntries.where((x) => x.examId == exam.id && x.clubId == clubId).length * exam.entryFee;
+
+  /// What [clubId] still owes out of [total]: nothing once confirmed, unless the total grew since.
+  int feeDue(FeeKind kind, String eventId, String clubId, int total) {
+    final paid = feeConfirmation(kind, eventId, clubId);
+    if (paid == null) return total;
+    final left = total - (paid.amount ?? total);
+    return left > 0 ? left : 0;
+  }
+
+  // ------------------------------------------------------------ income and expenses
+
+  Future<void> saveFinanceEntry(FinanceEntry entry) => _run(() => repo.saveFinanceEntry(entry));
+  Future<void> deleteFinanceEntry(String id) => _run(() => repo.deleteFinanceEntry(id));
+
+  /// The office's entries plus the confirmed belt exam fees, dated the day they were confirmed.
+  List<FinanceLine> get financeLines => [
+        for (final e in financeEntries) FinanceLine(e),
+        for (final f in feeConfirmations)
+          if (f.kind == FeeKind.exam && f.confirmedAt != null) ?_examFeeLine(f),
+      ];
+
+  FinanceLine? _examFeeLine(FeeConfirmation f) {
+    final exam = examById(f.eventId);
+    // confirmations made before amounts were kept: the fee of the present list
+    final amount = f.amount ?? (exam == null ? 0 : examFeeOf(exam, f.clubId));
+    if (amount <= 0) return null;
+    final day = f.confirmedAt!.toLocal();
+    return FinanceLine(
+      FinanceEntry(
+        kind: FinanceKind.income,
+        date: DateTime(day.year, day.month, day.day),
+        category: kExamFeeCategory,
+        description: exam == null ? 'Lệ phí thi thăng đai' : 'Lệ phí ${exam.name}',
+        party: clubName(f.clubId),
+        amount: amount,
+      ),
+      auto: true,
+    );
+  }
+
   Future<void> deleteRegistration(Registration r) async {
     await repo.deleteRegistration(r);
     await refresh();
@@ -1522,6 +1588,8 @@ class AppState extends ChangeNotifier {
                 recognitionNo: no == null || no.isEmpty ? null : no,
                 recognitionDate: date,
                 judges: e.judges,
+                entryFee: e.entryFee,
+                createdAt: e.createdAt,
               )
             : e,
     ];
@@ -1556,6 +1624,8 @@ class AppState extends ChangeNotifier {
             recognitionNo: e.recognitionNo,
             recognitionDate: e.recognitionDate,
             judges: judges,
+            entryFee: e.entryFee,
+            createdAt: e.createdAt,
           ),
     ];
     notifyListeners();

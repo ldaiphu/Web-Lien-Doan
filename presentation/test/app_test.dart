@@ -2016,7 +2016,7 @@ void main() {
     state.go(AppPage.admin); // phones keep the menu in a drawer
     await tester.pumpAndSettle();
     final tabs = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('admin-tab:'));
-    expect(tabs, findsNWidgets(9)); // a master has every tab
+    expect(tabs, findsNWidgets(10)); // a master has every tab
     final rows = <double>{};
     for (final rect in tabs.evaluate().map((e) => tester.getRect(find.byWidget(e.widget)))) {
       expect(rect.left, greaterThanOrEqualTo(0));
@@ -2585,6 +2585,7 @@ void main() {
       registrationOpensAt: DateTime(2099, 5, 1, 8),
       feeLate: 100000,
     ));
+    repo.users[loginToEmail('tk.giai')] = (StaffRole.tournamentSecretary, null, null);
     final state = await _pump(tester, repo);
     await _openNav(tester, 'Giải đấu');
     expect(find.text('Mở đăng ký từ 01/05/2099 08:00'), findsOneWidget);
@@ -2601,12 +2602,16 @@ void main() {
     expect(find.text('Giải mở đăng ký từ 01/05/2099 08:00.'), findsOneWidget);
     expect(find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined), findsNothing);
 
-    // The federation still enters people after the deadline: they are marked late.
-    await state.signOut();
-    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
-    await tester.pumpAndSettle();
-    await open('Giải trẻ đã khóa');
-    expect(find.textContaining('Đã quá hạn đăng ký: người nhập bây giờ là đăng ký muộn'), findsOneWidget);
+    // The federation still enters people after the deadline: late entries when the thư ký giải does it, not
+    // when a master does.
+    for (final (login, isLate) in [(loginToEmail('tk.giai'), true), (FakeRepository.masterEmail, false)]) {
+      await state.signOut();
+      await state.signIn(login, FakeRepository.password);
+      await tester.pumpAndSettle();
+      await open('Giải trẻ đã khóa');
+      expect(find.textContaining('Đã quá hạn đăng ký: người nhập bây giờ là đăng ký muộn'), isLate ? findsOneWidget : findsNothing);
+      expect(find.textContaining('không tính là đăng ký muộn'), isLate ? findsNothing : findsOneWidget);
+    }
     expect(find.widgetWithIcon(AppButton, Icons.how_to_reg_outlined), findsOneWidget);
   });
 
