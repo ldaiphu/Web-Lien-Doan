@@ -58,16 +58,8 @@ class _CategoryImportDialogState extends State<_CategoryImportDialog> {
     super.dispose();
   }
 
-  /// The tournament's category that [c] matches, or null for a new one.
-  String? _existing(ImportedCategory c) {
-    for (final e in widget.categories) {
-      if (e == c.name ||
-          c.sameAs(e, age: widget.ages[e], kind: widget.kinds[e] ?? CategoryKind.individual, gender: widget.genders[e])) {
-        return e;
-      }
-    }
-    return null;
-  }
+  String? _existing(ImportedCategory c) =>
+      existingCategory(c, categories: widget.categories, ages: widget.ages, kinds: widget.kinds, genders: widget.genders);
 
   void _read() {
     final found = readRegulationCategories(_text.text);
@@ -205,7 +197,7 @@ class _CategoryImportDialogState extends State<_CategoryImportDialog> {
               ),
             ]),
           const SizedBox(height: 8),
-          for (final c in found) _Row(c, existing: _existing(c), picked: _picked.contains(c.name), onTap: () {
+          for (final c in found) CategoryPickRow(c, existing: _existing(c), picked: _picked.contains(c.name), onTap: () {
             setState(() => _picked.contains(c.name) ? _picked.remove(c.name) : _picked.add(c.name));
           }),
         ],
@@ -225,7 +217,22 @@ class _CategoryImportDialogState extends State<_CategoryImportDialog> {
   }
 }
 
-class _Row extends StatelessWidget {
+/// The tournament's category that [c] matches, or null for a new one.
+String? existingCategory(
+  ImportedCategory c, {
+  required List<String> categories,
+  required Map<String, AgeGroup> ages,
+  required Map<String, CategoryKind> kinds,
+  required Map<String, String> genders,
+}) {
+  for (final e in categories) {
+    if (e == c.name || c.sameAs(e, age: ages[e], kind: kinds[e] ?? CategoryKind.individual, gender: genders[e])) return e;
+  }
+  return null;
+}
+
+/// One category to add, with its tick and what it holds.
+class CategoryPickRow extends StatelessWidget {
   final ImportedCategory c;
 
   /// The tournament's category this one matches; the row can't be ticked then.
@@ -233,7 +240,7 @@ class _Row extends StatelessWidget {
   final bool picked;
   final VoidCallback onTap;
 
-  const _Row(this.c, {this.existing, required this.picked, required this.onTap});
+  const CategoryPickRow(this.c, {super.key, this.existing, required this.picked, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

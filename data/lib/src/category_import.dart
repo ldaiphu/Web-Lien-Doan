@@ -7,7 +7,7 @@ import 'category_order.dart';
 import 'models.dart';
 import 'vi_text.dart';
 
-/// One category read from a tournament's regulations ("điều lệ"), ready to add to the tournament.
+/// One category read from a tournament's regulations ("điều lệ") or made in "Tạo nhanh nội dung", ready to add to the tournament.
 class ImportedCategory {
   final String name;
   final CategoryKind kind;
@@ -105,9 +105,7 @@ List<ImportedCategory> readRegulationCategories(String text) {
           ?lineAgeWords,
           ?w,
         ].join(' ');
-        final kind = !team
-            ? CategoryKind.individual
-            : (discipline == CategoryDiscipline.kumite && g == kGenderMale ? CategoryKind.team7 : CategoryKind.team4);
+        final kind = _teamKind(team, discipline, g);
         found.putIfAbsent(
           name,
           () => ImportedCategory(name: name, kind: kind, gender: g, age: lineAge, source: item.trim()),
@@ -117,6 +115,87 @@ List<ImportedCategory> readRegulationCategories(String text) {
   }
   return found.values.toList();
 }
+
+/// One age group of "Tạo nhanh nội dung": what is held in it, as ticked and typed.
+class QuickCategoryGroup {
+  /// "đến 10", "11-15", "trên 15", "dưới 12", "từ 16 trở lên"; empty for every age.
+  final String age;
+
+  /// The kinds held, by gender ([kGenderMale] / [kGenderFemale]).
+  final Set<(CategoryDiscipline discipline, bool team, String gender)> kinds;
+
+  /// Weight classes of individual Kumite by gender, as typed: "30, 35, 40"; empty for no weight classes.
+  final Map<String, String> weights;
+
+  /// Adds the open class above the heaviest one ("trên 40kg").
+  final bool openClass;
+
+  const QuickCategoryGroup({this.age = '', this.kinds = const {}, this.weights = const {}, this.openClass = true});
+
+  /// Whether [age] can be read (an empty one can: every age).
+  bool get ageValid => age.trim().isEmpty || _quickAge(age) != null;
+}
+
+/// The categories of [groups], named like the ones read from regulations ("Kumite cá nhân nam đến 10 tuổi
+/// 30kg") and in the tournament's order. A group whose age cannot be read gives none.
+List<ImportedCategory> quickCategories(Iterable<QuickCategoryGroup> groups) {
+  final found = <String, ImportedCategory>{};
+  for (final g in groups) {
+    if (!g.ageValid) continue;
+    final age = _quickAge(g.age);
+    for (final (discipline, team, gender) in g.kinds) {
+      final kumite = discipline == CategoryDiscipline.kumite;
+      final weights = kumite && !team ? quickWeights(g.weights[gender] ?? '', openClass: g.openClass) : const <String>[];
+      for (final w in weights.isEmpty ? [null] : weights) {
+        final name = [discipline.label, team ? 'đồng đội' : 'cá nhân', gender.toLowerCase(), ?age?.$2, ?w].join(' ');
+        found.putIfAbsent(
+          name,
+          () => ImportedCategory(name: name, kind: _teamKind(team, discipline, gender), gender: gender, age: age?.$1, source: ''),
+        );
+      }
+    }
+  }
+  final order = sortCategories(
+    found.keys,
+    ages: {for (final c in found.values) if (c.age != null) c.name: c.age!},
+    kinds: {for (final c in found.values) c.name: c.kind},
+    genders: {for (final c in found.values) if (c.gender != null) c.name: c.gender!},
+  );
+  return [for (final n in order) found[n]!];
+}
+
+/// Weight classes typed in kg, separated by commas or spaces: "30, 35 40, trên 40" or "+40"; decimals with
+/// a dot. With [openClass], "trên" the heaviest is added unless one is typed.
+List<String> quickWeights(String text, {bool openClass = true}) {
+  final limits = <double>{};
+  final over = <double>{}, under = <double>{};
+  for (final m in RegExp(r'(\+|tren |duoi )?\s*(\d+(?:\.\d+)?)').allMatches(_fold(text.replaceAll(',', ' ')))) {
+    final n = double.parse(m.group(2)!);
+    if (n < 10 || n > 200) continue;
+    (switch (m.group(1)?.trim()) { '+' || 'tren' => over, 'duoi' => under, _ => limits }).add(n);
+  }
+  if (openClass && over.isEmpty && limits.isNotEmpty) over.add(limits.reduce((a, b) => a > b ? a : b));
+  String kg(double n) => '${n == n.roundToDouble() ? n.toInt() : n.toString().replaceAll('.', ',')}kg';
+  return [
+    for (final n in under.toList()..sort()) 'dưới ${kg(n)}',
+    for (final n in limits.toList()..sort()) kg(n),
+    for (final n in over.toList()..sort()) 'trên ${kg(n)}',
+  ];
+}
+
+/// An age typed without "tuổi" ("đến 10", "11 - 15", "từ 16 trở lên") as [_ageOf] reads it.
+(AgeGroup, String)? _quickAge(String text) {
+  var f = _fold(composeVi(text)).replaceAll('tuoi', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (f.isEmpty) return null;
+  // "11-15" must not read as a line's numbering
+  if (RegExp(r'^\d').hasMatch(f)) f = 'tu $f';
+  return _ageOf(f.endsWith('tro len') ? f.replaceFirst(RegExp(r' ?tro len$'), ' tuoi tro len') : '$f tuoi');
+}
+
+/// WKF team sizes: 7 for men's Kumite, 4 for the others.
+CategoryKind _teamKind(bool team, CategoryDiscipline d, String? gender) => !team
+    ? CategoryKind.individual
+    : (d == CategoryDiscipline.kumite && gender == kGenderMale ? CategoryKind.team7 : CategoryKind.team4);
 
 /// The text of a Word file (.docx), one paragraph per line; null when it is not one.
 String? docxText(Uint8List bytes) {

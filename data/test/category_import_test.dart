@@ -118,4 +118,45 @@ void main() {
     ]);
     expect(docxText(Uint8List.fromList([1, 2, 3])), isNull);
   });
+
+  group('quickCategories', () {
+    const men = kGenderMale, women = kGenderFemale;
+    test('every kind, age and weight class ticked, named alike and in order', () {
+      final made = quickCategories([
+        const QuickCategoryGroup(age: 'trên 15', kinds: {(CategoryDiscipline.kumite, true, men), (CategoryDiscipline.kumite, true, women)}),
+        const QuickCategoryGroup(
+          age: 'Đến 10 tuổi',
+          kinds: {(CategoryDiscipline.kumite, false, men), (CategoryDiscipline.kata, false, women)},
+          weights: {men: '35,30', women: '25'},
+        ),
+      ]);
+      expect([for (final c in made) (c.name, c.kind)], [
+        ('Kata cá nhân nữ đến 10 tuổi', CategoryKind.individual),
+        ('Kumite cá nhân nam đến 10 tuổi 30kg', CategoryKind.individual),
+        ('Kumite cá nhân nam đến 10 tuổi 35kg', CategoryKind.individual),
+        ('Kumite cá nhân nam đến 10 tuổi trên 35kg', CategoryKind.individual),
+        ('Kumite đồng đội nam trên 15 tuổi', CategoryKind.team7),
+        ('Kumite đồng đội nữ trên 15 tuổi', CategoryKind.team4),
+      ]);
+      expect((made.first.age?.minAge, made.first.age?.maxAge, made.first.gender), (null, 10, women));
+      expect(made.last.age?.minAge, 16);
+    });
+
+    test('ages and weights as people type them', () {
+      String? name(String age) => quickCategories([
+            QuickCategoryGroup(age: age, kinds: const {(CategoryDiscipline.kata, false, men)}),
+          ]).firstOrNull?.name;
+      expect(name('11-15'), 'Kata cá nhân nam 11-15 tuổi');
+      expect(name('từ 11 đến 15 tuổi'), 'Kata cá nhân nam 11-15 tuổi');
+      expect(name('11 – 15'), 'Kata cá nhân nam 11-15 tuổi');
+      expect(name('dưới 12'), 'Kata cá nhân nam dưới 12 tuổi');
+      expect(name('16 tuổi trở lên'), 'Kata cá nhân nam từ 16 tuổi trở lên');
+      expect(name(''), 'Kata cá nhân nam');
+      expect(name('10'), isNull);
+      expect(name('nhi đồng'), isNull);
+      expect(quickWeights('30kg 35; 40.5, +45'), ['30kg', '35kg', '40,5kg', 'trên 45kg']);
+      expect(quickWeights('40, 30', openClass: false), ['30kg', '40kg']);
+      expect(quickWeights(''), isEmpty);
+    });
+  });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
 import 'package:presentation/screen/admin/category_import_dialog.dart';
+import 'package:presentation/screen/admin/quick_categories_dialog.dart';
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
 import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart' show showTournamentExportsDialog;
@@ -478,6 +479,16 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       genders: _genders,
       regulation: _regulation,
     );
+    _addCategories(picked, 'từ điều lệ');
+  }
+
+  /// "Tạo nhanh nội dung": the same, made from age groups, kinds and weight classes.
+  Future<void> _quickCategories() async {
+    final picked = await showQuickCategoriesDialog(context, categories: _categories, ages: _ages, kinds: _kinds, genders: _genders);
+    _addCategories(picked, 'thi đấu');
+  }
+
+  void _addCategories(List<ImportedCategory>? picked, String what) {
     if (picked == null || picked.isEmpty || !mounted) return;
     var added = 0;
     _change(() {
@@ -491,7 +502,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         added++;
       }
     });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm $added nội dung từ điều lệ.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã thêm $added nội dung $what.')));
   }
 
   Future<void> _editCategory(String c) async {
@@ -870,12 +881,20 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
-          child: AppOutlineButton(
-            key: const ValueKey('category-import-open'),
-            icon: Icons.auto_fix_high_rounded,
-            label: 'Lấy nội dung từ điều lệ',
-            onPressed: _importCategories,
-          ),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            AppOutlineButton(
+              key: const ValueKey('category-quick-open'),
+              icon: Icons.playlist_add_rounded,
+              label: 'Tạo nhanh nội dung',
+              onPressed: _quickCategories,
+            ),
+            AppOutlineButton(
+              key: const ValueKey('category-import-open'),
+              icon: Icons.auto_fix_high_rounded,
+              label: 'Lấy nội dung từ điều lệ',
+              onPressed: _importCategories,
+            ),
+          ]),
         ),
         const SizedBox(height: 10),
         if (_categories.isEmpty)
