@@ -1271,6 +1271,18 @@ void main() {
     expect(figure('Đăng ký muộn'), 'Đăng ký muộn | 1');
     expect(figure('Danh sách có chữ ký'), 'Danh sách có chữ ký | 0/2 | đơn vị đã gửi');
     expect(find.text('Chưa đăng ký cán bộ đơn vị (1): Karate Center.'), findsOneWidget);
+    // what to fix before the lists go to SET: a category with one athlete, the signed lists
+    expect(find.byKey(const ValueKey('tournament-checks')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tournament-check:unsigned')), findsOneWidget);
+    final single = find.byKey(const ValueKey('tournament-check:single'));
+    await tester.ensureVisible(single);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Trần Thị Bình (2010)'), findsNothing);
+    await tester.tap(single);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Trần Thị Bình (2010)'), findsOneWidget);
+    // no Kumite weight category: no weigh-in sheet
+    expect(find.byKey(const ValueKey('tournament-export:weigh-in')), findsNothing);
     expect(find.descendant(of: overview, matching: find.text('Xuất danh sách')), findsOneWidget);
 
     // "Xuất danh sách" on the tournament's row offers the same lists, for all units

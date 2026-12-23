@@ -13,6 +13,7 @@ import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/repository.dart';
+import 'package:data/src/weigh_in.dart';
 
 /// Used when the build has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY: the static pages
 /// still render, every server call fails with a clear message.
@@ -455,4 +456,15 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<PaymentAccount?> clubPaymentAccount(String clubId) => _fail();
   @override
   Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account) => _fail();
+
+  @override
+  Future<List<WeighIn>> weighIns(String tournamentId) => _fail();
+  @override
+  Future<void> setWeighIn(WeighIn weighIn) => _fail();
+  @override
+  Future<void> clearWeighIn(String registrationId) => _fail();
+  @override
+  Future<void> moveRegistration(String registrationId, String category) => _fail();
+  @override
+  Future<void> setCategoryMinimums(String tournamentId, int entries, int units) => _fail();
 }

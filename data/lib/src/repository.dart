@@ -13,6 +13,7 @@ import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
+import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Who the current browser session is.
@@ -582,6 +583,21 @@ abstract class LienDoanRepository {
   /// The account a club receives tuition on (its tuition keepers only), null until given.
   Future<PaymentAccount?> clubPaymentAccount(String clubId);
   Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account);
+
+  // ------------------------------------------------------------ weigh-in
+
+  /// The weigh-in verdicts of a tournament's entries (its viewers read them).
+  Future<List<WeighIn>> weighIns(String tournamentId);
+
+  /// Marks one entry's verdict (replacing the earlier one).
+  Future<void> setWeighIn(WeighIn weighIn);
+  Future<void> clearWeighIn(String registrationId);
+
+  /// Moves an entry to another category of its tournament (after the weigh-in, or a merge).
+  Future<void> moveRegistration(String registrationId, String category);
+
+  /// The organisers' rule for holding a category (athletes or teams, and different units).
+  Future<void> setCategoryMinimums(String tournamentId, int entries, int units);
 }
 
 /// Images of the federation chosen by masters.
@@ -2147,4 +2163,34 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         'image/gif' => 'gif',
         _ => 'jpg',
       };
+
+  // ------------------------------------------------------------ weigh-in
+
+  @override
+  Future<List<WeighIn>> weighIns(String tournamentId) => _guard(() async {
+        final rows = await _db.from('weigh_ins').select().eq('tournament_id', tournamentId);
+        return rows.map(WeighIn.fromJson).toList();
+      });
+
+  @override
+  Future<void> setWeighIn(WeighIn weighIn) =>
+      _guard(() => _db.from('weigh_ins').upsert(weighIn.toJson(), onConflict: 'registration_id'));
+
+  @override
+  Future<void> clearWeighIn(String registrationId) =>
+      _guard(() => _db.from('weigh_ins').delete().eq('registration_id', registrationId));
+
+  @override
+  Future<void> moveRegistration(String registrationId, String category) =>
+      _guard(() => _db.from('registrations').update({'category': category}).eq('id', registrationId));
+
+  @override
+  Future<void> setCategoryMinimums(String tournamentId, int entries, int units) => _guard(() async {
+        final rows = await _db
+            .from('tournaments')
+            .update({'min_category_entries': entries, 'min_category_units': units})
+            .eq('id', tournamentId)
+            .select('id');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
 }

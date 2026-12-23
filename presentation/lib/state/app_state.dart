@@ -2360,6 +2360,76 @@ class AppState extends ChangeNotifier {
 
   /// Federation logo: the master's upload, else null (the bundled asset).
   String? get logoUrl => federation.logoPath == null ? null : repo.publicImageUrl(federation.logoPath!);
+
+  // ------------------------------------------------------------ weigh-in
+
+  /// Weigh-in verdicts by tournament, then entry id; loaded when the weigh-in window opens.
+  final Map<String, Map<String, WeighIn>> _weighIns = {};
+
+  /// The verdict of [r], if one was marked while it is in its current category.
+  WeighIn? weighInOf(Registration r) {
+    final w = _weighIns[r.tournamentId]?[r.id];
+    return w != null && w.category == r.category ? w : null;
+  }
+
+  Future<void> loadWeighIns(String tournamentId) async {
+    _weighIns[tournamentId] = {for (final w in await repo.weighIns(tournamentId)) w.registrationId: w};
+    notifyListeners();
+  }
+
+  /// Marks [r]'s weigh-in ([result] null clears it). Shown at once, put back if the save fails.
+  Future<void> setWeighIn(Registration r, WeighResult? result) async {
+    final map = _weighIns[r.tournamentId!] ??= {};
+    final before = map[r.id!];
+    if (result == null) {
+      map.remove(r.id);
+    } else {
+      map[r.id!] = WeighIn(registrationId: r.id!, tournamentId: r.tournamentId!, category: r.category, result: result);
+    }
+    notifyListeners();
+    try {
+      result == null ? await repo.clearWeighIn(r.id!) : await repo.setWeighIn(map[r.id]!);
+    } catch (_) {
+      before == null ? map.remove(r.id) : map[r.id!] = before;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Moves entries to [category] of their tournament (another weight class, or a merge), drops
+  /// their weigh-in verdicts and reloads once.
+  Future<void> moveRegistrations(Iterable<Registration> entries, String category) async {
+    try {
+      for (final r in entries) {
+        await repo.moveRegistration(r.id!, category);
+        if (_weighIns[r.tournamentId]?.remove(r.id) != null) await repo.clearWeighIn(r.id!);
+      }
+    } finally {
+      await refresh();
+    }
+  }
+
+  /// Sets the organisers' rule for holding a category of [t].
+  Future<void> setCategoryMinimums(Tournament t, int entries, int units) async {
+    await repo.setCategoryMinimums(t.id!, entries, units);
+    tournaments = [
+      for (final x in tournaments) x.id == t.id ? x.copyWith(minCategoryEntries: entries, minCategoryUnits: units) : x,
+    ];
+    notifyListeners();
+  }
+
+  /// Cancels entries (an athlete not allowed to change class, a team category without enough
+  /// teams or members), then reloads once.
+  Future<void> cancelRegistrations(Iterable<Registration> entries) async {
+    try {
+      for (final r in entries) {
+        await repo.deleteRegistration(r);
+        _weighIns[r.tournamentId]?.remove(r.id);
+      }
+    } finally {
+      await refresh();
+    }
+  }
 }
 
 /// Makes [AppState] available to the widget tree and rebuilds dependents on change.

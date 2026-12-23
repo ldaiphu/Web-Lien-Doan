@@ -2236,4 +2236,39 @@ class FakeRepository implements LienDoanRepository {
     users.remove(email);
     profiles.remove('u-$email');
   }
+
+  // ------------------------------------------------------------ weigh-in
+
+  final weighInList = <WeighIn>[];
+
+  @override
+  Future<List<WeighIn>> weighIns(String tournamentId) async => [for (final w in weighInList) if (w.tournamentId == tournamentId) w];
+
+  @override
+  Future<void> setWeighIn(WeighIn weighIn) async => weighInList
+    ..removeWhere((w) => w.registrationId == weighIn.registrationId)
+    ..add(weighIn);
+
+  @override
+  Future<void> clearWeighIn(String registrationId) async => weighInList.removeWhere((w) => w.registrationId == registrationId);
+
+  @override
+  Future<void> moveRegistration(String registrationId, String category) async {
+    final i = registrationList.indexWhere((r) => r.id == registrationId);
+    if (i < 0) return;
+    final t = tournamentList.where((t) => t.id == registrationList[i].tournamentId).firstOrNull;
+    if (t != null && !t.categories.contains(category)) {
+      throw AppException.from(const PostgrestException(message: 'category_not_in_tournament'));
+    }
+    registrationList[i] = registrationList[i].withCategory(category);
+  }
+
+  @override
+  Future<void> setCategoryMinimums(String tournamentId, int entries, int units) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    final i = tournamentList.indexWhere((t) => t.id == tournamentId);
+    tournamentList[i] = tournamentList[i].copyWith(minCategoryEntries: entries, minCategoryUnits: units);
+  }
 }

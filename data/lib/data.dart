@@ -25,6 +25,8 @@ export 'src/medal_tally.dart';
 export 'src/models.dart';
 export 'src/payment.dart';
 export 'src/tournament_overview.dart';
+export 'src/tournament_checks.dart';
+export 'src/weigh_in.dart';
 export 'src/repository.dart';
 export 'src/set_export.dart';
 export 'src/set_results.dart';

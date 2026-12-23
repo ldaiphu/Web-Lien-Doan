@@ -462,6 +462,11 @@ class Tournament {
   /// the tournament's staff still see them. Saved apart from the rest ([toJson] leaves it out).
   final bool medalTallyHidden;
 
+  /// The organisers' rule for holding a category: at least [minCategoryEntries] athletes (teams
+  /// for a team category) from [minCategoryUnits] different units. Saved apart ([toJson] leaves them out).
+  final int minCategoryEntries;
+  final int minCategoryUnits;
+
   const Tournament({
     this.id,
     required this.name,
@@ -496,6 +501,8 @@ class Tournament {
     this.certificatePrint = CertificatePrintLayout.standard,
     this.certificateFormPath,
     this.medalTallyHidden = false,
+    this.minCategoryEntries = 3,
+    this.minCategoryUnits = 3,
   });
 
   /// The categories come back in [sortCategories] order, whatever order they were saved in.
@@ -545,6 +552,8 @@ class Tournament {
         certificatePrint: CertificatePrintLayout.fromJson(j['certificate_layout']),
         certificateFormPath: j['certificate_form_path'] as String?,
         medalTallyHidden: j['medal_tally_hidden'] as bool? ?? false,
+        minCategoryEntries: (j['min_category_entries'] as num?)?.toInt() ?? 3,
+        minCategoryUnits: (j['min_category_units'] as num?)?.toInt() ?? 3,
       );
   }
 
@@ -605,6 +614,8 @@ class Tournament {
     DateTime? resultsPublishedAt,
     bool clearResultsPublished = false,
     bool? medalTallyHidden,
+    int? minCategoryEntries,
+    int? minCategoryUnits,
   }) =>
       Tournament(
         id: id,
@@ -640,6 +651,8 @@ class Tournament {
         certificatePrint: certificatePrint ?? this.certificatePrint,
         certificateFormPath: clearCertificateForm ? null : (certificateFormPath ?? this.certificateFormPath),
         medalTallyHidden: medalTallyHidden ?? this.medalTallyHidden,
+        minCategoryEntries: minCategoryEntries ?? this.minCategoryEntries,
+        minCategoryUnits: minCategoryUnits ?? this.minCategoryUnits,
       );
 
   CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;
@@ -990,6 +1003,25 @@ class Registration {
     this.isLate = false,
     this.createdBy,
   });
+
+  /// The same entry in another category (moved after the weigh-in, or merged).
+  Registration withCategory(String category) => Registration(
+        id: id,
+        tournamentId: tournamentId,
+        clubId: clubId,
+        athleteId: athleteId,
+        fullName: fullName,
+        birthYear: birthYear,
+        gender: gender,
+        category: category,
+        portraitPath: portraitPath,
+        createdAt: createdAt,
+        isCoach: isCoach,
+        teamNo: teamNo,
+        cardCode: cardCode,
+        isLate: isLate,
+        createdBy: createdBy,
+      );
 
   factory Registration.fromJson(Map<String, dynamic> j) => Registration(
         id: j['id'] as String,

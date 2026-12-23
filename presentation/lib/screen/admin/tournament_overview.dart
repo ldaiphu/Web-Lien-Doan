@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/admin/weigh_in_dialog.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
@@ -24,12 +25,17 @@ class TournamentOverviewPanel extends StatelessWidget {
     final t = tournament;
     final o = TournamentOverview.compute(t, state.registrations);
     final units = o.units.length;
-    final signed = {
+    final signedUnits = {
       for (final d in state.documents)
-        if (d.kind == DocumentKind.tournamentList && d.tournamentId == t.id && o.units.contains(d.clubId)) d.clubId,
-    }.length;
+        if (d.kind == DocumentKind.tournamentList && d.tournamentId == t.id && o.units.contains(d.clubId)) ?d.clubId,
+    };
+    final signed = signedUnits.length;
     final showFees = t.hasFees && state.canSeeTournamentFees(t.id);
-    final paid = o.units.where((u) => state.feeConfirmed(FeeKind.tournament, t.id, u)).length;
+    final paidUnits = o.units.where((u) => state.feeConfirmed(FeeKind.tournament, t.id, u)).toSet();
+    final paid = paidUnits.length;
+    final checks = tournamentChecks(t, state.registrations,
+        unitName: (u) => state.unitName(t.id, u), signedUnits: signedUnits, paidUnits: showFees ? paidUnits : null);
+    final thin = thinCategories(t, state.registrations);
     final missing = [for (final u in o.unitsWithoutOfficials) state.unitName(tournament.id, u)]..sort(compareVi);
 
     return Column(key: const ValueKey('tournament-overview'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -47,6 +53,29 @@ class TournamentOverviewPanel extends StatelessWidget {
       if (missing.isNotEmpty) ...[
         const SizedBox(height: 12),
         AppNotice('Chưa đăng ký cán bộ đơn vị (${missing.length}): ${missing.join(', ')}.', error: true),
+      ],
+      const SizedBox(height: 14),
+      TournamentChecksPanel(checks: checks),
+      if (state.canManageTournament(t.id) && (t.categories.any((c) => isWeightCategory(t, c)) || thin.isNotEmpty)) ...[
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (t.categories.any((c) => isWeightCategory(t, c)))
+            AppOutlineButton(
+              key: const ValueKey('tournament-weigh-in'),
+              label: 'Cân ký trên web',
+              icon: Icons.monitor_weight_outlined,
+              compact: true,
+              onPressed: () => showWeighInDialog(context, t),
+            ),
+          if (thin.isNotEmpty)
+            AppOutlineButton(
+              key: const ValueKey('tournament-thin'),
+              label: 'Gộp / hủy nội dung thiếu VĐV (${thin.length})',
+              icon: Icons.merge_rounded,
+              compact: true,
+              onPressed: () => showThinCategoriesDialog(context, t),
+            ),
+        ]),
       ],
       const SizedBox(height: 14),
       AppTable(
@@ -112,6 +141,14 @@ class TournamentExportList extends StatelessWidget {
         () => tournamentOfficialsExport(state, t, clubId: clubId),
         'danh sach can bo don vi',
       ),
+      // the Kumite weight categories, for the scales on the day
+      if (t.categories.any((c) => !t.isTeam(c) && CategoryDiscipline.of(c) == CategoryDiscipline.kumite && categoryWeight(c).$1 != null))
+        exportRow(
+          'weigh-in',
+          club == null ? 'Danh sách cân ký (Kumite theo hạng cân)' : 'Danh sách cân ký ($club)',
+          () => weighInSheet(t, state.registrations, unitName: (u) => state.unitName(t.id, u), clubId: clubId),
+          'danh sach can ky',
+        ),
       if (t.hasFees && state.canConfirmFeesOf(t.id))
         exportRow('fees', 'Tổng hợp lệ phí các đơn vị', () => tournamentFeeSummaryExport(state, t), 'tong hop le phi'),
       // CSV files that Sportdata SET imports, for brackets and scoreboards on the day: the categories,
@@ -188,6 +225,76 @@ Future<void> showTournamentExportsDialog(BuildContext context, Tournament t) => 
         actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(ctx).pop())],
       ),
     );
+
+/// "Kiểm tra trước khi chốt": what to fix before the lists go to SET, each kind folded to its
+/// title and count, opened with a tap.
+class TournamentChecksPanel extends StatefulWidget {
+  final List<TournamentCheck> checks;
+
+  const TournamentChecksPanel({super.key, required this.checks});
+
+  @override
+  State<TournamentChecksPanel> createState() => _TournamentChecksPanelState();
+}
+
+class _TournamentChecksPanelState extends State<TournamentChecksPanel> {
+  final _open = <String>{};
+
+  /// Lines shown before "… và n trường hợp khác".
+  static const _shown = 30;
+
+  @override
+  Widget build(BuildContext context) {
+    final warnings = widget.checks.where((c) => c.warn).length;
+    return Column(key: const ValueKey('tournament-checks'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Kiểm tra trước khi chốt', style: AppTextStyle.h3),
+      const SizedBox(height: 4),
+      Text(
+        warnings == 0
+            ? 'Không có lỗi cần sửa trước khi xuất danh sách cho SET.'
+            : 'Sửa các mục dưới đây trước khi xuất danh sách cho SET. Bấm vào từng mục để xem chi tiết.',
+        style: AppTextStyle.small,
+      ),
+      const SizedBox(height: 8),
+      for (final c in widget.checks)
+        Container(
+          key: ValueKey('tournament-check:${c.key}'),
+          margin: const EdgeInsets.only(bottom: 6),
+          decoration: BoxDecoration(
+            color: c.warn ? UIColor.redSoft : UIColor.surfaceSoft,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: c.warn ? UIColor.redLine : UIColor.lineSoft),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(() => _open.contains(c.key) ? _open.remove(c.key) : _open.add(c.key)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(children: [
+                  Icon(c.warn ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+                      size: 18, color: c.warn ? UIColor.redText : UIColor.iconMuted),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('${c.title} (${c.lines.length})', style: c.warn ? AppTextStyle.bodyStrong : AppTextStyle.body),
+                  ),
+                  Icon(_open.contains(c.key) ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: UIColor.iconMuted),
+                ]),
+              ),
+            ),
+            if (_open.contains(c.key))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(40, 0, 12, 10),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final l in c.lines.take(_shown)) Text('• $l', style: AppTextStyle.small),
+                  if (c.lines.length > _shown) Text('… và ${c.lines.length - _shown} trường hợp khác.', style: AppTextStyle.small),
+                ]),
+              ),
+          ]),
+        ),
+    ]);
+  }
+}
 
 class _Figure extends StatelessWidget {
   final String label;
