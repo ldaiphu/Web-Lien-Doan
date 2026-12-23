@@ -484,6 +484,9 @@ class _FederationInfoDialog extends StatefulWidget {
   State<_FederationInfoDialog> createState() => _FederationInfoDialogState();
 }
 
+String? _zaloError(String? v) =>
+    (v?.trim().isEmpty ?? true) || federationZaloUrl(v) != null ? null : 'Số hoặc đường dẫn Zalo chưa đúng.';
+
 class _FederationInfoDialogState extends State<_FederationInfoDialog> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.info.officeName);
@@ -495,13 +498,14 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
   late final _facebook = TextEditingController(text: widget.info.facebookUrl);
   late final _website = TextEditingController(text: widget.info.websiteUrl);
   late final _zalo = TextEditingController(text: widget.info.zalo);
+  late final _zaloOffice = TextEditingController(text: widget.info.zaloOffice);
   late final _signer = TextEditingController(text: widget.info.signerName);
   late final _signerTitle = TextEditingController(text: widget.info.signerTitle);
   bool _saving = false;
 
   @override
   void dispose() {
-    for (final c in [_name, _address, _phone, _email, _hours, _map, _facebook, _website, _zalo, _signer, _signerTitle]) {
+    for (final c in [_name, _address, _phone, _email, _hours, _map, _facebook, _website, _zalo, _zaloOffice, _signer, _signerTitle]) {
       c.dispose();
     }
     super.dispose();
@@ -520,6 +524,7 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
       facebookUrl: _facebook.text,
       websiteUrl: _website.text,
       zalo: _zalo.text,
+      zaloOffice: _zaloOffice.text,
       signerName: _signer.text,
       signerTitle: _signerTitle.text,
     );
@@ -564,16 +569,28 @@ class _FederationInfoDialogState extends State<_FederationInfoDialog> {
           ),
           AppTextField(label: 'Link Google Maps', controller: _map, hint: 'Không bắt buộc', maxLength: 500, validator: _linkError),
           FormRow(children: [
-            AppTextField(label: 'Fanpage Facebook', controller: _facebook, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
             AppTextField(
               label: 'Zalo admin',
               controller: _zalo,
               hint: 'Số điện thoại hoặc link zalo.me',
               prefixIcon: Icons.chat_outlined,
               maxLength: 200,
+              validator: _zaloError,
+            ),
+            AppTextField(
+              key: const ValueKey('federation-zalo-office'),
+              label: 'Zalo văn phòng',
+              controller: _zaloOffice,
+              hint: 'Số điện thoại hoặc link zalo.me',
+              prefixIcon: Icons.chat_outlined,
+              maxLength: 200,
+              validator: _zaloError,
             ),
           ]),
-          AppTextField(label: 'Website', controller: _website, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
+          FormRow(children: [
+            AppTextField(label: 'Fanpage Facebook', controller: _facebook, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
+            AppTextField(label: 'Website', controller: _website, hint: 'Không bắt buộc', maxLength: 300, validator: _linkError),
+          ]),
           Text('Người ký giấy chứng nhận (in trên trang xác nhận mã QR)', style: AppTextStyle.label),
           FormRow(children: [
             AppTextField(label: 'Họ tên người ký', controller: _signer, hint: 'VD: Nguyễn Văn A', maxLength: 120),

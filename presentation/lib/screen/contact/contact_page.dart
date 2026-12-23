@@ -59,8 +59,7 @@ class _FederationPanel extends StatelessWidget {
       if (map != null) AppOutlineButton(label: 'Chỉ đường', icon: Icons.directions_outlined, onPressed: () => openUrl(map)),
       if (info.facebookUrl != null)
         AppOutlineButton(label: 'Fanpage', icon: Icons.thumb_up_alt_outlined, onPressed: () => openUrl(info.facebookUrl!)),
-      if (federationZaloUrl(info.zalo) != null)
-        AppOutlineButton(label: 'Zalo admin', icon: Icons.chat_outlined, onPressed: () => openUrl(federationZaloUrl(info.zalo)!)),
+      if (federationZaloUrl(info.zalo) != null || federationZaloUrl(info.zaloOffice) != null) _ZaloMenu(info: info, isMaster: state.isMaster),
       if (info.websiteUrl != null)
         AppOutlineButton(label: 'Website', icon: Icons.language_rounded, onPressed: () => openUrl(info.websiteUrl!)),
       if (state.isMaster)
@@ -107,6 +106,40 @@ class _FederationPanel extends StatelessWidget {
           Wrap(spacing: 10, runSpacing: 10, children: actions),
         ],
       ]),
+    );
+  }
+}
+
+/// "Liên hệ": opens the masters' and the office's Zalo. A number not filled in is hidden, except
+/// for masters, who see that it is missing.
+class _ZaloMenu extends StatelessWidget {
+  final FederationInfo info;
+  final bool isMaster;
+
+  const _ZaloMenu({required this.info, required this.isMaster});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget? line(String id, String label, String? value) {
+      final url = federationZaloUrl(value);
+      if (url == null && !isMaster) return null;
+      return MenuItemButton(
+        key: ValueKey('contact-zalo:$id'),
+        leadingIcon: const Icon(Icons.chat_outlined, size: 18),
+        onPressed: url == null ? null : () => openUrl(url),
+        child: Text(url == null ? '$label (chưa có số)' : label),
+      );
+    }
+
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 6),
+      menuChildren: [?line('admin', 'Zalo admin', info.zalo), ?line('office', 'Zalo văn phòng', info.zaloOffice)],
+      builder: (context, menu, _) => AppOutlineButton(
+        key: const ValueKey('contact-zalo'),
+        label: 'Liên hệ',
+        icon: Icons.chat_outlined,
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
     );
   }
 }

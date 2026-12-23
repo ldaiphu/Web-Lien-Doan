@@ -464,8 +464,11 @@ class FederationInfo {
   final String? facebookUrl;
   final String? websiteUrl;
 
-  /// Zalo of the federation: a phone number or a zalo.me link.
+  /// Zalo of the masters ("Zalo admin"): a phone number or a zalo.me link.
   final String? zalo;
+
+  /// Zalo of the federation office, same form.
+  final String? zaloOffice;
 
   /// Who signs certificates (shown on the QR check page).
   final String? signerName;
@@ -522,6 +525,7 @@ class FederationInfo {
     this.facebookUrl,
     this.websiteUrl,
     this.zalo,
+    this.zaloOffice,
     this.signerName,
     this.signerTitle,
     this.heroPath,
@@ -549,6 +553,7 @@ class FederationInfo {
         facebookUrl: _blank(j['facebook_url']),
         websiteUrl: _blank(j['website_url']),
         zalo: _blank(j['zalo']),
+        zaloOffice: _blank(j['zalo_office']),
         signerName: _blank(j['signer_name']),
         signerTitle: _blank(j['signer_title']),
         heroPath: _blank(j['hero_path']),
@@ -577,6 +582,7 @@ class FederationInfo {
         'facebook_url': _blank(facebookUrl),
         'website_url': _blank(websiteUrl),
         'zalo': _blank(zalo),
+        'zalo_office': _blank(zaloOffice),
         'signer_name': _blank(signerName),
         'signer_title': _blank(signerTitle),
       };
@@ -589,7 +595,8 @@ class FederationInfo {
       workingHours == null &&
       facebookUrl == null &&
       websiteUrl == null &&
-      zalo == null;
+      zalo == null &&
+      zaloOffice == null;
 
   /// The `#RRGGBB` a master chose for [which], null = the default.
   String? colorOf(FederationColor which) => colors[which];
@@ -621,6 +628,7 @@ class FederationInfo {
       facebookUrl: facebookUrl,
       websiteUrl: websiteUrl,
       zalo: zalo,
+      zaloOffice: zaloOffice,
       signerName: signerName,
       signerTitle: signerTitle,
       // the first photo stays in hero_path for older clients
@@ -639,5 +647,5 @@ class FederationInfo {
   }
 
   /// Fanpage, Zalo or phone: something a visitor can use to ask for a coach code.
-  bool get hasContactChannel => facebookUrl != null || zalo != null || phone != null || email != null;
+  bool get hasContactChannel => facebookUrl != null || zalo != null || zaloOffice != null || phone != null || email != null;
 }
