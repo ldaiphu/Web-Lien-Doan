@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/admin/entry_seeds_dialog.dart';
 import 'package:presentation/screen/admin/weigh_in_dialog.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/download.dart';
@@ -168,6 +169,15 @@ class TournamentExportList extends StatelessWidget {
                 compact: true,
                 onPressed: () => _downloadSet(context, state, t, club, kind),
               ),
+            // masters seed the strongest entries; the athlete file carries the seeds
+            if (state.canSetSeeds)
+              AppOutlineButton(
+                key: const ValueKey('set-seeds-open'),
+                label: 'Gắn số seed',
+                icon: Icons.format_list_numbered_rounded,
+                compact: true,
+                onPressed: () => showEntrySeedsDialog(context, t),
+              ),
           ]),
           Text(
             'Trong SET, thẻ "Import": nhập Nội dung bằng "Import Categories (for Athletes)", Vận động viên bằng '
@@ -180,7 +190,18 @@ class TournamentExportList extends StatelessWidget {
   }
 
   /// One of the SET files ([kind]: categories, athletes or officials), with a line saying what it holds.
-  void _downloadSet(BuildContext context, AppState state, Tournament t, String? club, String kind) {
+  Future<void> _downloadSet(BuildContext context, AppState state, Tournament t, String? club, String kind) async {
+    final messenger = ScaffoldMessenger.of(context);
+    // a master's athletes file carries the seeds; nobody else's does, and it downloads without them
+    final seeds = state.canSetSeeds;
+    var seedsFailed = false;
+    if (seeds && kind == 'athletes') {
+      try {
+        await state.loadEntrySeeds(t.id!);
+      } catch (_) {
+        seedsFailed = true;
+      }
+    }
     final regs = clubId == null ? state.registrations : state.registrations.where((r) => r.clubId == clubId);
     String unit(String id) => state.unitName(t.id, id);
     final List<List<String>> rows;
@@ -196,13 +217,14 @@ class TournamentExportList extends StatelessWidget {
         done = 'Đã tải ${rows.length} cán bộ của ${{for (final r in rows) r.first}.length} đơn vị cho SET.';
         none = 'Chưa có cán bộ đơn vị nào đăng ký.';
       default:
-        final x = SetEntryExport.of(t, regs, unitName: unit);
+        final x = SetEntryExport.of(t, regs, unitName: unit, seedOf: seeds && !seedsFailed ? state.seedOf : null);
         rows = x.rows;
+        final seeded = rows.where((r) => r.length > SetEntryExport.seedColumn).length;
         done = 'Đã tải ${rows.length} lượt đăng ký của ${x.athletes} vận động viên, '
-            '${{for (final r in rows) r.first}.length} đơn vị${x.teams > 0 ? ' (${x.teams} đội)' : ''} cho SET.';
+            '${{for (final r in rows) r.first}.length} đơn vị${x.teams > 0 ? ' (${x.teams} đội)' : ''}'
+            '${seeded > 0 ? ', $seeded lượt có seed' : ''} cho SET.${seedsFailed ? ' Chưa đọc được số seed nên file không có seed.' : ''}';
         none = 'Chưa có vận động viên nào đăng ký.';
     }
-    final messenger = ScaffoldMessenger.of(context);
     if (rows.isEmpty) {
       messenger.showSnackBar(SnackBar(content: Text(none)));
       return;

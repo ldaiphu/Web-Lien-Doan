@@ -2271,4 +2271,19 @@ class FakeRepository implements LienDoanRepository {
     final i = tournamentList.indexWhere((t) => t.id == tournamentId);
     tournamentList[i] = tournamentList[i].copyWith(minCategoryEntries: entries, minCategoryUnits: units);
   }
+
+  // ------------------------------------------------------------ SET seeds
+
+  final entrySeedList = <EntrySeed>[];
+
+  @override
+  Future<List<EntrySeed>> entrySeeds(String tournamentId) async =>
+      session.staffRole != StaffRole.master ? [] : [for (final s in entrySeedList) if (s.tournamentId == tournamentId) s];
+
+  @override
+  Future<void> setEntrySeeds(List<EntrySeed> seeds, {List<String> clear = const []}) async {
+    if (session.staffRole != StaffRole.master) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    entrySeedList.removeWhere((s) => clear.contains(s.registrationId) || seeds.any((x) => x.registrationId == s.registrationId));
+    entrySeedList.addAll(seeds);
+  }
 }

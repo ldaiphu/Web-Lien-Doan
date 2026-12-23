@@ -1309,6 +1309,8 @@ void main() {
       ScaffoldMessenger.of(tester.element(dialog)).removeCurrentSnackBar();
       await tester.pump();
     }
+    // masters seed the entries for SET's draw
+    expect(find.descendant(of: dialog, matching: find.byKey(const ValueKey('set-seeds-open'))), state.canSetSeeds ? findsOneWidget : findsNothing);
     final t1 = state.tournamentById('t1')!;
     final sent = SetEntryExport.of(t1, state.registrations, unitName: (id) => state.unitName('t1', id));
     expect(sent.rows, isNotEmpty);

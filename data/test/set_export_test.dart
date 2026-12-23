@@ -48,6 +48,28 @@ void main() {
     expect(utf8.decode(x.bytes), x.csv);
   });
 
+  test('seeds go into column 24 ("Seeding"); team members carry the team seed', () {
+    final regs = [
+      Registration(id: 'r1', tournamentId: 't1', clubId: 'a', fullName: 'Nguyễn Văn An', birthYear: 2017, gender: 'Nam', category: 'Kata cá nhân nam đến 10 tuổi'),
+      Registration(id: 'r2', tournamentId: 't1', clubId: 'a', fullName: 'Lê Văn Bảo', birthYear: 2017, gender: 'Nam', category: 'Kata cá nhân nam đến 10 tuổi'),
+      Registration(id: 'r3', tournamentId: 't1', clubId: 'b', fullName: 'Lê Minh Cường', birthYear: 2012, gender: 'Nam', category: 'Kata đồng đội nam 11-15 tuổi', teamNo: 1),
+      Registration(id: 'r4', tournamentId: 't1', clubId: 'b', fullName: 'Phạm Quốc Dũng', birthYear: 2011, gender: 'Nam', category: 'Kata đồng đội nam 11-15 tuổi', teamNo: 1),
+    ];
+    final seeds = {'r1': 2, 'r3': 1, 'r4': 1};
+    final x = SetEntryExport.of(_t, regs, unitName: (id) => units[id]!, seedOf: (r) => seeds[r.id]);
+    final byName = {for (final row in x.rows) row[3]: row};
+    expect(byName['An']!.length, 24);
+    expect(byName['An']![SetEntryExport.seedColumn], '2');
+    expect(byName['An']!.sublist(13, 23), everyElement(''));
+    expect(byName['Bảo']!.length, 13); // no seed: the line stays as before
+    expect([byName['Cường']![23], byName['Dũng']![23]], ['1', '1']);
+
+    // the entries a seed is given to: one per person, one per team
+    expect(seedEntries(_t, 'Kata đồng đội nam 11-15 tuổi', regs).map((e) => (e.team, e.members.length)), [(true, 2)]);
+    expect(seedEntries(_t, 'Kata cá nhân nam đến 10 tuổi', regs).map((e) => e.key), ['r1', 'r2']);
+    expect(seedableCategories(_t, regs), ['Kata cá nhân nam đến 10 tuổi', 'Kata đồng đội nam 11-15 tuổi']);
+  });
+
   test('ages: one group up lowers "age from"; without moving up it is the group itself', () {
     expect(SetEntryExport.ages(_t, 'Kumite nữ 11-15 tuổi 40kg'), (0, 16)); // the group below starts at 0
     expect(SetEntryExport.ages(_t, 'Kata cá nhân nam đến 10 tuổi'), (0, 11));

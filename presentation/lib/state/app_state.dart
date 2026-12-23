@@ -959,6 +959,7 @@ class AppState extends ChangeNotifier {
         paymentAccounts = {for (final a in data[22] as List<PaymentAccount>) a.tournamentId: a};
         financeEntries = data[23] as List<FinanceEntry>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
+        if (!canSetSeeds) _seeds.clear();
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         // In the background the pictures on screen stay; only new ones are signed.
         if (!quiet) imageUrls.clear();
@@ -1028,6 +1029,8 @@ class AppState extends ChangeNotifier {
     directory = [for (final c in directory) if (c.listed) c];
     // board phones, qualifications and personal details belong to the signed-out account
     board = [for (final b in board) b.publicView];
+    // SET seeds are for masters only
+    _seeds.clear();
     imageUrls.clear();
     _failedUrls.clear();
     adminClubId = null;
@@ -2507,6 +2510,71 @@ class AppState extends ChangeNotifier {
       }
     } finally {
       await refresh();
+    }
+  }
+
+  // ------------------------------------------------------------ SET seeds
+
+  /// SET seeds by tournament, then entry id; loaded by the seed window and the SET export.
+  final Map<String, Map<String, EntrySeed>> _seeds = {};
+
+  /// Only masters give and see the seeds (SQL `is_master()` on read and write).
+  bool get canSetSeeds => isMaster;
+
+  /// [r]'s seed, if it was given while [r] is in its current category.
+  int? seedOf(Registration r) {
+    final s = _seeds[r.tournamentId]?[r.id];
+    return s != null && s.category == r.category ? s.seed : null;
+  }
+
+  Future<void> loadEntrySeeds(String tournamentId) async {
+    if (!canSetSeeds) {
+      _seeds.remove(tournamentId);
+      return;
+    }
+    _seeds[tournamentId] = {for (final s in await repo.entrySeeds(tournamentId)) s.registrationId: s};
+    notifyListeners();
+  }
+
+  /// Gives [entry] (a person, or a team's members) [seed] in its category, or takes it off (null).
+  /// Another entry of the category that held [seed] loses it. Shown at once; reloaded if the save fails.
+  Future<void> setEntrySeed(Tournament t, SeedEntry entry, int? seed) async {
+    final category = entry.members.first.category;
+    final mine = {for (final r in entry.members) r.id!};
+    final clear = <String>[
+      if (seed == null)
+        ...mine.where((id) => _seeds[t.id]?.containsKey(id) ?? false)
+      else
+        for (final r in registrations)
+          if (r.tournamentId == t.id && r.category == category && !mine.contains(r.id) && seedOf(r) == seed) r.id!,
+    ];
+    final seeds = [
+      if (seed != null)
+        for (final id in mine) EntrySeed(registrationId: id, tournamentId: t.id!, category: category, seed: seed),
+    ];
+    await _saveSeeds(t, seeds, clear);
+  }
+
+  /// Takes every seed off [category] of [t].
+  Future<void> clearEntrySeeds(Tournament t, String category) => _saveSeeds(t, const [], [
+        for (final r in registrations)
+          if (r.tournamentId == t.id && r.category == category && seedOf(r) != null) r.id!,
+      ]);
+
+  Future<void> _saveSeeds(Tournament t, List<EntrySeed> seeds, List<String> clear) async {
+    final map = _seeds[t.id!] ??= {};
+    for (final id in clear) {
+      map.remove(id);
+    }
+    for (final s in seeds) {
+      map[s.registrationId] = s;
+    }
+    notifyListeners();
+    try {
+      await repo.setEntrySeeds(seeds, clear: clear);
+    } catch (_) {
+      await loadEntrySeeds(t.id!);
+      rethrow;
     }
   }
 }

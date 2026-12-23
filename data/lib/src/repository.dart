@@ -7,6 +7,7 @@ import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
+import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
@@ -598,6 +599,14 @@ abstract class LienDoanRepository {
 
   /// The organisers' rule for holding a category (athletes or teams, and different units).
   Future<void> setCategoryMinimums(String tournamentId, int entries, int units);
+
+  // ------------------------------------------------------------ SET seeds
+
+  /// The seeds of a tournament's entries for SET (its viewers read them, masters set them).
+  Future<List<EntrySeed>> entrySeeds(String tournamentId);
+
+  /// Gives entries their seed (replacing earlier ones), and takes the seed off [clear].
+  Future<void> setEntrySeeds(List<EntrySeed> seeds, {List<String> clear = const []});
 }
 
 /// Images of the federation chosen by masters.
@@ -2192,5 +2201,21 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             .eq('id', tournamentId)
             .select('id');
         if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  // ------------------------------------------------------------ SET seeds
+
+  @override
+  Future<List<EntrySeed>> entrySeeds(String tournamentId) => _guard(() async {
+        final rows = await _db.from('entry_seeds').select().eq('tournament_id', tournamentId);
+        return rows.map(EntrySeed.fromJson).toList();
+      });
+
+  @override
+  Future<void> setEntrySeeds(List<EntrySeed> seeds, {List<String> clear = const []}) => _guard(() async {
+        if (clear.isNotEmpty) await _db.from('entry_seeds').delete().inFilter('registration_id', clear);
+        if (seeds.isNotEmpty) {
+          await _db.from('entry_seeds').upsert([for (final s in seeds) s.toJson()], onConflict: 'registration_id');
+        }
       });
 }

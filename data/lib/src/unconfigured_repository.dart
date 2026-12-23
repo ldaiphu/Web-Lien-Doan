@@ -6,6 +6,7 @@ import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
 import 'package:data/src/contact_models.dart';
+import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
 import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
@@ -467,4 +468,9 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> moveRegistration(String registrationId, String category) => _fail();
   @override
   Future<void> setCategoryMinimums(String tournamentId, int entries, int units) => _fail();
+
+  @override
+  Future<List<EntrySeed>> entrySeeds(String tournamentId) => _fail();
+  @override
+  Future<void> setEntrySeeds(List<EntrySeed> seeds, {List<String> clear = const []}) => _fail();
 }

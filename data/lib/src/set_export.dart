@@ -35,9 +35,18 @@ class SetEntryExport {
   /// SET's club short name is at most 25 characters.
   static const int shortNameMax = 25;
 
+  /// SET's "Seeding" column, counted from 0.
+  static const int seedColumn = 23;
+
   /// [registrations] may hold other tournaments' and officials' rows; they are left out.
-  /// [unitName] is the name a club competes under in this tournament.
-  factory SetEntryExport.of(Tournament t, Iterable<Registration> registrations, {required String Function(String clubId) unitName}) {
+  /// [unitName] is the name a club competes under in this tournament. [seedOf] gives an entry's
+  /// seed, written into column 24 ("Seeding"); a team's members carry the team's seed.
+  factory SetEntryExport.of(
+    Tournament t,
+    Iterable<Registration> registrations, {
+    required String Function(String clubId) unitName,
+    int? Function(Registration r)? seedOf,
+  }) {
     final list = [for (final r in registrations) if (r.tournamentId == t.id && !r.isCoach) r];
     final order = t.inCategoryOrder(t.categories);
     int rank(String c) {
@@ -69,6 +78,7 @@ class SetEntryExport {
       final team = t.isTeam(r.category);
       final category = categoryName(r.category);
       final (from, tooOld) = ages(t, r.category);
+      final seed = seedOf?.call(r);
       final (first, last) = splitName(r.fullName);
       rows.add([
         unit,
@@ -84,6 +94,8 @@ class SetEntryExport {
         team ? teamName(unit, r.teamNo, category, manyCategories: (teamCategories[r.clubId]?.length ?? 0) > 1) : '',
         '$from',
         '$tooOld',
+        // columns 14–23 stay empty; SET reads column 24 as a whole number
+        if (seed != null) ...[for (var i = 13; i < seedColumn; i++) '', '$seed'],
       ]);
     }
     return SetEntryExport._(
