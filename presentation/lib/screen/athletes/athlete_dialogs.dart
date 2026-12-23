@@ -12,6 +12,7 @@ import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/qualification_files.dart';
+import 'package:presentation/widgets/residence_fields.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -367,24 +368,16 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
             AppTextField(label: 'Tôn giáo', controller: _religion, maxLength: 60, hint: 'VD: Không'),
           ]),
           const SizedBox(height: 14),
-          FormRow(children: [
-            SearchPickField(
-              label: 'Quê quán',
-              title: 'Quê quán (tỉnh, thành phố)',
-              hint: 'Chọn tỉnh, thành phố',
-              value: _hometown,
-              options: kVietnamProvinces,
-              onChanged: (v) => setState(() => _hometown = v),
-            ),
-            SearchPickField(
-              label: 'Thường trú / tạm trú',
-              title: 'Thường trú / tạm trú (xã, phường, đặc khu tỉnh Lâm Đồng)',
-              hint: 'Chọn xã, phường, đặc khu',
-              value: _residence,
-              options: kLamDongCommunes,
-              onChanged: (v) => setState(() => _residence = v),
-            ),
-          ]),
+          SearchPickField(
+            label: 'Quê quán',
+            title: 'Quê quán (tỉnh, thành phố)',
+            hint: 'Chọn tỉnh, thành phố',
+            value: _hometown,
+            options: kVietnamProvinces,
+            onChanged: (v) => setState(() => _hometown = v),
+          ),
+          const SizedBox(height: 14),
+          ResidenceFields(value: _residence, onChanged: (v) => setState(() => _residence = v)),
           const SizedBox(height: 14),
           FormRow(children: [
             AppTextField(label: 'Trình độ văn hóa', controller: _education, maxLength: 120, hint: 'VD: 12/12'),

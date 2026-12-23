@@ -2979,6 +2979,32 @@ void main() {
     expect(find.text('1 kết quả'), findsOneWidget);
     await tester.tap(find.text('Tỉnh Nghệ An'));
     await tester.pumpAndSettle();
+    // the residence: the province first, then its communes only
+    expect(find.text('Chọn xã, phường, đặc khu'), findsNothing);
+    final province = find.byKey(const ValueKey('residence-province'));
+    Future<void> pickProvince(String query, String name) async {
+      await tester.ensureVisible(province);
+      await tester.tap(province);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, query);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, name));
+      await tester.pumpAndSettle();
+    }
+
+    await pickProvince('ha noi', 'Thành phố Hà Nội');
+    await tester.tap(find.text('Chọn xã, phường, đặc khu'));
+    await tester.pumpAndSettle();
+    expect(find.text('126 kết quả'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'ba dinh');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phường Ba Đình'));
+    await tester.pumpAndSettle();
+    // another province drops the commune
+    await tester.tap(find.descendant(of: province, matching: find.byTooltip('Bỏ chọn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Phường Ba Đình'), findsNothing);
+    await pickProvince('lam dong', 'Tỉnh Lâm Đồng');
     await tester.ensureVisible(find.text('Chọn xã, phường, đặc khu'));
     await tester.tap(find.text('Chọn xã, phường, đặc khu'));
     await tester.pumpAndSettle();
@@ -2999,7 +3025,7 @@ void main() {
     expect(saved.standingCommittee, isTrue);
     expect(saved.birthYear, 1972);
     expect(saved.hometown, 'Tỉnh Nghệ An');
-    expect(saved.residence, 'Phường Xuân Hương - Đà Lạt');
+    expect(saved.residence, 'Phường Xuân Hương - Đà Lạt, Tỉnh Lâm Đồng');
     expect(saved.ethnicity, 'Kinh');
     expect(saved.group, BoardGroup.viceChairman);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));

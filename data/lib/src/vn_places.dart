@@ -1,8 +1,11 @@
 /// Administrative units after the 2025 reorganisation, for the board profile pickers.
 library;
 
-/// The 34 provinces and centrally-run cities (Nghị quyết 202/2025/QH15, from 12/6/2025):
-/// the 6 cities first, then the 28 provinces, alphabetically.
+import 'vn_communes.dart';
+
+/// The 34 provinces and centrally-run cities (Nghị quyết 202/2025/QH15; Đồng Nai,
+/// Quảng Ninh and Bắc Ninh became cities in 2026): the 9 cities first, then the 25 provinces,
+/// alphabetically. Values saved before may still say "Tỉnh" for those three.
 const List<String> kVietnamProvinces = [
   'Thành phố Hà Nội',
   'Thành phố Huế',
@@ -10,13 +13,14 @@ const List<String> kVietnamProvinces = [
   'Thành phố Đà Nẵng',
   'Thành phố Hồ Chí Minh',
   'Thành phố Cần Thơ',
+  'Thành phố Đồng Nai',
+  'Thành phố Quảng Ninh',
+  'Thành phố Bắc Ninh',
   'Tỉnh An Giang',
-  'Tỉnh Bắc Ninh',
   'Tỉnh Cà Mau',
   'Tỉnh Cao Bằng',
   'Tỉnh Đắk Lắk',
   'Tỉnh Điện Biên',
-  'Tỉnh Đồng Nai',
   'Tỉnh Đồng Tháp',
   'Tỉnh Gia Lai',
   'Tỉnh Hà Tĩnh',
@@ -30,7 +34,6 @@ const List<String> kVietnamProvinces = [
   'Tỉnh Ninh Bình',
   'Tỉnh Phú Thọ',
   'Tỉnh Quảng Ngãi',
-  'Tỉnh Quảng Ninh',
   'Tỉnh Quảng Trị',
   'Tỉnh Sơn La',
   'Tỉnh Tây Ninh',
@@ -171,3 +174,40 @@ const List<String> kLamDongCommunes = [
   // đặc khu
   'Đặc khu Phú Quý',
 ];
+
+const String _lamDong = 'Tỉnh Lâm Đồng';
+
+/// The provinces of the residence picker: Lâm Đồng first, since most members live there.
+final List<String> kResidenceProvinces = [_lamDong, ...kVietnamProvinces.where((p) => p != _lamDong)];
+
+String _bareProvince(String name) => name.replaceFirst(RegExp(r'^(Tỉnh|Thành phố) '), '');
+
+/// The communes (phường, xã, đặc khu) of [province], named with or without "Tỉnh" / "Thành phố".
+List<String> communesOf(String province) {
+  final name = _bareProvince(province);
+  return name == 'Lâm Đồng' ? kLamDongCommunes : kCommunesByProvince[name]?.split('|') ?? const [];
+}
+
+/// "Thường trú / tạm trú" as saved: "Phường Ba Đình, Thành phố Hà Nội". Values saved before
+/// 2026-12-24 hold only a commune, always of Lâm Đồng.
+class Residence {
+  final String? province;
+  final String? commune;
+
+  const Residence(this.province, this.commune);
+
+  factory Residence.parse(String? text) {
+    final v = text?.trim() ?? '';
+    if (v.isEmpty) return const Residence(null, null);
+    final cut = v.lastIndexOf(', ');
+    if (cut > 0) {
+      final name = _bareProvince(v.substring(cut + 2));
+      for (final p in kVietnamProvinces) {
+        if (_bareProvince(p) == name) return Residence(p, v.substring(0, cut));
+      }
+    }
+    return Residence(kLamDongCommunes.contains(v) ? _lamDong : null, v);
+  }
+
+  String? get text => commune == null ? null : [commune, ?province].join(', ');
+}

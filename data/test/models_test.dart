@@ -994,6 +994,25 @@ void main() {
       expect(kLamDongCommunes.where((c) => c.startsWith('Xã ')), hasLength(103));
       expect(kLamDongCommunes.where((c) => c.startsWith('Đặc khu ')), ['Đặc khu Phú Quý']);
     });
+
+    test('every province has its communes, and a residence keeps both', () {
+      final all = {for (final p in kVietnamProvinces) p: communesOf(p)};
+      expect(all.values.fold<int>(0, (n, c) => n + c.length), 3321);
+      expect(kCommunesByProvince, hasLength(33));
+      for (final MapEntry(:key, :value) in all.entries) {
+        expect(value.toSet(), hasLength(value.length), reason: key);
+        expect(value.every(RegExp(r'^(Phường|Xã|Đặc khu) [^,]+$').hasMatch), isTrue, reason: key);
+        expect(value.every((c) => '$c, $key'.length <= 120), isTrue, reason: key);
+        final r = Residence.parse('${value.first}, $key');
+        expect([r.commune, r.province, r.text], [value.first, key, '${value.first}, $key']);
+      }
+      expect(kResidenceProvinces.first, 'Tỉnh Lâm Đồng');
+      expect(kResidenceProvinces, hasLength(34));
+      expect(Residence.parse('Phường Lâm Viên - Đà Lạt').province, 'Tỉnh Lâm Đồng');
+      expect(Residence.parse('Nơi khác').commune, 'Nơi khác');
+      expect(Residence.parse('Phường Tam Hiệp, Tỉnh Đồng Nai').province, 'Thành phố Đồng Nai');
+      expect(Residence.parse(' ').text, isNull);
+    });
   });
 
   group('Training schedule', () {

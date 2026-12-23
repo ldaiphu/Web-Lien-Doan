@@ -983,6 +983,12 @@ Last updated 2026-12-23. These notes travel with the repo, so they hold what the
 - 2026-12-23: the "Zalo admin" button of the "Liên hệ" page is now "Liên hệ" (`contact-zalo`), a menu with two lines, "Zalo admin" and "Zalo văn phòng" (`contact-zalo:<admin|office>`; the user's request). The user approved it ("ok") with the migration `20261223150000_office_zalo.sql`; local preview `presentation/test/preview_contact_zalo.dart` (port 5604).
   - `FederationInfo.zaloOffice`, typed in "Sửa thông tin" (`federation-zalo-office`). A missing number is hidden from visitors; masters see "(chưa có số)". The home dialog "Liên hệ liên đoàn" lists it too; "Quên mật khẩu" keeps Zalo admin only, since masters reset passwords.
   - Test: `presentation/test/contact_zalo_test.dart`.
+- 2026-12-24: "Thường trú / tạm trú" picks the province first, then one of its phường, xã or đặc khu (the user's request). The user saw the local preview `presentation/test/preview_sorting.dart` (port 5604) and approved it ("ok"). No migration.
+  - `ResidenceFields` (`widgets/residence_fields.dart`, keys `residence-province`, `residence-commune`) in the officials' profile, "Hồ sơ của tôi" and the board form. Another province drops the commune; a province alone is not saved.
+  - Saved as "Phường Ba Đình, Thành phố Hà Nội" (`Residence`, `data/lib/src/vn_places.dart`). Values saved before hold only a commune and read as Lâm Đồng.
+  - `kCommunesByProvince` (`data/lib/src/vn_communes.dart`, 3,197 units; Lâm Đồng's 124 stay in `kLamDongCommunes`) was generated from provinces.open-api.vn/api/v2, an open data set, not an official text.
+  - `kVietnamProvinces` now has Đồng Nai, Quảng Ninh and Bắc Ninh as cities (2026). Hometowns saved before keep "Tỉnh …".
+  - A throwaway render test must load only `.ttf` files, in `setUpAll`: a `FontLoader` given another file, or awaited inside `testWidgets`, hung until the timeout.
 ## In progress
 - Decisions approving a club's tournament, and automatic decision numbers (the user, 2026-12-23: "hình như chưa có cơ chế tạo quyết định đồng ý tổ chức giải cho các CLB trực thuộc?", then "các quyết định sẽ tự động đánh số n+1 hết chứ"). Not started.
   - **Remind the user on Monday 2026-12-28** ("nhắc lại tôi vào thứ 2 tuần tới"). A session-only reminder was also set, which is lost if that session ends; any session open from that day on should remind them, then remove this line.

@@ -14,6 +14,9 @@ class SearchPickField extends StatelessWidget {
   final String title;
   final ValueChanged<String?> onChanged;
 
+  /// Off: greyed out and does not open.
+  final bool enabled;
+
   const SearchPickField({
     super.key,
     required this.label,
@@ -21,6 +24,7 @@ class SearchPickField extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.hint = 'Chọn',
+    this.enabled = true,
     String? title,
   }) : title = title ?? label;
 
@@ -42,9 +46,10 @@ class SearchPickField extends StatelessWidget {
         label: label,
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => _open(context),
+          onTap: enabled ? () => _open(context) : null,
           child: InputDecorator(
             decoration: appInputDecoration(prefixIcon: Icons.search_rounded).copyWith(
+              enabled: enabled,
               suffixIcon: v == null
                   ? const Icon(Icons.keyboard_arrow_down_rounded, size: 19, color: UIColor.textMuted)
                   : IconButton(

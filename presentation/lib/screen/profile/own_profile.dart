@@ -8,6 +8,7 @@ import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/person_profile.dart';
 import 'package:presentation/widgets/qualification_files.dart';
+import 'package:presentation/widgets/residence_fields.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:presentation/widgets/signature_section.dart';
 import 'package:presentation/widgets/step_chip.dart';
@@ -477,24 +478,16 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
           AppTextField(label: 'Trình độ văn hóa', controller: _education, maxLength: 120, hint: 'VD: 12/12'),
         ]),
         const SizedBox(height: 14),
-        FormRow(children: [
-          SearchPickField(
-            label: 'Quê quán',
-            title: 'Quê quán (tỉnh, thành phố)',
-            hint: 'Chọn tỉnh, thành phố',
-            value: _hometown,
-            options: kVietnamProvinces,
-            onChanged: (v) => setState(() => _hometown = v),
-          ),
-          SearchPickField(
-            label: 'Thường trú / tạm trú',
-            title: 'Thường trú / tạm trú (xã, phường, đặc khu tỉnh Lâm Đồng)',
-            hint: 'Chọn xã, phường, đặc khu',
-            value: _residence,
-            options: kLamDongCommunes,
-            onChanged: (v) => setState(() => _residence = v),
-          ),
-        ]),
+        SearchPickField(
+          label: 'Quê quán',
+          title: 'Quê quán (tỉnh, thành phố)',
+          hint: 'Chọn tỉnh, thành phố',
+          value: _hometown,
+          options: kVietnamProvinces,
+          onChanged: (v) => setState(() => _hometown = v),
+        ),
+        const SizedBox(height: 14),
+        ResidenceFields(value: _residence, onChanged: (v) => setState(() => _residence = v)),
         const SizedBox(height: 14),
         FormRow(children: [
           AppTextField(label: 'Nghề nghiệp', controller: _occupation, maxLength: 160),
