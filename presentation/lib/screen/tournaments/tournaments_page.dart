@@ -500,15 +500,15 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
         subtitle: 'Lịch thi đấu theo quyết định của liên đoàn. Câu lạc bộ đăng ký vận động viên và cán bộ đơn vị '
             '(trưởng đoàn, huấn luyện viên, săn sóc viên) trước hạn chót; hết hạn trang tự khóa.',
       ),
-      // shown once there is a video, and always to masters, who upload them
+      // shown once there is a guide (a PDF or a video), and always to masters, who upload them
       if (state.canManageGuideVideos || state.guideVideosAt(GuideVideoPlacement.tournamentGuest).isNotEmpty) ...[
         const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerLeft,
           child: AppButton(
             key: const ValueKey('tournament-guest-videos'),
-            label: 'Video hướng dẫn tạo tài khoản cho đơn vị ngoài',
-            icon: Icons.ondemand_video_outlined,
+            label: 'Tài liệu hướng dẫn cho đơn vị ngoài liên đoàn',
+            icon: Icons.menu_book_outlined,
             onPressed: () => showGuestGuideVideos(context),
           ),
         ),

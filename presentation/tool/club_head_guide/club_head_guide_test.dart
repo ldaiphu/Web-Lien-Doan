@@ -47,9 +47,15 @@ const _book = GuideBook(
   pdfTitle: 'Hướng dẫn sử dụng website dành cho Trưởng CLB',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên người, câu lạc bộ, số điện thoại và giấy tờ đều là ví dụ.',
   parts: [
-    ('TÀI KHOẢN VÀ XÁC THỰC', 'Tạo tài khoản, điền hồ sơ và gửi giấy tờ, thêm câu lạc bộ, chờ liên đoàn xác thực, rồi tạo tài khoản HLV, trợ giảng.'),
+    ('TẠO TÀI KHOẢN VÀ XÁC THỰC', 'Tạo tài khoản, điền hồ sơ và gửi giấy tờ, thêm câu lạc bộ, chờ liên đoàn xác thực, rồi tạo tài khoản HLV, trợ giảng.'),
     ('NHẬP HỒ SƠ THÀNH VIÊN', 'Mỗi võ sinh, HLV có một hồ sơ: ảnh chân dung, năm sinh, cấp đai, giấy chứng nhận.'),
-    ('THI THĂNG ĐAI', 'Câu lạc bộ mở kỳ thi, lập danh sách, gửi tờ trình; liên đoàn xác nhận, chấm và cấp giấy chứng nhận.'),
+    ('THI THĂNG ĐAI', 'Câu lạc bộ mở kỳ thi, lập danh sách, gửi tờ trình, nộp lệ phí, nhập **bảng chấm thi**; liên đoàn xác nhận, '
+        'công nhận và cấp giấy chứng nhận.'),
+  ],
+  partFiles: [
+    ('Huong dan tao tai khoan va xac thuc Truong CLB', 'Hướng dẫn Trưởng CLB tạo tài khoản và xác thực'),
+    ('Huong dan nhap ho so thanh vien', 'Hướng dẫn nhập hồ sơ thành viên'),
+    ('Huong dan thi thang dai', 'Hướng dẫn thi thăng đai'),
   ],
 );
 
@@ -298,7 +304,7 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
     'Câu lạc bộ chờ xác thực',
     'Câu lạc bộ hiện **“Chờ xác thực”**. Liên đoàn đối chiếu quyết định thành lập rồi xác nhận. '
         'Làm Trưởng CLB của nhiều câu lạc bộ thì thêm từng câu lạc bộ, mỗi câu lạc bộ một quyết định.',
-    boxes: [g.rect(find.text(_club).last, pad: 30)],
+    boxes: [g.union([find.text(_club).last, find.text('Chờ xác thực').last, find.textContaining('Quyết định thành lập chờ').last])],
   );
 
   // The federation approves the club; its pages open.
@@ -357,11 +363,13 @@ Future<void> _partMembers(Guide<_DemoRepository> g) async {
   g.state.go(AppPage.athletes);
   await g.settle();
   final add = guideButton(find.text('Thêm hồ sơ'));
+  final sort = find.byKey(const ValueKey('athletes-sort'));
   await g.shot(
     'Mở “Hồ sơ thành viên”',
-    'Trang **“Hồ sơ thành viên”** liệt kê mọi người của câu lạc bộ: cán bộ trước, rồi võ sinh theo cấp đai. '
-        'Ô tìm kiếm không cần gõ dấu. Bấm **“Thêm hồ sơ”** để thêm người mới.',
-    boxes: [g.rect(add)],
+    'Trang **“Hồ sơ thành viên”** liệt kê mọi người của câu lạc bộ: cán bộ trước, rồi võ sinh. Ô **sắp xếp** đổi thứ tự '
+        '**theo cấp đai** (cao xuống thấp hoặc ngược lại) hay **theo năm sinh**; ô tìm kiếm không cần gõ dấu. '
+        'Bấm **“Thêm hồ sơ”** để thêm người mới.',
+    boxes: [g.rect(add), if (sort.evaluate().isNotEmpty) g.rect(sort)],
   );
   await g.tap(add);
   await g.type('Họ và tên *', 'Nguyễn Gia Bảo');
@@ -496,6 +504,17 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
   await g.tap(find.descendant(of: find.byType(AppDialog).last, matching: find.byType(AppButton)).last);
   await g.closeDialogs();
 
+  final examSort = find.byKey(const ValueKey('exam-sort'));
+  final sheet = find.byKey(const ValueKey('exam-grading-sheet'));
+  await g.reveal(sheet, alignment: 0.6);
+  await g.shot(
+    'Danh sách dự thi và bảng chấm',
+    'Thí sinh hiện trong **“Danh sách dự thi”**, xếp theo câu lạc bộ rồi cấp đai thi (đổi được ở ô **sắp xếp**). '
+        'Dòng **“Danh sách thi đai”** xuất **bảng chấm** (Excel, Word, PDF) xếp từ đai thấp lên, có cột Kata, Waza, Kumite, Kihon, '
+        'Thể lực, Ghi chú và chỗ ký của giám khảo: in ra cho giám khảo chấm tại buổi thi.',
+    boxes: [if (examSort.evaluate().isNotEmpty) g.rect(examSort), g.rect(sheet)],
+  );
+
   final request = find.byKey(const ValueKey('exam-request'));
   await g.reveal(request, alignment: 0.2);
   await g.shot(
@@ -538,14 +557,49 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
     boxes: [if (plan.evaluate().isNotEmpty) g.rect(plan)],
   );
 
+  final fee = find.byKey(const ValueKey('exam-fee-panel'));
+  await g.reveal(fee, alignment: 0.05);
+  await g.shot(
+    'Lệ phí thi và mã QR chuyển khoản',
+    'Khung **“Lệ phí thi thăng đai”** tính sẵn: **số thí sinh × lệ phí**. Sau khi liên đoàn xác nhận, khung có **mã QR chuyển khoản** '
+        'với đúng số tiền và nội dung: quét bằng ứng dụng ngân hàng, hoặc bấm **“Tải ảnh QR”**. '
+        'Văn phòng Liên đoàn nhận tiền rồi **xác nhận** trên trang.',
+    boxes: [g.rect(fee)],
+  );
+
+  // the judges' marks, typed in from the signed paper sheet
+  g.repo.seedMarks();
   final results = find.byKey(const ValueKey('exam-results'));
+  final marks = find.byKey(const ValueKey('exam-marks'));
   await g.reveal(results, alignment: 0.1);
   await g.shot(
-    'Sau buổi thi: gửi file kết quả',
-    'Thi xong, ở **bước 3** bấm **“Gửi file kết quả”** để gửi bảng kết quả chấm tại chỗ (ảnh hoặc PDF) cho liên đoàn, '
-        'trước hạn liên đoàn ghi khi xác nhận.',
-    boxes: [g.rect(results)],
+    'Sau buổi thi: “Bảng chấm thi”',
+    'Thi xong, ở **bước 3** bấm **“Bảng chấm thi”** để nhập điểm theo **bảng giấy có chữ ký giám khảo**, '
+        'trước hạn liên đoàn ghi khi xác nhận. Không nhập điểm thì có thể chỉ bấm **“Gửi file kết quả”** để gửi ảnh bảng giấy.',
+    boxes: [g.rect(marks), g.rect(results)],
   );
+  await g.tap(marks);
+  final cells = find.byKey(ValueKey('mark-row:${g.repo.firstEntryId}'));
+  await g.reveal(cells, alignment: 0.45);
+  await g.shot(
+    'Nhập điểm từng phần',
+    'Mỗi thí sinh một dòng, chia theo cấp đai thi: **Kata, Waza, Kumite, Kihon, Thể lực**. Gõ điểm (từ **5 trở lên là đạt**), '
+        'hoặc bấm **“Cách ghi”** để đổi một phần sang **Đạt / Không đạt**. Kết quả tự tính, vẫn chọn lại được (Thủ khoa, Á khoa…). '
+        'Bấm **“Lưu tạm”** để làm tiếp sau.',
+    boxes: [g.rect(cells)],
+  );
+  await g.tap(find.byKey(const ValueKey('mark-send')));
+  debugPickFile = () async => PickedFile(_art['application']!, 'bang-cham-da-ky.jpg', 'image/png');
+  await g.tap(find.byKey(const ValueKey('mark-paper')));
+  debugPickFile = null;
+  await g.shot(
+    'Gửi bảng chấm cho Liên đoàn',
+    'Chấm đủ mọi thí sinh thì bấm **“Gửi Liên đoàn”**, chọn **ảnh chụp bảng giấy có chữ ký giám khảo**, rồi bấm '
+        '**“Gửi Liên đoàn”** lần nữa. Sau khi gửi, bảng chấm **bị khóa**; cần sửa thì nhờ Văn phòng Liên đoàn mở lại.',
+    boxes: [g.rect(find.byKey(const ValueKey('mark-paper'))), g.rect(find.byKey(const ValueKey('mark-send-confirm')))],
+  );
+  await g.tap(find.byKey(const ValueKey('mark-send-confirm')));
+  await g.closeDialogs();
 
   // The federation grades the exam and writes the results into the profiles.
   await g.asStaff(() async => g.repo.gradeExam());
@@ -577,6 +631,8 @@ class _DemoRepository extends FakeRepository {
     examList.clear();
     entryList.clear();
     headInviteList.add(HeadInvite(id: 'i-demo', fullName: _head, phone: _headPhone, code: 'TRMAU2099'));
+    // the office's account for exam fees: a made-up number
+    accountList.add(const PaymentAccount(bankBin: '970405', accountNo: '0000123456', accountName: 'TAI KHOAN MAU'));
   }
 
   /// Storage path → picture, served by [_DemoHttp].
@@ -613,9 +669,35 @@ class _DemoRepository extends FakeRepository {
 
   /// The federation confirms the club's exam and sends the decision forming it.
   Future<void> confirmExam(BeltExam exam) async {
-    examList[examList.indexOf(exam)] = exam.copyWith(status: ExamStatus.confirmed, decisionNo: '12/QĐ-LĐKRT');
+    examList[examList.indexOf(exam)] = exam.copyWith(
+      status: ExamStatus.confirmed,
+      decisionNo: '12/QĐ-LĐKRT',
+      resultsDue: exam.examDate.add(const Duration(days: 7)),
+    );
     _send(exam, DocumentKind.examPlan, 'Quyết định tổ chức kỳ thi thăng đai', 'quyet-dinh-to-chuc.pdf');
     _send(exam, DocumentKind.examPlan, 'Quyết định thành lập Ban giám khảo', 'quyet-dinh-ban-giam-khao.pdf');
+  }
+
+  /// The first candidate of the club's exam, in the sheet's order (lowest belt first).
+  String get firstEntryId {
+    final exam = examList.firstWhere((e) => e.clubId == clubId);
+    return examSheetOrder([for (final e in entryList) if (e.examId == exam.id) e]).first.id!;
+  }
+
+  /// The judges' marks of every candidate but the last, as the club would type them from the paper sheet.
+  void seedMarks() {
+    final exam = examList.firstWhere((e) => e.clubId == clubId);
+    const scores = [(8.5, 7.5, 8.0, 7.0), (7.0, 6.5, 7.5, 8.0), (9.0, 8.5, 8.0, 8.5), (6.5, 7.0, 6.0, 7.5)];
+    for (final (i, e) in entryList.where((e) => e.examId == exam.id).indexed) {
+      final (kata, waza, kumite, kihon) = scores[i % scores.length];
+      markRows[e.id!] = ExamMarks(entryId: e.id!, examId: exam.id!, marks: {
+        ExamPart.kata: ExamMark.score(kata),
+        ExamPart.waza: ExamMark.score(waza),
+        ExamPart.kumite: ExamMark.score(kumite),
+        ExamPart.kihon: ExamMark.score(kihon),
+        ExamPart.fitness: const ExamMark.verdict(true),
+      }, chosen: i == 2 ? ExamResult.top : null);
+    }
   }
 
   /// The federation grades every entry of the club's exam (one Thủ khoa) and publishes them.

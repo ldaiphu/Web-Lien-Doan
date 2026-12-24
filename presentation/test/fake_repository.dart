@@ -969,7 +969,8 @@ class FakeRepository implements LienDoanRepository {
   }
 
   @override
-  Future<String> uploadGuideVideo(PickedFile file) async => '${_next('gv')}.mp4';
+  Future<String> uploadGuideVideo(PickedFile file) async =>
+      '${_next('gv')}.${file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'mp4'}';
   @override
   Future<void> removeGuideVideoFiles(List<String> paths) async => removedGuideVideoFiles.addAll(paths);
   @override

@@ -293,7 +293,7 @@ abstract class LienDoanRepository {
   /// File under `legal/` (documents bucket); returns its path.
   Future<String> uploadLegalFile(PickedFile file);
 
-  // guide videos (Video hướng dẫn sử dụng website), masters only
+  // guides (Tài liệu hướng dẫn sử dụng website: PDF documents and videos), masters only
   Future<List<GuideVideo>> guideVideos();
   Future<void> saveGuideVideo(GuideVideo video);
 
@@ -1380,12 +1380,13 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<String> uploadGuideVideo(PickedFile file) => _guard(() async {
         final dot = file.name.lastIndexOf('.');
         final ext = dot >= 0 ? file.name.substring(dot + 1).toLowerCase() : 'mp4';
-        // The bucket takes mp4, webm and quicktime only; m4v is mp4 in another box.
+        // The bucket takes mp4, webm, quicktime and (since 2026-12-24) PDF only; m4v is mp4 in another box.
         final type = switch (ext) {
           'mp4' || 'm4v' => 'video/mp4',
           'webm' => 'video/webm',
           'mov' => 'video/quicktime',
-          _ => throw const AppException('Chỉ nhận video MP4, WEBM hoặc MOV.'),
+          'pdf' => 'application/pdf',
+          _ => throw const AppException('Chỉ nhận tệp PDF hoặc video MP4, WEBM, MOV.'),
         };
         final path = '${_randomId()}.$ext';
         await _db.storage.from(guideVideoBucket).uploadBinary(path, file.bytes, fileOptions: FileOptions(contentType: type));

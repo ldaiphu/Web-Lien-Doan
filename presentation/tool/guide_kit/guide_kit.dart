@@ -89,6 +89,7 @@ class GuideBook {
     required this.fileName,
     required this.pdfTitle,
     required this.coverNote,
+    this.partFiles,
   });
 
   /// Small capitals at the top of every step page, e.g. "HƯỚNG DẪN DÀNH CHO TRƯỞNG CLB".
@@ -105,6 +106,12 @@ class GuideBook {
 
   /// The cover's last line: the data is made up.
   final String coverNote;
+
+  /// When set, each part is a guide of its own: one PDF per part, (file name without ".pdf", the PDF's
+  /// title), the part numbers left out, and no cover or combined PDF.
+  final List<(String, String)>? partFiles;
+
+  bool get separate => partFiles != null;
 }
 
 class _Page {
@@ -190,6 +197,13 @@ class Guide<R extends FakeRepository> {
   Rect rect(Finder f, {double pad = 6}) {
     expect(f, findsWidgets);
     return tester.getRect(f.first).inflate(pad);
+  }
+
+  /// The part of [f] its scrolling parent shows: an inset never paints over a dialog's buttons.
+  Rect _visible(Finder f) {
+    final r = rect(f, pad: 0);
+    final scroll = find.ancestor(of: f, matching: find.byType(Scrollable));
+    return scroll.evaluate().isEmpty ? r : r.intersect(rect(scroll.first, pad: 0));
   }
 
   Rect union(List<Finder> fs, {double pad = 6}) => fs.map((f) => rect(f, pad: 0)).reduce((a, b) => a.expandToInclude(b)).inflate(pad);
@@ -297,7 +311,7 @@ class Guide<R extends FakeRepository> {
     await settle();
     final boundary = _shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final screen = (await tester.runAsync(() => boundary.toImage(pixelRatio: _ratio)))!;
-    final over = [for (final (f, png) in insets) (rect(f, pad: 0), png)];
+    final over = [for (final (f, png) in insets) (_visible(f), png)];
     if (video) {
       expect(_lessons, isNotEmpty, reason: 'a video shot before any g.lesson(…)');
       final lesson = _lessons.last;
@@ -315,7 +329,7 @@ class Guide<R extends FakeRepository> {
     }
     final steps = _titles.putIfAbsent(_part, () => []);
     steps.add(title);
-    final label = 'PHẦN ${_part + 1}  ·  ${book.parts[_part].$1}';
+    final label = book.separate ? book.parts[_part].$1 : 'PHẦN ${_part + 1}  ·  ${book.parts[_part].$1}';
     final png = (await tester.runAsync(() async {
       final pictures = [for (final (r, bytes) in over) (r, await decodeGuidePng(bytes))];
       return _stepPage(book.heading, label, steps.length, title, text, screen, boxes, pictures);
@@ -375,8 +389,10 @@ class Guide<R extends FakeRepository> {
     return png!;
   }
 
-  /// Writes the cover, one folder per part (its cover and its steps) and the PDF into [out].
+  /// Writes the cover, one folder per part (its cover and its steps) and the PDF into [out]; for a
+  /// [GuideBook.separate] book, one folder and one PDF per part.
   Future<void> save(String out) async {
+    if (book.separate) return _saveParts(out);
     final root = Directory(out)..createSync(recursive: true);
     final all = <Uint8List>[(await tester.runAsync(() => _coverPage(book)))!];
     File('${root.path}/00 - Bia.png').writeAsBytesSync(all.first);
@@ -405,6 +421,33 @@ class Guide<R extends FakeRepository> {
     }
     final bytes = (await tester.runAsync(doc.save))!;
     File('${root.path}/${book.fileName}.pdf').writeAsBytesSync(bytes);
+  }
+
+  /// Each part as its own guide: its first page, its steps, and its PDF.
+  Future<void> _saveParts(String out) async {
+    for (var p = 0; p < book.parts.length; p++) {
+      final steps = [for (final page in _pages) if (page.part == p) page.png];
+      if (steps.isEmpty) continue;
+      final (name, pdfTitle) = book.partFiles![p];
+      final dir = Directory('$out/$name');
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+      dir.createSync(recursive: true);
+      final titles = _titles[p] ?? const <String>[];
+      final intro = (await tester.runAsync(() => _introPage(book.heading, null, null, book.parts[p].$1, book.parts[p].$2, titles)))!;
+      File('${dir.path}/00 - Gioi thieu.png').writeAsBytesSync(intro);
+      for (final (i, png) in steps.indexed) {
+        File('${dir.path}/${(i + 1).toString().padLeft(2, '0')} - ${guideAscii(titles[i])}.png').writeAsBytesSync(png);
+      }
+      final doc = pw.Document(title: pdfTitle);
+      for (final png in [intro, ...steps]) {
+        doc.addPage(pw.Page(
+          pageFormat: pdf.PdfPageFormat.a4.landscape,
+          margin: const pw.EdgeInsets.all(14),
+          build: (_) => pw.Center(child: pw.Image(pw.MemoryImage(png), fit: pw.BoxFit.contain)),
+        ));
+      }
+      File('$out/$name.pdf').writeAsBytesSync((await tester.runAsync(doc.save))!);
+    }
   }
 }
 

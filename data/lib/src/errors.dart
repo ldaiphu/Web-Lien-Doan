@@ -106,14 +106,14 @@ class AppException implements Exception {
         return const AppException('Mã màu chưa đúng: dùng dạng #RRGGBB, ví dụ #1D3A40.');
       }
       if (m.contains('guide_videos_url_valid')) {
-        return const AppException('Đường dẫn video cần bắt đầu bằng http:// hoặc https:// và không có khoảng trắng.');
+        return const AppException('Đường dẫn cần bắt đầu bằng http:// hoặc https:// và không có khoảng trắng.');
       }
       if (m.contains('guide_videos_one_source')) {
-        return const AppException('Mỗi video cần đúng một nguồn: một tệp tải lên hoặc một đường dẫn.');
+        return const AppException('Mỗi tài liệu cần đúng một nguồn: một tệp tải lên hoặc một đường dẫn.');
       }
-      if (m.contains('guide_videos_title_valid')) return const AppException('Tên video cần 1–200 ký tự.');
+      if (m.contains('guide_videos_title_valid')) return const AppException('Tên tài liệu cần 1–200 ký tự.');
       if (m.contains('guide_videos_path_valid')) {
-        return const AppException('Không lưu được video. Hãy tải lại trang rồi chọn tệp lần nữa.');
+        return const AppException('Không lưu được tệp. Hãy tải lại trang rồi chọn tệp lần nữa.');
       }
       if (m.contains('tournaments_logo_path_valid')) {
         return const AppException('Không lưu được logo giải. Hãy tải lại trang rồi chọn ảnh lần nữa.');

@@ -1154,7 +1154,8 @@ class LegalDocument {
       );
 }
 
-/// A guide video ("Video hướng dẫn sử dụng website") on "Tổng quan". Public; only masters keep them.
+/// A guide ("Tài liệu hướng dẫn sử dụng website", until 2026-12-24 "Video hướng dẫn") on "Tổng quan": a PDF
+/// document, a video file or a link. Public; only masters keep them.
 /// Either a file in the public bucket `guide-videos` ([videoPath]) or a link ([videoUrl]), never both.
 class GuideVideo {
   final String? id;
@@ -1188,6 +1189,9 @@ class GuideVideo {
   });
 
   bool get isFile => videoPath != null;
+
+  /// An uploaded PDF document (it opens in a new tab), not a video.
+  bool get isPdf => videoPath?.toLowerCase().endsWith('.pdf') ?? false;
 
   factory GuideVideo.fromJson(Map<String, dynamic> j) => GuideVideo(
         id: j['id'] as String,
@@ -1273,7 +1277,7 @@ class GuideVideo {
 
 /// Where a guide video is listed.
 enum GuideVideoPlacement {
-  /// "Tổng quan" → "Video hướng dẫn sử dụng website".
+  /// "Tổng quan" → "Tài liệu hướng dẫn sử dụng website".
   overview('overview'),
 
   /// "Giải đấu": creating a tournament account for a unit outside the federation.

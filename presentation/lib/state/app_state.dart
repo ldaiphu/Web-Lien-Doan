@@ -73,7 +73,7 @@ class AppState extends ChangeNotifier {
   /// "Hồ sơ pháp lý" on the overview page (public).
   List<LegalDocument> legalDocuments = [];
 
-  /// "Video hướng dẫn sử dụng website" on the overview page (public; masters keep them).
+  /// "Tài liệu hướng dẫn sử dụng website" (PDF documents and videos) on the overview page (public; masters keep them).
   List<GuideVideo> guideVideos = [];
 
   /// Section the page just opened should scroll to (see [openSection]); taken once by that section.

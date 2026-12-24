@@ -2,8 +2,9 @@
 # (the videos carry no numbers; the folders under _frames are numbered only to keep the order):
 #   1 account and profile, 2 HLV and tro giang accounts, 3 members, 4 belt exams
 #       tool/club_head_guide/club_head_guide_test.dart
-#   5 athletes from profiles ("Dang ky theo bang") and officials, 6 results, 7 the account of a unit
-#     outside the federation
+#   5 tournaments for a federation club (entries from profiles, officials, fee QR, the signed list,
+#     cards, results), 6 tournaments for a unit outside the federation (its account, its profiles
+#     first, then the same entries)
 #       tool/tournament_guide/tournament_guide_test.dart
 # The guides render their lessons with --dart-define=GUIDE_VIDEO=<layout>, then build_lesson.ps1
 # speaks and exports each one (the Windows voice "Microsoft An", a man, by default; -Engine piper

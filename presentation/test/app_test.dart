@@ -2662,7 +2662,7 @@ void main() {
       GuideVideo(id: 'v1', title: 'Đăng ký tài khoản CLB', videoUrl: 'https://youtu.be/dQw4w9WgXcQ', createdAt: DateTime(2026, 12, 9)),
     );
     final state = await _pump(tester, repo, size: const Size(1440, 500));
-    final header = find.text('Video hướng dẫn sử dụng website');
+    final header = find.text('Tài liệu hướng dẫn sử dụng website');
     // opened from the sidebar, the page starts at the top and the section is below the screen
     await _openNav(tester, 'Tổng quan');
     expect(tester.getTopLeft(header).dy, greaterThan(500));
@@ -2707,7 +2707,7 @@ void main() {
     await tester.tap(add);
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.descendant(of: find.widgetWithText(AppTextField, 'Tên video *'), matching: find.byType(TextFormField)),
+      find.descendant(of: find.widgetWithText(AppTextField, 'Tên tài liệu *'), matching: find.byType(TextFormField)),
       'Đăng ký thi đấu',
     );
     await tester.tap(find.byKey(const ValueKey('guide-video-source:link')));
@@ -2733,6 +2733,23 @@ void main() {
     expect(repo.removedGuideVideoFiles, isEmpty);
     await state.saveGuideVideo(withFile, link: 'https://youtu.be/dQw4w9WgXcQ');
     expect(repo.removedGuideVideoFiles, [withFile.videoPath]);
+
+    // a PDF document: listed with its own icon, and opened in a new tab rather than in a dialog
+    await state.saveGuideVideo(
+      const GuideVideo(title: 'Hướng dẫn thi thăng đai', sortOrder: 9),
+      file: PickedFile(Uint8List(4), 'Huong dan thi thang dai.pdf', 'application/pdf'),
+    );
+    await tester.pumpAndSettle();
+    final pdf = repo.guideVideoList.last;
+    expect(pdf.isPdf, isTrue);
+    expect(pdf.videoPath, endsWith('.pdf'));
+    final pdfRow = find.byKey(ValueKey('guide-video:${pdf.id}'));
+    await tester.ensureVisible(pdfRow);
+    expect(find.descendant(of: pdfRow, matching: find.byIcon(Icons.picture_as_pdf_outlined)), findsOneWidget);
+    expect(find.descendant(of: pdfRow, matching: find.text('Huong dan thi thang dai.pdf · 09/12/2026')), findsOneWidget);
+    await tester.tap(pdfRow);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDialog), findsNothing);
     await state.deleteGuideVideo(repo.guideVideoList.first);
     await tester.pumpAndSettle();
     expect(find.text('Đăng ký tài khoản CLB'), findsNothing);
@@ -2754,9 +2771,9 @@ void main() {
     expect(find.text('Đang cập nhật'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('guest-video-add')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('nút "Video hướng dẫn tạo tài khoản cho đơn vị ngoài"'), findsOneWidget);
+    expect(find.textContaining('nút "Tài liệu hướng dẫn cho đơn vị ngoài liên đoàn"'), findsOneWidget);
     await tester.enterText(
-      find.descendant(of: find.widgetWithText(AppTextField, 'Tên video *'), matching: find.byType(TextFormField)),
+      find.descendant(of: find.widgetWithText(AppTextField, 'Tên tài liệu *'), matching: find.byType(TextFormField)),
       'Tạo tài khoản đơn vị ngoài',
     );
     await tester.tap(find.byKey(const ValueKey('guide-video-source:link')));

@@ -1108,7 +1108,14 @@ void main() {
           PostgrestException(message: 'new row for relation "guide_videos" violates check constraint "$name"', code: '23514'));
       expect(check('guide_videos_url_valid').message, contains('https://'));
       expect(check('guide_videos_one_source').message, contains('đúng một nguồn'));
-      expect(check('guide_videos_title_valid').message, 'Tên video cần 1–200 ký tự.');
+      expect(check('guide_videos_title_valid').message, 'Tên tài liệu cần 1–200 ký tự.');
+    });
+
+    test('an uploaded PDF is a guide document, not a video', () {
+      expect(const GuideVideo(title: 'a', videoPath: 'abc.pdf').isPdf, isTrue);
+      expect(const GuideVideo(title: 'a', videoPath: 'abc.PDF').isPdf, isTrue);
+      expect(const GuideVideo(title: 'a', videoPath: 'abc.mp4').isPdf, isFalse);
+      expect(const GuideVideo(title: 'a', videoUrl: 'https://example.com/x.pdf').isPdf, isFalse);
     });
   });
 
