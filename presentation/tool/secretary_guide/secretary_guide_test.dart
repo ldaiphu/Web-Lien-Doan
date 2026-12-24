@@ -501,19 +501,50 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (3, cam.rect(_key('tournament-weigh-in'), pad: 3)),
     (4, cam.rect(_key('tournament-thin'), pad: 3)),
   ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.right});
-  await cam.resize(const Size(1200, 900));
+  await cam.resize(const Size(1200, 1300));
   await cam.tap(_key('tournament-weigh-in'));
-  Finder weigh(String id, String r) => _key('weigh:$id:$r');
-  await cam.tap(weigh('r20', 'ok'));
-  await cam.tap(weigh('r4', 'over'));
+  Future<void> kg(String id, String text) async {
+    await cam.type(_key('weigh-kg:$id'), text);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await cam.settle();
+  }
+  await kg('r20', '39,6');
+  await kg('r4', '41,2');
+  final weighed = state.registrations.firstWhere((r) => r.id == 'r4');
   final move = _key('weigh-move:r4');
   await cam.reveal(move);
   shots['weigh'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.union([weigh('r20', 'ok'), weigh('r20', 'under')], pad: 4)),
-    (2, cam.rect(move, pad: 3)),
-    (3, cam.rect(_key('weigh-cancel:r4'), pad: 3)),
-  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.down, 3: AxisDirection.down});
+    (1, cam.rect(_key('weigh-tolerance'), pad: 4)),
+    (2, cam.rect(_key('weigh-kg:r4'), pad: 3)),
+    (3, cam.union([_key('weigh:r4:ok'), _key('weigh:r4:under')], pad: 4)),
+    (4, cam.rect(move, pad: 3)),
+    (5, cam.rect(_key('weigh-cancel:r4'), pad: 3)),
+    (6, cam.rect(_key('weigh-confirm:${weighed.clubId}'), pad: 3)),
+  ], badgeAt: const {
+    1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.right,
+    4: AxisDirection.down, 5: AxisDirection.down, 6: AxisDirection.right,
+  });
+
+  // the unit's trưởng đoàn signs on the screen
+  await cam.tap(_key('weigh-confirm:${weighed.clubId}'));
+  await cam.type(_key('weigh-signer'), 'Phan Văn Mẫu');
+  final pad = _key('weigh-signature');
+  await cam.reveal(pad);
+  final from = tester.getRect(pad);
+  final pen = await tester.startGesture(Offset(from.left + from.width * 0.3, from.center.dy));
+  for (var i = 0; i < 40; i++) {
+    await pen.moveBy(Offset(from.width * 0.01, (i ~/ 4).isEven ? -7 : 7));
+  }
+  await pen.up();
+  shots['weigh-confirm'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('weigh-signer'), pad: 4)),
+    (2, cam.rect(pad, pad: 3)),
+    (3, cam.rect(_key('weigh-signature-full'), pad: 3)),
+    (4, cam.rect(_key('weigh-confirm-save'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.up});
+  await cam.closeTop();
   await cam.closeDialogs();
+  await cam.resize(const Size(1200, 900));
   await cam.tap(_key('tournament-thin'));
   Finder starts(String k) => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith(k));
   shots['thin'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
@@ -536,19 +567,16 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   // ---- the exports
   await cam.reveal(_key('tournament-exports:t1'));
   await cam.tap(_key('tournament-exports:t1'));
-  shots['exports'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.rect(_inDialog(_key('tournament-export:athletes')), pad: -3)),
-    (2, cam.rect(_inDialog(_key('tournament-export:units')), pad: -3)),
-    (3, cam.rect(_inDialog(_key('tournament-export:results')), pad: -3)),
-    (4, cam.rect(_inDialog(_key('tournament-export:officials')), pad: -3)),
-    (6, cam.rect(_inDialog(_key('tournament-export:fees')), pad: -3)),
-    (5, cam.rect(_inDialog(_key('tournament-export:weigh-in')), pad: -3)),
-    (7, cam.rect(_inDialog(_key('tournament-export:set')), pad: -3)),
-  ], badgeAt: const {
-    7: AxisDirection.left,
-    1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left,
-    4: AxisDirection.left, 5: AxisDirection.left, 6: AxisDirection.left,
-  });
+  const exportRows = ['athletes', 'units', 'athletes-units', 'results', 'officials', 'weigh-in-units', 'fees', 'report', 'set'];
+  Rect exportRow(String k) {
+    final r = cam.rect(_inDialog(_key('tournament-export:$k')), pad: 0);
+    return Rect.fromLTRB(r.left - 8, r.top + 5, r.right, r.bottom + 3);
+  }
+  shots['exports'] = await cam.shot(
+    crop: cam.rect(_dialog(), pad: 16),
+    marks: [for (final (i, k) in exportRows.indexed) (i + 1, exportRow(k))],
+    badgeAt: {for (var i = 1; i <= exportRows.length; i++) i: AxisDirection.left},
+  );
   await cam.closeDialogs();
 
   // ---- A6 cards
@@ -886,7 +914,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           'Cuối tab "Giải đấu" là **"Danh sách tổng đăng ký"**.',
           'Chọn **giải** và **câu lạc bộ** (hoặc "Tất cả câu lạc bộ").',
-          '**Tổng quan giải**: số đơn vị, VĐV (nam / nữ), lượt thi đấu và số đội, cán bộ đơn vị, đăng ký muộn, danh sách có chữ ký đã gửi, lệ phí đã xác nhận. Dòng đỏ: đơn vị chưa đăng ký cán bộ.',
+          '**Tổng quan giải**: số đơn vị, VĐV (nam / nữ), tổng nội dung thi đấu và số đội, cán bộ đơn vị, đăng ký muộn, danh sách có chữ ký đã gửi, lệ phí đã xác nhận. Dòng đỏ: đơn vị chưa đăng ký cán bộ.',
         ],
         note: 'Kéo xuống dưới: **kiểm tra trước khi chốt**, cân ký, số lượt từng nội dung, xuất danh sách, tài khoản và đăng ký của các đơn vị.',
       ),
@@ -982,11 +1010,28 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.monitor_weight_outlined,
         shot: s['weigh'],
         steps: const [
-          'In **"Danh sách cân ký"** (trong "Xuất danh sách"), cân và cho đơn vị ký. Sau đó đánh dấu từng VĐV: **Đạt, Vượt cân** hoặc **Thiếu cân**.',
-          'Sai cân: bấm nút **"Nâng sang…"** hoặc **"Hạ sang…"** để chuyển sang hạng đúng.',
+          'Chọn **dung sai** cho phép vượt, theo điều lệ giải.',
+          'Mỗi đơn vị một nhóm. Gõ **số ký thực tế** (ví dụ 41,2) rồi Enter.',
+          'Web tự chọn **Đạt, Vượt cân** hoặc **Thiếu cân**; bấm nút khác để đổi tay.',
+          'Sai cân: bấm **"Nâng sang…"** hoặc **"Hạ sang…"** để chuyển sang hạng đúng.',
           'Điều lệ không cho đổi hạng: bấm **"Hủy nội dung"**.',
+          'Cân xong một đơn vị: bấm **"Đơn vị xác nhận"** (trang sau).',
         ],
-        note: 'Bấm nhầm: bấm lại vào kết quả đang chọn để bỏ.',
+        note: 'Cân trên giấy: in **"Danh sách cân ký – mỗi đơn vị 1 bản"** trong "Xuất danh sách", đơn vị ký tay rồi nhập lại vào đây.',
+      ),
+      _Spec(
+        file: 'xac-nhan-can-ky',
+        kicker: _partC,
+        title: 'Đơn vị xác nhận kết quả cân',
+        icon: Icons.draw_rounded,
+        shot: s['weigh-confirm'],
+        steps: const [
+          '**Họ tên trưởng đoàn**: có sẵn nếu đơn vị đã đăng ký trưởng đoàn.',
+          'Trưởng đoàn xem lại kết quả rồi **ký vào ô** bằng ngón tay, bút cảm ứng hoặc chuột.',
+          'Trên điện thoại: bấm **"Ký toàn màn hình"** cho dễ ký.',
+          'Bấm nút **xác nhận** để lưu. Chữ ký được in lên danh sách cân ký của đơn vị.',
+        ],
+        note: 'Xác nhận xong, kết quả của đơn vị bị khóa. Cần sửa: bấm **"Bỏ xác nhận để sửa"**, sửa xong thì trưởng đoàn ký lại.',
       ),
       _Spec(
         file: 'gop-huy-noi-dung',
@@ -1011,10 +1056,12 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           '**Vận động viên**, theo đơn vị: Kata cá nhân, Kata đồng đội, Kumite cá nhân, Kumite đồng đội; mỗi đội in liền nhau.',
           '**Tên các đơn vị** tham gia.',
+          '**Nội dung thi đấu, mỗi đơn vị 1 bản**: in ra cho từng đơn vị ký xác nhận.',
           '**Kết quả thi đấu**: Vàng, Bạc, Đồng, Đồng của từng nội dung, theo thứ tự đã nhập kết quả.',
           '**Cán bộ đơn vị**: trưởng đoàn, huấn luyện viên, săn sóc viên.',
-          '**Danh sách cân ký**: VĐV theo hạng cân, có cột ghi cân nặng và chữ ký.',
+          '**Danh sách cân ký**, mỗi đơn vị 1 bản: hạng cân, số ký, kết quả và chữ ký.',
           '**Lệ phí**: bảng tổng hợp của các đơn vị.',
+          '**Báo cáo tổng kết giải**: đơn vị, VĐV, nội dung, lệ phí, huy chương; lập sau giải.',
           '**File CSV cho phần mềm SET**: nhập vào SET **một lần** sau khi đã chốt, trước khi bốc thăm, theo thứ tự: nội dung, VĐV, cán bộ. Lứa tuổi nhỏ đứng trước.',
         ],
         note: 'Bấm **"Xuất danh sách"** trên khung giải để mở cửa sổ này.',
