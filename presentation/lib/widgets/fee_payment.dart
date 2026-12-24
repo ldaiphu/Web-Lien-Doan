@@ -65,7 +65,7 @@ class FeePaymentView extends StatelessWidget {
       return AppNotice(
         payment.kind == FeeKind.exam
             ? 'Chưa có mã QR: Văn phòng Liên đoàn chưa cập nhật số tài khoản nhận lệ phí.'
-            : 'Chưa có mã QR: thư ký giải chưa cập nhật số tài khoản nhận lệ phí của giải.',
+            : 'Chưa có mã QR: Liên đoàn chưa cập nhật số tài khoản nhận lệ phí của giải.',
       );
     }
     return TransferQrView(account: a, amount: payment.amount, content: payment.content, fileName: 'qr le phi ${payment.clubName}');

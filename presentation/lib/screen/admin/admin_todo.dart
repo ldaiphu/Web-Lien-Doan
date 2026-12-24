@@ -86,7 +86,7 @@ List<AdminTodo> adminTodos(AppState state, {DateTime? now}) {
     add('exam-fees', Icons.payments_outlined, clubs, 'CLB chưa được xác nhận lệ phí thi thăng đai', kAdminTabExams, names: exams);
   }
 
-  // tournament fees: masters and each tournament's thư ký giải, until a week after it ends
+  // tournament fees: masters, the office and each tournament's thư ký giải, until a week after it ends
   for (final t in state.tournaments) {
     if (!state.canConfirmFeesOf(t.id) || t.endDate.isBefore(today.subtract(const Duration(days: 7)))) continue;
     final unpaid = {for (final r in state.registrations) if (r.tournamentId == t.id) r.clubId}

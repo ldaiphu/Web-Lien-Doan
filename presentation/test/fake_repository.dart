@@ -669,7 +669,7 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<List<Registration>> registrations({String? clubId}) async =>
-      registrationList.where((r) => (_staff && _viewsTournament(r.tournamentId)) || r.clubId == _club).toList();
+      registrationList.where((r) => (_staff && (_viewsTournament(r.tournamentId) || _office)) || r.clubId == _club).toList();
 
   @override
   Future<void> saveRegistration(Registration r) async {
@@ -1287,13 +1287,13 @@ class FakeRepository implements LienDoanRepository {
   bool _readsFee(FeeKind kind, String? eventId) =>
       _staff &&
       (kind == FeeKind.tournament
-          ? _ownsTournament(eventId)
+          ? _ownsTournament(eventId) || _office
           : const {StaffRole.master, StaffRole.accountant, StaffRole.generalSecretary, StaffRole.president}.contains(session.staffRole));
 
   @override
   Future<void> confirmFee(FeeConfirmation c) async {
     final role = session.staffRole;
-    final allowed = c.kind == FeeKind.tournament ? _ownsTournament(c.eventId) : (role == StaffRole.master || role == StaffRole.accountant);
+    final allowed = c.kind == FeeKind.tournament ? _ownsTournament(c.eventId) || _office : (role == StaffRole.master || role == StaffRole.accountant);
     if (!allowed) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     feeList
       ..removeWhere((f) => f.kind == c.kind && f.eventId == c.eventId && f.clubId == c.clubId)
@@ -1319,7 +1319,7 @@ class FakeRepository implements LienDoanRepository {
   Future<List<PaymentAccount>> paymentAccounts() async => [...accountList];
   @override
   Future<void> savePaymentAccount(PaymentAccount a) async {
-    if (!(a.tournamentId == null ? _office : _ownsTournament(a.tournamentId))) throw _denied;
+    if (!(a.tournamentId == null ? _office : _ownsTournament(a.tournamentId) || _office)) throw _denied;
     accountList
       ..removeWhere((x) => x.tournamentId == a.tournamentId)
       ..add(a);

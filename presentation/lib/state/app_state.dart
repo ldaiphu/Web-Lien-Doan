@@ -245,7 +245,11 @@ class AppState extends ChangeNotifier {
 
   /// Tournament fees (the fee settings, each club's fees and their confirmation, which makes the
   /// card QR codes valid): masters and the tournament's thư ký giải only.
-  bool canConfirmFeesOf(String? tournamentId) => ownsTournament(tournamentId);
+  /// The federation's office controls them too (SQL office_controls_fees), without setting the amounts.
+  bool canConfirmFeesOf(String? tournamentId) => ownsTournament(tournamentId) || canConfirmExamFees;
+
+  /// Sees the "Giải đấu" admin tab for the fees alone: no entries, cards or results.
+  bool onlyFeesOf(String? tournamentId) => canConfirmFeesOf(tournamentId) && !canViewTournament(tournamentId);
 
   /// Fees on the "Giải đấu" page: a club sees its own, staff only as [canConfirmFeesOf].
   bool canSeeTournamentFees(String? tournamentId) => isClub || canConfirmFeesOf(tournamentId);

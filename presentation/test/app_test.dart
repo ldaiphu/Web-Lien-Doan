@@ -3132,11 +3132,17 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Without a grant the accountant has no tournament rights any more.
+    // Without a grant the accountant controls the fees, and nothing else of the tournament.
     await state.signIn('ketoan', FakeRepository.password);
     expect(state.hasTournamentAccess, isFalse);
     expect(state.canViewTournament('t1'), isFalse);
-    expect(state.registrations, isEmpty);
+    expect(state.onlyFeesOf('t1'), isTrue);
+    await openTournamentsTab();
+    expect(find.descendant(of: rows().first, matching: find.text('Lệ phí')), findsOneWidget);
+    for (final hidden in ['Quyền truy cập', 'Xuất danh sách', 'Xuất thẻ', 'Kết quả & trao huy chương', 'Chỉnh sửa', 'Xóa']) {
+      expect(find.descendant(of: rows(), matching: find.text(hidden)), findsNothing);
+    }
+    expect(find.textContaining('Danh sách tổng đăng ký'), findsNothing);
     await state.signOut();
 
     // An unbound thư ký giải owns every tournament: fees and grants included.
@@ -3161,22 +3167,20 @@ void main() {
     await tester.pumpAndSettle();
     await state.signOut();
 
-    // View: the granted tournament's entries and cards, no fees, no changes.
+    // View: the granted tournament's entries and cards, no changes; the fees stay.
     await state.signIn('ketoan', FakeRepository.password);
     expect(state.canViewTournament('t1'), isTrue);
     expect(state.canViewTournament('t0'), isFalse);
     expect(state.canManageTournament('t1'), isFalse);
-    expect(state.canConfirmFeesOf('t1'), isFalse);
+    expect(state.canConfirmFeesOf('t1'), isTrue);
+    expect(state.ownsTournament('t1'), isFalse);
     expect(state.registrations, hasLength(1));
-    expect(tournamentExport(state, state.tournamentById('t1')!).totalRow, isNull);
     await openTournamentsTab();
-    expect(rows(), findsOneWidget);
     expect(find.descendant(of: rows(), matching: find.text('Quyền của bạn: Chỉ xem')), findsOneWidget);
-    for (final hidden in ['Lệ phí', 'Quyền truy cập', 'Chỉnh sửa', 'Xóa']) {
+    for (final hidden in ['Quyền truy cập', 'Chỉnh sửa', 'Xóa']) {
       expect(find.descendant(of: rows(), matching: find.text(hidden)), findsNothing);
     }
     expect(find.descendant(of: rows(), matching: find.text('Xuất thẻ')), findsOneWidget);
-    expect(find.textContaining('Lệ phí:'), findsNothing);
     await state.signOut();
 
     // Edit: the tournament's settings without the fee fields; the fees are kept.

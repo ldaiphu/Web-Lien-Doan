@@ -1,5 +1,5 @@
-// Renders the picture guide "Hướng dẫn công việc của Văn phòng Liên đoàn": the kế toán's work on belt exams and,
-// once a master or the thư ký giải grants it a tournament, on that tournament. The screens are taken
+// Renders the picture guide "Hướng dẫn công việc của Văn phòng Liên đoàn": the kế toán's work on belt exams and
+// on the fees of the tournaments the federation runs, with the income and expense book. The screens are taken
 // from the real app, driven step by step on made-up demo data (no real club, person or account), then
 // laid out one step per page with numbered marks. One 1920 × 1080 PNG per page and a PDF of all pages
 // (A4 landscape).
@@ -26,8 +26,6 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
-import 'package:presentation/screen/tournaments/results_widgets.dart';
-import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -81,7 +79,6 @@ FakeRepository _demo() {
   repo.users
     ..remove(FakeRepository.viewerEmail)
     ..[loginToEmail(_accountant)] = (StaffRole.accountant, null, null);
-  repo.tournamentGrants[loginToEmail(_accountant)] = {'t1': TournamentAccessLevel.edit};
 
   // made-up names for every unit, in the clubs, the directory and the results
   repo.clubList
@@ -225,7 +222,46 @@ FakeRepository _demo() {
       createdAt: DateTime(2026, 12, 18, 8, i),
     ));
   }
-  repo.feeList.add(FeeConfirmation(kind: FeeKind.exam, eventId: _examDone, clubId: 'c1', confirmedAt: DateTime(2026, 12, 20, 11)));
+  repo.feeList.add(FeeConfirmation(kind: FeeKind.exam, eventId: _examDone, clubId: 'c1', amount: 250000, confirmedAt: DateTime(2026, 12, 20, 11)));
+
+  // the receiving accounts (no such account) and the tournament's late fee
+  repo.accountList.addAll(const [
+    PaymentAccount(bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU'),
+    PaymentAccount(tournamentId: 't1', bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU'),
+  ]);
+  final t = repo.tournamentList.single;
+  repo.tournamentList[0] = Tournament.fromJson({...t.toJson(), 'id': t.id, 'fee_late': 50000});
+  // two athletes of the second unit entered after it had paid: it owes the rest
+  final before = TournamentFees.compute(repo.tournamentList.single, repo.registrationList).byClub['c2']!.total;
+  for (final (i, name) in ['Đinh Văn Mẫu', 'Bùi Văn Mẫu'].indexed) {
+    repo.registrationList.add(Registration(
+      id: 'late$i',
+      tournamentId: 't1',
+      clubId: 'c2',
+      fullName: name,
+      birthYear: 2013,
+      gender: 'Nam',
+      category: repo.tournamentList.single.categories.first,
+      isLate: true,
+      createdAt: DateTime(2027, 3, 12, 9, i),
+    ));
+  }
+  repo.feeList
+    ..add(FeeConfirmation(kind: FeeKind.tournament, eventId: 't1', clubId: 'c2', amount: before, confirmedAt: DateTime(2027, 3, 8, 15)))
+    ..add(FeeConfirmation(
+        kind: FeeKind.tournament,
+        eventId: 't1',
+        clubId: 'c3',
+        amount: TournamentFees.compute(repo.tournamentList.single, repo.registrationList).byClub['c3']!.total,
+        confirmedAt: DateTime(2027, 3, 9, 10)));
+  FinanceEntry e(String id, FinanceKind kind, DateTime d, String category, String what, String who, int amount) =>
+      FinanceEntry(id: id, kind: kind, date: d, category: category, description: what, party: who, amount: amount);
+  repo.financeList.addAll([
+    e('s1', FinanceKind.income, DateTime(2026, 10, 1), kOpeningCategory, 'Quỹ có sẵn (mẫu)', '', 12000000),
+    e('s2', FinanceKind.income, DateTime(2026, 11, 5), 'Tài trợ', 'Tài trợ võ phục (mẫu)', 'Cửa hàng Mẫu', 5500000),
+    e('s3', FinanceKind.expense, DateTime(2026, 12, 10), 'Văn phòng phẩm, in ấn', 'In giấy chứng nhận (mẫu)', 'Nhà in Mẫu', 1850000),
+    e('s4', FinanceKind.expense, DateTime(2026, 12, 20), 'Tổ chức thi thăng đai', 'Bồi dưỡng Ban giám khảo (mẫu)', 'Ban giám khảo', 3000000),
+  ]);
   return repo;
 }
 
@@ -371,6 +407,11 @@ class _Cam {
     File('${dir.path}/${(++_dumped).toString().padLeft(2, '0')}.png').writeAsBytesSync(data.buffer.asUint8List());
   }
 
+  Future<void> closeTop() async {
+    Navigator.of(tester.element(find.byType(Dialog).last)).pop();
+    await settle();
+  }
+
   Future<void> closeDialogs() async {
     for (var i = 0; i < 4 && find.byType(Dialog).evaluate().isNotEmpty; i++) {
       Navigator.of(tester.element(find.byType(Dialog).last)).pop();
@@ -458,10 +499,12 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   final doneRow = _rowOf(_examDoneName, 'Lệ phí thăng đai');
   await cam.tap(_btnIn(doneRow, 'Lệ phí thăng đai'));
   shots['fees'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.rect(find.descendant(of: _dialog(), matching: find.byType(AppTable)))),
-    (2, cam.rect(_btn('Xác nhận đã nộp đủ'))),
-    (3, cam.rect(_btn('Đã nộp · Hủy'))),
-  ]);
+    (1, cam.rect(_key('payment-account-edit'), pad: 4)),
+    (2, cam.rect(_key('exam-fee-edit'), pad: 4)),
+    (3, cam.rect(_inDialog(_btn('Mã QR')), pad: 4)),
+    (4, cam.rect(_btn('Xác nhận đã nộp đủ'), pad: 4)),
+    (5, cam.rect(_btn('Đã nộp · Hủy'), pad: 4)),
+  ], badgeAt: const {3: AxisDirection.down});
   await cam.closeDialogs();
 
   // ---- the exam page: the four papers
@@ -492,7 +535,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   await cam.tap(_key('grade:x2:failed'));
   await cam.reveal(find.text('File kết quả câu lạc bộ gửi (1)'), alignment: 0);
   shots['grade'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.rect(find.descendant(of: _dialog(), matching: find.text('File kết quả câu lạc bộ gửi (1)')), pad: 10)),
+    (1, cam.rect(_key('grade-read:d3'), pad: 4)),
     (2, cam.rect(_key('grade-club'))),
     (3, cam.rect(_key('grade-row:x5'), pad: 3)),
     (4, cam.rect(_key('grade-all-passed'))),
@@ -582,110 +625,74 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   await cam.closeDialogs();
   await cam.closeDialogs();
 
-  // ---- tournaments: the access a master gives
-  await state.signOut();
-  await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+  // ---- tournament fees: the tab, the row
   state.go(AppPage.admin);
   await cam.settle();
   await cam.tap(_key('admin-tab:$_kTabTournaments'));
-  final masterRow = _rowOf(_tournamentName, 'Quyền truy cập');
-  await cam.tap(_btnIn(masterRow, 'Quyền truy cập'));
-  final grantText = find.descendant(of: _dialog(), matching: find.textContaining(_accountant)).first;
-  final dialogRect = cam.rect(_dialog(), pad: 0);
-  final textRect = cam.rect(grantText, pad: 0);
-  shots['access'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, Rect.fromLTRB(dialogRect.left + 14, textRect.top - 14, dialogRect.right - 14, textRect.bottom + 30)),
+  final row = _rowOf(_tournamentName, 'Lệ phí');
+  shots['feeTab'] = await cam.shot(
+    crop: Rect.fromLTRB(cam.rect(_key('admin-todo'), pad: 14).left, cam.rect(_key('admin-todo'), pad: 14).top,
+        cam.rect(_key('admin-todo'), pad: 14).right, cam.rect(row).bottom + 30),
+    marks: [
+      (1, cam.rect(_key('admin-tab:$_kTabTournaments'))),
+      (2, cam.rect(find.descendant(of: row, matching: find.textContaining('đơn vị đã xác nhận')), pad: 8)),
+      (3, cam.rect(_key('tournament-fees:t1'))),
+    ],
+    badgeAt: const {2: AxisDirection.down, 3: AxisDirection.left},
+  );
+
+  // ---- the receiving account
+  await cam.resize(const Size(1440, 900));
+  await cam.tap(_key('tournament-fees:t1'));
+  await cam.tap(_key('payment-account-edit'));
+  shots['account'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('payment-bank'))),
+    (2, cam.rect(_key('payment-no'))),
+    (3, cam.rect(_key('payment-name'))),
+    (4, cam.rect(_key('payment-save'))),
   ]);
-  await cam.closeDialogs();
+  await cam.closeTop();
 
-  // ---- tournaments as the kế toán with "Xem và sửa"
-  await state.signOut();
-  await state.signIn(_accountant, FakeRepository.password);
-  state.go(AppPage.admin);
-  await cam.settle();
-  await cam.tap(_key('admin-tab:$_kTabTournaments'));
-  final row = _rowOf(_tournamentName, 'Xuất thẻ');
-  shots['tournaments'] = await cam.shot(crop: cam.rect(_panelOf(row).first, pad: 12), marks: [
-    (1, cam.rect(find.descendant(of: row, matching: find.textContaining('Quyền của bạn')), pad: 6)),
-    (2, cam.rect(_key('tournament-exports:t1'))),
-    (3, cam.rect(_btnIn(row, 'Xuất thẻ'))),
-    (4, cam.rect(_btnIn(row, 'Kết quả & trao huy chương'))),
-    (5, cam.rect(_btnIn(row, 'Chỉnh sửa'))),
-  ], badgeAt: const {1: AxisDirection.right, 2: AxisDirection.down, 3: AxisDirection.down, 4: AxisDirection.down, 5: AxisDirection.down});
-
-  // ---- "Danh sách tổng đăng ký"
-  await cam.resize(const Size(1500, 1500));
-  final overview = _key('tournament-overview');
-  final regTitle = find.textContaining('Danh sách tổng đăng ký');
-  await cam.reveal(regTitle, alignment: 0);
-  final regPanel = _panelOf(overview).first;
-  final dropdowns = find.descendant(of: regPanel, matching: find.byType(AppDropdown<String?>));
-  // from the title down to the first export row: page 20 shows the exports whole
-  final firstExport = find.descendant(of: overview, matching: _key('tournament-export:athletes'));
-  final top = cam.union([regTitle, overview], pad: 22);
-  shots['overview'] = await cam.shot(crop: Rect.fromLTRB(top.left, top.top, top.right, cam.rect(firstExport).bottom + 18), marks: [
-    (1, cam.rect(regTitle, pad: 8)),
-    (2, cam.union([dropdowns.at(0), dropdowns.at(1)], pad: 6)),
-    (3, cam.union([find.text('Đơn vị tham gia'), find.text('Danh sách có chữ ký')], pad: 30)),
-    (4, cam.union([find.descendant(of: overview, matching: find.text('Xuất danh sách')), firstExport], pad: 8)),
+  // ---- what each unit owes, confirming
+  shots['tournamentFees'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_inDialog(find.text(_units['c1']!)), pad: 6)),
+    (2, cam.rect(_inDialog(find.textContaining('VĐV · ')).first, pad: 8)),
+    (3, cam.rect(_inDialog(_btn('Xác nhận đã nộp đủ')), pad: 4)),
+    (4, cam.rect(_inDialog(_btn('Đã nộp bù')), pad: 4)),
+    (5, cam.rect(_inDialog(_btn('Đã nộp · Hủy')).last, pad: 4)),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.right, 4: AxisDirection.right, 5: AxisDirection.right});
+  await cam.resize(const Size(1440, 1100));
+  shots['feeSummary'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_inDialog(find.textContaining('Tổng cộng: ')), pad: 8)),
+    (2, cam.rect(_inDialog(_btn('Bảng tổng hợp lệ phí')))),
+    (3, cam.rect(_inDialog(_btn('Danh sách VĐV kèm lệ phí')))),
   ], badgeAt: const {1: AxisDirection.right});
 
-  // ---- the exports
-  await cam.resize(const Size(1200, 900));
-  await cam.reveal(_key('tournament-exports:t1'));
-  await cam.tap(_key('tournament-exports:t1'));
-  shots['exports'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.rect(_inDialog(_key('tournament-export:athletes')), pad: -3)),
-    (2, cam.rect(_inDialog(_key('tournament-export:units')), pad: -3)),
-    (3, cam.rect(_inDialog(_key('tournament-export:results')), pad: -3)),
-    (4, cam.rect(_inDialog(_key('tournament-export:officials')), pad: -3)),
-    (5, cam.rect(_inDialog(_key('tournament-export:set')), pad: -3)),
-  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.left, 5: AxisDirection.left});
+  // ---- the QR code to send a unit
+  await cam.tap(_inDialog(_btn('Mã QR')));
+  shots['qr'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('fee-qr:')).last, pad: 4)),
+    (2, cam.rect(_inDialog(_key('fee-qr-download')), pad: 4)),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left});
   await cam.closeDialogs();
 
-  // ---- results and certificates
-  await cam.resize(const Size(1200, 1060));
-  await cam.tap(_btnIn(_rowOf(_tournamentName, 'Xuất thẻ'), 'Kết quả & trao huy chương'));
-  final category = _field('Nội dung');
-  final podium = _btn('Mở màn hình 2 (bục trao huy chương)');
-  final cr = cam.rect(category, pad: 0);
-  final pr = cam.rect(podium, pad: 0);
-  shots['results'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.rect(category)),
-    (2, Rect.fromLTRB(cr.left - 6, cr.bottom + 8, cr.right + 6, pr.top - 10)),
-    (3, cam.rect(podium)),
-    (4, cam.rect(_key('results-publish'))),
-    (5, cam.rect(_key('results-print-forms'))),
-    (6, cam.rect(_key('results-export'))),
-  ]);
-  await cam.resize(const Size(1200, 860));
-  await cam.tap(_key('results-print-forms'));
-  for (var i = 0; i < 10 && find.byKey(const ValueKey('certificate-print-marks-loading')).evaluate().isNotEmpty; i++) {
-    await cam.settle();
-  }
-  await cam.reveal(find.descendant(of: _dialog(), matching: _field('Nội dung')), alignment: 0);
-  shots['forms'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.rect(find.descendant(of: _dialog(), matching: _field('Nội dung')))),
-    (2, cam.rect(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('certificate-printed:')), pad: 4)),
-    (3, cam.rect(_key('certificate-print-all'), pad: 4)),
-    (4, cam.rect(_key('certificate-layout'))),
-    (5, cam.rect(_key('certificate-test-page'))),
-    (6, cam.rect(_key('certificate-print-go'))),
-  ], badgeAt: const {3: AxisDirection.left});
-  await cam.closeDialogs();
-  await cam.closeDialogs();
-
-  // ---- medal standings on "Giải đấu"
-  state.go(AppPage.tournaments);
-  await cam.resize(const Size(1200, 900));
-  final tally = _key('medal-tally');
-  await cam.reveal(tally, alignment: 0);
-  final tr = cam.rect(tally, pad: 0);
-  shots['tally'] = await cam.shot(crop: Rect.fromLTRB(tr.left - 14, tr.top - 14, tr.right + 14, tr.bottom - 12), marks: [
-    (1, cam.rect(find.byType(MedalTallyTable), pad: 4)),
-    (2, cam.rect(find.byType(ExportButtons))),
-    (3, cam.rect(_key('medal-tally-project'))),
-  ]);
+  // ---- "Thu chi"
+  await cam.resize(const Size(1300, 1250));
+  await cam.tap(_key('admin-tab:Thu chi'));
+  await cam.tap(find.byKey(const ValueKey('finance-year')));
+  await cam.tap(find.text('Năm 2026').last);
+  await cam.tap(_key('finance-quarter:4'));
+  await cam.reveal(_key('finance-year'), alignment: 0.1);
+  final finance = cam.rect(_panelOf(_key('finance-add-income')).first, pad: 12);
+  // down to the exam fee's line: the expenses below look the same
+  final financeEnd = cam.rect(find.text(kExamFeeCategory).first).bottom + 22;
+  shots['finance'] = await cam.shot(crop: Rect.fromLTRB(finance.left, finance.top, finance.right, financeEnd), marks: [
+    (1, cam.union([_key('finance-year'), _key('finance-quarter:4')], pad: 6)),
+    (2, cam.rect(_key('finance-add-income'))),
+    (3, cam.rect(_key('finance-add-expense'))),
+    (4, cam.union([_key('finance-view:detail'), _key('finance-view:summary')], pad: 6)),
+    (5, cam.rect(find.text(kExamFeeCategory).first, pad: 8)),
+  ], badgeAt: const {3: AxisDirection.right, 4: AxisDirection.left, 5: AxisDirection.left});
   return shots;
 }
 
@@ -719,7 +726,8 @@ class _Spec {
 }
 
 const _partA = 'Phần A · Thi thăng đai';
-const _partB = 'Phần B · Giải đấu (khi được cấp quyền)';
+const _partB = 'Phần B · Lệ phí giải đấu của Liên đoàn';
+const _partC = 'Phần C · Thu chi';
 
 List<_Spec> _pages(Map<String, _Shot> s) => [
       _Spec(
@@ -751,9 +759,9 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         shot: s['admin'],
         steps: const [
           'Vào mục **"Quản trị viên"** ở thanh bên trái.',
-          '**"Việc cần xử lý"** liệt kê việc đang chờ Văn phòng Liên đoàn: hồ sơ Trưởng CLB chờ xác thực, kỳ thi chờ xác nhận, kỳ thi có file kết quả cần chấm, CLB chưa xác nhận lệ phí thi.',
+          '**"Việc cần xử lý"** liệt kê việc đang chờ Văn phòng Liên đoàn: hồ sơ Trưởng CLB chờ xác thực, kỳ thi chờ xác nhận, kỳ thi có file kết quả cần chấm, CLB chưa xác nhận lệ phí thi, đơn vị chưa xác nhận lệ phí giải.',
           'Bấm **"Mở"** ở một dòng để chuyển thẳng tới tab cần làm.',
-          'Các tab của Văn phòng Liên đoàn: **"Thi thăng đai"**, "Xác thực Trưởng CLB", "Ban chấp hành"… Tab "Giải đấu" chỉ hiện khi bạn được cấp quyền một giải (Phần B).',
+          'Các tab của Văn phòng Liên đoàn: **"Thi thăng đai"**, "Xác thực Trưởng CLB", **"Giải đấu"** (lệ phí giải, Phần B), **"Thu chi"** (Phần C).',
         ],
         note: 'Hết việc, khung hiện dòng xanh **"Không có việc nào đang chờ"**.',
       ),
@@ -829,8 +837,10 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.payments_outlined,
         shot: s['fees'],
         steps: const [
-          'Bấm **"Lệ phí thăng đai"** trên dòng kỳ thi: bảng liệt kê từng CLB, số thí sinh và số đạt.',
-          'CLB đã nộp đủ: bấm **"Xác nhận đã nộp đủ"** rồi xác nhận lần nữa.',
+          'Bấm **"Lệ phí thăng đai"** trên dòng kỳ thi. **Tài khoản nhận lệ phí**: nhập một lần, dùng cho mọi kỳ thi.',
+          '**Mức lệ phí** mỗi thí sinh: mặc định 50.000 đ, đổi được cho từng kỳ thi.',
+          '**"Mã QR"**: mở mã chuyển khoản đúng số tiền của CLB để gửi cho họ. CLB cũng tự thấy mã này trên trang kỳ thi.',
+          'Tiền đã vào tài khoản: bấm **"Xác nhận đã nộp đủ"** rồi xác nhận lần nữa.',
           'Xác nhận nhầm: bấm **"Đã nộp · Hủy"**.',
         ],
         note: '**Mã QR** trên giấy chứng nhận đai của một CLB **chỉ hợp lệ sau khi Văn phòng Liên đoàn xác nhận lệ phí** của CLB đó.',
@@ -843,13 +853,13 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.fact_check_outlined,
         shot: s['grade'],
         steps: const [
-          'Bấm **"Chấm kết quả"** (dòng kỳ thi đã xác nhận). Mở **file kết quả CLB gửi** để đối chiếu.',
+          'Bấm **"Chấm kết quả"**. CLB gửi file **Excel**: bấm **"Đọc kết quả"** để trang tự điền. CLB đã nhập **bảng chấm trên web**: kết quả điền sẵn. Ảnh chụp thì chấm tay.',
           'Tìm theo tên, lọc theo **câu lạc bộ** hoặc theo kết quả.',
           'Bấm kết quả cho từng thí sinh: **Đạt, Không đạt, Thủ khoa, Á khoa**. Bấm lại lần nữa để trả về "Chờ kết quả". Dòng vàng là chưa lưu.',
           '**"Đánh dấu Đạt"** cho mọi thí sinh còn chờ kết quả.',
           'Bấm **"Lưu n kết quả"**.',
         ],
-        note: 'Cấp **kiểm tra** (Kiểm tra đai đỏ, Kiểm tra đai nâu lần 2) đạt thì ghi "Đạt", **không cấp giấy, không đổi đai**.',
+        note: 'Kết quả điền tự động vẫn phải **đối chiếu bảng giấy có chữ ký giám khảo** rồi mới lưu. Cấp **kiểm tra** (Kiểm tra đai đỏ, Kiểm tra đai nâu lần 2) đạt thì ghi "Đạt", **không cấp giấy, không đổi đai**.',
       ),
       _Spec(
         file: 'quyet-dinh-cong-nhan',
@@ -934,105 +944,96 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         ],
         note: 'Chỉ Văn phòng Liên đoàn, tổng thư ký, chủ tịch và admin Liên đoàn tải được bản điện tử. Giấy bị thu hồi in chữ **"ĐÃ THU HỒI"**; chưa xác nhận lệ phí in **"CHƯA CÓ HIỆU LỰC"**.',
       ),
-      _Spec(
-        file: 'quyen-giai-dau',
+      const _Spec(
+        file: 'quy-trinh-le-phi-giai',
         kicker: _partB,
-        title: 'Xin cấp quyền một giải đấu',
-        icon: Icons.admin_panel_settings_outlined,
-        shot: s['access'],
-        steps: const [
-          'Văn phòng Liên đoàn **không tự có quyền giải đấu**. Nhờ **admin Liên đoàn** hoặc **thư ký giải** của giải đó: tab "Giải đấu", nút **"Quyền truy cập"** trên dòng giải, rồi chọn mức cho tài khoản Văn phòng Liên đoàn.',
-          '**"Chỉ xem"**: xem đăng ký, kết quả, xuất danh sách.',
-          '**"Xem và sửa"**: thêm sửa nội dung đăng ký, nhập kết quả, in giấy chứng nhận, cập nhật vào hồ sơ.',
-        ],
-        note: '**Lệ phí giải đấu** do admin Liên đoàn và thư ký giải xác nhận; Văn phòng Liên đoàn không thấy phần lệ phí của giải.',
-        warning: true,
+        title: 'Kiểm soát lệ phí giải: ai làm việc gì',
+        icon: Icons.account_tree_outlined,
+        body: _Flow.fees(),
       ),
       _Spec(
         file: 'tab-giai-dau',
         kicker: _partB,
-        title: 'Tab "Giải đấu" khi đã được cấp quyền',
+        title: 'Tab "Giải đấu": lệ phí của từng giải',
         icon: Icons.emoji_events_outlined,
-        shot: s['tournaments'],
+        shot: s['feeTab'],
         steps: const [
-          'Dòng giải ghi **"Quyền của bạn"**: Chỉ xem hoặc Xem và sửa.',
-          '**"Xuất danh sách"**: VĐV, đơn vị, cán bộ, kết quả, file cho phần mềm SET.',
-          '**"Xuất thẻ"** VĐV và cán bộ khổ A6.',
-          '**"Kết quả & trao huy chương"** (quyền Xem và sửa).',
-          '**"Chỉnh sửa"** thông tin giải, nội dung thi đấu, ảnh và phôi thẻ (quyền Xem và sửa).',
+          'Mở tab **"Giải đấu"**: các giải do Liên đoàn tổ chức. "Việc cần xử lý" phía trên báo giải nào còn đơn vị chưa được xác nhận lệ phí.',
+          'Mỗi giải ghi **bao nhiêu đơn vị đã xác nhận** trên tổng số đơn vị đăng ký.',
+          'Bấm **"Lệ phí"** để mở bảng lệ phí của giải.',
         ],
+        note: 'Văn phòng Liên đoàn **luôn có quyền lệ phí**, không cần xin. Danh sách đăng ký, thẻ và kết quả của giải là việc của **thư ký giải**; cần xem thì nhờ cấp quyền.',
       ),
       _Spec(
-        file: 'tong-dang-ky',
+        file: 'tai-khoan-nhan-tien',
         kicker: _partB,
-        title: 'Danh sách tổng đăng ký',
-        icon: Icons.groups_outlined,
-        shot: s['overview'],
+        title: 'Nhập tài khoản nhận lệ phí của giải',
+        icon: Icons.account_balance_outlined,
+        shot: s['account'],
         steps: const [
-          'Phần **"Danh sách tổng đăng ký"** nằm dưới danh sách giải.',
-          'Chọn **giải đấu** và **câu lạc bộ** cần xem.',
-          '**Tổng quan giải**: số đơn vị, VĐV nam nữ, lượt thi đấu, cán bộ, đăng ký muộn, danh sách có chữ ký. Bên dưới: đơn vị chưa có cán bộ và số lượt theo từng nội dung.',
-          '**"Xuất danh sách"** ngay trong phần tổng quan.',
+          'Trong bảng lệ phí, bấm **"Nhập số tài khoản"** (hoặc "Đổi tài khoản"). Chọn **ngân hàng**.',
+          'Nhập **số tài khoản**.',
+          'Nhập **tên chủ tài khoản** đúng như ngân hàng ghi.',
+          'Bấm **"Lưu tài khoản"**: các đơn vị thấy ngay mã QR đúng số tiền phải nộp.',
         ],
+        note: 'Mỗi giải có **tài khoản riêng**, thư ký giải cũng sửa được: thống nhất trước ai nhập. Lưu xong **quét thử một mã QR** để chắc chắn đúng tên người nhận.',
+        warning: true,
       ),
       _Spec(
-        file: 'xuat-danh-sach',
+        file: 'bang-le-phi',
         kicker: _partB,
-        title: 'Xuất danh sách của giải',
-        icon: Icons.file_download_outlined,
-        shot: s['exports'],
+        title: 'Đối chiếu và xác nhận từng đơn vị',
+        icon: Icons.price_check_rounded,
+        shot: s['tournamentFees'],
         steps: const [
-          '**Vận động viên**: theo đơn vị, Kata trước Kumite, đồng đội gộp chung.',
-          '**Tên các đơn vị** tham gia giải.',
-          '**Kết quả thi đấu** (Vàng, Bạc, Đồng, Đồng) theo thứ tự đã nhập kết quả.',
-          '**Cán bộ đơn vị**: mỗi cán bộ một dòng, gộp theo đơn vị.',
-          '**File CSV cho phần mềm SET**: nội dung, VĐV, cán bộ (nhập theo đúng thứ tự này).',
+          'Mỗi dòng là một đơn vị: số VĐV, số nội dung, số đội và **tổng lệ phí**, trang tự tính.',
+          '**Muộn**: VĐV đăng ký sau hạn, cộng thêm lệ phí muộn.',
+          'Đối chiếu **sao kê ngân hàng**; tiền đã đủ thì bấm **"Xác nhận đã nộp đủ"**.',
+          'Đơn vị đăng ký thêm sau khi nộp: dòng ghi **"Thiếu …"**. Nhận đủ phần còn thiếu thì bấm **"Đã nộp bù"**.',
+          'Xác nhận nhầm: bấm **"Đã nộp · Hủy"**.',
         ],
-        note: 'Mỗi danh sách xem trước rồi tải **Excel, Word hoặc PDF**.',
+        note: 'Trang **không tự biết tiền đã vào**: luôn xem sao kê trước khi xác nhận. **Mã QR trên thẻ** của đơn vị chỉ hợp lệ sau khi xác nhận.',
+        warning: true,
       ),
       _Spec(
-        file: 'ket-qua-giai',
+        file: 'ma-qr',
         kicker: _partB,
-        title: 'Kết quả & trao huy chương',
-        icon: Icons.military_tech_outlined,
-        shot: s['results'],
+        title: 'Gửi mã QR cho đơn vị chưa nộp',
+        icon: Icons.qr_code_2_rounded,
+        shot: s['qr'],
         steps: const [
-          'Chọn **nội dung** thi đấu (số trong ngoặc: đã nhập bao nhiêu trên 4 hạng).',
-          'Chọn VĐV (hoặc đội) cho **Vàng, Bạc, Đồng, Đồng**.',
-          '**Màn hình 2**: chiếu bục trao huy chương lên máy chiếu (kéo cửa sổ sang màn hình thứ hai, bấm F11).',
-          '**"Cập nhật thành tích vào hồ sơ"**: ghi huy chương vào hồ sơ và cấp giấy chứng nhận có mã QR.',
-          '**"In lên phôi"** (trang sau).',
-          '**"Xuất kết quả"**: bảng kết quả thi đấu.',
+          'Bấm **"Mã QR"** ở dòng của đơn vị. Mã có sẵn **số tiền** và **nội dung chuyển khoản** ghi tên đơn vị.',
+          '**Tải ảnh** rồi gửi qua Zalo cho đơn vị.',
         ],
-        note: 'Cập nhật nhầm: **"Hủy cập nhật vào hồ sơ"** gỡ huy chương khỏi hồ sơ và thu hồi giấy; mã QR đã in vẫn dùng lại khi cập nhật lại.',
+        note: 'Đơn vị cũng tự thấy mã này khi đăng nhập, ở trang **"Giải đấu"**. Nhắc họ **giữ nguyên nội dung chuyển khoản** để dễ đối chiếu sao kê.',
       ),
       _Spec(
-        file: 'in-len-phoi-giai',
+        file: 'tong-hop-le-phi',
         kicker: _partB,
-        title: 'In giấy chứng nhận của giải lên phôi',
-        icon: Icons.local_printshop_outlined,
-        shot: s['forms'],
+        title: 'Kiểm tra tổng và xuất bảng tổng hợp',
+        icon: Icons.summarize_outlined,
+        shot: s['feeSummary'],
         steps: const [
-          'Lọc theo **nội dung** (thứ tự như bảng kết quả).',
-          'Giấy **đã in** không được chọn sẵn và ghi giờ in; "Bỏ đánh dấu đã in" để in lại.',
-          'Chọn những giấy cần in.',
-          '**"Căn chỉnh vị trí in"** theo phôi của giải.',
-          '**"In trang thử"**.',
-          'Bấm **"In n giấy"**: các giấy được đánh dấu đã in trên mọi máy.',
+          'Dòng **"Tổng cộng"**: tổng phải thu và số đơn vị đã xác nhận.',
+          '**"Bảng tổng hợp lệ phí"**: từng đơn vị, số lượng, số tiền, đã nộp hay chưa.',
+          '**"Danh sách VĐV kèm lệ phí"**: từng VĐV và số tiền, dùng khi đơn vị hỏi vì sao ra số đó.',
         ],
-        note: 'Khi in: khổ **A4 ngang**, tỷ lệ **100 %**, lề **"Không"**.',
+        note: 'Cả hai xem trước rồi tải **Excel, Word hoặc PDF**. Xuất sau khi đã khóa đăng ký để số liệu không đổi nữa.',
       ),
       _Spec(
-        file: 'tong-sap-huy-chuong',
-        kicker: _partB,
-        title: 'Tổng sắp huy chương',
-        icon: Icons.leaderboard_outlined,
-        shot: s['tally'],
+        file: 'thu-chi',
+        kicker: _partC,
+        title: 'Sổ thu chi hàng quý',
+        icon: Icons.account_balance_wallet_outlined,
+        shot: s['finance'],
         steps: const [
-          'Trang **"Giải đấu"** có bảng **tổng sắp huy chương** theo đơn vị: xếp theo số Vàng, rồi Bạc, rồi Đồng.',
-          'Tải bảng **Excel, Word hoặc PDF**.',
-          '**"Chiếu lên màn hình 2"** để chiếu bảng tổng sắp (quyền Xem và sửa).',
+          'Tab **"Thu chi"**: chọn **năm** và **quý**.',
+          '**"Thêm khoản thu"**: tài trợ và các khoản thu khác.',
+          '**"Thêm khoản chi"**: tiền chi cho việc gì, cho ai.',
+          'Xem **liệt kê từng khoản** hoặc **tổng hợp** theo loại, rồi tải Excel, Word, PDF.',
+          '**Lệ phí thi thăng đai** tự vào sổ khi bạn xác nhận CLB đã nộp: không nhập lại.',
         ],
+        note: '**Lệ phí giải đấu không tính trong sổ này**: dùng "Bảng tổng hợp lệ phí" của từng giải.',
       ),
       const _Spec(
         file: 'luu-y',
@@ -1332,15 +1333,16 @@ class _Contents extends StatelessWidget {
     'Duyệt kỳ thi CLB đề nghị, xác nhận và hạn gửi kết quả',
     'Quyết định thành lập Ban giám khảo',
     'Bốn bước giấy tờ trên trang kỳ thi',
-    'Xác nhận lệ phí thi thăng đai',
+    'Tài khoản, mã QR và xác nhận lệ phí thi',
     'Chấm kết quả, quyết định công nhận, cập nhật hồ sơ',
     'In giấy chứng nhận, giấy khen thủ khoa, bản điện tử',
   ];
   static const _b = [
-    'Xin cấp quyền "Chỉ xem" hoặc "Xem và sửa"',
-    'Danh sách tổng đăng ký và xuất danh sách',
-    'Nhập kết quả, trao huy chương, cập nhật hồ sơ',
-    'In giấy chứng nhận lên phôi, tổng sắp huy chương',
+    'Ai làm việc gì, từ đặt mức lệ phí đến tổng hợp',
+    'Nhập tài khoản nhận tiền của giải',
+    'Đối chiếu, xác nhận, thu phần còn thiếu',
+    'Gửi mã QR cho đơn vị, xuất bảng tổng hợp',
+    'Phần C: sổ thu chi hàng quý',
   ];
 
   Widget _part(String title, IconData icon, List<String> items) => Expanded(
@@ -1385,19 +1387,43 @@ class _Contents extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _part('Phần A · Thi thăng đai', Icons.workspace_premium_outlined, _a),
             const SizedBox(width: 24),
-            _part('Phần B · Giải đấu', Icons.emoji_events_outlined, _b),
+            _part('Phần B, C · Lệ phí giải, thu chi', Icons.payments_outlined, _b),
           ]),
         ),
         const SizedBox(height: 12),
-        const _Note('Phần giải đấu chỉ dùng được khi **admin Liên đoàn hoặc thư ký giải cấp quyền** giải đó cho tài khoản Văn phòng Liên đoàn.'),
+        const _Note('Các việc khác của giải (đăng ký, thẻ, kết quả, in giấy) nằm trong **Hướng dẫn công việc của Thư ký giải**.'),
       ]);
 }
 
 /// The life of a belt exam, who does each step.
 class _Flow extends StatelessWidget {
-  const _Flow();
+  final List<(String, String, bool)> _steps;
+  final String _intro;
+  final String _note;
 
-  static const _steps = [
+  const _Flow()
+      : _steps = _exam,
+        _intro = 'Ô đỏ là việc của **Văn phòng Liên đoàn**, ô xám là việc của **câu lạc bộ**. Các trang sau đi lần lượt từng bước.',
+        _note = 'Kỳ thi của **liên đoàn** đi cùng các bước, chỉ khác là quyết định gửi cho **mọi câu lạc bộ**.';
+
+  /// The fees of a tournament the federation runs.
+  const _Flow.fees()
+      : _steps = _fees,
+        _intro = 'Ô đỏ là việc của **Văn phòng Liên đoàn**, ô xám là việc của **thư ký giải** và **các đơn vị** tham gia.',
+        _note = 'Thư ký giải và admin Liên đoàn **cũng xác nhận được** lệ phí: thống nhất một người theo dõi sao kê để không xác nhận nhầm.';
+
+  static const _fees = [
+    ('Thư ký giải', 'Đặt mức lệ phí khi tạo giải: cá nhân, đồng đội, đăng ký muộn', false),
+    ('Văn phòng Liên đoàn', 'Nhập tài khoản nhận lệ phí của giải', true),
+    ('Đơn vị', 'Đăng ký VĐV; trang tự tính tiền và hiện mã QR', false),
+    ('Đơn vị', 'Quét mã, chuyển khoản đúng số tiền và nội dung', false),
+    ('Văn phòng Liên đoàn', 'Đối chiếu sao kê, xác nhận đơn vị đã nộp đủ', true),
+    ('Văn phòng Liên đoàn', 'Nhắc đơn vị chưa nộp, thu phần đăng ký thêm', true),
+    ('Thư ký giải', 'In thẻ: mã QR trên thẻ hợp lệ khi đã xác nhận', false),
+    ('Văn phòng Liên đoàn', 'Khóa đăng ký xong: xuất bảng tổng hợp lệ phí', true),
+  ];
+
+  static const _exam = [
     ('CLB', 'Mở kỳ thi, chốt danh sách, rồi gửi Tờ trình và đơn có chữ ký', false),
     ('Văn phòng Liên đoàn', 'Có Tờ trình: xác nhận kỳ thi, chọn hạn gửi file kết quả', true),
     ('Văn phòng Liên đoàn', 'Quyết định Ban giám khảo, gửi quyết định tổ chức', true),
@@ -1410,7 +1436,7 @@ class _Flow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _rich('Ô đỏ là việc của **Văn phòng Liên đoàn**, ô xám là việc của **câu lạc bộ**. Các trang sau đi lần lượt từng bước.', size: 20),
+        _rich(_intro, size: 20),
         const SizedBox(height: 24),
         for (final row in [_steps.sublist(0, 4), _steps.sublist(4)]) ...[
           Row(children: [
@@ -1430,8 +1456,10 @@ class _Flow extends StatelessWidget {
                     Row(children: [
                       _Badge(_steps.indexOf((who, what, ours)) + 1, size: 34),
                       const SizedBox(width: 10),
-                      Text(who.toUpperCase(),
-                          style: _t(16, weight: FontWeight.w800, color: ours ? UIColor.redDark : UIColor.textMuted).copyWith(letterSpacing: 1.2)),
+                      Expanded(
+                        child: Text(who.toUpperCase(),
+                            style: _t(16, weight: FontWeight.w800, color: ours ? UIColor.redDark : UIColor.textMuted).copyWith(letterSpacing: 1.2)),
+                      ),
                     ]),
                     const SizedBox(height: 12),
                     Text(what, style: _t(19, weight: FontWeight.w600)),
@@ -1442,7 +1470,7 @@ class _Flow extends StatelessWidget {
           ]),
           const SizedBox(height: 26),
         ],
-        const _Note('Kỳ thi của **liên đoàn** đi cùng các bước, chỉ khác là quyết định gửi cho **mọi câu lạc bộ**.'),
+        _Note(_note),
       ]);
 }
 
@@ -1453,11 +1481,11 @@ class _Reminders extends StatelessWidget {
     'Sau mỗi lần trang web được cập nhật, nếu thấy giao diện cũ: bấm **Ctrl + Shift + R** để tải lại.',
     'Để yên **30 phút** trang tự đăng xuất; việc đang nhập dở chưa lưu sẽ mất.',
     'Kết quả chấm chỉ được ghi khi bấm **"Lưu kết quả"**; đóng cửa sổ khi còn kết quả chưa lưu, trang sẽ hỏi lại.',
-    '**Mã QR** trên giấy chứng nhận đai chỉ hợp lệ sau khi **xác nhận lệ phí** của CLB.',
+    'Chỉ **xác nhận lệ phí** khi tiền **đã có trong sao kê**: mã QR trên giấy chứng nhận đai và trên thẻ thi đấu hợp lệ từ lúc đó.',
     'Trang web **không in con dấu, chữ ký**: luôn in ra, ký, đóng dấu rồi gửi bản đã ký.',
     'In lên phôi: khổ **A4**, tỷ lệ **100 %**, lề **"Không"**; in trang thử trước khi in hàng loạt.',
-    '**"Hủy cập nhật vào hồ sơ"** chỉ dùng khi cập nhật nhầm: đai và huy chương trở về như trước, giấy bị thu hồi.',
-    'Cần quyền giải đấu, đặt lại mật khẩu hoặc gặp lỗi: liên hệ **admin Liên đoàn**.',
+    '**"Hủy cập nhật vào hồ sơ"** chỉ dùng khi cập nhật nhầm: đai trở về như trước, giấy bị thu hồi.',
+    'Đổi mức lệ phí giải: **thư ký giải hoặc admin**. Đặt lại mật khẩu hoặc gặp lỗi: liên hệ **admin Liên đoàn**.',
   ];
 
   @override

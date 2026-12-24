@@ -217,7 +217,7 @@ class _FinanceAdminState extends State<FinanceAdmin> {
           AppTable(
             minWidth: 820,
             columnWidths: const {
-              0: FlexColumnWidth(2),
+              0: FixedColumnWidth(112),
               1: FlexColumnWidth(6),
               2: FlexColumnWidth(3),
               3: FlexColumnWidth(3),

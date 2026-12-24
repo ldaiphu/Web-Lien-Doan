@@ -99,7 +99,8 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
     final state = AppScope.of(context);
     // followed on every build until the user picks, so data loaded later still counts
     if (!_picked) _tournamentId = currentTournamentId(state);
-    final all = state.registrations;
+    // the office also holds the entries of tournaments it only controls the fees of
+    final all = state.registrations.where((r) => !state.onlyFeesOf(r.tournamentId)).toList();
     final rows = all
         .where((r) => (_tournamentId == null || r.tournamentId == _tournamentId) && (_clubId == null || r.clubId == _clubId))
         .toList();

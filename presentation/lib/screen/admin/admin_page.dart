@@ -74,8 +74,16 @@ class _AdminPageState extends State<AdminPage> {
       if (state.canManageBoard) (Icons.diversity_3_outlined, 'Ban chấp hành', const BoardAdmin()),
       if (state.isMaster) (Icons.palette_outlined, 'Giao diện & Zalo', const AppearanceAdmin()),
       // Masters and the thư ký giải, or staff granted at least one tournament (the president too).
-      if (state.hasTournamentAccess)
-        (Icons.emoji_events_outlined, kAdminTabTournaments, const Column(children: [TournamentsAdmin(), SizedBox(height: 18), RegistrationsAdmin()])),
+      // The office sees every tournament for its fees; the entries only of those it was granted.
+      if (state.hasTournamentAccess || state.canConfirmExamFees)
+        (
+          Icons.emoji_events_outlined,
+          kAdminTabTournaments,
+          Column(children: [
+            const TournamentsAdmin(),
+            if (state.hasTournamentAccess) ...const [SizedBox(height: 18), RegistrationsAdmin()],
+          ]),
+        ),
       if (state.canManageExams || president) (Icons.workspace_premium_outlined, kAdminTabExams, const ExamsAdmin()),
       if (state.canViewFinance) (Icons.account_balance_wallet_outlined, 'Thu chi', const FinanceAdmin()),
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),

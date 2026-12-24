@@ -168,8 +168,8 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     // Masters and an unbound thư ký giải see every tournament; a bound one theirs; other staff
-    // the tournaments they were granted.
-    final all = state.tournaments.where((t) => state.canViewTournament(t.id)).toList();
+    // the tournaments they were granted. The office sees every one, for its fees.
+    final all = state.tournaments.where((t) => state.canViewTournament(t.id) || state.canConfirmFeesOf(t.id)).toList();
     final list = all.where((t) => searchMatches(t.name, _search.text)).toList();
     final create = state.canCreateTournaments;
     return AppPanel(
@@ -182,6 +182,10 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
               : state.canManageTournaments
                   ? 'Tài khoản thư ký giải được giao một giải: toàn quyền với giải này, kể cả lệ phí và cấp quyền cho tài khoản '
                       'khác; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
+                  : state.canConfirmExamFees
+                      ? 'Văn phòng Liên đoàn kiểm soát lệ phí của các giải do Liên đoàn tổ chức: bấm "Lệ phí" để nhập tài khoản nhận '
+                          'tiền, đối chiếu và xác nhận từng đơn vị. Mức lệ phí do admin Liên đoàn và thư ký giải đặt. Việc khác của giải '
+                          '(danh sách, thẻ, kết quả) cần được cấp quyền.'
                   : 'Các giải admin Liên đoàn hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
                       'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do admin Liên đoàn và thư ký giải quản lý.',
         ),
@@ -664,7 +668,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     final state = AppScope.of(context);
     final old = _old;
     // Fee settings: masters and the thư ký giải only; a grantee who edits keeps them unchanged.
-    final feesShown = state.canConfirmFeesOf(old?.id);
+    final feesShown = state.ownsTournament(old?.id);
     final checks = _checks(feesShown);
     final last = _step == _TStep.review;
     String stepLabel(_TStep s) => s == _TStep.fees && !feesShown ? 'Giấy chứng nhận' : s.label;
@@ -1422,6 +1426,7 @@ class _TournamentRow extends StatelessWidget {
     final manage = state.canManageTournament(t.id);
     final seesFees = state.canConfirmFeesOf(t.id);
     final grant = state.tournamentGrants[t.id];
+    final feesOnly = state.onlyFeesOf(t.id);
     return Container(
       margin: const EdgeInsets.only(top: 9),
       padding: const EdgeInsets.all(12),
@@ -1457,6 +1462,7 @@ class _TournamentRow extends StatelessWidget {
           Wrap(spacing: 6, runSpacing: 6, children: [
             if (seesFees)
               AppOutlineButton(
+                key: ValueKey('tournament-fees:${t.id}'),
                 label: 'Lệ phí',
                 icon: Icons.payments_outlined,
                 compact: true,
@@ -1469,14 +1475,14 @@ class _TournamentRow extends StatelessWidget {
                 compact: true,
                 onPressed: () => showDialog(context: context, builder: (_) => TournamentAccessDialog(tournament: t)),
               ),
-            AppOutlineButton(
+            if (!feesOnly) AppOutlineButton(
               key: ValueKey('tournament-exports:${t.id}'),
               label: 'Xuất danh sách',
               icon: Icons.download_rounded,
               compact: true,
               onPressed: () => showTournamentExportsDialog(context, t),
             ),
-            AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
+            if (!feesOnly) AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
             if (manage)
               AppOutlineButton(
                 label: 'Kết quả & trao huy chương',
@@ -1497,7 +1503,7 @@ class _TournamentRow extends StatelessWidget {
   }
 }
 
-/// Fees of every club in a tournament; masters and the thư ký giải confirm full payment
+/// Fees of every club in a tournament; masters, the thư ký giải and the office confirm full payment
 /// (the QR codes on that club's cards become valid). Nobody else opens it.
 class TournamentFeesDialog extends StatelessWidget {
   final String tournamentId;
@@ -1541,7 +1547,7 @@ class TournamentFeesDialog extends StatelessWidget {
         if (!t.hasFees)
           const Padding(
             padding: EdgeInsets.only(bottom: 12),
-            child: AppNotice('Giải chưa đặt mức lệ phí: chỉnh sửa giải để nhập lệ phí từng loại nội dung.', error: true),
+            child: AppNotice('Giải chưa đặt mức lệ phí: admin Liên đoàn hoặc thư ký giải nhập lệ phí từng loại nội dung ở "Chỉnh sửa" giải.', error: true),
           ),
         PaymentAccountBar(tournamentId: t.id),
         const SizedBox(height: 10),
@@ -1563,9 +1569,9 @@ class TournamentFeesDialog extends StatelessWidget {
               1: FlexColumnWidth(3),
               2: FlexColumnWidth(3),
               3: FlexColumnWidth(3),
-              4: FlexColumnWidth(3),
+              4: FlexColumnWidth(4),
               5: FlexColumnWidth(3),
-              6: FlexColumnWidth(4),
+              6: FixedColumnWidth(230),
             },
             rows: [
               for (final c in clubs)
@@ -1728,7 +1734,8 @@ class _TournamentAccessDialogState extends State<TournamentAccessDialog> {
         Text(
           '"Chỉ xem": danh sách đăng ký, thẻ, kết quả và danh sách có chữ ký của giải, tải về Excel / Word / PDF. '
           '"Xem và sửa": thêm chỉnh sửa thông tin giải, đăng ký (kể cả đăng ký muộn) và kết quả. '
-          'Lệ phí, cấp quyền, tạo và xóa giải chỉ admin Liên đoàn và thư ký giải làm được.',
+          'Mức lệ phí, cấp quyền, tạo và xóa giải chỉ admin Liên đoàn và thư ký giải làm được. Văn phòng Liên đoàn luôn xem và '
+          'xác nhận được lệ phí của giải, không cần cấp quyền.',
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 8),

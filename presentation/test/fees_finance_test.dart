@@ -122,6 +122,34 @@ void main() {
     });
   }
 
+  testWidgets('the office controls the fees of a tournament it was granted nothing on', (tester) async {
+    for (final width in const [390.0, 800.0, 1440.0]) {
+      final repo = _repo();
+      repo.tournamentList[0] = repo.tournamentList[0].copyWithFees(150000);
+      final t = repo.tournamentList[0].id!;
+      repo.registrationList.add(Registration(
+          id: 'r1', tournamentId: t, clubId: 'c1', fullName: 'Nguyễn Văn An', birthYear: 2010, gender: 'Nam', category: 'Kata cá nhân nam'));
+      final state = await _pump(tester, repo, Size(width, 3000), loginToEmail('ketoan'));
+      state.go(AppPage.admin);
+      await tester.pumpAndSettle();
+      await tester.tap(_key('admin-tab:Giải đấu'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('tournament-fees:$t'));
+      await tester.pumpAndSettle();
+      expect(_key('payment-account-edit'), findsOneWidget);
+      expect(find.text('Bảng tổng hợp lệ phí'), findsOneWidget);
+      await state.savePaymentAccount(PaymentAccount(tournamentId: t, bankBin: '970418', accountNo: '555666777', accountName: 'LIEN DOAN MAU'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('Xác nhận đã nộp').last);
+      await state.confirmFee(FeeKind.tournament, t, 'c1', amount: 150000);
+      await tester.pumpAndSettle();
+      expect(state.feeConfirmed(FeeKind.tournament, t, 'c1'), isTrue);
+      expect(tournamentFeeSummaryExport(state, state.tournamentById(t)!).rows.single.last, 'Đã nộp đủ');
+      expect(tester.takeException(), isNull, reason: '$width px');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('tournament fees: the QR code uses the account the thư ký giải gave', (tester) async {
     final repo = _repo();
     repo.tournamentList[0] = repo.tournamentList[0].copyWithFees(150000);

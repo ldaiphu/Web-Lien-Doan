@@ -89,7 +89,10 @@ FakeRepository _demo() {
   // made-up names for every unit, in the clubs, the directory and the results
   repo.clubList
     ..clear()
-    ..addAll([for (final MapEntry(:key, :value) in _units.entries) Club(id: key, name: value)]);
+    ..addAll([
+      for (final MapEntry(:key, :value) in _units.entries) Club(id: key, name: value),
+      const Club(id: 'g1', name: 'Võ đường Karate Mẫu Năm', guest: true, guestTournamentId: 't1'),
+    ]);
   repo.contactList
     ..clear()
     ..addAll(const [
@@ -144,9 +147,12 @@ FakeRepository _demo() {
     certificateIssuer: 'Liên đoàn Karate tỉnh Lâm Đồng',
   );
 
-  // the units' tournament accounts: one made with a club's tournament code, one unit outside the federation
+  // where the units pay (no such account)
+  repo.accountList.add(const PaymentAccount(tournamentId: 't1', bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU'));
+
+  // the unit that signed up without being a federation club
   repo.tournamentAccountList.addAll(const [
-    Coach(userId: 'u-ta1', email: 'clb.mau.ba@karatelamdong.test', fullName: 'Hoàng Văn Mẫu', clubId: 'c3', active: true, tournamentId: 't1'),
+    Coach(userId: 'u-ta1', email: 'vo.duong.mau@karatelamdong.test', fullName: 'Hoàng Văn Mẫu', clubId: 'g1', active: true, tournamentId: 't1'),
   ]);
 
   // one unit's fee is in
@@ -394,18 +400,39 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (2, cam.union([_key('new-category-name'), _key('new-category-add')])),
     (3, cam.rect(find.ancestor(of: find.textContaining(RegExp(r'^Cá nhân \(\d+\)$')), matching: find.byType(Scrollbar)).first, pad: 2)),
     (4, cam.rect(find.ancestor(of: _key('allow-age-up'), matching: find.byType(Row)).first)),
-  ]);
+    (5, cam.rect(_key('category-quick-open'), pad: 3)),
+    (6, cam.rect(_key('category-import-open'), pad: 3)),
+  ], badgeAt: const {5: AxisDirection.left, 6: AxisDirection.right});
+  await cam.tap(_key('category-quick-open'));
+  await cam.type(_key('quick-age:0'), 'đến 10');
+  for (final kind in ['kata:single:Nam', 'kata:single:Nữ', 'kumite:single:Nam', 'kumite:single:Nữ']) {
+    final chip = _key('quick-kind:0:$kind');
+    if (!tester.widget<FilterChip>(chip).selected) await cam.tap(chip);
+  }
+  await cam.type(_key('quick-weights:0:Nam'), '30, 35, 40');
+  await cam.type(_key('quick-weights:0:Nữ'), '25, 30');
+  await cam.reveal(_key('quick-age:0'), alignment: 0.1);
+  shots['quick'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('quick-age:0'), pad: 3)),
+    (2, cam.union([_key('quick-kind:0:kata:single:Nam'), _key('quick-kind:0:kumite:team:Nữ')])),
+    (3, cam.union([_key('quick-weights:0:Nam'), _key('quick-weights:0:Nữ')], pad: 3)),
+    (4, cam.rect(_key('quick-add-age'), pad: 3)),
+    (5, cam.rect(_key('quick-summary'), pad: 4)),
+    (6, cam.rect(_key('quick-save'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.right, 5: AxisDirection.left});
+  await cam.closeTop();
   await cam.tap(_key('tournament-step:fees'));
   shots['form-fees'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
     (1, stepRow()),
     (2, cam.union([_field('Cá nhân – nội dung thứ 1'), _field('Đồng đội tối đa 7 người (mỗi đội)')])),
-    (3, cam.rect(_field('Lệ phí đăng ký muộn (mỗi VĐV đăng ký sau hạn)'))),
+    (3, cam.rect(_field('Lệ phí đăng ký muộn (mỗi VĐV, trừ VĐV admin Liên đoàn thêm)'))),
     (4, cam.union([
       _field('Người ký giấy chứng nhận của giải (chỉ hiện ở trang xác nhận mã QR)'),
       _field('Cơ quan cấp giấy chứng nhận (phần xác nhận trên giấy chứng nhận của giải)'),
     ])),
   ]);
   await cam.tap(_key('tournament-step:media'));
+  await cam.resize(const Size(1200, 1250));
   Finder slot(String label, Type type) => find.ancestor(of: find.text(label), matching: find.byType(type)).first;
   shots['form-media'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
     (1, stepRow()),
@@ -414,6 +441,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (4, cam.rect(_btn('Chỉnh vùng thông tin trên thẻ'))),
     (5, cam.rect(_key('card-logo'))),
   ], badgeAt: const {4: AxisDirection.right, 5: AxisDirection.right});
+  await cam.resize(const Size(1200, 1000));
   await cam.tap(_key('tournament-step:review'));
   shots['form-review'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
     (1, stepRow()),
@@ -431,7 +459,9 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (1, cam.rect(_inDialog(_btn('Xác nhận đã nộp đủ')))),
     (2, cam.rect(_inDialog(_btn('Đã nộp · Hủy')))),
     (3, cam.union([_inDialog(_btn('Danh sách VĐV kèm lệ phí')), _inDialog(_btn('Bảng tổng hợp lệ phí'))])),
-  ]);
+    (4, cam.rect(_key('payment-account-edit'), pad: 3)),
+    (5, cam.rect(_inDialog(_btn('Mã QR')), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.right, 2: AxisDirection.right, 5: AxisDirection.right});
   await cam.closeDialogs();
   await cam.resize(const Size(1200, 900));
 
@@ -453,14 +483,45 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   await cam.reveal(regTitle, alignment: 0);
   final regPanel = _panelOf(overview).first;
   final dropdowns = find.descendant(of: regPanel, matching: find.byType(AppDropdown<String?>));
-  final firstExport = find.descendant(of: overview, matching: _key('tournament-export:athletes'));
   final top = cam.union([regTitle, overview], pad: 22);
-  shots['overview'] = await cam.shot(crop: Rect.fromLTRB(top.left, top.top, top.right, cam.rect(firstExport).bottom + 18), marks: [
+  shots['overview'] = await cam.shot(crop: Rect.fromLTRB(top.left, top.top, top.right, cam.rect(_key('tournament-checks'), pad: 0).top - 6), marks: [
     (1, cam.rect(regTitle, pad: 8)),
     (2, cam.union([dropdowns.at(0), dropdowns.at(1)], pad: 6)),
     (3, cam.rect(find.ancestor(of: find.text('Đơn vị tham gia'), matching: find.byType(Wrap)).first)),
-    (4, cam.union([find.descendant(of: overview, matching: find.text('Xuất danh sách')), firstExport], pad: 8)),
   ], badgeAt: const {1: AxisDirection.right});
+
+  // ---- checks before the lists are final, the weigh-in, categories short of entries
+  final checks = _key('tournament-checks');
+  await cam.tap(find.descendant(of: _key('tournament-check:single'), matching: find.byType(InkWell)));
+  await cam.reveal(checks, alignment: 0.2);
+  final cks = cam.union([checks, _key('tournament-weigh-in'), _key('tournament-thin')], pad: 18);
+  shots['checks'] = await cam.shot(crop: cks, marks: [
+    (1, cam.rect(_key('tournament-check:single'), pad: 2)),
+    (2, cam.rect(_key('tournament-check:unsigned'), pad: 2)),
+    (3, cam.rect(_key('tournament-weigh-in'), pad: 3)),
+    (4, cam.rect(_key('tournament-thin'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.right});
+  await cam.resize(const Size(1200, 900));
+  await cam.tap(_key('tournament-weigh-in'));
+  Finder weigh(String id, String r) => _key('weigh:$id:$r');
+  await cam.tap(weigh('r20', 'ok'));
+  await cam.tap(weigh('r4', 'over'));
+  final move = _key('weigh-move:r4');
+  await cam.reveal(move);
+  shots['weigh'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.union([weigh('r20', 'ok'), weigh('r20', 'under')], pad: 4)),
+    (2, cam.rect(move, pad: 3)),
+    (3, cam.rect(_key('weigh-cancel:r4'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.down, 3: AxisDirection.down});
+  await cam.closeDialogs();
+  await cam.tap(_key('tournament-thin'));
+  Finder starts(String k) => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith(k));
+  shots['thin'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('thin-rule'), pad: 4)),
+    (2, cam.rect(starts('thin-merge:'), pad: 3)),
+    (3, cam.rect(starts('thin-cancel:'), pad: 3)),
+  ], badgeAt: const {2: AxisDirection.down, 3: AxisDirection.down});
+  await cam.closeDialogs();
 
   // ---- the units' tournament accounts
   await cam.resize(const Size(1200, 900));
@@ -480,9 +541,11 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (2, cam.rect(_inDialog(_key('tournament-export:units')), pad: -3)),
     (3, cam.rect(_inDialog(_key('tournament-export:results')), pad: -3)),
     (4, cam.rect(_inDialog(_key('tournament-export:officials')), pad: -3)),
-    (5, cam.rect(_inDialog(_key('tournament-export:fees')), pad: -3)),
-    (6, cam.rect(_inDialog(_key('tournament-export:set')), pad: -3)),
+    (6, cam.rect(_inDialog(_key('tournament-export:fees')), pad: -3)),
+    (5, cam.rect(_inDialog(_key('tournament-export:weigh-in')), pad: -3)),
+    (7, cam.rect(_inDialog(_key('tournament-export:set')), pad: -3)),
   ], badgeAt: const {
+    7: AxisDirection.left,
     1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left,
     4: AxisDirection.left, 5: AxisDirection.left, 6: AxisDirection.left,
   });
@@ -508,7 +571,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     return Rect.fromLTRB(t.left, t.top, t.right, cam.rect(bottom, pad: 14).bottom);
   }
   final barPick = find.descendant(of: bar, matching: find.byType(AppDropdown<String?>));
-  shots['bar'] = await cam.shot(crop: below(bar, _field('Giải đấu *')), marks: [
+  shots['bar'] = await cam.shot(crop: below(bar, find.byWidgetPredicate((w) => w is SegmentedButton)), marks: [
     (1, cam.rect(barPick)),
     (2, cam.rect(_key('tournament-unit-add'))),
     (3, cam.rect(find.byWidgetPredicate((w) => w is SegmentedButton))),
@@ -600,6 +663,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (1, cam.rect(find.byType(MedalTallyTable), pad: 4)),
     (2, cam.rect(find.byType(ExportButtons))),
     (3, cam.rect(_key('medal-tally-project'))),
+    (4, cam.rect(_key('medal-tally-toggle'))),
   ]);
   return shots;
 }
@@ -724,7 +788,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Tải **file điều lệ** (PDF hoặc Word) để CLB tải về.',
           '**"Tiếp tục"** sang bước sau. Khi sửa một giải có sẵn, **"Lưu thay đổi"** lưu ngay ở bước nào cũng được.',
         ],
-        note: 'Sau hạn đăng ký chỉ quản trị viên nhập được: đăng ký đó tính là **đăng ký muộn**, cộng lệ phí muộn và báo cho admin Liên đoàn.',
+        note: 'Sau hạn đăng ký chỉ quản trị viên nhập được: đăng ký thư ký giải thêm tính là **đăng ký muộn**, cộng lệ phí muộn; đăng ký **admin Liên đoàn** thêm thì không.',
       ),
       _Spec(
         file: 'tao-giai-2-noi-dung',
@@ -737,8 +801,26 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Thêm một nội dung: gõ **tên** (VD: Kata cá nhân nam), chọn **cá nhân / đồng đội**, **giới tính**, **lứa tuổi**, rồi bấm **"Thêm"**.',
           'Danh sách **tự sắp xếp**: Kata trước Kumite, lứa tuổi nhỏ trước, nam trước nữ, hạng cân nhẹ trước. Bấm vào một nội dung để sửa, dấu X để xóa.',
           'Bật **"Cho phép đăng ký vượt lên 1 nhóm tuổi"** nếu điều lệ cho phép; tắt thì VĐV chỉ đăng ký đúng nhóm tuổi.',
+          '**"Tạo nhanh nội dung"**: tạo cả loạt nội dung theo lứa tuổi và hạng cân (trang sau).',
+          '**"Lấy nội dung từ điều lệ"**: đọc file Word, PDF có chữ hoặc đoạn dán vào. Bản scan không đọc được.',
         ],
         note: 'Trang web dùng giới tính và lứa tuổi của nội dung để **chỉ cho CLB chọn nội dung hợp** với từng VĐV.',
+      ),
+      _Spec(
+        file: 'tao-nhanh-noi-dung',
+        kicker: _partA,
+        title: 'Tạo nhanh nội dung thi đấu',
+        icon: Icons.bolt_rounded,
+        shot: s['quick'],
+        steps: const [
+          'Mỗi khung là một **lứa tuổi**: gõ "đến 10", "11-15" hoặc "trên 15".',
+          'Chọn **Nam / Nữ** cho Kata và Kumite, cá nhân và đồng đội.',
+          'Gõ các **hạng cân** Kumite, cách nhau bằng dấu phẩy. Trang tự thêm hạng "trên" ở cuối.',
+          '**"Thêm lứa tuổi"** cho nhóm tiếp theo.',
+          'Xem danh sách sẽ tạo; bỏ chọn nội dung không tổ chức. Nội dung giải đã có thì không tạo lại.',
+          'Bấm **"Thêm n nội dung"**, rồi lưu giải.',
+        ],
+        note: 'Tên nội dung được đặt **thống nhất**, nên danh sách và file cho SET sắp xếp đúng.',
       ),
       _Spec(
         file: 'tao-giai-3-le-phi',
@@ -749,7 +831,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           'Đang ở bước **"Lệ phí & chứng nhận"**.',
           '**Lệ phí** (đồng, chỉ gõ chữ số): cá nhân nội dung thứ 1, từ nội dung thứ 2, đội tối đa 4 người, đội tối đa 7 người. Để trống nếu không thu.',
-          '**Lệ phí đăng ký muộn**, tính cho mỗi VĐV đăng ký sau hạn.',
+          '**Lệ phí đăng ký muộn**: mỗi VĐV thêm sau hạn, kể cả do thư ký giải nhập. VĐV do admin Liên đoàn thêm thì không tính.',
           '**Người ký** (họ tên, chức vụ) và **cơ quan cấp** giấy chứng nhận của giải: hiện ở trang xác nhận khi quét mã QR.',
         ],
         note: 'Trang web tự tính lệ phí của từng đơn vị theo các mức này (trang **"Lệ phí"**).',
@@ -762,8 +844,8 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         shot: s['form-media'],
         steps: const [
           'Đang ở bước **"Ảnh & phôi thẻ"**.',
-          '**Ảnh nền** khung giải (ảnh ngang) và **logo giải** (in trên thẻ và màn hình trao huy chương).',
-          '**Phôi thẻ** VĐV và phôi thẻ cán bộ đơn vị, khổ A6 dọc. Không tải: trang web dùng mẫu có sẵn.',
+          '**Ảnh nền** khung giải (ảnh ngang) và **logo giải** (in trên thẻ và màn hình trao huy chương). Chưa có ảnh nền: chọn một ảnh có sẵn.',
+          '**Phôi thẻ** VĐV và phôi thẻ cán bộ đơn vị, khổ A6 dọc. Không tải phôi: chọn một nền có sẵn.',
           '**"Chỉnh vùng thông tin trên thẻ"**: kéo vùng in ảnh, họ tên, đơn vị, nội dung cho khớp phôi.',
           'Góc trái trên thẻ in **logo giải** hoặc **logo liên đoàn**.',
         ],
@@ -793,7 +875,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Bấm **"Quyền truy cập"** trên khung giải. Mỗi dòng là một tài khoản của liên đoàn (Văn phòng Liên đoàn, chủ tịch, BCH…).',
           'Chọn **"Chỉ xem"** (xem danh sách, thẻ, kết quả, tải về) hoặc **"Xem và sửa"** (thêm sửa thông tin giải, đăng ký, kết quả). **"Không có quyền"** để thu lại.',
         ],
-        note: 'Lệ phí, cấp quyền, tạo và xóa giải **chỉ admin Liên đoàn và thư ký giải** làm được, kể cả khi đã cấp "Xem và sửa".',
+        note: '**Văn phòng Liên đoàn** luôn xem và xác nhận được lệ phí, không cần cấp quyền. Đặt mức lệ phí, cấp quyền, tạo và xóa giải: chỉ admin Liên đoàn và thư ký giải.',
       ),
       _Spec(
         file: 'tong-dang-ky',
@@ -804,9 +886,9 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           'Cuối tab "Giải đấu" là **"Danh sách tổng đăng ký"**.',
           'Chọn **giải** và **câu lạc bộ** (hoặc "Tất cả câu lạc bộ").',
-          '**Tổng quan giải**: số đơn vị, VĐV (nam / nữ), lượt thi đấu và số đội, cán bộ đơn vị, đăng ký muộn, danh sách có chữ ký đã gửi, lệ phí đã xác nhận. Bên dưới: đơn vị chưa đăng ký cán bộ, và số lượt theo từng nội dung.',
-          '**"Xuất danh sách"**: tải danh sách ra Excel, Word, PDF (như nút trên khung giải).',
+          '**Tổng quan giải**: số đơn vị, VĐV (nam / nữ), lượt thi đấu và số đội, cán bộ đơn vị, đăng ký muộn, danh sách có chữ ký đã gửi, lệ phí đã xác nhận. Dòng đỏ: đơn vị chưa đăng ký cán bộ.',
         ],
+        note: 'Kéo xuống dưới: **kiểm tra trước khi chốt**, cân ký, số lượt từng nội dung, xuất danh sách, tài khoản và đăng ký của các đơn vị.',
       ),
       _Spec(
         file: 'nhap-thay-don-vi',
@@ -819,7 +901,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**"Thêm đơn vị tham gia giải"**: tạo đơn vị gửi danh sách thẳng cho ban tổ chức, không qua trang web (trang sau).',
           'Chọn **"Vận động viên"** hoặc **"Cán bộ đơn vị"** rồi điền biểu mẫu như CLB vẫn làm.',
         ],
-        note: 'Thư ký giải nhập được cả **sau hạn đăng ký**; khi đó đăng ký tính là đăng ký muộn.',
+        note: 'Các tab bên dưới: **"Đăng ký"** để nhập, **"Đã đăng ký"** để xem, sửa, xóa. Nhập **sau hạn** được nhưng tính là đăng ký muộn.',
       ),
       _Spec(
         file: 'them-don-vi',
@@ -855,7 +937,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.manage_accounts_outlined,
         shot: s['accounts'],
         steps: const [
-          'Mỗi dòng là một **tài khoản tạo bằng mã giải** (hoặc của đơn vị ngoài liên đoàn): người phụ trách, tên đăng nhập, đơn vị.',
+          'Mỗi dòng là tài khoản của một **đơn vị tự đăng ký dự giải**: người phụ trách, tên đăng nhập, đơn vị. Mỗi trang 7 dòng, có ô tìm kiếm.',
           '**"Đặt lại mật khẩu"** khi người dùng quên: gõ mật khẩu mới (ít nhất 8 ký tự), bấm "Đặt mật khẩu" rồi báo cho họ.',
           '**Khóa** tạm thời / **mở khóa** tài khoản.',
           '**"Gỡ"**: tài khoản không đăng ký được nữa; các đăng ký đã có vẫn giữ.',
@@ -872,8 +954,52 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Bấm **"Lệ phí"** trên khung giải. Mỗi dòng là một đơn vị: số VĐV, số nội dung, số đội, đăng ký muộn, **tổng lệ phí**. Đơn vị nộp đủ: bấm **"Xác nhận đã nộp đủ"**.',
           'Đã xác nhận: dòng ghi **"Đã nộp"**; bấm **"Hủy"** nếu xác nhận nhầm.',
           'Tải **danh sách VĐV kèm lệ phí** hoặc **bảng tổng hợp lệ phí** (Excel, Word, PDF).',
+          '**Tài khoản nhận lệ phí** của giải: nhập một lần, các đơn vị thấy ngay mã QR để chuyển khoản.',
+          '**"Mã QR"**: mã đúng số tiền của đơn vị, tải về gửi cho họ.',
         ],
-        note: '**Mã QR trên thẻ** VĐV và cán bộ của một đơn vị chỉ hợp lệ khi lệ phí của đơn vị đó **đã được xác nhận**.',
+        note: '**Văn phòng Liên đoàn cũng xác nhận được**: thống nhất một người đối chiếu sao kê. Mã QR trên thẻ của đơn vị chỉ hợp lệ khi lệ phí **đã được xác nhận**.',
+        warning: true,
+      ),
+      _Spec(
+        file: 'kiem-tra-truoc-khi-chot',
+        kicker: _partC,
+        title: 'Kiểm tra trước khi chốt danh sách',
+        icon: Icons.rule_rounded,
+        shot: s['checks'],
+        steps: const [
+          'Trong "Danh sách tổng đăng ký", mục **"Kiểm tra trước khi chốt"** liệt kê những chỗ cần sửa. Bấm vào một dòng để xem chi tiết.',
+          'Các mục khác: đội thiếu người, đăng ký trùng, sai giới tính hoặc lứa tuổi, chưa có ảnh, đơn vị chưa gửi danh sách có chữ ký, chưa xác nhận lệ phí.',
+          '**"Cân ký trên web"**: ghi kết quả cân ký (trang sau).',
+          '**"Gộp / hủy nội dung thiếu VĐV"**: chỉ hiện khi có nội dung chưa đủ.',
+        ],
+        note: 'Sửa hết các dòng đỏ **trước khi** xuất danh sách cho phần mềm SET.',
+        warning: true,
+      ),
+      _Spec(
+        file: 'can-ky',
+        kicker: _partC,
+        title: 'Cân ký trên web',
+        icon: Icons.monitor_weight_outlined,
+        shot: s['weigh'],
+        steps: const [
+          'In **"Danh sách cân ký"** (trong "Xuất danh sách"), cân và cho đơn vị ký. Sau đó đánh dấu từng VĐV: **Đạt, Vượt cân** hoặc **Thiếu cân**.',
+          'Sai cân: bấm nút **"Nâng sang…"** hoặc **"Hạ sang…"** để chuyển sang hạng đúng.',
+          'Điều lệ không cho đổi hạng: bấm **"Hủy nội dung"**.',
+        ],
+        note: 'Bấm nhầm: bấm lại vào kết quả đang chọn để bỏ.',
+      ),
+      _Spec(
+        file: 'gop-huy-noi-dung',
+        kicker: _partC,
+        title: 'Gộp hoặc hủy nội dung thiếu VĐV',
+        icon: Icons.merge_rounded,
+        shot: s['thin'],
+        steps: const [
+          'Chọn quy định của ban tổ chức: mỗi nội dung cần ít nhất **bao nhiêu VĐV (đội)**, từ **bao nhiêu đơn vị**. Mặc định là 3 và 3.',
+          'Nội dung cá nhân chưa đủ: chọn nội dung nhận VĐV rồi bấm nút **gộp**.',
+          'Không gộp được: bấm nút **hủy** nội dung hoặc đội.',
+        ],
+        note: 'Báo cho các đơn vị trước khi gộp hoặc hủy: đăng ký bị hủy **không lấy lại được**, lệ phí của đơn vị cũng tính lại.',
         warning: true,
       ),
       _Spec(
@@ -887,8 +1013,9 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**Tên các đơn vị** tham gia.',
           '**Kết quả thi đấu**: Vàng, Bạc, Đồng, Đồng của từng nội dung, theo thứ tự đã nhập kết quả.',
           '**Cán bộ đơn vị**: trưởng đoàn, huấn luyện viên, săn sóc viên.',
+          '**Danh sách cân ký**: VĐV theo hạng cân, có cột ghi cân nặng và chữ ký.',
           '**Lệ phí**: bảng tổng hợp của các đơn vị.',
-          '**File CSV cho phần mềm SET (Sportdata)**: nội dung, VĐV, cán bộ. Nhập vào SET **một lần** sau khi khóa đăng ký, trước khi bốc thăm, theo thứ tự nội dung, VĐV, cán bộ.',
+          '**File CSV cho phần mềm SET**: nhập vào SET **một lần** sau khi đã chốt, trước khi bốc thăm, theo thứ tự: nội dung, VĐV, cán bộ. Lứa tuổi nhỏ đứng trước.',
         ],
         note: 'Bấm **"Xuất danh sách"** trên khung giải để mở cửa sổ này.',
       ),
@@ -975,10 +1102,12 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.leaderboard_outlined,
         shot: s['tally'],
         steps: const [
-          'Trang **"Giải đấu"** có **bảng tổng sắp**: xếp theo số Vàng, rồi Bạc, rồi Đồng. Ai cũng xem được.',
+          'Trang **"Giải đấu"** có **bảng tổng sắp**: xếp theo số Vàng, rồi Bạc, rồi Đồng.',
           'Tải bảng tổng sắp ra **Excel, Word, PDF**.',
           '**"Chiếu lên màn hình 2"**: hiện bảng tổng sắp trên màn hình lớn ở bế mạc.',
+          '**"Ẩn tổng sắp với khách"**: giữ kín tới lúc trao giải; bấm **"Công bố tổng sắp"** để mọi người xem.',
         ],
+        note: 'Ẩn **trước** khi trao giải. Trang ai đang mở sẵn chỉ đổi sau khi tải lại; huy chương từng nội dung vẫn xem được.',
       ),
       const _Spec(
         file: 'ghi-nho',
@@ -1002,9 +1131,10 @@ class _Contents extends StatelessWidget {
     ('Phần B · Trong thời gian đăng ký', Icons.how_to_reg_outlined, [
       'Danh sách tổng đăng ký',
       'Nhập đăng ký thay đơn vị, thêm đơn vị ngoài',
-      'Tài khoản giải, xác nhận lệ phí',
+      'Tài khoản đăng ký giải, xác nhận lệ phí',
     ]),
     ('Phần C · Trước ngày thi', Icons.download_rounded, [
+      'Kiểm tra trước khi chốt, cân ký, gộp nội dung',
       'Xuất danh sách, file cho phần mềm SET',
       'Xuất thẻ VĐV và cán bộ đơn vị',
     ]),
@@ -1072,8 +1202,8 @@ class _Flow extends StatelessWidget {
     ('Thư ký giải', 'Tạo giải: thông tin, nội dung, lệ phí, phôi thẻ', true),
     ('Thư ký giải', 'Cấp quyền xem / sửa cho tài khoản khác (nếu cần)', true),
     ('CLB', 'Đăng ký VĐV, cán bộ; gửi danh sách có chữ ký; nộp lệ phí', false),
-    ('Thư ký giải', 'Theo dõi tổng đăng ký, nhập thay đơn vị, xác nhận lệ phí', true),
-    ('Thư ký giải', 'Khóa đăng ký, xuất danh sách, file SET, in thẻ', true),
+    ('Thư ký giải', 'Theo dõi tổng đăng ký, nhập thay đơn vị; cùng Văn phòng xác nhận lệ phí', true),
+    ('Thư ký giải', 'Khóa đăng ký, kiểm tra, cân ký, gộp nội dung; file SET, in thẻ', true),
     ('Thư ký giải', 'Ngày thi: nhập kết quả, chiếu bục trao huy chương', true),
     ('Thư ký giải', 'Cập nhật thành tích vào hồ sơ (cấp giấy có mã QR)', true),
     ('Thư ký giải', 'In giấy chứng nhận lên phôi, tổng sắp huy chương', true),
@@ -1124,7 +1254,7 @@ class _Reminders extends StatelessWidget {
     'Sau mỗi lần trang web được cập nhật, nếu thấy giao diện cũ: bấm **Ctrl + Shift + R** để tải lại.',
     'Để yên **30 phút** trang tự đăng xuất; việc đang nhập dở chưa lưu sẽ mất.',
     '**Mã QR** trên thẻ chỉ hợp lệ sau khi **xác nhận lệ phí** của đơn vị; giấy chứng nhận chỉ có mã QR sau khi **cập nhật thành tích vào hồ sơ**.',
-    'File SET: nhập vào SET **một lần**, sau khi khóa đăng ký và trước khi bốc thăm. Thay đổi sau đó sửa tay trong SET.',
+    'File SET: nhập vào SET **một lần**, sau khi chốt nội dung và trước khi bốc thăm. Thay đổi sau đó sửa tay trong SET.',
     'In lên phôi: khổ **A4 ngang**, tỷ lệ **100 %**, lề **"Không"**; in trang thử trước khi in hàng loạt.',
     '**"Hủy cập nhật vào hồ sơ"** chỉ dùng khi cập nhật nhầm: huy chương được gỡ, giấy bị thu hồi cho tới khi cập nhật lại.',
     'Tài khoản giải của các đơn vị và đăng ký chưa xác nhận lệ phí của đơn vị ngoài **tự xóa 7 ngày sau khi giải kết thúc**.',
