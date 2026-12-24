@@ -213,7 +213,8 @@ void main() {
       ]);
       expect(o.units, {'c1', 'c2', 'c3'});
       expect((o.athletes, o.men, o.women), (4, 3, 1));
-      expect((o.entries, o.teams, o.officials, o.late), (5, 3, 2, 1));
+      // one individual entry and three teams: four entries in all
+      expect((o.entries, o.teams, o.officials, o.late), (4, 3, 2, 1));
       expect(o.unitsWithoutOfficials, {'c2'});
       expect([for (final c in o.categories) (c.category, c.entries, c.teams, c.men, c.women)], [
         ('Kata nam', 1, 0, 1, 0),

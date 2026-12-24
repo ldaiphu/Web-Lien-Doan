@@ -1,15 +1,23 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart' show tournamentUnitOrder;
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/signature_pad.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// "Cân ký" on the site: the thư ký giải marks each Kumite weight entry Đạt, Vượt cân or Thiếu
-/// cân from the paper sheet the scale team filled in and the units signed, then moves an entry off
-/// the weight to the next class, or cancels it when the organisers do not allow a change of class.
+/// "Cân ký" on the site, unit by unit in the order of "Tên các đơn vị tham gia": the thư ký giải
+/// types each Kumite weight entry's actual weight (the verdict follows from the class and the
+/// tournament's tolerance, and can be changed by hand) or marks Đạt, Vượt cân or Thiếu cân; moves
+/// an entry off the weight to the next class, or cancels it when the organisers allow no change of
+/// class. When a unit is done its trưởng đoàn signs on the screen ("Đơn vị xác nhận"); the signature
+/// goes on that unit's weigh-in sheet, and its results are locked until the confirmation is taken back.
 Future<void> showWeighInDialog(BuildContext context, Tournament t) =>
     showDialog(context: context, builder: (_) => _WeighInDialog(tournament: t));
+
+/// The tolerances offered at the scales, in kg.
+const kWeighTolerances = [0.0, 0.1, 0.2, 0.3, 0.5, 1.0];
 
 class _WeighInDialog extends StatefulWidget {
   final Tournament tournament;
@@ -22,6 +30,7 @@ class _WeighInDialog extends StatefulWidget {
 
 class _WeighInDialogState extends State<_WeighInDialog> {
   final _search = TextEditingController();
+  final _kg = <String, TextEditingController>{};
 
   /// null: everyone; 'pending', 'ok', 'wrong'.
   String? _show;
@@ -47,16 +56,53 @@ class _WeighInDialogState extends State<_WeighInDialog> {
   @override
   void dispose() {
     _search.dispose();
+    for (final c in _kg.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _mark(AppState state, Registration r, WeighResult result) async {
-    final now = state.weighInOf(r)?.result;
+  TextEditingController _kgOf(AppState state, Registration r) => _kg.putIfAbsent(r.id!, () {
+        final w = state.weighInOf(r)?.weightKg;
+        return TextEditingController(text: w == null ? '' : formatKg(w));
+      });
+
+  Future<void> _save(Future<void> Function() action) async {
+    setState(() => _error = null);
     try {
-      await state.setWeighIn(r, now == result ? null : result);
+      await action();
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
     }
+  }
+
+  /// A verdict picked by hand keeps the weight typed in; picking the same one again clears both.
+  Future<void> _mark(AppState state, Registration r, WeighResult result) {
+    final now = state.weighInOf(r);
+    if (now?.result == result) {
+      _kg[r.id]?.clear();
+      return _save(() => state.setWeighIn(r, null));
+    }
+    return _save(() => state.setWeighIn(r, result, weightKg: now?.weightKg));
+  }
+
+  /// The weight typed in: the verdict follows from the class and the tolerance; an empty box keeps
+  /// the verdict without a weight.
+  Future<void> _weigh(AppState state, Tournament t, Registration r) async {
+    final text = _kg[r.id]?.text ?? '';
+    final now = state.weighInOf(r);
+    if (text.trim().isEmpty) {
+      if (now?.weightKg == null) return;
+      return _save(() => state.setWeighIn(r, now!.result));
+    }
+    final kg = parseKg(text);
+    if (kg == null) {
+      setState(() => _error = 'Số ký của ${r.fullName} không hợp lệ: nhập từ 10 đến 250, ví dụ 40,3.');
+      return;
+    }
+    if (now?.weightKg == kg) return;
+    _kg[r.id]!.text = formatKg(kg);
+    return _save(() => state.setWeighIn(r, verdictFromWeight(t, r.category, kg), weightKg: kg));
   }
 
   Future<void> _move(AppState state, Registration r, String target) async {
@@ -83,6 +129,17 @@ class _WeighInDialogState extends State<_WeighInDialog> {
     );
     if (!ok || !mounted) return;
     await runWithFeedback(context, () => state.cancelRegistrations([r]), success: 'Đã hủy nội dung của ${r.fullName}.');
+  }
+
+  Future<void> _unconfirm(AppState state, Tournament t, String club) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Bỏ xác nhận của đơn vị',
+      message: 'Bỏ chữ ký xác nhận của ${state.unitName(t.id, club)} để sửa kết quả cân? Sau khi sửa, trưởng đoàn cần ký xác nhận lại.',
+      confirmLabel: 'Bỏ xác nhận',
+    );
+    if (!ok || !mounted) return;
+    await _save(() => state.unconfirmWeighIn(t, club));
   }
 
   @override
@@ -115,31 +172,53 @@ class _WeighInDialogState extends State<_WeighInDialog> {
           ),
         );
 
+    // unit by unit, numbered as in "Tên các đơn vị tham gia"; units the list misses come last
+    final order = tournamentUnitOrder(state, t);
+    final present = {for (final r in entries) r.clubId};
+    final units = [
+      ...order,
+      ...([for (final u in present) if (!order.contains(u)) u]..sort((a, b) => compareVi(state.unitName(t.id, a), state.unitName(t.id, b)))),
+    ];
+    final categoryOrder = t.inCategoryOrder(t.categories);
     final groups = <Widget>[];
-    for (final c in t.inCategoryOrder(t.categories)) {
-      final inCat = shown.where((r) => r.category == c).toList()
-        ..sort((a, b) {
-          final u = compareVi(state.unitName(t.id, a.clubId), state.unitName(t.id, b.clubId));
-          return u != 0 ? u : compareVi(a.fullName, b.fullName);
+    for (final (i, u) in units.indexed) {
+      final all = [for (final r in entries) if (r.clubId == u) r];
+      if (all.isEmpty) continue;
+      final inUnit = [for (final r in shown) if (r.clubId == u) r]..sort((a, b) {
+          final c = categoryOrder.indexOf(a.category).compareTo(categoryOrder.indexOf(b.category));
+          return c != 0 ? c : compareVi(a.fullName, b.fullName);
         });
-      if (inCat.isEmpty) continue;
-      final (weight, above) = categoryWeight(c);
-      final kg = weight == weight!.roundToDouble() ? '${weight.toInt()}' : '$weight'.replaceAll('.', ',');
-      groups.add(Padding(
-        padding: const EdgeInsets.only(top: 14, bottom: 6),
-        child: Text('${t.categoryLabel(c)} · ${above ? 'Trên' : 'Đến'} $kg kg (${inCat.length})', style: AppTextStyle.label),
+      if (inUnit.isEmpty) continue;
+      final confirmed = state.weighConfirmationOf(t.id, u);
+      groups.add(_UnitHeader(
+        key: ValueKey('weigh-unit:$u'),
+        clubId: u,
+        number: i + 1,
+        name: state.unitName(t.id, u),
+        athletes: all.length,
+        weighed: all.where((r) => resultOf(r) != null).length,
+        confirmed: confirmed,
+        canEdit: canEdit,
+        onConfirm: () => showDialog<void>(
+          context: context,
+          builder: (_) => _ConfirmDialog(tournament: t, clubId: u, entries: all),
+        ),
+        onUnconfirm: () => _unconfirm(state, t, u),
       ));
-      for (final r in inCat) {
+      for (final r in inUnit) {
+        final result = resultOf(r);
         groups.add(_EntryRow(
           key: ValueKey('weigh-row:${r.id}'),
           entry: r,
-          unit: state.unitName(t.id, r.clubId),
-          result: resultOf(r),
-          target: resultOf(r) == null ? null : weighInTarget(t, r.category, resultOf(r)!),
+          category: '${t.categoryLabel(r.category)} · ${weightLimitLabel(r.category)}',
+          kg: _kgOf(state, r),
+          result: result,
+          target: result == null ? null : weighInTarget(t, r.category, result),
           targetLabel: (c) => t.categoryLabel(c),
-          canEdit: canEdit,
+          canEdit: canEdit && confirmed == null,
           phone: phone,
           onMark: (x) => _mark(state, r, x),
+          onWeigh: () => _weigh(state, t, r),
           onMove: (target) => _move(state, r, target),
           onCancel: () => _cancel(state, r),
         ));
@@ -149,16 +228,34 @@ class _WeighInDialogState extends State<_WeighInDialog> {
     return AppDialog(
       key: const ValueKey('weigh-in-dialog'),
       title: 'Cân ký',
-      subtitle: '${t.name} · Kumite cá nhân theo hạng cân',
-      maxWidth: 860,
+      subtitle: '${t.name} · Kumite cá nhân theo hạng cân, từng đơn vị',
+      maxWidth: 900,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
           canEdit
-              ? 'Bấm Đạt, Vượt cân hoặc Thiếu cân theo bảng cân ký đã ghi và có chữ ký của đơn vị; bấm lại để bỏ. '
-                  'VĐV sai cân: chuyển sang hạng đúng, hoặc hủy nội dung nếu điều lệ không cho đôn hay hạ hạng.'
-              : 'Kết quả cân ký do người quản lý giải đánh dấu.',
+              ? 'Gõ số ký thực tế (ví dụ 40,3) rồi Enter: web tự chọn Đạt, Vượt cân hoặc Thiếu cân theo hạng cân và dung sai; '
+                  'bấm nút để đổi tay, bấm lại để bỏ. VĐV sai cân: chuyển sang hạng đúng, hoặc hủy nội dung nếu điều lệ '
+                  'không cho đôn hay hạ hạng. Cân xong một đơn vị, bấm "Đơn vị xác nhận" để trưởng đoàn ký trên màn hình.'
+              : 'Kết quả cân ký do người quản lý giải nhập.',
           style: AppTextStyle.small,
         ),
+        const SizedBox(height: 10),
+        if (canEdit)
+          Wrap(key: const ValueKey('weigh-tolerance'), spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('Dung sai cho phép vượt:', style: AppTextStyle.label),
+            for (final kg in kWeighTolerances)
+              ChoiceChip(
+                key: ValueKey('weigh-tolerance:$kg'),
+                label: Text(kg == 0 ? 'Không' : '${formatKg(kg)} kg'),
+                selected: (t.weighTolerance - kg).abs() < 1e-6,
+                onSelected: (_) => _save(() => state.setWeighTolerance(t, kg)),
+              ),
+          ])
+        else
+          Text(
+            t.weighTolerance == 0 ? 'Không có dung sai.' : 'Dung sai cho phép vượt: ${formatKg(t.weighTolerance)} kg.',
+            style: AppTextStyle.small,
+          ),
         const SizedBox(height: 10),
         SizedBox(
           width: phone ? double.infinity : 280,
@@ -198,9 +295,218 @@ class _WeighInDialogState extends State<_WeighInDialog> {
   }
 }
 
+/// A class's limit as the sheets print it: "Đến 40 kg", "Trên 45 kg".
+String weightLimitLabel(String category) {
+  final (weight, above) = categoryWeight(category);
+  if (weight == null) return '';
+  return '${above ? 'Trên' : 'Đến'} ${formatKg(weight)} kg';
+}
+
+String _time(DateTime? at) {
+  if (at == null) return '';
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(at.hour)}:${two(at.minute)} ${two(at.day)}/${two(at.month)}';
+}
+
+class _UnitHeader extends StatelessWidget {
+  final String clubId;
+  final int number;
+  final String name;
+  final int athletes;
+  final int weighed;
+  final WeighInConfirmation? confirmed;
+  final bool canEdit;
+  final VoidCallback onConfirm;
+  final VoidCallback onUnconfirm;
+
+  const _UnitHeader({
+    super.key,
+    required this.clubId,
+    required this.number,
+    required this.name,
+    required this.athletes,
+    required this.weighed,
+    required this.confirmed,
+    required this.canEdit,
+    required this.onConfirm,
+    required this.onUnconfirm,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = confirmed;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 6),
+      child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('$number. $name ($athletes VĐV · đã cân $weighed)', style: AppTextStyle.h3),
+        if (c != null) ...[
+          AppPill('Đã xác nhận · ${c.signerName}${c.confirmedAt == null ? '' : ' · ${_time(c.confirmedAt)}'}'),
+          if (canEdit)
+            AppOutlineButton(
+              key: ValueKey('weigh-unconfirm:$clubId'),
+              label: 'Bỏ xác nhận để sửa',
+              icon: Icons.lock_open_rounded,
+              compact: true,
+              onPressed: onUnconfirm,
+            ),
+        ] else if (canEdit)
+          AppButton(
+            key: ValueKey('weigh-confirm:$clubId'),
+            label: 'Đơn vị xác nhận',
+            icon: Icons.draw_rounded,
+            onPressed: onConfirm,
+          ),
+      ]),
+    );
+  }
+}
+
+/// The unit's trưởng đoàn checks its results and signs on the screen.
+class _ConfirmDialog extends StatefulWidget {
+  final Tournament tournament;
+  final String clubId;
+  final List<Registration> entries;
+
+  const _ConfirmDialog({required this.tournament, required this.clubId, required this.entries});
+
+  @override
+  State<_ConfirmDialog> createState() => _ConfirmDialogState();
+}
+
+class _ConfirmDialogState extends State<_ConfirmDialog> {
+  final _name = TextEditingController();
+  final _pad = SignaturePadController();
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // the unit's "Trưởng đoàn" entry of the tournament, if it registered one
+    final state = AppScope.read(context);
+    final t = widget.tournament;
+    final leader = state.registrations
+        .where((r) => r.tournamentId == t.id && r.clubId == widget.clubId && r.isCoach && r.category == 'Trưởng đoàn')
+        .firstOrNull;
+    _name.text = leader?.fullName.trim() ?? '';
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _pad.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm(AppState state) async {
+    final name = _name.text.trim();
+    if (name.length < 2) return setState(() => _error = 'Nhập họ tên trưởng đoàn ký xác nhận.');
+    final png = await _pad.toPng();
+    if (png == null) return setState(() => _error = 'Trưởng đoàn chưa ký vào ô bên dưới.');
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await state.confirmWeighIn(widget.tournament, widget.clubId, name, png);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = AppException.from(e).message;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = widget.tournament;
+    final rows = [...widget.entries]..sort((a, b) => compareVi(a.fullName, b.fullName));
+    final counts = <WeighResult?, int>{};
+    for (final r in rows) {
+      final v = state.weighInOf(r)?.result;
+      counts[v] = (counts[v] ?? 0) + 1;
+    }
+    return AppDialog(
+      key: const ValueKey('weigh-confirm-dialog'),
+      title: 'Đơn vị xác nhận kết quả cân',
+      subtitle: '${state.unitName(t.id, widget.clubId)} · ${t.name}',
+      maxWidth: 620,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+          '${rows.length} VĐV: ${[for (final v in WeighResult.values) '${counts[v] ?? 0} ${v.label.toLowerCase()}'].join(', ')}'
+          '${(counts[null] ?? 0) > 0 ? ', ${counts[null]} chưa cân' : ''}.',
+          style: AppTextStyle.bodyStrong,
+        ),
+        if ((counts[null] ?? 0) > 0) ...[
+          const SizedBox(height: 6),
+          AppNotice('Còn ${counts[null]} VĐV chưa cân. Nếu VĐV vắng mặt, trưởng đoàn vẫn ký để xác nhận kết quả của những người đã cân.',
+              error: true),
+        ],
+        const SizedBox(height: 8),
+        for (final r in rows)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              Expanded(child: Text('${r.fullName} · ${weightLimitLabel(r.category)}', style: AppTextStyle.body)),
+              Text(
+                [
+                  if (state.weighInOf(r)?.weightKg case final kg?) '${formatKg(kg)} kg',
+                  state.weighInOf(r)?.result.label ?? 'Chưa cân',
+                ].join(' · '),
+                style: AppTextStyle.label,
+              ),
+            ]),
+          ),
+        const SizedBox(height: 12),
+        AppTextField(key: const ValueKey('weigh-signer'), label: 'Họ tên trưởng đoàn', controller: _name),
+        const SizedBox(height: 10),
+        Text('Chữ ký của trưởng đoàn (ký bằng ngón tay, bút cảm ứng hoặc chuột)', style: AppTextStyle.label),
+        const SizedBox(height: 6),
+        SignaturePad(key: const ValueKey('weigh-signature'), controller: _pad),
+        Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
+          TextButton.icon(
+            key: const ValueKey('weigh-signature-full'),
+            onPressed: () => showFullScreenSignature(context, _pad, signer: _name.text.trim()),
+            icon: const Icon(Icons.fullscreen_rounded, size: 20),
+            label: const Text('Ký toàn màn hình'),
+          ),
+          TextButton.icon(
+            key: const ValueKey('weigh-signature-clear'),
+            onPressed: _pad.clear,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Ký lại'),
+          ),
+        ]),
+        Text(
+          'Chữ ký được in vào danh sách cân ký của đơn vị (Word, PDF). Đơn vị không ký trên web thì in danh sách ra để ký tay.',
+          style: AppTextStyle.small,
+        ),
+        if (_error != null) ...[const SizedBox(height: 8), AppNotice(_error!, error: true)],
+      ]),
+      actions: [
+        AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
+        AppButton(
+          key: const ValueKey('weigh-confirm-save'),
+          label: 'Xác nhận',
+          icon: Icons.check_rounded,
+          loading: _saving,
+          onPressed: _saving ? null : () => _confirm(state),
+        ),
+      ],
+    );
+  }
+}
+
 class _EntryRow extends StatelessWidget {
   final Registration entry;
-  final String unit;
+
+  /// The category and its class limit.
+  final String category;
+  final TextEditingController kg;
   final WeighResult? result;
 
   /// The class an entry off the weight moves to (null: none, or not off the weight).
@@ -209,19 +515,22 @@ class _EntryRow extends StatelessWidget {
   final bool canEdit;
   final bool phone;
   final ValueChanged<WeighResult> onMark;
+  final VoidCallback onWeigh;
   final ValueChanged<String> onMove;
   final VoidCallback onCancel;
 
   const _EntryRow({
     super.key,
     required this.entry,
-    required this.unit,
+    required this.category,
+    required this.kg,
     required this.result,
     required this.target,
     required this.targetLabel,
     required this.canEdit,
     required this.phone,
     required this.onMark,
+    required this.onWeigh,
     required this.onMove,
     required this.onCancel,
   });
@@ -253,9 +562,28 @@ class _EntryRow extends StatelessWidget {
 
     final who = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(entry.fullName, style: AppTextStyle.bodyStrong),
-      Text('${entry.birthYear} · $unit', style: AppTextStyle.small),
+      Text('${entry.birthYear} · $category', style: AppTextStyle.small),
     ]);
-    final picks = Wrap(children: [for (final r in WeighResult.values) pick(r)]);
+    final weight = SizedBox(
+      width: 96,
+      child: Focus(
+        onFocusChange: (has) {
+          if (!has) onWeigh();
+        },
+        child: AppTextField(
+          key: ValueKey('weigh-kg:${entry.id}'),
+          controller: kg,
+          hint: 'Số ký',
+          enabled: canEdit,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onSubmitted: (_) => onWeigh(),
+        ),
+      ),
+    );
+    final picks = Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+      Padding(padding: const EdgeInsets.only(right: 8, bottom: 4), child: weight),
+      for (final r in WeighResult.values) pick(r),
+    ]);
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.all(10),

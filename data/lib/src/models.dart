@@ -467,6 +467,10 @@ class Tournament {
   final int minCategoryEntries;
   final int minCategoryUnits;
 
+  /// Kilograms an athlete may weigh over the class limit and still pass the weigh-in, set at the
+  /// scales by those who manage the tournament. Saved apart ([toJson] leaves it out).
+  final double weighTolerance;
+
   const Tournament({
     this.id,
     required this.name,
@@ -503,6 +507,7 @@ class Tournament {
     this.medalTallyHidden = false,
     this.minCategoryEntries = 3,
     this.minCategoryUnits = 3,
+    this.weighTolerance = 0,
   });
 
   /// The categories come back in [sortCategories] order, whatever order they were saved in.
@@ -554,6 +559,7 @@ class Tournament {
         medalTallyHidden: j['medal_tally_hidden'] as bool? ?? false,
         minCategoryEntries: (j['min_category_entries'] as num?)?.toInt() ?? 3,
         minCategoryUnits: (j['min_category_units'] as num?)?.toInt() ?? 3,
+        weighTolerance: (num.tryParse('${j['weigh_tolerance'] ?? ''}') ?? 0).toDouble(),
       );
   }
 
@@ -616,6 +622,7 @@ class Tournament {
     bool? medalTallyHidden,
     int? minCategoryEntries,
     int? minCategoryUnits,
+    double? weighTolerance,
   }) =>
       Tournament(
         id: id,
@@ -653,6 +660,7 @@ class Tournament {
         medalTallyHidden: medalTallyHidden ?? this.medalTallyHidden,
         minCategoryEntries: minCategoryEntries ?? this.minCategoryEntries,
         minCategoryUnits: minCategoryUnits ?? this.minCategoryUnits,
+        weighTolerance: weighTolerance ?? this.weighTolerance,
       );
 
   CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;

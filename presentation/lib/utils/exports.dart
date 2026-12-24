@@ -309,7 +309,7 @@ ExportTable examExport(AppState s, BeltExam exam, {String? clubId}) {
 
 /// Athletes registered for a tournament, one row per category, with the fee of each row and
 /// the total for those who see the fees (officials are listed by [tournamentOfficialsExport]).
-ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
+ExportTable tournamentExport(AppState s, Tournament t, {String? clubId, List<String>? signers, bool withFees = true}) {
   final fees = TournamentFees.compute(t, s.registrations);
   // the automatic order: Kata (individual, then team), then Kumite (individual, then team), then others
   final order = t.inCategoryOrder(t.categories);
@@ -341,7 +341,7 @@ ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
   final showClub = clubId == null;
   final showTeam = t.teamCategories.isNotEmpty;
   // Fees only for the club itself, masters and the thư ký giải.
-  final showFee = t.hasFees && s.canSeeTournamentFees(t.id);
+  final showFee = withFees && t.hasFees && s.canSeeTournamentFees(t.id);
   final people = {for (final r in list) r.personKey}.length;
   final teams = {for (final r in list) if (t.isTeam(r.category)) r.teamKey}.length;
   final total = list.fold<int>(0, (sum, r) => sum + fees.amountOf(r));
@@ -376,9 +376,10 @@ ExportTable tournamentExport(AppState s, Tournament t, {String? clubId}) {
         ],
     ],
     totalRow: showFee ? ['', 'Tổng cộng', for (var i = 2; i < columns.length - 1; i++) '', total] : null,
-    summary: 'Tổng cộng: $people vận động viên, ${list.length} lượt đăng ký nội dung'
-        '${teams > 0 ? ' ($teams đội)' : ''}${showFee ? '; tổng lệ phí ${formatVnd(total)}' : ''}.',
-    signers: _signers(clubId),
+    // a team is one entry however many members it has
+    summary: 'Tổng cộng: $people vận động viên, ${list.where((r) => !t.isTeam(r.category)).length + teams} nội dung thi đấu'
+        '${teams > 0 ? ' (mỗi đội tính 1, trong đó $teams đội)' : ''}${showFee ? '; tổng lệ phí ${formatVnd(total)}' : ''}.',
+    signers: signers ?? _signers(clubId),
     // a team's category and number print once over its members' rows; individual rows keep
     // their own category on every row, so the sheet can be filtered and checked in Excel
     mergeColumns: {category, if (showTeam) category + 1},
@@ -463,6 +464,76 @@ ExportTable tournamentOfficialsExport(AppState s, Tournament t, {String? clubId}
 List<String> _tournamentUnits(AppState s, Tournament t) =>
     TournamentOverview.compute(t, s.registrations).units.toList()..sort((a, b) => compareVi(s.unitName(t.id, a), s.unitName(t.id, b)));
 
+/// Signature boxes of the copies handed to each unit to check and sign.
+const kUnitCopySigners = ['Đại diện CLB', 'Tổ kiểm tra'];
+
+/// The athletes list, one copy per unit from its own page (its own sheet in Excel), in the order of
+/// "Tên các đơn vị tham gia", each signed by the unit and the checking team.
+ExportTable tournamentExportByUnit(AppState s, Tournament t) => ExportTable(
+      title: 'Danh sách vận động viên đăng ký thi đấu (từng đơn vị)',
+      columns: const [ExportColumn('')],
+      rows: const [],
+      parts: [
+        for (final (i, u) in tournamentUnitOrder(s, t).indexed)
+          if (s.registrations.any((r) => r.tournamentId == t.id && r.clubId == u && !r.isCoach))
+            // the checking team has no use for the fees
+            _named(tournamentExport(s, t, clubId: u, signers: kUnitCopySigners, withFees: false), '${i + 1}. ${s.unitName(t.id, u)}'),
+      ],
+    );
+
+/// The weigh-in sheet, one copy per unit with Kumite weight entries, in the order and numbers of
+/// "Tên các đơn vị tham gia", each signed by the unit and the checking team.
+ExportTable weighInByUnit(AppState s, Tournament t) {
+  final order = tournamentUnitOrder(s, t);
+  final parts = <ExportTable>[];
+  for (final (i, u) in order.indexed) {
+    final sheet = weighInSheet(t, s.registrations,
+        unitName: (x) => s.unitName(t.id, x),
+        clubId: u,
+        unitOrder: order,
+        signers: kUnitCopySigners,
+        verdictOf: (r) => s.weighInOf(r)?.result,
+        weightOf: (r) => s.weighInOf(r)?.weightKg,
+        confirmationOf: (u) => s.weighConfirmationOf(t.id, u));
+    if (sheet.rows.isNotEmpty) parts.add(_named(sheet, '${i + 1}. ${s.unitName(t.id, u)}'));
+  }
+  return ExportTable(title: 'Danh sách cân ký (từng đơn vị)', columns: const [ExportColumn('')], rows: const [], parts: parts);
+}
+
+/// [table] with an Excel sheet name, for a book.
+ExportTable _named(ExportTable table, String sheet) => ExportTable(
+      issuer: table.issuer,
+      title: table.title,
+      subtitle: table.subtitle,
+      columns: table.columns,
+      rows: table.rows,
+      signers: table.signers,
+      qrLinks: table.qrLinks,
+      qrTitle: table.qrTitle,
+      unit: table.unit,
+      totalRow: table.totalRow,
+      summary: table.summary,
+      createdAt: table.createdAt,
+      mergeColumns: table.mergeColumns,
+      rowGroups: table.rowGroups,
+      headingRows: table.headingRows,
+      issuerNote: table.issuerNote,
+      headerDate: table.headerDate,
+      preamble: table.preamble,
+      closing: table.closing,
+      signerNames: table.signerNames,
+      signerImages: table.signerImages,
+      signNote: table.signNote,
+      recipients: table.recipients,
+      portrait: table.portrait,
+      signersInSheet: table.signersInSheet,
+      dated: table.dated,
+      sheetName: sheet,
+    );
+
+/// The units of [t] in the order (and numbering) of "Tên các đơn vị tham gia", which the weigh-in sheet follows.
+List<String> tournamentUnitOrder(AppState s, Tournament t) => _tournamentUnits(s, t);
+
 /// The units taking part in [t] with their numbers (brief "điều chỉnh lần 5": "danh sách tên CLB").
 ExportTable tournamentUnitsExport(AppState s, Tournament t) {
   final units = _tournamentUnits(s, t);
@@ -481,7 +552,7 @@ ExportTable tournamentUnitsExport(AppState s, Tournament t) {
       if (renamed) const ExportColumn('Câu lạc bộ', width: 26),
       const ExportColumn('Loại', width: 18),
       const ExportColumn('Số VĐV', width: 10, center: true),
-      const ExportColumn('Lượt thi đấu', width: 12, center: true),
+      const ExportColumn('Tổng nội dung thi đấu', width: 12, center: true),
       if (showTeam) const ExportColumn('Số đội', width: 10, center: true),
       const ExportColumn('Cán bộ', width: 10, center: true),
     ],
@@ -530,6 +601,72 @@ ExportTable medalTallyExport(AppState s, Tournament t) {
     summary: '${tally.rows.length} đơn vị đoạt huy chương, ${tally.categories} nội dung đã có kết quả. '
         'Xếp hạng theo số huy chương vàng, rồi bạc, rồi đồng; đơn vị bằng nhau cùng hạng.',
     signers: _signers(null),
+  );
+}
+
+/// "Báo cáo tổng kết giải": who took part, the categories held, the fees (for those who see them) and
+/// the medal standings, on one A4 page to file after the tournament.
+ExportTable tournamentReportExport(AppState s, Tournament t) {
+  final o = TournamentOverview.compute(t, s.registrations);
+  final tally = s.medalTallyOf(t);
+  final guests = o.units.where(s.isGuestClub).length;
+  final where = t.location == null ? '' : ' · ${t.location}';
+  final entered = o.categories.where((c) => c.entries > 0).length;
+  final showFees = t.hasFees && s.canSeeTournamentFees(t.id);
+  final paragraphs = <ExportParagraph>[
+    ExportParagraph(
+      '${o.units.length} đơn vị${guests > 0 ? ' (${o.units.length - guests} câu lạc bộ của liên đoàn, $guests đơn vị ngoài liên đoàn)' : ''}.',
+      lead: '1. Đơn vị tham gia:',
+    ),
+    ExportParagraph(
+      '${o.athletes} vận động viên (${o.men} nam, ${o.women} nữ) và ${o.officials} cán bộ đơn vị; '
+      '${o.entries} nội dung thi đấu đã đăng ký${o.teams > 0 ? ' (mỗi đội tính 1, trong đó ${o.teams} đội)' : ''}'
+      '${o.late > 0 ? '; ${o.late} lượt đăng ký muộn' : ''}.',
+      lead: '2. Vận động viên:',
+    ),
+    ExportParagraph(
+      '$entered/${t.categories.length} nội dung có vận động viên đăng ký, ${tally.categories} nội dung đã có kết quả.',
+      lead: '3. Nội dung thi đấu:',
+    ),
+  ];
+  if (showFees) {
+    final fees = TournamentFees.compute(t, s.registrations);
+    final clubs = fees.byClub.values.toList();
+    final paid = clubs.where((c) => s.feeConfirmed(FeeKind.tournament, t.id, c.clubId)).toList();
+    final unpaid = [for (final c in clubs) if (!s.feeConfirmed(FeeKind.tournament, t.id, c.clubId)) c]
+      ..sort((a, b) => compareVi(s.unitName(t.id, a.clubId), s.unitName(t.id, b.clubId)));
+    final paidTotal = paid.fold<int>(0, (v, c) => v + c.total);
+    paragraphs.add(ExportParagraph(
+      'Tổng phải thu ${formatVnd(fees.total)}; đã xác nhận ${formatVnd(paidTotal)} của ${paid.length}/${clubs.length} đơn vị'
+      '${unpaid.isEmpty ? '.' : '; chưa xác nhận ${formatVnd(fees.total - paidTotal)}: '
+          '${unpaid.map((c) => '${s.unitName(t.id, c.clubId)} (${formatVnd(c.total)})').join(', ')}.'}',
+      lead: '4. Lệ phí:',
+    ));
+  }
+  paragraphs.add(ExportParagraph(
+    tally.rows.isEmpty
+        ? 'Chưa có kết quả.'
+        : '${tally.rows.length} đơn vị đoạt huy chương: ${tally.gold} vàng, ${tally.silver} bạc, ${tally.bronze} đồng '
+            '(xếp hạng theo vàng, rồi bạc, rồi đồng).',
+    lead: '${showFees ? 5 : 4}. Tổng sắp huy chương:',
+  ));
+  return ExportTable(
+    title: 'Báo cáo tổng kết giải',
+    subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where',
+    portrait: true,
+    preamble: paragraphs,
+    columns: const [
+      ExportColumn('Hạng', width: 8, center: true),
+      ExportColumn('Đơn vị', width: 40),
+      ExportColumn('Vàng', width: 10, center: true),
+      ExportColumn('Bạc', width: 10, center: true),
+      ExportColumn('Đồng', width: 10, center: true),
+      ExportColumn('Tổng', width: 10, center: true),
+    ],
+    rows: [for (final r in tally.rows) <Object?>[r.rank, r.name, r.gold, r.silver, r.bronze, r.total]],
+    totalRow: tally.rows.isEmpty ? null : ['', 'Tổng cộng', tally.gold, tally.silver, tally.bronze, tally.total],
+    unit: 'đơn vị',
+    signers: const ['Thư ký giải', 'Trưởng ban tổ chức'],
   );
 }
 

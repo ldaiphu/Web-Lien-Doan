@@ -74,7 +74,9 @@ class TournamentOverview {
       athletes: people.length,
       men: people.values.where(isMan).length,
       women: people.values.where((g) => !isMan(g)).length,
-      entries: athletes.length,
+      // what each unit competes in: an individual entry is one, a team is one however many members it has
+      entries: athletes.where((r) => !t.isTeam(r.category)).length +
+          {for (final r in athletes) if (t.isTeam(r.category)) teamKey(r)}.length,
       teams: {for (final r in athletes) if (t.isTeam(r.category)) teamKey(r)}.length,
       officials: regs.length - athletes.length,
       late: regs.where((r) => r.isLate).length,

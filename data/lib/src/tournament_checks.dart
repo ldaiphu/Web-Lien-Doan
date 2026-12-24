@@ -5,6 +5,7 @@ library;
 import 'category_order.dart';
 import 'export.dart';
 import 'models.dart';
+import 'weigh_in.dart';
 
 /// One kind of problem, with a line per case.
 class TournamentCheck {
@@ -137,35 +138,74 @@ List<TournamentCheck> tournamentChecks(
   ];
 }
 
-/// The weigh-in sheet: every individual Kumite category with a weight, in the tournament's order,
-/// a heading per category, then its athletes by unit and name, with empty cells for the weight
-/// read on the scale and the verdict.
-ExportTable weighInSheet(Tournament t, Iterable<Registration> all, {required String Function(String clubId) unitName, String? clubId}) {
+/// The weigh-in sheet, unit by unit (the user: "danh sách cân ký theo CLB, xuất ra theo thứ tự xuất tên
+/// đơn vị tham gia"): units in [unitOrder] (the order and numbers of "Tên các đơn vị tham gia"; by name
+/// when null), a heading per unit, then its athletes in the individual Kumite categories with a weight, by
+/// the tournament's category order and name, with empty cells for the weight read on the scale and the
+/// verdict.
+ExportTable weighInSheet(
+  Tournament t,
+  Iterable<Registration> all, {
+  required String Function(String clubId) unitName,
+  String? clubId,
+  List<String>? unitOrder,
+  List<String> signers = const ['Đại diện CLB', 'Tổ kiểm tra'],
+  WeighResult? Function(Registration r)? verdictOf,
+  double? Function(Registration r)? weightOf,
+  WeighInConfirmation? Function(String clubId)? confirmationOf,
+}) {
   final rows = <List<Object?>>[];
   final headings = <int>{};
-  var people = 0, categories = 0;
-  for (final c in t.inCategoryOrder(t.categories)) {
-    if (t.isTeam(c) || CategoryDiscipline.of(c) != CategoryDiscipline.kumite) continue;
+  final order = t.inCategoryOrder(t.categories);
+  final weighed = [
+    for (final r in all)
+      if (r.tournamentId == t.id &&
+          !r.isCoach &&
+          !t.isTeam(r.category) &&
+          CategoryDiscipline.of(r.category) == CategoryDiscipline.kumite &&
+          categoryWeight(r.category).$1 != null)
+        r,
+  ];
+  final present = {for (final r in weighed) r.clubId};
+  final units = [
+    ...?unitOrder,
+    ...([for (final u in present) if (!(unitOrder ?? const []).contains(u)) u]..sort((a, b) => _compare(unitName(a), unitName(b)))),
+  ];
+  String limitOf(String c) {
     final (weight, above) = categoryWeight(c);
-    if (weight == null) continue;
-    final inCat = [
-      for (final r in all)
-        if (r.tournamentId == t.id && !r.isCoach && r.category == c && (clubId == null || r.clubId == clubId)) r,
-    ]..sort((a, b) {
-        final u = _compare(unitName(a.clubId), unitName(b.clubId));
-        return u != 0 ? u : _compare(a.fullName, b.fullName);
+    final kg = weight == weight!.roundToDouble() ? '${weight.toInt()}' : '$weight'.replaceAll('.', ',');
+    return above ? 'Trên $kg kg' : 'Đến $kg kg';
+  }
+
+  var people = 0, unitsListed = 0;
+  final counts = <WeighResult?, int>{};
+  for (final (i, u) in units.indexed) {
+    if (clubId != null && u != clubId) continue;
+    final inUnit = [for (final r in weighed) if (r.clubId == u) r]..sort((a, b) {
+        final c = order.indexOf(a.category).compareTo(order.indexOf(b.category));
+        return c != 0 ? c : _compare(a.fullName, b.fullName);
       });
-    if (inCat.isEmpty) continue;
-    final kg = weight == weight.roundToDouble() ? '${weight.toInt()}' : '$weight'.replaceAll('.', ',');
-    final limit = above ? 'Trên $kg kg' : 'Đến $kg kg';
+    if (inUnit.isEmpty) continue;
     headings.add(rows.length);
-    rows.add(['${t.categoryLabel(c)} · $limit (${inCat.length} VĐV)']);
-    categories++;
-    for (final (i, r) in inCat.indexed) {
-      rows.add([i + 1, r.fullName.trim(), r.birthYear, unitName(r.clubId), limit, '', '', '']);
+    rows.add(['${i + 1}. ${unitName(u)} (${inUnit.length} VĐV)']);
+    unitsListed++;
+    for (final (k, r) in inUnit.indexed) {
+      // the verdict marked on the web, if any; the actual weight is written by hand on the day
+      final v = verdictOf?.call(r);
+      counts[v] = (counts[v] ?? 0) + 1;
+      final kg = weightOf?.call(r);
+      rows.add([k + 1, r.fullName.trim(), r.birthYear, t.categoryLabel(r.category), limitOf(r.category), kg == null ? '' : formatKg(kg), v?.label ?? '', '']);
       people++;
     }
   }
+  // one unit's sheet carries the signature its trưởng đoàn drew at the scales
+  final confirmed = clubId == null ? null : confirmationOf?.call(clubId);
+  String two(int n) => n.toString().padLeft(2, '0');
+  final at = confirmed?.confirmedAt;
+  final confirmedLine = confirmed == null
+      ? null
+      : 'Đơn vị đã xác nhận kết quả cân trên web: ${confirmed.signerName}'
+          '${at == null ? '' : ', lúc ${two(at.hour)}:${two(at.minute)} ngày ${two(at.day)}/${two(at.month)}/${at.year}'}.';
   return ExportTable(
     title: 'Danh sách cân ký',
     subtitle: '${t.name}${clubId == null ? '' : ' · ${unitName(clubId)}'}',
@@ -173,16 +213,28 @@ ExportTable weighInSheet(Tournament t, Iterable<Registration> all, {required Str
       ExportColumn('STT', width: 6, center: true),
       ExportColumn('Họ và tên', width: 26),
       ExportColumn('Năm sinh', width: 10, center: true),
-      ExportColumn('Đơn vị', width: 24),
+      ExportColumn('Nội dung', width: 24),
       ExportColumn('Hạng cân', width: 14, center: true),
       ExportColumn('Cân thực tế (kg)', width: 14, center: true),
-      ExportColumn('Đạt / Không đạt', width: 14, center: true),
+      ExportColumn('Kết quả cân', width: 14, center: true),
       ExportColumn('Ghi chú', width: 16),
     ],
     rows: rows,
     headingRows: headings,
-    summary: 'Tổng cộng: $people lượt cân, $categories hạng cân.',
-    signers: const ['Trọng tài cân', 'Thư ký giải'],
+    summary: [
+      'Tổng cộng: $people lượt cân của $unitsListed đơn vị.',
+      if (verdictOf != null && people > 0)
+        'Kết quả cân trên web: ${[
+          for (final v in WeighResult.values) '${counts[v] ?? 0} ${v.label.toLowerCase()}',
+          '${counts[null] ?? 0} chưa cân',
+        ].join(', ')}.',
+      ?confirmedLine,
+    ].join(' '),
+    signerNames: confirmed == null ? const [] : [confirmed.signerName, ''],
+    signerImages: confirmed == null ? const [] : [confirmed.signature, null],
+    signers: signers,
+    // the weigh-in is signed the day the sheet is printed
+    dated: true,
     signersInSheet: true,
   );
 }

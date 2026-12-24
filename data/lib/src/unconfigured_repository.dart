@@ -465,6 +465,14 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> clearWeighIn(String registrationId) => _fail();
   @override
+  Future<void> setWeighTolerance(String tournamentId, double kg) => _fail();
+  @override
+  Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) => _fail();
+  @override
+  Future<void> saveWeighInConfirmation(WeighInConfirmation c) => _fail();
+  @override
+  Future<void> deleteWeighInConfirmation(String tournamentId, String clubId) => _fail();
+  @override
   Future<void> moveRegistration(String registrationId, String category) => _fail();
   @override
   Future<void> setCategoryMinimums(String tournamentId, int entries, int units) => _fail();

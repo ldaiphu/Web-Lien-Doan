@@ -108,7 +108,40 @@ void main() {
   test('a weigh-in verdict reads back from its row', () {
     final w = WeighIn.fromJson(const {'registration_id': 'r1', 'tournament_id': 't1', 'category': _k40, 'result': 'over', 'weighed_at': '2026-12-20T01:00:00Z'});
     expect((w.result, w.category), (WeighResult.over, _k40));
-    expect(w.toJson(), {'registration_id': 'r1', 'tournament_id': 't1', 'category': _k40, 'result': 'over'});
+    expect(w.toJson(), {'registration_id': 'r1', 'tournament_id': 't1', 'category': _k40, 'result': 'over', 'weight_kg': null});
     expect(_r('x', 'a', 'A', 2013, _k40).withCategory(_k45).category, _k45);
+    final kg = WeighIn.fromJson(const {'registration_id': 'r1', 'tournament_id': 't1', 'category': _k40, 'result': 'ok', 'weight_kg': 39.8});
+    expect(kg.weightKg, 39.8);
+  });
+
+  test('a typed weight gives the verdict, with the tournament tolerance', () {
+    expect([parseKg('40,3'), parseKg('40.25 kg'), parseKg(' 41 '), parseKg('4'), parseKg('abc'), parseKg('40,333')], [40.3, 40.25, 41, null, null, null]);
+    expect([formatKg(40), formatKg(40.3), formatKg(40.25)], ['40', '40,3', '40,25']);
+    // "đến 40kg": over above 40, under at or below the 35kg class below it
+    expect(verdictFromWeight(_t, _k40, 40), WeighResult.ok);
+    expect(verdictFromWeight(_t, _k40, 40.1), WeighResult.over);
+    expect(verdictFromWeight(_t, _k40, 35.1), WeighResult.ok);
+    expect(verdictFromWeight(_t, _k40, 35), WeighResult.under);
+    // the lightest class has nothing below it
+    expect(verdictFromWeight(_t, _k35, 20), WeighResult.ok);
+    // "trên 45kg": under at or below 45
+    expect(verdictFromWeight(_t, _k45up, 45), WeighResult.under);
+    expect(verdictFromWeight(_t, _k45up, 60), WeighResult.ok);
+    // a tolerance of 0.2 kg lets 40.2 pass, not 40.3
+    final lenient = _t.copyWith(weighTolerance: 0.2);
+    expect(verdictFromWeight(lenient, _k40, 40.2), WeighResult.ok);
+    expect(verdictFromWeight(lenient, _k40, 40.3), WeighResult.over);
+  });
+
+  test('a unit confirmation keeps the signature', () {
+    final c = WeighInConfirmation.fromJson(const {
+      'tournament_id': 't1',
+      'club_id': 'a',
+      'signer_name': 'Phan Văn Mẫu',
+      'signature_png': 'iVBORw0KGgo=',
+      'confirmed_at': '2026-12-20T01:30:00Z',
+    });
+    expect((c.signerName, c.signature.length, c.confirmedAt!.isUtc), ('Phan Văn Mẫu', 8, false));
+    expect(c.toJson(), {'tournament_id': 't1', 'club_id': 'a', 'signer_name': 'Phan Văn Mẫu', 'signature_png': 'iVBORw0KGgo='});
   });
 }

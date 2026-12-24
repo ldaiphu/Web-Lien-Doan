@@ -4,6 +4,9 @@
 /// merge into (same discipline and gender, every athlete fitting its age group).
 library;
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'category_order.dart';
 import 'models.dart';
 import 'tournament_checks.dart' show categoryRule, categoryStrength, teamMinimum;
@@ -30,12 +33,16 @@ class WeighIn {
   final WeighResult result;
   final DateTime? weighedAt;
 
+  /// The actual weight typed in at the scales (null: only the verdict was marked).
+  final double? weightKg;
+
   const WeighIn({
     required this.registrationId,
     required this.tournamentId,
     required this.category,
     required this.result,
     this.weighedAt,
+    this.weightKg,
   });
 
   factory WeighIn.fromJson(Map<String, dynamic> j) => WeighIn(
@@ -44,6 +51,7 @@ class WeighIn {
         category: j['category'] as String,
         result: WeighResult.parse(j['result']) ?? WeighResult.ok,
         weighedAt: DateTime.tryParse('${j['weighed_at']}')?.toLocal(),
+        weightKg: num.tryParse('${j['weight_kg'] ?? ''}')?.toDouble(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -51,6 +59,69 @@ class WeighIn {
         'tournament_id': tournamentId,
         'category': category,
         'result': result.value,
+        'weight_kg': weightKg,
+      };
+}
+
+/// A weight as the sheets print it: "40", "40,3", "40,25".
+String formatKg(double kg) {
+  final s = kg.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  return s.replaceAll('.', ',');
+}
+
+/// A weight typed at the scales ("40,3", "40.3", "40.3 kg"), or null when it is not one (10–250 kg).
+double? parseKg(String text) {
+  final t = text.trim().toLowerCase().replaceAll('kg', '').trim().replaceAll(',', '.');
+  if (t.isEmpty || !RegExp(r'^\d{1,3}(\.\d{1,2})?$').hasMatch(t)) return null;
+  final v = double.parse(t);
+  return v >= 10 && v <= 250 ? v : null;
+}
+
+/// The verdict [kg] gives in [category] of [t]: heavier than the limit plus the tournament's
+/// tolerance is over; light enough for the next lighter class of the family (at or under its limit)
+/// is under; otherwise ok. An "above" class ("trên 45 kg") is under at or below its bound.
+WeighResult verdictFromWeight(Tournament t, String category, double kg) {
+  final (limit, above) = categoryWeight(category);
+  if (limit == null) return WeighResult.ok;
+  if (above) return kg <= limit ? WeighResult.under : WeighResult.ok;
+  if (kg > limit + t.weighTolerance + 1e-9) return WeighResult.over;
+  final lighter = weighInTarget(t, category, WeighResult.under);
+  final lighterLimit = lighter == null ? null : categoryWeight(lighter).$1;
+  if (lighterLimit != null && kg <= lighterLimit) return WeighResult.under;
+  return WeighResult.ok;
+}
+
+/// A unit's confirmation of its weigh-in: its trưởng đoàn signed on the screen at the scales.
+class WeighInConfirmation {
+  final String tournamentId;
+  final String clubId;
+  final String signerName;
+
+  /// The signature as a PNG (transparent around the strokes).
+  final Uint8List signature;
+  final DateTime? confirmedAt;
+
+  const WeighInConfirmation({
+    required this.tournamentId,
+    required this.clubId,
+    required this.signerName,
+    required this.signature,
+    this.confirmedAt,
+  });
+
+  factory WeighInConfirmation.fromJson(Map<String, dynamic> j) => WeighInConfirmation(
+        tournamentId: j['tournament_id'] as String,
+        clubId: j['club_id'] as String,
+        signerName: '${j['signer_name'] ?? ''}',
+        signature: base64Decode('${j['signature_png'] ?? ''}'),
+        confirmedAt: DateTime.tryParse('${j['confirmed_at']}')?.toLocal(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'tournament_id': tournamentId,
+        'club_id': clubId,
+        'signer_name': signerName.trim(),
+        'signature_png': base64Encode(signature),
       };
 }
 

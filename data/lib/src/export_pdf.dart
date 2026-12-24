@@ -27,6 +27,14 @@ extension ExportTablePdf on ExportTable {
       creator: kFederationName,
       theme: pw.ThemeData.withFont(base: base, bold: bold, italic: base, boldItalic: bold),
     );
+    // a book: each part from a new page
+    for (final part in parts.isEmpty ? [this] : parts) {
+      part._addPages(doc);
+    }
+    return doc.save();
+  }
+
+  void _addPages(pw.Document doc) {
     final columns = printedColumns;
     const headerFill = PdfColor.fromInt(0xFFE8EEEB);
 
@@ -197,7 +205,16 @@ extension ExportTablePdf on ExportTable {
                   if (!headerDate) text(i == signers.length - 1 ? placeDate : '', size: 11, center: true),
                   text(signers[i].toUpperCase(), b: true, size: 11, center: true),
                   text(signNote, size: 10, center: true),
-                  pw.SizedBox(height: 60),
+                  if (signerImage(i) case final png?) ...[
+                    pw.SizedBox(height: 6),
+                    pw.SizedBox(
+                      width: ExportTable.signatureSize(png).$1 * PdfPageFormat.mm,
+                      height: ExportTable.signatureSize(png).$2 * PdfPageFormat.mm,
+                      child: pw.Image(pw.MemoryImage(png), fit: pw.BoxFit.contain),
+                    ),
+                    pw.SizedBox(height: 4),
+                  ] else
+                    pw.SizedBox(height: 60),
                   if (signerName(i).isNotEmpty) text(signerName(i), b: true, size: 12, center: true),
                 ]),
               ),
@@ -205,6 +222,5 @@ extension ExportTablePdf on ExportTable {
         ],
       ],
     ));
-    return doc.save();
   }
 }

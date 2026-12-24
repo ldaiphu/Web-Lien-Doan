@@ -2454,19 +2454,59 @@ class AppState extends ChangeNotifier {
     return w != null && w.category == r.category ? w : null;
   }
 
+  final Set<String> _weighInsAsked = {};
+
+  /// Loads the tournament's verdicts once, for lists printed from them (the weigh-in sheets).
+  /// A failure leaves them unloaded: the sheet then prints without verdicts.
+  void ensureWeighIns(String tournamentId) {
+    if (_weighIns.containsKey(tournamentId) || !_weighInsAsked.add(tournamentId)) return;
+    loadWeighIns(tournamentId).catchError((_) => _weighInsAsked.remove(tournamentId));
+  }
+
   Future<void> loadWeighIns(String tournamentId) async {
-    _weighIns[tournamentId] = {for (final w in await repo.weighIns(tournamentId)) w.registrationId: w};
+    final weighed = await repo.weighIns(tournamentId);
+    final confirmed = await repo.weighInConfirmations(tournamentId);
+    _weighIns[tournamentId] = {for (final w in weighed) w.registrationId: w};
+    _weighConfirmations[tournamentId] = {for (final c in confirmed) c.clubId: c};
     notifyListeners();
   }
 
-  /// Marks [r]'s weigh-in ([result] null clears it). Shown at once, put back if the save fails.
-  Future<void> setWeighIn(Registration r, WeighResult? result) async {
+  final Map<String, Map<String, WeighInConfirmation>> _weighConfirmations = {};
+
+  /// The unit's confirmation of its weigh-in in that tournament, if its trưởng đoàn signed.
+  WeighInConfirmation? weighConfirmationOf(String? tournamentId, String clubId) => _weighConfirmations[tournamentId]?[clubId];
+
+  /// The unit's trưởng đoàn signs its weigh-in results at the scales.
+  Future<void> confirmWeighIn(Tournament t, String clubId, String signerName, Uint8List signature) async {
+    final c = WeighInConfirmation(tournamentId: t.id!, clubId: clubId, signerName: signerName.trim(), signature: signature);
+    await repo.saveWeighInConfirmation(c);
+    (_weighConfirmations[t.id!] ??= {})[clubId] = WeighInConfirmation(
+        tournamentId: c.tournamentId, clubId: clubId, signerName: c.signerName, signature: signature, confirmedAt: DateTime.now());
+    notifyListeners();
+  }
+
+  /// Takes a unit's confirmation back, so its results can change (it must sign again).
+  Future<void> unconfirmWeighIn(Tournament t, String clubId) async {
+    await repo.deleteWeighInConfirmation(t.id!, clubId);
+    _weighConfirmations[t.id]?.remove(clubId);
+    notifyListeners();
+  }
+
+  Future<void> setWeighTolerance(Tournament t, double kg) async {
+    await repo.setWeighTolerance(t.id!, kg);
+    tournaments = [for (final x in tournaments) x.id == t.id ? x.copyWith(weighTolerance: kg) : x];
+    notifyListeners();
+  }
+
+  /// Marks [r]'s weigh-in ([result] null clears it, weight included), with the weight typed at
+  /// the scales. Shown at once, put back if the save fails.
+  Future<void> setWeighIn(Registration r, WeighResult? result, {double? weightKg}) async {
     final map = _weighIns[r.tournamentId!] ??= {};
     final before = map[r.id!];
     if (result == null) {
       map.remove(r.id);
     } else {
-      map[r.id!] = WeighIn(registrationId: r.id!, tournamentId: r.tournamentId!, category: r.category, result: result);
+      map[r.id!] = WeighIn(registrationId: r.id!, tournamentId: r.tournamentId!, category: r.category, result: result, weightKg: weightKg);
     }
     notifyListeners();
     try {

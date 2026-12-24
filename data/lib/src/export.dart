@@ -130,6 +130,10 @@ class ExportTable {
   /// Names printed under the signature space, one per entry of [signers] (empty = none).
   final List<String> signerNames;
 
+  /// Signatures (PNG) drawn in the signature space, one per entry of [signers] (null: signed by
+  /// hand). Word, PDF and the page print them; the Excel sheet does not.
+  final List<Uint8List?> signerImages;
+
   /// Line under each signer's title.
   final String signNote;
 
@@ -142,6 +146,17 @@ class ExportTable {
   /// Also print [signers] in the Excel sheet, one row under the table, spread across it (Word and
   /// PDF always print them), e.g. the judges under a grading sheet.
   final bool signersInSheet;
+
+  /// A book of lists printed one after the other, each from a new page (Word, PDF, the page preview)
+  /// or on its own sheet (Excel), e.g. one copy per unit to hand out and sign. When given, this table's
+  /// own rows are not printed: it only names the file ([title]).
+  final List<ExportTable> parts;
+
+  /// Name of this list's Excel sheet inside a book (at most 31 characters are kept).
+  final String? sheetName;
+
+  /// The place and date above the signatures carry the day the file is made, instead of dots.
+  final bool dated;
 
   ExportTable({
     this.issuer = const [kFederationName],
@@ -164,16 +179,37 @@ class ExportTable {
     this.preamble = const [],
     this.closing = const [],
     this.signerNames = const [],
+    this.signerImages = const [],
     this.signNote = '(Ký, ghi rõ họ tên)',
     this.recipients = const [],
     this.portrait = false,
     this.signersInSheet = false,
+    this.parts = const [],
+    this.sheetName,
+    this.dated = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
-  /// "Lâm Đồng, ngày ..... tháng ..... năm 2026", left for the signer to fill in.
-  String get placeDate => 'Lâm Đồng, ngày ..... tháng ..... năm ${createdAt.year}';
+  /// "Lâm Đồng, ngày ..... tháng ..... năm 2026", left for the signer to fill in, or the day the file is
+  /// made when [dated].
+  String get placeDate => dated
+      ? 'Lâm Đồng, ngày ${createdAt.day.toString().padLeft(2, '0')} tháng ${createdAt.month.toString().padLeft(2, '0')} năm ${createdAt.year}'
+      : 'Lâm Đồng, ngày ..... tháng ..... năm ${createdAt.year}';
 
   String signerName(int i) => i < signerNames.length ? signerNames[i].trim() : '';
+
+  /// The signature drawn for signer [i], if any.
+  Uint8List? signerImage(int i) {
+    final png = i < signerImages.length ? signerImages[i] : null;
+    return png == null || png.isEmpty ? null : png;
+  }
+
+  /// The printed size of a signature in mm: its own proportions, at most 50 × 20 mm.
+  static (double, double) signatureSize(Uint8List png) {
+    final image = img.decodePng(png);
+    if (image == null || image.width == 0 || image.height == 0) return (40, 16);
+    final scale = [50 / image.width, 20 / image.height].reduce((a, b) => a < b ? a : b);
+    return (image.width * scale, image.height * scale);
+  }
 
   /// Rows the cell at [row] / [col] spans: above 1 it starts a merged run, 0 means the run above
   /// covers it, 1 is a plain cell.
@@ -223,9 +259,13 @@ class ExportTable {
   /// Columns as printed, including the QR column when there are links.
   List<ExportColumn> get printedColumns => [...columns, if (hasQr) ExportColumn(qrTitle, width: 12, center: true)];
 
+  /// Nothing to print: no rows, or a book whose parts have none.
+  bool get isEmpty => parts.isEmpty ? rows.isEmpty : parts.every((p) => p.rows.isEmpty);
+
   String get totalLine => summary ?? 'Tổng cộng: ${rows.length} $unit.';
 
   Uint8List toXlsx() {
+    if (parts.isNotEmpty) return _bookXlsx();
     final images = <String, List<int>>{};
     final anchors = StringBuffer();
     if (hasQr) {
@@ -257,6 +297,7 @@ class ExportTable {
   }
 
   Uint8List toDocx() {
+    if (parts.isNotEmpty) return _bookDocx();
     final images = <String, List<int>>{};
     final qrRuns = <int, String>{};
     if (hasQr) {
@@ -268,13 +309,15 @@ class ExportTable {
         qrRuns[r] = _docxImage(id);
       }
     }
+    final signatures = _signatureMedia('');
     return buildZip({
       '[Content_Types].xml': _docxContentTypes,
       '_rels/.rels': _rootRels,
       'word/document.xml': _document(qrRuns),
-      if (images.isNotEmpty) ...{
-        'word/_rels/document.xml.rels': _imageRels(images.length, 'media/qr'),
+      if (images.isNotEmpty || signatures.isNotEmpty) ...{
+        'word/_rels/document.xml.rels': _imageRels(images.length, 'media/qr', extra: signatures.keys),
         ...images,
+        for (final e in signatures.entries) 'word/media/sig${e.key}.png': e.value,
       },
     }, createdAt);
   }
@@ -284,6 +327,13 @@ class ExportTable {
   /// Printable HTML of the list for the in-app preview: [sheet] imitates the Excel grid
   /// (column letters, row numbers), otherwise an A4 landscape page like the Word file.
   String toHtml({bool sheet = false}) {
+    if (parts.isNotEmpty) {
+      // the first part's page, then each further part's body after a page break
+      final pages = [for (final x in parts) x.toHtml(sheet: sheet)];
+      String body(String html) => html.substring(html.indexOf('<body>') + 6, html.lastIndexOf('</body>'));
+      return '${pages.first.substring(0, pages.first.indexOf('<body>') + 6)}'
+          '${[for (final h in pages) body(h)].join('<div style="page-break-before:always;height:24px"></div>')}</body></html>';
+    }
     final columns = printedColumns;
     String esc(Object? v) => _esc('${v ?? ''}').replaceAll('\n', '<br>');
     String qrImg(String link, int px) =>
@@ -423,8 +473,13 @@ class ExportTable {
         }
         for (var i = 0; i < signers.length; i++) {
           final date = headerDate ? '' : (i == signers.length - 1 ? '<span class="i">${esc(placeDate)}</span><br>' : '&nbsp;<br>');
-          final name = signerName(i).isEmpty ? '' : '<div class="nm">${esc(signerName(i))}</div>';
-          b.write('<div>$date<b>${esc(signers[i].toUpperCase())}</b><br><span class="i">${esc(signNote)}</span>$name</div>');
+          final sig = signerImage(i);
+          final drawn = sig == null
+              ? ''
+              : '<div style="margin-top:6px"><img alt="Chữ ký" style="max-width:50mm;max-height:20mm" '
+                  'src="data:image/png;base64,${base64Encode(sig)}"></div>';
+          final name = signerName(i).isEmpty ? '' : '<div class="nm"${sig == null ? '' : ' style="margin-top:4px"'}>${esc(signerName(i))}</div>';
+          b.write('<div>$date<b>${esc(signers[i].toUpperCase())}</b><br><span class="i">${esc(signNote)}</span>$drawn$name</div>');
         }
         b.write('</div>');
       }
@@ -432,6 +487,92 @@ class ExportTable {
     }
     b.write('</body></html>');
     return b.toString();
+  }
+
+  // ---------------------------------------------------------------- books
+
+  /// One sheet per part; the parts have no QR codes.
+  Uint8List _bookXlsx() {
+    final names = <String>{};
+    String nameOf(int i) {
+      var n = (parts[i].sheetName ?? '${i + 1}').replaceAll(RegExp(r'[\[\]:*?/\\]'), ' ').trim();
+      if (n.length > 31) n = n.substring(0, 31).trim();
+      if (n.isEmpty) n = '${i + 1}';
+      var unique = n;
+      for (var k = 2; names.contains(unique.toLowerCase()); k++) {
+        final tail = ' ($k)';
+        unique = '${n.length + tail.length > 31 ? n.substring(0, 31 - tail.length) : n}$tail';
+      }
+      names.add(unique.toLowerCase());
+      return unique;
+    }
+
+    final count = parts.length;
+    final sheets = StringBuffer(), rels = StringBuffer(), types = StringBuffer();
+    for (var i = 0; i < count; i++) {
+      sheets.write('<sheet name="${_esc(nameOf(i))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>');
+      rels.write('<Relationship Id="rId${i + 1}" Type="$_odRel/worksheet" Target="worksheets/sheet${i + 1}.xml"/>');
+      types.write('<Override PartName="/xl/worksheets/sheet${i + 1}.xml" '
+          'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
+    }
+    return buildZip({
+      '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+          '<Default Extension="xml" ContentType="application/xml"/>'
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+          '$types'
+          '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+          '</Types>',
+      '_rels/.rels': _rootRels,
+      'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+          '<workbook xmlns="$_ssNs" xmlns:r="$_odRel"><sheets>$sheets</sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+          '<Relationships xmlns="$_relNs">$rels'
+          '<Relationship Id="rId${count + 1}" Type="$_odRel/styles" Target="styles.xml"/></Relationships>',
+      'xl/styles.xml': _xlsxStyles,
+      for (var i = 0; i < count; i++) 'xl/worksheets/sheet${i + 1}.xml': parts[i]._sheet(),
+    }, createdAt);
+  }
+
+  /// The parts' bodies one after the other, each from a new page, in the first part's page setup.
+  Uint8List _bookDocx() {
+    final docs = [for (final (i, x) in parts.indexed) x._document(const {}, 'p${i}s')];
+    final signatures = {for (final (i, x) in parts.indexed) ...x._signatureMedia('p${i}s')};
+    String body(String d) => d.substring(d.indexOf('<w:body>') + 8, d.lastIndexOf('<w:sectPr'));
+    final first = docs.first;
+    final joined = '${first.substring(0, first.indexOf('<w:body>') + 8)}'
+        '${[for (final d in docs) body(d)].join('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')}'
+        '${first.substring(first.lastIndexOf('<w:sectPr'))}';
+    return buildZip({
+      '[Content_Types].xml': _docxContentTypes,
+      '_rels/.rels': _rootRels,
+      'word/document.xml': joined,
+      if (signatures.isNotEmpty) ...{
+        'word/_rels/document.xml.rels': _imageRels(0, 'media/qr', extra: signatures.keys),
+        for (final e in signatures.entries) 'word/media/sig${e.key}.png': e.value,
+      },
+    }, createdAt);
+  }
+
+  /// The signature pictures of this table for Word, keyed as their relationship ids end.
+  Map<String, Uint8List> _signatureMedia(String sigKey) => {
+        for (var i = 0; i < signers.length; i++) '$sigKey$i': ?signerImage(i),
+      };
+
+  /// A signature drawn inline, in its own proportions (at most 50 × 20 mm).
+  static String _docxSignature(Uint8List png, String key) {
+    final (w, h) = signatureSize(png);
+    final cx = (w * 36000).round(), cy = (h * 36000).round();
+    final id = 5000 + key.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) % 90000);
+    return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+        '<wp:extent cx="$cx" cy="$cy"/><wp:docPr id="$id" name="Chữ ký $key"/>'
+        '<a:graphic xmlns:a="$_aNs"><a:graphicData uri="$_picNs"><pic:pic xmlns:pic="$_picNs">'
+        '<pic:nvPicPr><pic:cNvPr id="$id" name="sig$key.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+        '<pic:blipFill><a:blip r:embed="rIdSig$key"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+        '</wp:inline></w:drawing></w:r>';
   }
 
   // ---------------------------------------------------------------- xlsx
@@ -537,10 +678,14 @@ class ExportTable {
       '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
       '</wp:inline></w:drawing></w:r>';
 
-  static String _imageRels(int count, String prefix) {
+  static String _imageRels(int count, String prefix, {Iterable<String> extra = const []}) {
     final b = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="$_relNs">');
     for (var i = 1; i <= count; i++) {
       b.write('<Relationship Id="rId$i" Type="$_odRel/image" Target="$prefix$i.png"/>');
+    }
+    // signatures (Word only): rIdSig<key> → media/sig<key>.png
+    for (final k in extra) {
+      b.write('<Relationship Id="rIdSig$k" Type="$_odRel/image" Target="media/sig$k.png"/>');
     }
     b.write('</Relationships>');
     return b.toString();
@@ -569,7 +714,7 @@ class ExportTable {
   /// Usable width of the A4 page, in twips.
   int get _pageWidth => (portrait ? 11906 : 16838) - _marginLeft - _marginRight;
 
-  String _document([Map<int, String> qrRuns = const {}]) {
+  String _document([Map<int, String> qrRuns = const {}, String sigKey = '']) {
     final columns = printedColumns;
     final pageWidth = _pageWidth;
     final b = StringBuffer()
@@ -659,7 +804,10 @@ class ExportTable {
           (headerDate ? '' : (i == signers.length - 1 ? _p(placeDate, italic: true, center: true, size: 24) : _p('', size: 24))) +
               _p(signers[i].toUpperCase(), bold: true, center: true, size: 24) +
               _p(signNote, italic: true, center: true, size: 22) +
-              (signerName(i).isEmpty ? '' : _p('', size: 24) * 4 + _p(signerName(i), bold: true, center: true, size: 26)),
+              (signerImage(i) == null
+                  ? (signerName(i).isEmpty ? '' : _p('', size: 24) * 4)
+                  : '${_p('', size: 12)}<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${_docxSignature(signerImage(i)!, '$sigKey$i')}</w:p>') +
+              (signerName(i).isEmpty ? '' : _p(signerName(i), bold: true, center: true, size: 26)),
       ]));
     }
 

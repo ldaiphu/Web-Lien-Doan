@@ -49,6 +49,50 @@ ExportFonts fonts() {
 }
 
 void main() {
+  test('a book prints each part from a new page, or on its own sheet', () async {
+    ExportTable part(String unit, String sheet) => ExportTable(
+          title: 'Danh sách cân ký',
+          subtitle: unit,
+          columns: const [ExportColumn('STT', width: 6), ExportColumn('Họ và tên', width: 28)],
+          rows: [
+            [1, 'Võ Sinh của $unit'],
+          ],
+          signers: const ['Đại diện đơn vị', 'Tổ kiểm tra'],
+          sheetName: sheet,
+          createdAt: DateTime(2026, 12, 23),
+        );
+    final book = ExportTable(
+      title: 'Danh sách cân ký (từng đơn vị)',
+      columns: const [ExportColumn('')],
+      rows: const [],
+      parts: [part('CLB Mẫu A', '1. CLB Mẫu A'), part('CLB Mẫu B', '2. CLB Mẫu B: [x]')],
+      createdAt: DateTime(2026, 12, 23),
+    );
+    expect(book.isEmpty, isFalse);
+    expect(ExportTable(title: 'x', columns: const [ExportColumn('')], rows: const [], parts: [ExportTable(title: 'y', columns: const [ExportColumn('')], rows: const [])]).isEmpty, isTrue);
+
+    final xlsx = unzip(book.toXlsx());
+    expect(xlsx.keys, containsAll(['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']));
+    // sheet names lose the characters Excel refuses
+    expect(xlsx['xl/workbook.xml'], allOf(contains('name="1. CLB Mẫu A"'), contains('name="2. CLB Mẫu B   x"')));
+    expect(xlsx['xl/_rels/workbook.xml.rels'], contains('Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"'));
+    expect(xlsx['xl/worksheets/sheet2.xml'], contains('Võ Sinh của CLB Mẫu B'));
+
+    final doc = unzip(book.toDocx())['word/document.xml']!;
+    expect(doc.indexOf('Võ Sinh của CLB Mẫu A'), lessThan(doc.indexOf('<w:br w:type="page"/>')));
+    expect(doc.indexOf('<w:br w:type="page"/>'), lessThan(doc.indexOf('Võ Sinh của CLB Mẫu B')));
+    expect('ĐẠI DIỆN ĐƠN VỊ'.allMatches(doc).length, 2, reason: 'each copy has its signatures');
+    expect('<w:sectPr'.allMatches(doc).length, 1);
+
+    final html = book.toHtml();
+    expect('<body>'.allMatches(html).length, 1);
+    expect(html, allOf(contains('Võ Sinh của CLB Mẫu A'), contains('page-break-before:always'), contains('Võ Sinh của CLB Mẫu B')));
+
+    final pdf = await book.toPdf(fonts());
+    final one = await part('CLB Mẫu A', 'a').toPdf(fonts());
+    expect(pdf.length, greaterThan(one.length));
+  });
+
   test('crc32 matches the reference value', () {
     expect(crc32(utf8.encode('123456789')), 0xCBF43926);
   });

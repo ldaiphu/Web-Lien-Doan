@@ -153,4 +153,87 @@ void main() {
     expect(find.byKey(const ValueKey('thin:$_k45')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('weigh-in by unit: the typed weight gives the verdict, and the trưởng đoàn signs on the screen', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _repo();
+    repo.registrationList.add(const Registration(
+        id: 'lead', tournamentId: 'tw', clubId: 'c1', fullName: 'Phan Văn Mẫu', birthYear: 2060, gender: 'Nam', category: 'Trưởng đoàn', isCoach: true));
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+
+    showWeighInDialog(tester.element(find.byType(Scaffold).first), state.tournamentById('tw')!);
+    await tester.pumpAndSettle();
+    // one group per unit, each with its own confirm button
+    expect(find.byKey(const ValueKey('weigh-unit:c1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('weigh-unit:c2')), findsOneWidget);
+
+    // 40,3 kg in "40kg": over; with a tolerance of 0.5 kg the next weight passes
+    await tester.enterText(find.descendant(of: find.byKey(const ValueKey('weigh-kg:a')), matching: find.byType(TextField)), '40,3');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(state.weighInOf(repo.registrationList.firstWhere((r) => r.id == 'a'))?.result, WeighResult.over);
+    expect(repo.weighInList.single.weightKg, 40.3);
+    await tester.tap(find.byKey(const ValueKey('weigh-tolerance:0.5')));
+    await tester.pumpAndSettle();
+    expect(state.tournamentById('tw')!.weighTolerance, 0.5);
+    await tester.enterText(find.descendant(of: find.byKey(const ValueKey('weigh-kg:c')), matching: find.byType(TextField)), '35,4');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(repo.weighInList.firstWhere((w) => w.registrationId == 'c').result, WeighResult.ok);
+    // a verdict changed by hand keeps the weight
+    await tester.tap(find.byKey(const ValueKey('weigh:a:ok')));
+    await tester.pumpAndSettle();
+    expect((repo.weighInList.firstWhere((w) => w.registrationId == 'a').result, repo.weighInList.firstWhere((w) => w.registrationId == 'a').weightKg),
+        (WeighResult.ok, 40.3));
+
+    // the unit confirms: the trưởng đoàn's name is filled in, a signature is required
+    await tester.tap(find.byKey(const ValueKey('weigh-confirm:c1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('weigh-confirm-dialog')), findsOneWidget);
+    expect(tester.widget<TextField>(find.descendant(of: find.byKey(const ValueKey('weigh-signer')), matching: find.byType(TextField))).controller!.text,
+        'Phan Văn Mẫu');
+    await tester.tap(find.byKey(const ValueKey('weigh-confirm-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Trưởng đoàn chưa ký vào ô bên dưới.'), findsOneWidget);
+    // signed on the full-screen pad, which shares the strokes with the small one
+    await tester.tap(find.byKey(const ValueKey('weigh-signature-full')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('signature-full')), findsOneWidget);
+    expect(find.text('Phan Văn Mẫu ký vào khung bên dưới'), findsOneWidget);
+    final pad = tester.getCenter(find.byKey(const ValueKey('signature-full-pad')));
+    final gesture = await tester.startGesture(pad - const Offset(240, 10));
+    for (var i = 0; i < 12; i++) {
+      await gesture.moveBy(const Offset(40, 6));
+    }
+    await gesture.up();
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('signature-full-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('signature-full')), findsNothing);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('weigh-confirm-save')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('weigh-confirm-dialog')), findsNothing);
+    final c = repo.weighConfirmationList.single;
+    expect((c.clubId, c.signerName), ('c1', 'Phan Văn Mẫu'));
+    expect(c.signature.sublist(1, 4), 'PNG'.codeUnits);
+    // its rows are locked until the confirmation is taken back
+    final field = find.descendant(of: find.byKey(const ValueKey('weigh-kg:a')), matching: find.byType(TextField));
+    expect(tester.widget<TextField>(field).enabled, isFalse);
+    expect(find.byKey(const ValueKey('weigh-unconfirm:c1')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('weigh-unconfirm:c1')));
+    await tester.pumpAndSettle();
+    await _confirm(tester, 'Bỏ xác nhận');
+    expect(repo.weighConfirmationList, isEmpty);
+    expect(tester.widget<TextField>(field).enabled, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }
+

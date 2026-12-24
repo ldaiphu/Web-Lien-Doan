@@ -600,6 +600,14 @@ abstract class LienDoanRepository {
   /// The organisers' rule for holding a category (athletes or teams, and different units).
   Future<void> setCategoryMinimums(String tournamentId, int entries, int units);
 
+  /// The kilograms over the class limit that still pass the weigh-in (its managers set it).
+  Future<void> setWeighTolerance(String tournamentId, double kg);
+
+  /// The units' confirmations of their weigh-in (signed at the scales).
+  Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId);
+  Future<void> saveWeighInConfirmation(WeighInConfirmation c);
+  Future<void> deleteWeighInConfirmation(String tournamentId, String clubId);
+
   // ------------------------------------------------------------ SET seeds
 
   /// The seeds of a tournament's entries for SET (its viewers read them, masters set them).
@@ -2203,6 +2211,29 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             .select('id');
         if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
       });
+
+  @override
+  Future<void> setWeighTolerance(String tournamentId, double kg) => _guard(() async {
+        final rows = await _db.from('tournaments').update({'weigh_tolerance': kg}).eq('id', tournamentId).select('id');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) => _guard(() async {
+        final rows = await _db.from('weigh_in_confirmations').select().eq('tournament_id', tournamentId);
+        return rows.map(WeighInConfirmation.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveWeighInConfirmation(WeighInConfirmation c) => _guard(() async {
+        // a new confirmation is stamped by the server
+        await _db.from('weigh_in_confirmations').delete().eq('tournament_id', c.tournamentId).eq('club_id', c.clubId);
+        await _db.from('weigh_in_confirmations').insert(c.toJson());
+      });
+
+  @override
+  Future<void> deleteWeighInConfirmation(String tournamentId, String clubId) => _guard(
+      () => _db.from('weigh_in_confirmations').delete().eq('tournament_id', tournamentId).eq('club_id', clubId));
 
   // ------------------------------------------------------------ SET seeds
 

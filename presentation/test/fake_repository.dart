@@ -2264,6 +2264,31 @@ class FakeRepository implements LienDoanRepository {
     registrationList[i] = registrationList[i].withCategory(category);
   }
 
+  final weighConfirmationList = <WeighInConfirmation>[];
+
+  @override
+  Future<void> setWeighTolerance(String tournamentId, double kg) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    final i = tournamentList.indexWhere((t) => t.id == tournamentId);
+    tournamentList[i] = tournamentList[i].copyWith(weighTolerance: kg);
+  }
+
+  @override
+  Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) async =>
+      [for (final c in weighConfirmationList) if (c.tournamentId == tournamentId) c];
+
+  @override
+  Future<void> saveWeighInConfirmation(WeighInConfirmation c) async => weighConfirmationList
+    ..removeWhere((x) => x.tournamentId == c.tournamentId && x.clubId == c.clubId)
+    ..add(WeighInConfirmation(
+        tournamentId: c.tournamentId, clubId: c.clubId, signerName: c.signerName, signature: c.signature, confirmedAt: DateTime.now()));
+
+  @override
+  Future<void> deleteWeighInConfirmation(String tournamentId, String clubId) async =>
+      weighConfirmationList.removeWhere((x) => x.tournamentId == tournamentId && x.clubId == clubId);
+
   @override
   Future<void> setCategoryMinimums(String tournamentId, int entries, int units) async {
     if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {

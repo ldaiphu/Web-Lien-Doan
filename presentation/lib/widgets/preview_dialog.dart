@@ -459,7 +459,7 @@ Future<void> showExportPreview(
   required String fileName,
   ExportFormat initial = ExportFormat.pdf,
 }) {
-  if (table.rows.isEmpty) {
+  if (table.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Danh sách đang trống, chưa có gì để xuất.')));
     return Future.value();
   }

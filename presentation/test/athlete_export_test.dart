@@ -85,6 +85,7 @@ void main() {
     // a team prints its category and number once over its members; individual rows never merge
     expect([for (var r = 0; r < 17; r++) table.spanAt(r, 5)], [3, 0, 0, 1, 1, 1, 3, 0, 0, 3, 0, 0, 1, 1, 3, 0, 0]);
     expect([for (var r = 0; r < 17; r++) table.spanAt(r, 6)], [3, 0, 0, 1, 1, 1, 3, 0, 0, 3, 0, 0, 1, 1, 3, 0, 0]);
-    expect(table.summary, contains('17 lượt đăng ký nội dung (4 đội)'));
+    // 5 individual entries and 4 teams of three: a team counts once
+    expect(table.summary, contains('9 nội dung thi đấu (mỗi đội tính 1, trong đó 4 đội)'));
   });
 }

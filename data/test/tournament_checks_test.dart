@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
 import 'package:data/data.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter_test/flutter_test.dart';
 
 // Made-up units and people only.
@@ -95,26 +99,67 @@ void main() {
     expect(teamMinimum('Kata đồng đội nữ', CategoryKind.team4), 3);
   });
 
-  test('the weigh-in sheet lists the Kumite weight categories with their athletes', () {
+  test('the weigh-in sheet goes unit by unit, in the order and numbers of the units list', () {
     final sheet = weighInSheet(_t, _regs, unitName: (id) => _units[id]!);
     expect(sheet.title, 'Danh sách cân ký');
-    expect(sheet.headingRows, {0, 5});
-    expect(sheet.rows[0].single, '${_t.categoryLabel(_kNam)} · Đến 40 kg (4 VĐV)');
-    expect([for (final r in sheet.rows.sublist(1, 5)) (r[1], r[3])], [
-      ('Đỗ Em', 'CLB Mẫu A'),
-      ('Nguyễn An', 'CLB Mẫu A'),
-      ('Nguyễn An', 'CLB Mẫu A'),
-      ('Trần Bình', 'CLB Mẫu B'),
-    ]);
-    expect(sheet.rows[1], [1, 'Đỗ Em', 2013, 'CLB Mẫu A', 'Đến 40 kg', '', '', '']);
-    expect(sheet.rows[5].single, '${_t.categoryLabel(_kNu)} · Trên 45 kg (1 VĐV)');
-    expect(sheet.rows[6][1], 'Lê Chi');
-    expect(sheet.summary, 'Tổng cộng: 5 lượt cân, 2 hạng cân.');
-    expect(sheet.signers, ['Trọng tài cân', 'Thư ký giải']);
+    expect(sheet.headingRows, {0, 4});
+    expect(sheet.rows[0].single, '1. CLB Mẫu A (3 VĐV)');
+    expect([for (final r in sheet.rows.sublist(1, 4)) r[1]], ['Đỗ Em', 'Nguyễn An', 'Nguyễn An']);
+    expect(sheet.rows[1], [1, 'Đỗ Em', 2013, _t.categoryLabel(_kNam), 'Đến 40 kg', '', '', '']);
+    expect(sheet.rows[4].single, '2. CLB Mẫu B (2 VĐV)');
+    // by the tournament's category order within the unit
+    expect([for (final r in sheet.rows.sublist(5)) (r[1], r[4])], [('Trần Bình', 'Đến 40 kg'), ('Lê Chi', 'Trên 45 kg')]);
+    expect(sheet.summary, 'Tổng cộng: 5 lượt cân của 2 đơn vị.');
+    // the order of "Tên các đơn vị tham gia", numbers included, also for one unit
+    final ordered = weighInSheet(_t, _regs, unitName: (id) => _units[id]!, unitOrder: const ['b', 'a']);
+    expect([for (final i in ordered.headingRows) ordered.rows[i].single], ['1. CLB Mẫu B (2 VĐV)', '2. CLB Mẫu A (3 VĐV)']);
+    final one = weighInSheet(_t, _regs, unitName: (id) => _units[id]!, clubId: 'a', unitOrder: const ['b', 'a']);
+    expect(one.rows.first.single, '2. CLB Mẫu A (3 VĐV)');
+    expect(sheet.signers, ['Đại diện CLB', 'Tổ kiểm tra']);
+    // signed the day the sheet is printed
+    expect(sheet.placeDate, matches(RegExp(r'^Lâm Đồng, ngày \d{2} tháng \d{2} năm \d{4}$')));
     // one unit only
-    expect(weighInSheet(_t, _regs, unitName: (id) => _units[id]!, clubId: 'b').rows.length, 4);
+    expect(weighInSheet(_t, _regs, unitName: (id) => _units[id]!, clubId: 'b').rows.length, 3);
     // the PDF and Word files build
     expect(sheet.toXlsx(), isNotEmpty);
     expect(sheet.toDocx(), isNotEmpty);
   });
+  test('the weigh-in sheet carries the verdicts marked on the web, and counts them', () {
+    final verdicts = {'Đỗ Em': WeighResult.over, 'Trần Bình': WeighResult.ok, 'Lê Chi': WeighResult.under};
+    final sheet = weighInSheet(_t, _regs, unitName: (id) => _units[id]!, verdictOf: (r) => verdicts[r.fullName]);
+    expect(sheet.columns[6].title, 'Kết quả cân');
+    expect({for (final r in sheet.rows) if (r.length > 1) r[1]: r[6]}, {'Đỗ Em': 'Vượt cân', 'Nguyễn An': '', 'Trần Bình': 'Đạt', 'Lê Chi': 'Thiếu cân'});
+    // the actual weight stays for the scales
+    expect({for (final r in sheet.rows) if (r.length > 1) r[5]}, {''});
+    expect(sheet.summary, 'Tổng cộng: 5 lượt cân của 2 đơn vị. Kết quả cân trên web: 1 đạt, 1 vượt cân, 1 thiếu cân, 2 chưa cân.');
+  });
+
+  test('a unit weigh-in sheet prints the weights and the signature of its trưởng đoàn', () {
+    final png = img.encodePng(img.Image(width: 200, height: 60, numChannels: 4));
+    final confirmation = WeighInConfirmation(
+        tournamentId: _t.id!, clubId: 'b', signerName: 'Phan Văn Mẫu', signature: png, confirmedAt: DateTime(2026, 12, 20, 8, 5));
+    final sheet = weighInSheet(_t, _regs,
+        unitName: (id) => _units[id]!,
+        clubId: 'b',
+        weightOf: (r) => r.fullName == 'Lê Chi' ? 47.5 : null,
+        confirmationOf: (u) => u == 'b' ? confirmation : null);
+    expect({for (final r in sheet.rows) if (r.length > 1) r[1]: r[5]}, {'Trần Bình': '', 'Lê Chi': '47,5'});
+    expect(sheet.signerNames, ['Phan Văn Mẫu', '']);
+    expect(sheet.signerImage(0), png);
+    expect(sheet.signerImage(1), isNull);
+    expect(sheet.summary, endsWith('Đơn vị đã xác nhận kết quả cân trên web: Phan Văn Mẫu, lúc 08:05 ngày 20/12/2026.'));
+    // Word carries the picture with its relationship; the page shows it; the PDF builds
+    final files = ZipDecoder().decodeBytes(sheet.toDocx());
+    expect(files.findFile('word/media/sig0.png'), isNotNull);
+    expect(utf8.decode(files.findFile('word/_rels/document.xml.rels')!.content as List<int>), contains('rIdSig0'));
+    expect(utf8.decode(files.findFile('word/document.xml')!.content as List<int>), contains('r:embed="rIdSig0"'));
+    expect(sheet.toHtml(), contains('data:image/png;base64,'));
+    // the per-unit book keeps each part's signature apart
+    final book = ExportTable(title: 'b', columns: const [ExportColumn('')], rows: const [], parts: [sheet, sheet]);
+    final bookFiles = ZipDecoder().decodeBytes(book.toDocx());
+    expect([bookFiles.findFile('word/media/sigp0s0.png'), bookFiles.findFile('word/media/sigp1s0.png')], everyElement(isNotNull));
+    // without a confirmation there is no signature, nor in another unit
+    expect(weighInSheet(_t, _regs, unitName: (id) => _units[id]!, clubId: 'a', confirmationOf: (u) => u == 'b' ? confirmation : null).signerNames, isEmpty);
+  });
 }
+

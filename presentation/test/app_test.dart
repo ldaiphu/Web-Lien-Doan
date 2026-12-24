@@ -1283,6 +1283,7 @@ void main() {
     expect(find.textContaining('Trần Thị Bình (2010)'), findsOneWidget);
     // no Kumite weight category: no weigh-in sheet
     expect(find.byKey(const ValueKey('tournament-export:weigh-in')), findsNothing);
+    expect(find.byKey(const ValueKey('tournament-export:weigh-in-units')), findsNothing);
     expect(find.descendant(of: overview, matching: find.text('Xuất danh sách')), findsOneWidget);
 
     // "Xuất danh sách" on the tournament's row offers the same lists, for all units
@@ -1835,7 +1836,7 @@ void main() {
     ]);
     expect(athletes.mergeColumns, {5, 6});
     expect([for (var r = 0; r < 3; r++) athletes.spanAt(r, 5)], [1, 2, 0]);
-    expect(athletes.summary, contains('(1 đội)'));
+    expect(athletes.summary, contains('2 nội dung thi đấu (mỗi đội tính 1, trong đó 1 đội)'));
     expect(tournamentOfficialsExport(state, t).rows.single.sublist(1, 3), ['Quang Trung Karate', 'Phạm Huấn Luyện']);
     expect(tournamentFeeSummaryExport(state, t).rows.single.last, 'Chưa xác nhận');
 

@@ -46,7 +46,7 @@ class TournamentOverviewPanel extends StatelessWidget {
       Wrap(spacing: 10, runSpacing: 10, children: [
         _Figure(label: 'Đơn vị tham gia', value: '$units'),
         _Figure(label: 'Vận động viên', value: '${o.athletes}', note: 'Nam ${o.men} · Nữ ${o.women}'),
-        _Figure(label: 'Lượt thi đấu', value: '${o.entries}', note: o.teams == 0 ? null : '${o.teams} đội'),
+        _Figure(label: 'Tổng nội dung thi đấu', value: '${o.entries}', note: o.teams == 0 ? null : 'trong đó ${o.teams} đội'),
         _Figure(label: 'Cán bộ đơn vị', value: '${o.officials}'),
         _Figure(label: 'Đăng ký muộn', value: '${o.late}', warn: o.late > 0),
         _Figure(label: 'Danh sách có chữ ký', value: '$signed/$units', note: 'đơn vị đã gửi', warn: signed < units),
@@ -113,6 +113,14 @@ class TournamentOverviewPanel extends StatelessWidget {
 /// The lists of a tournament to export: athletes, unit names, unit officials (merged over their
 /// rows), for those who see fees the fee summary, and the athletes as a CSV file for Sportdata SET.
 /// Shared by the overview and the tournament row.
+/// Whether [t] has Kumite weight classes; their weigh-in sheets carry the verdicts marked on the
+/// web, so those are loaded here.
+bool _hasWeights(AppState state, Tournament t) {
+  final has = t.categories.any((c) => !t.isTeam(c) && CategoryDiscipline.of(c) == CategoryDiscipline.kumite && categoryWeight(c).$1 != null);
+  if (has && t.id != null) state.ensureWeighIns(t.id!);
+  return has;
+}
+
 class TournamentExportList extends StatelessWidget {
   final Tournament tournament;
 
@@ -143,6 +151,14 @@ class TournamentExportList extends StatelessWidget {
         'danh sach thi dau',
       ),
       exportRow('units', 'Tên các đơn vị tham gia', () => tournamentUnitsExport(state, t), 'danh sach don vi'),
+      // one copy per unit, each from its own page with the unit's and the checking team's signatures
+      if (clubId == null)
+        exportRow(
+          'athletes-units',
+          'Nội dung thi đấu – mỗi đơn vị 1 bản (ký xác nhận)',
+          () => tournamentExportByUnit(state, t),
+          'noi dung thi dau tung don vi',
+        ),
       // the four places of every category, in the order certificates are printed
       exportRow('results', 'Kết quả thi đấu (Vàng, Bạc, Đồng, Đồng)', () => tournamentResultsExport(state, t), 'ket qua thi dau'),
       exportRow(
@@ -151,16 +167,33 @@ class TournamentExportList extends StatelessWidget {
         () => tournamentOfficialsExport(state, t, clubId: clubId),
         'danh sach can bo don vi',
       ),
-      // the Kumite weight categories, for the scales on the day
-      if (t.categories.any((c) => !t.isTeam(c) && CategoryDiscipline.of(c) == CategoryDiscipline.kumite && categoryWeight(c).$1 != null))
-        exportRow(
-          'weigh-in',
-          club == null ? 'Danh sách cân ký (Kumite theo hạng cân)' : 'Danh sách cân ký ($club)',
-          () => weighInSheet(t, state.registrations, unitName: (u) => state.unitName(t.id, u), clubId: clubId),
-          'danh sach can ky',
-        ),
+      // the Kumite weight entries for the scales on the day: one copy per unit (its own when filtered),
+      // signed by the club's representative and the checking team
+      if (_hasWeights(state, t))
+        clubId == null
+            ? exportRow(
+                'weigh-in-units',
+                'Danh sách cân ký – mỗi đơn vị 1 bản (ký xác nhận)',
+                () => weighInByUnit(state, t),
+                'danh sach can ky tung don vi',
+              )
+            : exportRow(
+                'weigh-in',
+                'Danh sách cân ký ($club)',
+                () => weighInSheet(t, state.registrations,
+                    unitName: (u) => state.unitName(t.id, u),
+                    clubId: clubId,
+                    unitOrder: tournamentUnitOrder(state, t),
+                    verdictOf: (r) => state.weighInOf(r)?.result,
+                    weightOf: (r) => state.weighInOf(r)?.weightKg,
+                    confirmationOf: (u) => state.weighConfirmationOf(t.id, u)),
+                'danh sach can ky',
+              ),
       if (t.hasFees && state.canConfirmFeesOf(t.id))
         exportRow('fees', 'Tổng hợp lệ phí các đơn vị', () => tournamentFeeSummaryExport(state, t), 'tong hop le phi'),
+      // the whole tournament on one page to file afterwards: units, athletes, categories, fees, medals
+      if (clubId == null)
+        exportRow('report', 'Báo cáo tổng kết giải', () => tournamentReportExport(state, t), 'bao cao tong ket giai'),
       // CSV files that Sportdata SET imports, for brackets and scoreboards on the day: the categories,
       // the athletes with their entries (units and categories SET does not have yet are created),
       // and the units' officials
