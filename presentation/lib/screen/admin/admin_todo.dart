@@ -24,6 +24,7 @@ class AdminTodo {
 
 /// Whether the staff member has any kind of work the panel follows (else the panel stays away).
 bool followsAdminTodos(AppState state) =>
+    state.canBackup ||
     state.canReviewHeadClubs ||
     state.canManageExams ||
     state.canConfirmExamFees ||
@@ -31,7 +32,7 @@ bool followsAdminTodos(AppState state) =>
 
 /// Work waiting for [state]'s staff member, only what their role may act on.
 List<AdminTodo> adminTodos(AppState state, {DateTime? now}) {
-  final today = now ?? DateTime.now();
+  final today = now ?? state.clock();
   final todos = <AdminTodo>[];
   void add(String key, IconData icon, int count, String text, String tab, {Iterable<String> names = const []}) {
     if (count > 0) todos.add(AdminTodo(key, icon, count, text, tab, detail: names.isEmpty ? null : names.join(' · ')));
@@ -94,6 +95,16 @@ List<AdminTodo> adminTodos(AppState state, {DateTime? now}) {
         .length;
     add('tournament-fees:${t.id}', Icons.payments_outlined, unpaid, 'đơn vị chưa được xác nhận lệ phí giải', kAdminTabTournaments,
         names: [t.name]);
+  }
+  // masters: a backup downloaded on this computer within the last 7 days
+  if (state.canBackup) {
+    final last = state.lastBackup;
+    if (last == null) {
+      add('backup', Icons.backup_outlined, 1, 'việc sao lưu dữ liệu: máy này chưa sao lưu lần nào', kAdminTabExports);
+    } else {
+      final days = today.difference(last).inDays;
+      if (days >= 7) add('backup', Icons.backup_outlined, days, 'ngày chưa sao lưu dữ liệu trên máy này', kAdminTabExports);
+    }
   }
   return todos;
 }

@@ -102,6 +102,19 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<SessionInfo> restoreSession() async => session;
 
+  /// Tables a backup could not read, to try the "Không đọc được" part.
+  final backupFailures = <String>{};
+
+  @override
+  Future<List<Map<String, dynamic>>> backupRows(String table) async {
+    if (backupFailures.contains(table)) throw const AppException('Không có quyền đọc bảng này.');
+    return switch (table) {
+      'athletes' => [for (final a in athleteList) a.toJson()],
+      'tournaments' => [for (final t in tournamentList) t.toJson()],
+      _ => const [],
+    };
+  }
+
   @override
   Future<ClubAccess> claimClub(String code) async {
     final club = clubList.where((c) => c.accessCode == code.trim() && c.hasActiveCode).firstOrNull;

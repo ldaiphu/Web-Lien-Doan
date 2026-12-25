@@ -68,6 +68,9 @@ class PickedFile {
 /// All server operations used by the UI. Kept abstract so widgets can be tested with a fake.
 abstract class LienDoanRepository {
   Future<SessionInfo> restoreSession();
+
+  /// Every row of [table] the signed-in account may read, for a master's backup.
+  Future<List<Map<String, dynamic>>> backupRows(String table);
   Future<ClubAccess> claimClub(String code);
   Future<void> releaseClub();
 
@@ -671,6 +674,43 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<SessionInfo> restoreSession() => _guard(_currentSession);
+
+  @override
+  Future<List<Map<String, dynamic>>> backupRows(String table) => _guard(() async {
+        // the exam result column is not readable from the table: it comes from its function
+        if (table == 'belt_exam_entries') {
+          final rows = await _pagedRows(table, (q) => q.select(
+              'id, exam_id, club_id, athlete_id, full_name, birth_year, gender, current_belt, target_belt, created_at'));
+          final results = {
+            for (final r in (await _db.rpc('belt_exam_entry_results') as List).cast<Map<String, dynamic>>()) r['id'] as String: r['result'],
+          };
+          return [for (final r in rows) {...r, 'result': results[r['id']]}];
+        }
+        return _pagedRows(table, (q) => q.select());
+      });
+
+  /// Every row of [table], 1000 at a time; by id where the table has one, so no page repeats.
+  Future<List<Map<String, dynamic>>> _pagedRows(
+      String table, PostgrestFilterBuilder<List<Map<String, dynamic>>> Function(SupabaseQueryBuilder q) select) async {
+    const page = 1000;
+    var ordered = true;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final List<Map<String, dynamic>> part;
+      try {
+        part = ordered
+            ? await select(_db.from(table)).order('id').range(rows.length, rows.length + page - 1)
+            : await select(_db.from(table)).range(rows.length, rows.length + page - 1);
+      } on PostgrestException catch (e) {
+        // no id column: read it unordered (these tables are small)
+        if (!ordered || e.code != '42703') rethrow;
+        ordered = false;
+        continue;
+      }
+      rows.addAll(part);
+      if (part.length < page) return rows;
+    }
+  }
 
   Future<SessionInfo> _currentSession() async {
     final user = _db.auth.currentUser;

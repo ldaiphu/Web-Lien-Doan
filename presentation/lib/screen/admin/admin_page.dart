@@ -87,7 +87,7 @@ class _AdminPageState extends State<AdminPage> {
       if (state.canManageExams || president) (Icons.workspace_premium_outlined, kAdminTabExams, const ExamsAdmin()),
       if (state.canViewFinance) (Icons.account_balance_wallet_outlined, 'Thu chi', const FinanceAdmin()),
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
-      if (state.canExport) (Icons.file_download_outlined, 'Xuất dữ liệu', const ExportAdmin()),
+      if (state.canExport) (Icons.file_download_outlined, kAdminTabExports, const ExportAdmin()),
       if (state.canViewAccounts) (Icons.manage_accounts_outlined, 'Tài khoản quản trị', const StaffAdmin()),
     ];
     if (tabs.isEmpty) {

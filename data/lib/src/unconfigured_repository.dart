@@ -28,6 +28,9 @@ class UnconfiguredRepository implements LienDoanRepository {
 
   @override
   Future<SessionInfo> restoreSession() async => SessionInfo.none;
+
+  @override
+  Future<List<Map<String, dynamic>>> backupRows(String table) => _fail();
   @override
   Future<ClubAccess> claimClub(String code) => _fail();
   @override

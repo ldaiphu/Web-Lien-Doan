@@ -1634,6 +1634,37 @@ class AppState extends ChangeNotifier {
 
   Future<TournamentStats> tournamentStats(String id) => repo.tournamentStats(id);
 
+  // ------------------------------------------------------------ backup
+
+  static const _backupKey = 'karatelamdong.lastBackup';
+
+  /// Only masters back up the data: they read every table.
+  bool get canBackup => isMaster;
+
+  /// When this computer last downloaded a backup (kept on the computer, like the printer offset).
+  DateTime? get lastBackup => DateTime.tryParse(readLocal(_backupKey) ?? '');
+
+  /// Reads every table of [kBackupTables], one after the other; a table that cannot be read is
+  /// kept with its error, so the rest still make the backup.
+  Future<List<BackupTable>> readBackup({void Function(int done, int total)? onProgress}) async {
+    final out = <BackupTable>[];
+    for (final name in kBackupTables) {
+      try {
+        out.add(BackupTable(name, await repo.backupRows(name)));
+      } catch (e) {
+        out.add(BackupTable(name, const [], error: '$e'));
+      }
+      onProgress?.call(out.length, kBackupTables.length);
+    }
+    return out;
+  }
+
+  /// Notes that this computer downloaded a backup at [at].
+  void markBackedUp(DateTime at) {
+    writeLocal(_backupKey, at.toIso8601String());
+    notifyListeners();
+  }
+
   // ------------------------------------------------------------ certificate forms
 
   static const _printOffsetKey = 'karatelamdong.certificateOffset';

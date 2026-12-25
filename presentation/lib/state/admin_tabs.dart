@@ -6,6 +6,7 @@ const kAdminTabClubs = 'CLB & tài khoản';
 const kAdminTabHeads = 'Xác thực Trưởng CLB';
 const kAdminTabTournaments = 'Giải đấu';
 const kAdminTabExams = 'Thi thăng đai';
+const kAdminTabExports = 'Xuất dữ liệu';
 
 /// The part of the address naming the tab [label]: '/quan-tri/xac-thuc-truong-clb'.
 String adminTabSlug(String label) =>

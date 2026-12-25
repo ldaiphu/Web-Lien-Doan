@@ -4,6 +4,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:presentation/screen/admin/backup_panel.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
@@ -481,7 +482,10 @@ class _ExportAdminState extends State<ExportAdmin> {
     return LayoutBuilder(builder: (context, c) {
       final columns = c.maxWidth >= 1100 ? 3 : (c.maxWidth >= 680 ? 2 : 1);
       final w = (c.maxWidth - (columns - 1) * 16) / columns;
-      return Wrap(spacing: 16, runSpacing: 16, children: [for (final card in cards) SizedBox(width: w, child: card)]);
+      return Wrap(spacing: 16, runSpacing: 16, children: [
+        if (state.canBackup) SizedBox(width: c.maxWidth, child: const BackupPanel()),
+        for (final card in cards) SizedBox(width: w, child: card),
+      ]);
     });
   }
 }
