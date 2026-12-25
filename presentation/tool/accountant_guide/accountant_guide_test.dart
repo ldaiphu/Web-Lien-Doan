@@ -573,7 +573,8 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   shots['completed'] = await cam.shot(crop: cam.union([doneSteps, find.byType(AppNotice).first], pad: 14), marks: [
     (1, cam.rect(_key('grade-print-certs'))),
     (2, cam.rect(_key('grade-print-honors'))),
-    (3, cam.rect(_key('grade-unpublish'))),
+    (3, cam.rect(_key('grade-ecert-views'))),
+    (4, cam.rect(_key('grade-unpublish'))),
   ]);
 
   // ---- printing the belt certificates
@@ -896,9 +897,10 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           '**"5. In giấy chứng nhận"** thăng đai lên phôi của liên đoàn.',
           '**"In giấy khen thủ khoa"** (khi kỳ thi có Thủ khoa). Á khoa chỉ có dòng "Danh hiệu: Á khoa" trên giấy chứng nhận.',
+          '**"6. Tạo bản xem cho CLB"**: ảnh giấy chứng nhận có chữ chìm "BẢN XEM" để CLB xem trong hồ sơ võ sinh. Web tự tạo ngay khi cập nhật vào hồ sơ; bấm lại sau khi đổi vị trí in hoặc ảnh phôi.',
           '**"Hủy cập nhật vào hồ sơ"**: dùng khi cập nhật nhầm. Đai trở về như trước kỳ thi, giấy chứng nhận bị thu hồi, kỳ thi mở lại để chấm.',
         ],
-        note: 'Kỳ thi đã có kết quả mở lại từ nút **"Kết quả & in giấy"** trên dòng kỳ thi.',
+        note: 'Kỳ thi đã có kết quả mở lại từ nút **"Kết quả & in giấy"** trên dòng kỳ thi. CLB chỉ thấy kết quả khi kỳ thi đã cập nhật vào hồ sơ.',
       ),
       _Spec(
         file: 'in-giay-chung-nhan',
@@ -942,7 +944,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Văn phòng Liên đoàn bấm **"Tải ảnh phôi"** một lần cho mỗi loại giấy, rồi "Lưu cho liên đoàn".',
           'Có phôi: tải **ảnh JPG** hoặc **PDF A4**.',
         ],
-        note: 'Chỉ Văn phòng Liên đoàn, tổng thư ký, chủ tịch và admin Liên đoàn tải được bản điện tử. Giấy bị thu hồi in chữ **"ĐÃ THU HỒI"**; chưa xác nhận lệ phí in **"CHƯA CÓ HIỆU LỰC"**.',
+        note: 'Chỉ Văn phòng Liên đoàn, tổng thư ký, chủ tịch và admin Liên đoàn tải được bản điện tử. CLB chỉ **xem** bản có chữ chìm, không tải về. Giấy bị thu hồi in chữ **"ĐÃ THU HỒI"**; chưa xác nhận lệ phí in **"CHƯA CÓ HIỆU LỰC"**.',
       ),
       const _Spec(
         file: 'quy-trinh-le-phi-giai',
