@@ -156,7 +156,7 @@ FakeRepository _demo() {
         judges: const [
           ExamJudge(name: 'Phạm Văn Mẫu', position: 'Chủ tịch Liên đoàn', role: 'Trưởng ban'),
           ExamJudge(salutation: 'Bà', name: 'Trần Thị Mẫu', position: 'Tổng thư ký', role: 'Phó ban'),
-          ExamJudge(name: 'Lê Văn Mẫu', position: 'Ủy viên Ban chấp hành', role: 'Ủy viên'),
+          ExamJudge(name: 'Lê Văn Mẫu', position: 'Ủy viên Ban chấp hành', role: 'Ủy viên 1'),
         ],
       ),
     ]);
@@ -810,7 +810,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           'Lập khi CLB đã gửi **Tờ trình** và kỳ thi đã xác nhận. Bấm **"QĐ Ban giám khảo"** trên dòng kỳ thi. Nhập **số quyết định**; **ngày ra quyết định** và **ngày Tờ trình** của CLB đã điền sẵn, sửa nếu cần.',
           '**"Chọn từ BCH"** điền nhanh một người trong Ban chấp hành.',
-          'Mỗi dòng: Ông/Bà, họ tên, chức vụ, vai trò (Trưởng ban, Phó ban, Ủy viên, Thư ký).',
+          'Mỗi dòng: Ông/Bà, họ tên, chức vụ, vai trò (Trưởng ban, Phó ban, Ủy viên 1, 2, 3).',
           '**"Thêm thành viên"** (tối đa 15 người).',
           'Bấm **"Lưu & tạo quyết định"**: xem trước, rồi **In**, **Tải Word**, **Tải PDF** hoặc **"Gửi bản tự tạo"** cho CLB.',
         ],

@@ -61,7 +61,11 @@ void main() {
       expect(find.byKey(const ValueKey('exam-board-dialog')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // three rows to start: Trưởng ban, Phó ban, Ủy viên
+      // five rows to start: Trưởng ban, Phó ban, Ủy viên 1, 2, 3
+      for (final (i, role) in ['Trưởng ban', 'Phó ban', 'Ủy viên 1', 'Ủy viên 2', 'Ủy viên 3'].indexed) {
+        expect(find.descendant(of: find.byKey(ValueKey('exam-board-role:$i')), matching: find.text(role)), findsOneWidget);
+      }
+      expect(find.byKey(const ValueKey('exam-board-role:5')), findsNothing);
       await tester.enterText(_field('exam-board-number'), '105');
       await tester.enterText(_field('exam-board-name:0'), 'Giám Khảo Một');
       await tester.enterText(_field('exam-board-position:0'), 'Phó Chủ tịch Liên đoàn');
@@ -69,8 +73,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining(repo.boardList.first.fullName).last);
       await tester.pumpAndSettle();
+      // a removed row takes its own number with it, and the next added row gets that number
       await tester.tap(find.byKey(const ValueKey('exam-board-remove:2')));
       await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const ValueKey('exam-board-role:2')), matching: find.text('Ủy viên 2')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('exam-board-add')));
+      await tester.tap(find.byKey(const ValueKey('exam-board-add')));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const ValueKey('exam-board-role:4')), matching: find.text('Ủy viên 1')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const ValueKey('exam-board-save')));
       await tester.tap(find.byKey(const ValueKey('exam-board-save')));
       await tester.pumpAndSettle();
