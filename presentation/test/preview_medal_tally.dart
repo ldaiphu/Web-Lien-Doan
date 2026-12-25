@@ -12,7 +12,7 @@ import 'fake_repository.dart';
 
 /// Demo sign-ins, shown at the bottom left of the preview.
 const _accounts = 'BẢN XEM TRƯỚC · dữ liệu mẫu · mật khẩu ${FakeRepository.password}\n'
-    'Đang xem như khách  ·  admin Liên đoàn: ${FakeRepository.masterEmail} (thấy bảng và nút "Công bố tổng sắp" / "Ẩn tổng sắp với khách")\n'
+    'Đang xem như khách  ·  admin Liên đoàn: ${FakeRepository.masterEmail} (thấy bảng và nút "Công bố kết quả" / "Giữ kín kết quả với khách")\n'
     'Kéo xuống dưới danh sách giải → "Tổng sắp huy chương" · giải 2026-11 đang ẩn, giải trẻ đang hiện';
 
 Future<void> main() async {

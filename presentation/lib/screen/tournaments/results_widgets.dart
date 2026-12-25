@@ -117,13 +117,10 @@ class _ResultsViewState extends State<_ResultsView> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final t = widget.tournament;
-    // kept for the award ceremony: visitors and clubs get the medals of each category only
+    // kept for the award ceremony: visitors and clubs read neither the standings nor the results
+    // of each category (the server keeps them back too)
     if (!state.canSeeMedalTally(t)) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(kTallyKeptNote, key: const ValueKey('results-tally-kept'), style: AppTextStyle.muted),
-        const SizedBox(height: 14),
-        ResultsBoard(tournament: t),
-      ]);
+      return Text(kTallyKeptNote, key: const ValueKey('results-tally-kept'), style: AppTextStyle.muted);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Align(
@@ -164,7 +161,7 @@ class _ResultsViewState extends State<_ResultsView> {
 const kPodiumTally = '__tong_sap__';
 
 /// What visitors and clubs read while a tournament's standings are kept for the award ceremony.
-const kTallyKeptNote = 'Bảng tổng sắp huy chương đang được giữ kín và sẽ công bố tại lễ trao giải.';
+const kTallyKeptNote = 'Kết quả và bảng tổng sắp huy chương của giải đang được giữ kín, sẽ công bố tại lễ trao giải.';
 
 /// Tells the tournament's staff that visitors and clubs don't see the standings now.
 class MedalTallyHiddenBadge extends StatelessWidget {
@@ -180,8 +177,8 @@ class MedalTallyHiddenBadge extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Đang ẩn với khách và các CLB: chỉ ban tổ chức giải thấy bảng này. '
-              'Bấm "Công bố tổng sắp" khi trao giải.',
+              'Đang giữ kín với khách và các CLB: chỉ ban tổ chức giải thấy kết quả và bảng này. '
+              'Bấm "Công bố kết quả" khi trao giải.',
               style: AppTextStyle.muted.copyWith(color: UIColor.redText),
             ),
           ),
@@ -209,7 +206,11 @@ class _MedalTallySectionState extends State<MedalTallySection> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final withResults = [for (final t in state.tournaments) if (state.resultsOf(t.id).isNotEmpty) t]
+    // a tournament keeping its results back is listed too, with "công bố tại lễ trao giải"
+    final withResults = [
+      for (final t in state.tournaments)
+        if (state.resultsOf(t.id).isNotEmpty || !state.canSeeMedalTally(t)) t,
+    ]
       ..sort((a, b) => b.startDate.compareTo(a.startDate));
     if (withResults.isEmpty) return const SizedBox.shrink();
     final t = withResults.where((t) => t.id == _id).firstOrNull ??
@@ -248,7 +249,7 @@ class _MedalTallySectionState extends State<MedalTallySection> {
                   key: ValueKey('medal-tally-kept'),
                   icon: Icons.emoji_events_outlined,
                   title: 'Tổng sắp huy chương sẽ công bố tại lễ trao giải',
-                  message: 'Ban tổ chức đang giữ kín bảng tổng sắp. Kết quả từng nội dung vẫn xem được ở nút "Kết quả" của giải.',
+                  message: 'Ban tổ chức đang giữ kín kết quả và bảng tổng sắp của giải tới lễ trao giải.',
                 )
               : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (t.medalTallyHidden) ...[const MedalTallyHiddenBadge(), const SizedBox(height: 14)],
@@ -267,15 +268,15 @@ class _MedalTallySectionState extends State<MedalTallySection> {
                     if (manage)
                       AppOutlineButton(
                         key: const ValueKey('medal-tally-toggle'),
-                        label: t.medalTallyHidden ? 'Công bố tổng sắp' : 'Ẩn tổng sắp với khách',
+                        label: t.medalTallyHidden ? 'Công bố kết quả' : 'Giữ kín kết quả với khách',
                         icon: t.medalTallyHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                         compact: true,
                         onPressed: () => runWithFeedback(
                           context,
                           () => state.setMedalTallyHidden(t, !t.medalTallyHidden),
                           success: t.medalTallyHidden
-                              ? 'Đã công bố: mọi người xem được bảng tổng sắp (máy đang mở trang cần tải lại).'
-                              : 'Đã ẩn bảng tổng sắp với khách và các CLB.',
+                              ? 'Đã công bố: mọi người xem được kết quả và bảng tổng sắp (máy đang mở trang cần tải lại).'
+                              : 'Đã giữ kín kết quả và bảng tổng sắp với khách và các CLB.',
                         ),
                       ),
                   ]),

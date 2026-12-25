@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/athletes/e_certificate.dart' show makeECertificateViews;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
@@ -394,6 +397,8 @@ Future<void> publishExamAndExport(BuildContext context, BeltExam exam) async {
     final n = await state.publishExamResults(exam.id!);
     messenger.showSnackBar(SnackBar(content: Text('Đã cập nhật $n hồ sơ và cấp giấy chứng nhận.')));
     if (!context.mounted) return;
+    // the clubs' view copies, made at once so they see the certificates in their members' profiles
+    unawaited(makeECertificateViews(context, state.examById(exam.id) ?? exam));
     await showExamCertificates(context, state.examById(exam.id) ?? exam);
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));

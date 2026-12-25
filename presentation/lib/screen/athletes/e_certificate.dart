@@ -113,8 +113,9 @@ const double _pt = 25.4 / 72;
 
 /// Draws [d] scaled to [size] (any size with the page's ratio): white paper, the form picture kept
 /// in proportion (as a printer's "fit to page" puts it on A4), then the lines and the QR code as
-/// [CertificatePrintLayout.toPdf] prints them, without the printer offset.
-void paintECertificate(Canvas canvas, Size size, ECertificate d) {
+/// [CertificatePrintLayout.toPdf] prints them, without the printer offset. [watermark] writes "BẢN XEM"
+/// across the clubs' view copies.
+void paintECertificate(Canvas canvas, Size size, ECertificate d, {bool watermark = false}) {
   final layout = d.layout;
   final scale = size.width / layout.pageWidth;
   final page = Offset.zero & size;
@@ -136,6 +137,36 @@ void paintECertificate(Canvas canvas, Size size, ECertificate d) {
     }
   }
   if (d.revoked || d.feePending) _stamp(canvas, page, scale, revoked: d.revoked);
+  if (watermark) _watermark(canvas, page, scale);
+}
+
+/// What the clubs' view copies carry across the page.
+const kECertificateWatermark = 'BẢN XEM – KHÔNG CÓ GIÁ TRỊ THAY GIẤY CHỨNG NHẬN';
+
+/// [kECertificateWatermark] in faint red, three lines slanted across the page, so a screenshot of a
+/// view copy is never taken for the certificate itself. The name, belt, number and QR code stay legible.
+void _watermark(Canvas canvas, Rect page, double scale) {
+  TextPainter lay(double pt) => TextPainter(
+        text: TextSpan(text: kECertificateWatermark, style: PrintFaces.style(serif: false, size: pt * _pt * scale, color: UIColor.certWatermark)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+  var tp = lay(20);
+  // whole on the page, slanted: no wider than the page
+  if (tp.width > page.width) {
+    final pt = 20 * page.width / tp.width;
+    tp.dispose();
+    tp = lay(pt);
+  }
+  canvas.save();
+  canvas.translate(page.center.dx, page.center.dy);
+  canvas.rotate(-24 * math.pi / 180);
+  final gap = page.height * 0.34;
+  for (final dy in [-gap, 0.0, gap]) {
+    tp.paint(canvas, Offset(-tp.width / 2, dy - tp.height / 2));
+  }
+  canvas.restore();
+  tp.dispose();
 }
 
 /// The QR code with "Quét để xác nhận" under it, as on paper. A narrow white edge keeps it readable
@@ -204,20 +235,20 @@ Size eCertificatePixels(CertificateFormKind kind, double dpi) {
   return Size((w / 25.4 * dpi).roundToDouble(), (h / 25.4 * dpi).roundToDouble());
 }
 
-Future<ui.Image> renderECertificate(ECertificate d, {double dpi = 200}) {
+Future<ui.Image> renderECertificate(ECertificate d, {double dpi = 200, bool watermark = false}) {
   final size = eCertificatePixels(d.kind, dpi);
   final recorder = ui.PictureRecorder();
-  paintECertificate(Canvas(recorder), size, d);
+  paintECertificate(Canvas(recorder), size, d, watermark: watermark);
   final picture = recorder.endRecording();
   return picture.toImage(size.width.toInt(), size.height.toInt()).whenComplete(picture.dispose);
 }
 
 /// The page as JPEG: the form is a picture, so this stays far smaller than a PNG.
-Future<Uint8List> eCertificateJpeg(ECertificate d, {double dpi = 200}) async {
-  final image = await renderECertificate(d, dpi: dpi);
+Future<Uint8List> eCertificateJpeg(ECertificate d, {double dpi = 200, bool watermark = false, int quality = 90}) async {
+  final image = await renderECertificate(d, dpi: dpi, watermark: watermark);
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-    return rgbaToJpeg(data!.buffer.asUint8List(), image.width, image.height, quality: 90);
+    return rgbaToJpeg(data!.buffer.asUint8List(), image.width, image.height, quality: quality);
   } finally {
     image.dispose();
   }
@@ -228,6 +259,199 @@ Future<Uint8List> eCertificatePdf(ECertificate d, {double dpi = 200}) async {
   final jpeg = await eCertificateJpeg(d, dpi: dpi);
   final (w, h) = d.kind.landscape ? (297.0, 210.0) : (210.0, 297.0);
   return imagesPdf([jpeg], widthMm: w, heightMm: h, title: '${d.kind.label} – ${d.name}');
+}
+
+// ------------------------------------------------------------------ the clubs' view copies
+
+/// Where the clubs' view copy of [c] in [kind] lives: in the athletes' bucket under the club, which the
+/// club's accounts read. The blank form itself never reaches them.
+String eCertificateViewPath(Certificate c, CertificateFormKind kind) =>
+    '${c.clubId}/ecert/${c.code}-${kind == CertificateFormKind.beltHonor ? 'honor' : 'belt'}.jpg';
+
+/// The copies [c] has: the belt certificate, and for a Thủ khoa the certificate of merit.
+List<CertificateFormKind> eCertificateKinds(AppState state, Certificate c) =>
+    [CertificateFormKind.belt, if (certificateHonorOf(state, c) == ExamResult.top) CertificateFormKind.beltHonor];
+
+/// The valid belt certificates of [exam] (one per candidate who passed, check levels excepted).
+List<Certificate> examECertificates(AppState state, BeltExam exam) {
+  final entries = {for (final e in state.examEntries) if (e.examId == exam.id) e.id};
+  return [for (final c in state.certificates) if (c.forBelt && !c.revoked && entries.contains(c.sourceId)) c];
+}
+
+/// "Tạo bản xem cho CLB" (2026-12-25): draws each copy of [exam]'s certificates at 110 dpi with
+/// [kECertificateWatermark] across it, and saves it where the club reads it. The club sees it in the
+/// member's profile ("Xem bản điện tử") and has no button to download it. Done again after a change of
+/// layout or of the form picture; "ĐÃ THU HỒI" and "CHƯA CÓ HIỆU LỰC" are shown live, not drawn in.
+/// Returns how many pictures were saved; throws a [StateError] naming a form without its picture.
+Future<int> saveECertificateViews(AppState state, BeltExam exam, {void Function(int done, int total)? onProgress}) async {
+  await Future.wait([state.loadCertificateForms(), if (!PrintFaces.serifReady) PrintFaces.loadSerif()]);
+  final jobs = [
+    for (final c in examECertificates(state, exam))
+      for (final k in eCertificateKinds(state, c)) (c, k),
+  ];
+  final images = CardImages();
+  final forms = <CertificateFormKind, Future<ui.Image?>>{};
+  Future<ui.Image?> form(CertificateFormKind k) => forms.putIfAbsent(k, () async {
+        final path = state.certificateFormOf(k).formPath;
+        final url = path == null ? null : await state.certificateFormUrl(path);
+        return url == null ? null : images.network(url);
+      });
+  try {
+    for (final k in {for (final (_, k) in jobs) k}) {
+      if (await form(k) == null) throw StateError('Chưa có ảnh phôi "${k.label}": tải ảnh phôi ở "Căn chỉnh vị trí in" trước.');
+    }
+    var done = 0;
+    for (final (c, k) in jobs) {
+      final d = ECertificate(
+        kind: k,
+        layout: state.certificateFormOf(k).layout,
+        row: eCertificateRow(state, c),
+        form: await form(k),
+        code: c.code,
+        name: c.fullName.trim(),
+      );
+      await state.repo.putAthleteFile(eCertificateViewPath(c, k), await eCertificateJpeg(d, dpi: 110, watermark: true, quality: 80), 'image/jpeg');
+      onProgress?.call(++done, jobs.length);
+    }
+    return done;
+  } finally {
+    images.dispose();
+  }
+}
+
+/// [saveECertificateViews] with its messages: a note while it runs, then how many were made, or why not.
+Future<void> makeECertificateViews(BuildContext context, BeltExam exam) async {
+  final state = AppScope.read(context);
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.showSnackBar(const SnackBar(content: Text('Đang tạo bản xem giấy chứng nhận cho các CLB…')));
+  try {
+    final n = await saveECertificateViews(state, exam);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Đã tạo $n bản xem: CLB xem được trong hồ sơ thành viên, không tải về được.')));
+  } on StateError catch (e) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(e.message), backgroundColor: UIColor.redText));
+  } catch (e) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Chưa tạo được bản xem: ${AppException.from(e).message}'), backgroundColor: UIColor.redText));
+  }
+}
+
+/// "Xem bản điện tử": the view copy the federation made for the club, without any download button.
+Future<void> showECertificateView(BuildContext context, Certificate certificate) =>
+    showDialog(context: context, builder: (_) => _ECertificateViewDialog(certificate: certificate));
+
+class _ECertificateViewDialog extends StatefulWidget {
+  final Certificate certificate;
+
+  const _ECertificateViewDialog({required this.certificate});
+
+  @override
+  State<_ECertificateViewDialog> createState() => _ECertificateViewDialogState();
+}
+
+class _ECertificateViewDialogState extends State<_ECertificateViewDialog> {
+  var _kind = CertificateFormKind.belt;
+  final Map<CertificateFormKind, Future<String?>> _urls = {};
+
+  Future<String?> _url(CertificateFormKind kind) => _urls.putIfAbsent(kind, () async {
+        final path = eCertificateViewPath(widget.certificate, kind);
+        return (await AppScope.read(context).repo.imageUrls([path]))[path];
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final c = widget.certificate;
+    final kinds = eCertificateKinds(state, c);
+    final kind = kinds.contains(_kind) ? _kind : CertificateFormKind.belt;
+    Widget note(String text, {Color? color}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Text(text, textAlign: TextAlign.center, style: AppTextStyle.muted.copyWith(color: color)),
+        );
+    return AppDialog(
+      key: const ValueKey('ecert-view-dialog'),
+      title: 'Giấy chứng nhận (bản xem)',
+      subtitle: '${c.fullName} · ${certificateBeltOf(c)}',
+      maxWidth: 760,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (kinds.length > 1) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<CertificateFormKind>(
+              segments: [
+                for (final k in kinds)
+                  ButtonSegment(
+                    value: k,
+                    icon: Icon(k == CertificateFormKind.belt ? Icons.workspace_premium_outlined : Icons.emoji_events_outlined, size: 16),
+                    label: Text(k.label, key: ValueKey('ecert-view-kind:${k.name}'), style: AppTextStyle.label),
+                  ),
+              ],
+              selected: {kind},
+              onSelectionChanged: (v) => setState(() => _kind = v.first),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (c.revoked)
+          note('Giấy chứng nhận này đã bị Liên đoàn thu hồi.', color: UIColor.redText)
+        else
+          FutureBuilder<String?>(
+            key: ValueKey(kind),
+            future: _url(kind),
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return const SizedBox(height: 320, child: Center(child: CircularProgressIndicator()));
+              }
+              final url = snap.data;
+              if (url == null) {
+                return note('Văn phòng Liên đoàn chưa tạo bản xem của giấy này.', color: UIColor.textMuted);
+              }
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (c.feePending) ...[
+                  Text(
+                    'Chưa có hiệu lực: chờ Liên đoàn xác nhận lệ phí kỳ thi.',
+                    key: const ValueKey('ecert-view-pending'),
+                    textAlign: TextAlign.center,
+                    style: AppTextStyle.bodyStrong.copyWith(color: UIColor.redText),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                LayoutBuilder(builder: (context, box) {
+                  final width = math.min(box.maxWidth, kind.landscape ? 700.0 : 430.0);
+                  return Center(
+                    child: SizedBox(
+                      key: const ValueKey('ecert-view-image'),
+                      width: width,
+                      height: width * (kind.landscape ? 210 / 297 : 297 / 210),
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(boxShadow: [BoxShadow(color: UIColor.shadow, blurRadius: 10, offset: Offset(0, 3))]),
+                        child: Image.network(
+                          url,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => note('Không tải được bản xem. Vui lòng thử lại.'),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ]);
+            },
+          ),
+        const SizedBox(height: 14),
+        Text(
+          'Bản xem có chữ chìm, không dùng thay giấy chứng nhận. Người nhận quét mã QR để kiểm tra; bản giấy có chữ ký, '
+          'con dấu của Liên đoàn là bản chính thức.',
+          style: AppTextStyle.small,
+          textAlign: TextAlign.center,
+        ),
+      ]),
+      actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop())],
+    );
+  }
 }
 
 // ------------------------------------------------------------------ dialog

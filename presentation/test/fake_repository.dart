@@ -735,6 +735,12 @@ class FakeRepository implements LienDoanRepository {
     final i = athleteList.indexWhere((a) => a.id == athleteId);
     if (i >= 0) athleteList[i] = athleteList[i].copyWith(portraitPath: path);
   }
+
+  /// Files written with [putAthleteFile], by path (the clubs' e-certificate view copies).
+  final athleteFiles = <String, Uint8List>{};
+
+  @override
+  Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) async => athleteFiles[path] = bytes;
   @override
   Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {};
 
@@ -1006,7 +1012,8 @@ class FakeRepository implements LienDoanRepository {
             id: a.id!,
             fullName: a.fullName,
             position: a.position,
-            birthYear: a.birthYear,
+            // like the server: visitors get no birth year and no portrait
+            birthYear: session.role == SessionRole.none ? null : a.birthYear,
             gender: a.gender,
             clubName: clubList.firstWhere((c) => c.id == a.clubId).name,
             beltRank: a.beltRank,
@@ -1033,10 +1040,10 @@ class FakeRepository implements LienDoanRepository {
           TournamentAthlete(
             key: key,
             fullName: regs.last.fullName,
-            birthYear: regs.last.birthYear,
+            birthYear: session.role == SessionRole.none ? null : regs.last.birthYear,
             gender: regs.last.gender,
             unitName: unit(regs.last),
-            portraitPath: regs.map((r) => r.portraitPath).nonNulls.lastOrNull,
+            portraitPath: session.role == SessionRole.none ? null : regs.map((r) => r.portraitPath).nonNulls.lastOrNull,
             tournaments: [
               for (final t in tournamentList)
                 if (regs.any((r) => r.tournamentId == t.id))

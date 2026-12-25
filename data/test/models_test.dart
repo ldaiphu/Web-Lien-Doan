@@ -1463,4 +1463,20 @@ void main() {
       expect(db('violates check constraint "athletes_federation_cert_valid"').message, contains('60 ký tự'));
     });
   });
+
+  test('an exam entry whose result the server kept back reads pending and saves without it', () {
+    final row = {
+      'id': 'e1', 'exam_id': 'x1', 'club_id': 'c1', 'full_name': 'Lê Văn Mẫu', 'birth_year': 2014,
+      'current_belt': 'Trắng', 'target_belt': 'Vàng',
+    };
+    final hidden = BeltExamEntry.fromJson(row);
+    expect(hidden.resultKnown, isFalse);
+    expect(hidden.result, ExamResult.pending);
+    expect(hidden.toJson().containsKey('result'), isFalse, reason: 'a save must not overwrite the stored result');
+    final shown = BeltExamEntry.fromJson({...row, 'result': 'passed'});
+    expect(shown.resultKnown, isTrue);
+    expect(shown.toJson()['result'], 'passed');
+    // the office grading sets it
+    expect(hidden.copyWith(result: ExamResult.failed).toJson()['result'], 'failed');
+  });
 }

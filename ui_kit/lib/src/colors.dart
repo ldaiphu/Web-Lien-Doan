@@ -87,6 +87,7 @@ class UIColor {
   static const certQrBg = Color(0xFFFFFFFF);
   static const certStamp = Color(0xFFC8102E);
   static const certStampBg = Color(0xD9FFFFFF);
+  static const certWatermark = Color(0x40C8102E); // "BẢN XEM" across the clubs' view copies
 
   // photo overlays (home hero, tournament covers)
   static const heroShade = Color(0xD90B1622);

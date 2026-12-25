@@ -675,6 +675,10 @@ class BeltExamEntry {
   final ExamResult result;
   final DateTime? createdAt;
 
+  /// False when the server kept the result back (the federation has not published it to this account):
+  /// [result] then reads pending, and a save leaves the stored result alone.
+  final bool resultKnown;
+
   const BeltExamEntry({
     this.id,
     required this.examId,
@@ -687,6 +691,7 @@ class BeltExamEntry {
     required this.targetBelt,
     this.result = ExamResult.pending,
     this.createdAt,
+    this.resultKnown = true,
   });
 
   factory BeltExamEntry.fromJson(Map<String, dynamic> j) => BeltExamEntry(
@@ -701,6 +706,7 @@ class BeltExamEntry {
         targetBelt: normalizeBelt(j['target_belt'] as String) ?? j['target_belt'] as String,
         result: ExamResult.parse(j['result']),
         createdAt: _date(j['created_at']),
+        resultKnown: j.containsKey('result'),
       );
 
   Map<String, dynamic> toJson() => {
@@ -712,7 +718,7 @@ class BeltExamEntry {
         'gender': _blank(gender),
         'current_belt': normalizeBelt(currentBelt),
         'target_belt': normalizeBelt(targetBelt) ?? targetBelt.trim(),
-        'result': result.value,
+        if (resultKnown) 'result': result.value,
       };
 
   BeltExamEntry copyWith({ExamResult? result}) => BeltExamEntry(
@@ -727,6 +733,7 @@ class BeltExamEntry {
         targetBelt: targetBelt,
         result: result ?? this.result,
         createdAt: createdAt,
+        resultKnown: resultKnown || result != null,
       );
 }
 
@@ -1296,7 +1303,9 @@ enum GuideVideoPlacement {
 class TournamentAthlete {
   final String key;
   final String fullName;
-  final int birthYear;
+
+  /// Null for visitors who are not signed in: the server gives them no birth year and no portrait.
+  final int? birthYear;
   final String? gender;
 
   /// Unit of the latest tournament (the name it competed under).
@@ -1319,7 +1328,7 @@ class TournamentAthlete {
   factory TournamentAthlete.fromJson(Map<String, dynamic> j) => TournamentAthlete(
         key: j['key'] as String,
         fullName: j['full_name'] as String,
-        birthYear: (j['birth_year'] as num).toInt(),
+        birthYear: (j['birth_year'] as num?)?.toInt(),
         gender: j['gender'] as String?,
         unitName: _blank(j['unit_name']),
         portraitPath: j['portrait_path'] as String?,
@@ -1380,7 +1389,8 @@ class MemberSearchResult {
   final String fullName;
   final MemberPosition position;
   final String? positionOther;
-  final int birthYear;
+  /// Null for visitors who are not signed in (no birth year, no portrait for them).
+  final int? birthYear;
   final String? gender;
   final String clubName;
   final String? beltRank;
@@ -1395,7 +1405,7 @@ class MemberSearchResult {
     required this.fullName,
     required this.position,
     this.positionOther,
-    required this.birthYear,
+    this.birthYear,
     this.gender,
     required this.clubName,
     this.beltRank,
@@ -1409,7 +1419,7 @@ class MemberSearchResult {
         fullName: j['full_name'] as String,
         position: MemberPosition.parse(j['position']),
         positionOther: j['position_other'] as String?,
-        birthYear: j['birth_year'] as int,
+        birthYear: (j['birth_year'] as num?)?.toInt(),
         gender: j['gender'] as String?,
         clubName: j['club_name'] as String? ?? '',
         beltRank: normalizeBelt(j['belt_rank'] as String?),

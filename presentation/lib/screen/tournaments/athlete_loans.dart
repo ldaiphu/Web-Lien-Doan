@@ -262,7 +262,7 @@ class _RequestLoanDialogState extends State<_RequestLoanDialog> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${r.fullName} · ${r.birthYear}${r.gender == null ? '' : ' · ${r.gender}'}', style: AppTextStyle.bodyStrong),
+                          Text([r.fullName, ?r.birthYear?.toString(), ?r.gender].join(' · '), style: AppTextStyle.bodyStrong),
                           Text(r.clubName, style: AppTextStyle.small),
                         ]),
                       ),

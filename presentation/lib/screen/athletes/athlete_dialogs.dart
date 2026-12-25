@@ -1165,13 +1165,21 @@ class _IssuedCertificate extends StatelessWidget {
               ),
             ]),
           ),
-          // the electronic copy: kế toán and above only, so clubs get no ready-made picture to alter
+          // the electronic copy: kế toán and above download it; the others (clubs) only view the copy
+          // with "BẢN XEM" across it that the federation made, so they get no ready-made picture to alter
           if (state.canDownloadECertificates)
             AppIconButton(
               key: ValueKey('ecert:${c.code}'),
               icon: Icons.download_rounded,
               tooltip: 'Tải giấy chứng nhận (bản điện tử)',
               onPressed: () => showECertificate(context, c),
+            )
+          else
+            AppIconButton(
+              key: ValueKey('ecert-view:${c.code}'),
+              icon: Icons.visibility_outlined,
+              tooltip: 'Xem giấy chứng nhận (bản điện tử)',
+              onPressed: () => showECertificateView(context, c),
             ),
           AppIconButton(
             icon: Icons.qr_code_2_rounded,

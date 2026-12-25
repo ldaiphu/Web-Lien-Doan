@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/athletes/e_certificate.dart' show makeECertificateViews;
 import 'package:presentation/screen/exams/exam_certificate_print.dart';
 import 'package:presentation/screen/exams/exam_mark_sheet.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
@@ -387,6 +388,12 @@ class _ExamGradingDialogState extends State<ExamGradingDialog> {
                 icon: Icons.emoji_events_outlined,
                 onPressed: () => showExamCertificatePrintDialog(context, exam, CertificateFormKind.beltHonor),
               ),
+            AppOutlineButton(
+              key: const ValueKey('grade-ecert-views'),
+              label: '6. Tạo bản xem cho CLB',
+              icon: Icons.visibility_outlined,
+              onPressed: certified == 0 ? null : () => makeECertificateViews(context, exam),
+            ),
           ],
         ]),
         if (dirty) ...[const SizedBox(height: 8), Text(blocked, style: AppTextStyle.small.copyWith(color: UIColor.deadlineText))]

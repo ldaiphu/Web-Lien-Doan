@@ -563,6 +563,9 @@ class AppState extends ChangeNotifier {
       return i < 0 ? order.length : i;
     }
 
+    // kept for the award ceremony: the server gives them only to the tournament's staff
+    final t = tournamentById(tournamentId);
+    if (t != null && !canSeeMedalTally(t)) return [];
     return results.where((r) => r.tournamentId == tournamentId).toList()
       ..sort((a, b) {
         var c = rank(a.category).compareTo(rank(b.category));
@@ -1660,8 +1663,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether this session sees [t]'s medal standings: always, unless the tournament's staff keep
-  /// them for the award ceremony; its owners, edit and view grantees still see them.
+  /// Whether this session sees [t]'s results and medal standings: always, unless the tournament's staff
+  /// keep them for the award ceremony; its owners, edit and view grantees still see them.
   bool canSeeMedalTally(Tournament t) => !t.medalTallyHidden || canViewTournament(t.id);
 
   /// Keeps [t]'s medal standings from visitors and clubs, or shows them again.

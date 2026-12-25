@@ -2068,7 +2068,7 @@ void main() {
     expect(find.text(FakeRepository.masterEmail), findsOneWidget);
   });
 
-  testWidgets('member search shows name, year and photo; the profile hides the phone', (tester) async {
+  testWidgets('member search shows visitors the name but no birth year; the profile hides the phone', (tester) async {
     await _pump(tester, FakeRepository());
     await _openNav(tester, 'Tổng quan');
     final search = find.widgetWithText(AppTextField, 'Họ tên / câu lạc bộ');
@@ -2076,7 +2076,8 @@ void main() {
     await tester.enterText(find.descendant(of: search, matching: find.byType(TextFormField)), 'an');
     await tester.tap(_button('Tìm kiếm'));
     await tester.pumpAndSettle();
-    expect(find.text('Năm sinh 2010'), findsWidgets);
+    expect(find.text('Nguyễn Văn An'), findsWidgets);
+    expect(find.text('Năm sinh 2010'), findsNothing, reason: 'visitors get no birth year (public_search_test covers signed-in accounts)');
     await tester.tap(find.text('Nguyễn Văn An').first);
     await tester.pumpAndSettle();
     expect(find.text('Hồ sơ thành viên'), findsWidgets);
@@ -2182,7 +2183,7 @@ void main() {
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await _openNav(tester, 'Giải đấu');
     final toggle = find.byKey(const ValueKey('medal-tally-toggle'));
-    expect(find.text('Ẩn tổng sắp với khách'), findsOneWidget);
+    expect(find.text('Giữ kín kết quả với khách'), findsOneWidget);
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
@@ -2190,9 +2191,9 @@ void main() {
     // the staff still see the table, with a warning and the button to reveal it
     expect(find.byKey(const ValueKey('medal-tally-hidden-badge')), findsOneWidget);
     expect(find.byKey(const ValueKey('medal-tally-row:c1')), findsOneWidget);
-    expect(find.text('Công bố tổng sắp'), findsOneWidget);
+    expect(find.text('Công bố kết quả'), findsOneWidget);
 
-    // visitors get a placeholder, and the results dialog shows only the medals of each category
+    // visitors get a placeholder, and the results dialog shows no medals either
     await state.signOut();
     await state.refresh();
     await _openNav(tester, 'Giải đấu');
@@ -2203,7 +2204,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('results-tally-kept')), findsOneWidget);
     expect(find.byKey(const ValueKey('results-view:tally')), findsNothing);
-    expect(find.descendant(of: find.byType(Dialog), matching: find.text('VĐV 0')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('VĐV 0')), findsNothing);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
     await tester.pumpAndSettle();
 

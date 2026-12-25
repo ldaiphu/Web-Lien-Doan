@@ -140,6 +140,10 @@ abstract class LienDoanRepository {
   /// Points a profile at another portrait and changes nothing else (masters' "Thu nhỏ ảnh chân dung").
   Future<void> setAthletePortrait(String athleteId, String path);
 
+  /// Writes [bytes] at [path] in the athletes' bucket, replacing a file already there (the clubs' view
+  /// copies of their e-certificates, `<club>/ecert/…`).
+  Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType);
+
   Future<List<Tournament>> tournaments();
 
   /// Saves the tournament, then moves registrations / results of renamed categories
@@ -913,6 +917,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<void> setAthletePortrait(String athleteId, String path) =>
       _guard(() => _db.from('athletes').update({'portrait_path': path}).eq('id', athleteId));
 
+  @override
+  Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) => _guard(() async {
+        await _db.storage.from(bucket).uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mimeType, upsert: true));
+        _urlCache.remove(path);
+      });
+
   // ------------------------------------------------------------ tournaments
 
   @override
@@ -1500,8 +1510,26 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<BeltExamEntry>> beltExamEntries() => _guard(() async {
-        final rows = await _db.from('belt_exam_entries').select().order('full_name');
-        return rows.map(BeltExamEntry.fromJson).toList();
+        // The result column is not readable: the server gives each account only the results it may see
+        // (staff who follow exams; clubs once the exam is completed).
+        final rows = await _db
+            .from('belt_exam_entries')
+            .select('id, exam_id, club_id, athlete_id, full_name, birth_year, gender, current_belt, target_belt, created_at')
+            .order('full_name');
+        final Map<String, Object?> results;
+        try {
+          results = {
+            for (final r in (await _db.rpc('belt_exam_entry_results') as List).cast<Map<String, dynamic>>()) r['id'] as String: r['result'],
+          };
+        } on PostgrestException catch (e) {
+          // the server from before 20261225090000 has no such function and still lets the column be read
+          if (e.code != 'PGRST202') rethrow;
+          final all = await _db.from('belt_exam_entries').select().order('full_name');
+          return all.map(BeltExamEntry.fromJson).toList();
+        }
+        return [
+          for (final r in rows) BeltExamEntry.fromJson({...r, if (results.containsKey(r['id'])) 'result': results[r['id']]}),
+        ];
       });
 
   @override
