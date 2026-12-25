@@ -114,6 +114,8 @@ class TransferQrView extends StatelessWidget {
       _line(context, 'Số tiền', formatVnd(amount), copy: '$amount'),
       _line(context, 'Nội dung', content, copy: content),
       const SizedBox(height: 4),
+      Text('BẢN CHẠY THỬ: mã QR mẫu, đừng chuyển tiền thật.', style: AppTextStyle.bodyStrong.copyWith(color: UIColor.redText)),
+      const SizedBox(height: 4),
       Text('Quét bằng ứng dụng ngân hàng; số tiền và nội dung đã điền sẵn. Kiểm tra tên người nhận trước khi chuyển.', style: AppTextStyle.small),
       const SizedBox(height: 10),
       Wrap(spacing: 8, runSpacing: 8, children: [

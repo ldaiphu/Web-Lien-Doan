@@ -27,7 +27,7 @@ Future<void> showVipInfoDialog(BuildContext context) {
       body: Text(
         'Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
         '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ). '
-        'Trang dành cho câu lạc bộ VIP: liên hệ admin Liên đoàn để được kích hoạt, mỗi lần 1 tháng.'
+        'Trang dành cho câu lạc bộ VIP: liên hệ Sổ Võ Đường để được kích hoạt, mỗi lần 1 tháng.'
         '${until == null ? '' : '\n\nVIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.'}',
         style: AppTextStyle.body,
       ),
@@ -87,23 +87,15 @@ class _ClubManagementViewState extends State<ClubManagementView> {
       _book = _book!.copyWith(slots: schedule);
     }
     final tuition = _tuition && state.canManageTuition;
-    final until = state.clubVipUntil;
 
     return PageBody(children: [
       AppPageHeader(
-        eyebrow: 'Hồ sơ thành viên',
-        title: 'Quản lý câu lạc bộ',
+        eyebrow: 'Sổ Võ Đường',
+        title: 'Điểm danh & học phí',
         subtitle: state.canManageTuition
             ? 'Điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí.'
             : 'Điểm danh võ sinh theo lịch tập và tải bảng tổng hợp hằng tháng.',
-        trailing: AppOutlineButton(label: 'Về hồ sơ thành viên', icon: Icons.arrow_back_rounded, onPressed: widget.onBack),
       ),
-      const SizedBox(height: 20),
-      const ClubBar(allowAllForAdmin: false),
-      if (!state.isStaff && until != null) ...[
-        const SizedBox(height: 12),
-        AppNotice('Câu lạc bộ VIP đến ${formatDateTime(until.toLocal())}. Gia hạn: liên hệ admin Liên đoàn.'),
-      ],
       const SizedBox(height: 20),
       if (state.canManageTuition) ...[
         Align(

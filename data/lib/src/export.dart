@@ -16,7 +16,7 @@ const String kDocxMime = 'application/vnd.openxmlformats-officedocument.wordproc
 const String kPdfMime = 'application/pdf';
 
 /// Upper-left line of every printed list.
-const String kFederationName = 'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG';
+const String kFederationName = 'SỔ VÕ ĐƯỜNG';
 
 /// QR code of [data] as a black-on-white PNG ([scale] pixels per module, 2-module quiet zone).
 Uint8List qrPng(String data, {int scale = 5}) {

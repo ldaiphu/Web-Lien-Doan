@@ -1,13 +1,11 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
-import 'package:presentation/screen/athletes/management_page.dart';
 import 'package:presentation/screen/athletes/member_import_dialog.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
-import 'package:presentation/widgets/officials_export_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Club member profiles ("Hồ sơ thành viên"): trưởng CLB, HLV, trợ giảng, võ sinh in that order
@@ -28,10 +26,6 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
   /// Profile cards with portraits (default) or the Canva-style table / phone list.
   bool _cards = true;
 
-  /// Account that opened "Quản lý" (attendance and tuition) instead of the profiles; another
-  /// sign-in comes back to the profiles.
-  String? _manageFor;
-
   @override
   Map<String, Object?> keepOnBack() => {
         'athletes-search': _search.text,
@@ -39,7 +33,6 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
         'athletes-position': _position,
         'athletes-sort': _sort,
         'athletes-cards': _cards,
-        'athletes-manage': _manageFor,
       };
 
   @override
@@ -49,7 +42,6 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     _position = kept['athletes-position'] as MemberPosition?;
     if (kept['athletes-sort'] case final PersonSort sort) _sort = sort;
     if (kept['athletes-cards'] case final bool cards) _cards = cards;
-    _manageFor = kept['athletes-manage'] as String?;
   }
 
   @override
@@ -74,16 +66,12 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     if (state.restoring) return const Center(child: CircularProgressIndicator());
     if (!state.hasDataAccess) {
       return const PageBody(children: [
-        AppPageHeader(eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng', title: 'Hồ sơ thành viên'),
+        AppPageHeader(eyebrow: 'Sổ Võ Đường', title: 'Hồ sơ thành viên'),
         SizedBox(height: 24),
         AccessGate(
           message: 'Tài khoản câu lạc bộ đăng nhập để xem và cập nhật hồ sơ thành viên; cán bộ liên đoàn đăng nhập để xem toàn bộ.',
         ),
       ]);
-    }
-
-    if (_manageFor != null && _manageFor == (state.session.email ?? '') && state.canOpenManagement) {
-      return ClubManagementView(onBack: () => setState(() => _manageFor = null));
     }
 
     final all = state.visibleAthletes;
@@ -111,31 +99,18 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     final canEdit = state.canEditAthletesOf(state.activeClubId);
     // a unit outside the federation: profiles for its tournament only
     final guest = state.isGuestUnitAccount;
-    // the club's own accounts and staff who read the profiles (brief "điều chỉnh lần 5")
-    final canExportOfficials = state.clubFullAccess || state.canViewProfiles;
     final phone = isPhone(context);
 
     return PageBody(children: [
       AppPageHeader(
-        eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
+        eyebrow: 'Sổ Võ Đường',
         title: 'Hồ sơ thành viên',
         subtitle: guest
             ? 'Vận động viên và cán bộ của đơn vị: nhập trước để đăng ký thi đấu nhanh hơn.'
-            : 'Trưởng CLB, HLV, trợ giảng và võ sinh: ảnh, chức vụ, cấp đai, giấy chứng nhận và thành tích.',
-        trailing: canEdit || canExportOfficials
+            : 'Chủ CLB, HLV, trợ giảng và võ sinh: ảnh, chức vụ, cấp đai, giấy chứng nhận và thành tích.',
+        trailing: canEdit
             ? Wrap(spacing: 10, runSpacing: 10, children: [
                 // masters and VIP clubs; a Trưởng CLB without VIP learns how to get it
-                if (canEdit && state.canOpenManagement)
-                  AppOutlineButton(label: 'Quản lý', icon: Icons.fact_check_outlined, onPressed: () => setState(() => _manageFor = state.session.email ?? ''))
-                else if (canEdit && state.isClubHead)
-                  AppOutlineButton(label: 'Quản lý · VIP', icon: Icons.lock_outline_rounded, onPressed: () => showVipInfoDialog(context)),
-                if (canExportOfficials)
-                  AppOutlineButton(
-                    key: const ValueKey('officials-export'),
-                    label: 'Xuất danh sách cán bộ',
-                    icon: Icons.badge_outlined,
-                    onPressed: () => showOfficialsExportDialog(context, clubId: state.isStaff ? state.adminClubId : null),
-                  ),
                 // many profiles at once from the club's own list; staff pick the club first
                 if (canEdit && state.activeClubId != null)
                   AppOutlineButton(
@@ -156,8 +131,6 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
           'hoặc "Đăng ký theo bảng". Tất cả hồ sơ được xóa 7 ngày sau khi giải kết thúc.',
         ),
       ],
-      const SizedBox(height: 20),
-      const ClubBar(),
       const SizedBox(height: 20),
       AppStatRow(stats: [
         AppStatCard(label: 'Tổng hồ sơ', value: '${all.length}', icon: Icons.people_outline_rounded),
@@ -255,7 +228,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
           else
             AppTable(
               minWidth: 1100,
-              columnWidths: const {0: FixedColumnWidth(76), 11: FixedColumnWidth(140)},
+              columnWidths: const {0: FixedColumnWidth(76), 10: FixedColumnWidth(140)},
               columns: [
                 'Ảnh',
                 'Họ và tên',
@@ -267,7 +240,6 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                 'Cấp đai',
                 'Ảnh chứng nhận',
                 'Chứng nhận cấp đai',
-                'GCN Liên đoàn',
                 'Thao tác',
               ],
               rows: [
@@ -288,7 +260,6 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                             if (a.certificatePaths.length > 1) Text('  +${a.certificatePaths.length - 1}', style: AppTextStyle.small),
                           ]),
                     Text(_certText(a)),
-                    Text(_federationCertText(a)),
                     _RowActions(athlete: a, onDelete: canEdit ? _delete : null),
                   ],
               ],
@@ -297,15 +268,6 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
       ),
     ]);
   }
-}
-
-/// "Giấy chứng nhận Liên đoàn": number and date of issue, or "Có ảnh" with only the photo.
-String _federationCertText(Athlete a) {
-  final parts = [
-    if (a.federationCertNo?.trim().isNotEmpty ?? false) a.federationCertNo!.trim(),
-    if (a.federationCertDate != null) formatDate(a.federationCertDate),
-  ];
-  return parts.isNotEmpty ? parts.join(' · ') : (a.federationCertPath != null ? 'Có ảnh' : '—');
 }
 
 String _certText(Athlete a) {

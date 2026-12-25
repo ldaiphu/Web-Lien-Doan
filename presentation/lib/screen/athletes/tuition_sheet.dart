@@ -133,7 +133,7 @@ class _TuitionSheetState extends State<TuitionSheet> {
       context,
       title: 'Tài khoản nhận học phí',
       subtitle: state.clubName(_book.clubId),
-      note: 'Chỉ Trưởng CLB và admin Liên đoàn thấy tài khoản này; phụ huynh thấy khi bạn đưa mã QR.',
+      note: 'Chỉ chủ CLB thấy tài khoản này; phụ huynh thấy khi bạn đưa mã QR.',
       current: _book.account,
       onSave: (a) async {
         await state.saveClubPaymentAccount(_book.clubId, a);

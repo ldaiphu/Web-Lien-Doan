@@ -1,0 +1,59 @@
+# Try-out of the member, attendance and tuition pages rented to clubs outside the federation: made-up
+# data only, no Supabase. Lives on its own branch and its own Pages project, apart from karatelamdong.
+name: Deploy the club rental demo
+
+on:
+  push:
+    branches: [club-rental-demo]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: club-rental-demo
+  cancel-in-progress: true
+
+env:
+  PAGES_PROJECT: sovoduong
+  WRANGLER: wrangler@4.171.0
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test test/club_rental_test.dart
+        working-directory: presentation
+      - run: flutter build web --release --base-href / -t test/club_rental_demo.dart
+        working-directory: presentation
+      - name: Drop the federation's pictures, name the build in the script URLs
+        working-directory: presentation/build/web
+        run: |
+          rm -rf assets/assets icons favicon.png
+          v="${GITHUB_SHA::12}"
+          sed -i "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?b=$v\"#" index.html
+          sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?b=$v\"#" flutter_bootstrap.js
+          grep -q "main.dart.js?b=$v" flutter_bootstrap.js
+          printf '/*\n  X-Robots-Tag: noindex\n' > _headers
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 1944b3fbb5db30e4c38f70ad43d85197
+        run: |
+          if ! out=$(npx --yes "$WRANGLER" pages project create "$PAGES_PROJECT" --production-branch=main 2>&1); then
+            echo "$out"
+            echo "$out" | grep -qi "already exists" || exit 1
+          else
+            echo "$out"
+          fi
+          npx --yes "$WRANGLER" pages deploy presentation/build/web --project-name="$PAGES_PROJECT" --branch=main --commit-dirty=true
