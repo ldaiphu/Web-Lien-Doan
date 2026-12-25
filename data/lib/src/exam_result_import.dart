@@ -49,7 +49,7 @@ ExamResult resultFromNote(String note, {bool graded = true}) {
 List<GradingRow>? readGradingSheet(Uint8List bytes) {
   final Map<int, Map<int, String>> cells;
   try {
-    cells = _firstSheet(bytes);
+    cells = xlsxFirstSheet(bytes);
   } catch (_) {
     return null;
   }
@@ -154,8 +154,10 @@ String _fold(String s) {
   return buf.toString().replaceAll(RegExp('[^a-z0-9]+'), ' ').trim();
 }
 
-/// Cells of the workbook's first sheet: row number to column index (0 = A) to text.
-Map<int, Map<int, String>> _firstSheet(Uint8List bytes) {
+/// Cells of the workbook's first sheet: row number to column index (0 = A) to text; numbers and
+/// dates as Excel stores them (a date is its serial number). Throws when the bytes are not an .xlsx
+/// workbook. Shared with the member import (`readMemberSheet`).
+Map<int, Map<int, String>> xlsxFirstSheet(Uint8List bytes) {
   final zip = ZipDecoder().decodeBytes(bytes);
   String? read(String path) {
     final f = zip.findFile(path);

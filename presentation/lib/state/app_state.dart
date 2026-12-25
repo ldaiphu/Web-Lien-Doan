@@ -1317,6 +1317,23 @@ class AppState extends ChangeNotifier {
     await refresh();
   }
 
+  /// Saves the profiles read from an Excel file ("Nhập từ Excel"), one after the other, then reloads
+  /// once. Returns how many were saved and the error of each row that was not (by the row's name).
+  Future<(int, Map<String, Object>)> importAthletes(List<Athlete> athletes) async {
+    var saved = 0;
+    final failed = <String, Object>{};
+    for (final a in athletes) {
+      try {
+        await repo.saveAthlete(a);
+        saved++;
+      } catch (e) {
+        failed['${a.fullName} (${a.birthYear})'] = e;
+      }
+    }
+    if (saved > 0) await refresh();
+    return (saved, failed);
+  }
+
   Future<void> deleteAthlete(Athlete athlete) async {
     bool shown(String? p) => registrations.any((r) => r.portraitPath == p) || results.any((r) => r.portraitPath == p);
     // Keep images that a registration or a podium still shows.

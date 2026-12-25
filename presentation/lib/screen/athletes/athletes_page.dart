@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/screen/athletes/management_page.dart';
+import 'package:presentation/screen/athletes/member_import_dialog.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
@@ -134,6 +135,14 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                     label: 'Xuất danh sách cán bộ',
                     icon: Icons.badge_outlined,
                     onPressed: () => showOfficialsExportDialog(context, clubId: state.isStaff ? state.adminClubId : null),
+                  ),
+                // many profiles at once from the club's own list; staff pick the club first
+                if (canEdit && state.activeClubId != null)
+                  AppOutlineButton(
+                    key: const ValueKey('member-import-open'),
+                    label: 'Nhập từ Excel',
+                    icon: Icons.upload_file_rounded,
+                    onPressed: () => showMemberImportDialog(context, state.activeClubId!),
                   ),
                 if (canEdit) AppButton(label: 'Thêm hồ sơ', icon: Icons.add_rounded, onPressed: () => showAthleteForm(context)),
               ])
