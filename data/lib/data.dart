@@ -17,6 +17,7 @@ export 'src/exam_decision.dart';
 export 'src/exam_marks.dart';
 export 'src/exam_result_import.dart';
 export 'src/member_import.dart';
+export 'src/picture_size.dart';
 export 'src/export.dart';
 export 'src/export_pdf.dart';
 export 'src/federation_models.dart';

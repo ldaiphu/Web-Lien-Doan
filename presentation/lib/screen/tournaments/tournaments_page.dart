@@ -1757,7 +1757,7 @@ class _NewMemberRow extends StatelessWidget {
         InkWell(
           borderRadius: BorderRadius.circular(6),
           onTap: () async {
-            final img = await pickImageFile(context);
+            final img = await pickImageFile(context, kind: PictureKind.portrait);
             if (img == null) return;
             member.photo = img;
             onChanged();

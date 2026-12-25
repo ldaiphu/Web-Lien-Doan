@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:data/data.dart' show PictureKind;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:presentation/state/app_state.dart';
@@ -25,16 +26,25 @@ enum CameraGuide {
 /// Takes a photo with the camera. Returns null when cancelled.
 /// Uses an in-page live preview with a framing guide when the browser allows it,
 /// otherwise falls back to the device's own camera app.
-Future<PickedImage?> takePhoto(BuildContext context, CameraGuide guide) {
-  if (CameraSession.supported) {
-    return showDialog<PickedImage>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => CameraDialog(guide: guide),
-    );
-  }
-  return pickFromDeviceCamera(guide);
+Future<PickedImage?> takePhoto(BuildContext context, CameraGuide guide) async {
+  final photo = CameraSession.supported
+      ? await showDialog<PickedImage>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => CameraDialog(guide: guide),
+        )
+      : await pickFromDeviceCamera(guide);
+  final kind = pictureKindOf(guide);
+  return photo == null || kind == null ? photo : photo.fitted(kind);
 }
+
+/// How large a picture taken or picked for [guide] is kept: a portrait at 900 × 1200, a paper at
+/// 1600 px; a signature is cut by `signatureFromPicture` itself.
+PictureKind? pictureKindOf(CameraGuide guide) => switch (guide) {
+      CameraGuide.portrait => PictureKind.portrait,
+      CameraGuide.signature => null,
+      _ => PictureKind.document,
+    };
 
 /// Opens the device camera through the file picker (`capture` on mobile browsers).
 Future<PickedImage?> pickFromDeviceCamera(CameraGuide guide) async {

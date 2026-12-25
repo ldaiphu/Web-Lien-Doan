@@ -85,7 +85,7 @@ class _NewsAdminState extends State<NewsAdmin> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ảnh quá lớn (tối đa 5 MB).')));
       return;
     }
-    setState(() => _cover = PickedImage(bytes, file.mimeType ?? 'image/jpeg'));
+    setState(() => _cover = PickedImage(bytes, file.mimeType ?? 'image/jpeg').fitted(PictureKind.background));
   }
 
   Post _post({bool? pinned, bool? published, Post? from}) {

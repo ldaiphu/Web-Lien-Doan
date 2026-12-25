@@ -118,7 +118,7 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
   }
 
   Future<void> _pickBackground() async {
-    final picked = await pickImageFile(context, maxWidth: 1600, maxHeight: 1200);
+    final picked = await pickImageFile(context, maxWidth: 1600, maxHeight: 1200, kind: PictureKind.background);
     if (picked == null || !mounted) return;
     setState(() {
       _background = picked;

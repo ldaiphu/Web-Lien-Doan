@@ -19,6 +19,13 @@ class PickedImage {
   final Uint8List bytes;
   final String mimeType;
   const PickedImage(this.bytes, this.mimeType);
+
+  /// This picture no larger than [kind] needs (`fitPicture`), or itself when it already is or
+  /// cannot be read.
+  PickedImage fitted(PictureKind kind) {
+    final f = fitPicture(bytes, kind);
+    return f == null ? this : PickedImage(f.bytes, f.mimeType);
+  }
 }
 
 /// Single app-wide state: session, cached lists and every mutation.
@@ -1332,6 +1339,44 @@ class AppState extends ChangeNotifier {
     }
     if (saved > 0) await refresh();
     return (saved, failed);
+  }
+
+  /// Member portraits the master tool "Thu nhỏ ảnh chân dung" looks at: every profile picture in
+  /// the athletes' bucket.
+  List<Athlete> get shrinkablePortraits => [
+        for (final a in athletes)
+          if (a.id != null && a.portraitPath != null && !isProfileDocumentPath(a.portraitPath!)) a,
+      ];
+
+  /// Masters' "Thu nhỏ ảnh chân dung" (2026-12-25): each member portrait heavier than a portrait needs
+  /// is fitted to 900 × 1200 and saved as a new file, and the profile points at it. The old file stays:
+  /// registrations, cards and certificates made from it may still show it. Reloads once at the end.
+  Future<PortraitShrink> shrinkPortraits({void Function(PortraitShrink progress)? onProgress, bool Function()? stop}) async {
+    final targets = shrinkablePortraits;
+    var r = PortraitShrink(total: targets.length);
+    for (final a in targets) {
+      if (stop?.call() ?? false) break;
+      try {
+        final bytes = await repo.athleteImageBytes(a.portraitPath!);
+        final fitted = bytes == null ? null : fitPicture(bytes, PictureKind.portrait);
+        if (bytes == null) {
+          r = r.next(failed: true);
+        } else if (fitted == null) {
+          r = r.next(light: true);
+        } else {
+          final path = await repo.uploadImage(clubId: a.clubId, bytes: fitted.bytes, mimeType: fitted.mimeType);
+          await repo.setAthletePortrait(a.id!, path);
+          r = r.next(shrunk: true, before: bytes.length, after: fitted.bytes.length);
+        }
+      } catch (_) {
+        r = r.next(failed: true);
+      }
+      onProgress?.call(r);
+      // let the progress show between two pictures
+      await Future<void>.delayed(Duration.zero);
+    }
+    if (r.shrunk > 0) await refresh();
+    return r;
   }
 
   Future<void> deleteAthlete(Athlete athlete) async {

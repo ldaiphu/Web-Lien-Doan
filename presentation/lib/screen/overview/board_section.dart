@@ -351,8 +351,8 @@ class _MemberProfile extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: m.photoPath == null
           ? const AppImagePlaceholder(width: 120, height: 160, text: '3×4')
-          : Image.network(
-              state.publicImageUrl(m.photoPath!),
+          : Image(
+              image: shownSize(context, NetworkImage(state.publicImageUrl(m.photoPath!)), 120, 160),
               width: 120,
               height: 160,
               fit: BoxFit.cover,

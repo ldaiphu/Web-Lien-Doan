@@ -558,7 +558,8 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     });
   }
 
-  Future<PickedImage?> _pickImage() async {
+  /// A picture from the device; [kind] fits it (a card template is kept as it is, for printing).
+  Future<PickedImage?> _pickImage({PictureKind? kind}) async {
     final f = await pickFile(accept: _imageAccept);
     if (f == null || !mounted) return null;
     if (f.bytes.length > 5 * 1024 * 1024) {
@@ -566,7 +567,8 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       return null;
     }
     setState(() => _error = null);
-    return PickedImage(f.bytes, f.mimeType);
+    final picked = PickedImage(f.bytes, f.mimeType);
+    return kind == null ? picked : picked.fitted(kind);
   }
 
   // ------------------------------------------------------------------ save
@@ -1316,7 +1318,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
           icon: Icons.upload_rounded,
           compact: true,
           onPressed: () async {
-            final img = await _pickImage();
+            final img = await _pickImage(kind: PictureKind.background);
             if (img != null) {
               _change(() {
                 _cover = img;
@@ -1373,7 +1375,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
           icon: Icons.upload_rounded,
           compact: true,
           onPressed: () async {
-            final img = await _pickImage();
+            final img = await _pickImage(kind: PictureKind.logo);
             if (img != null) {
               _change(() {
                 _logo = img;

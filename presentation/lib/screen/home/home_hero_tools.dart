@@ -268,7 +268,7 @@ class _HeroPhotosDialogState extends State<_HeroPhotosDialog> {
 
   Future<void> _add() async {
     // up to 3600 px wide, sharp on large screens (the bucket takes 5 MB)
-    final img = await pickImageFile(context, maxWidth: 3600, maxHeight: 2400);
+    final img = await pickImageFile(context, maxWidth: 3600, maxHeight: 2400, kind: PictureKind.background);
     if (img != null && mounted) setState(() => _items.add(img));
   }
 

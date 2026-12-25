@@ -17,9 +17,46 @@
     /* Flutter sets touch-action: none, which also blocks pinching: let two fingers zoom and move the page.
        One finger still goes to Flutter. */
     body { margin: 0; background: #F7F8F6; touch-action: pinch-zoom !important; }
+    /* Shown while the app loads (5 s on a phone's first visit), gone at Flutter's first frame. No touch-action
+       of its own and no pointer events, so the body's setting above still holds. */
+    #splash {
+      position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 18px; background: #F7F8F6; pointer-events: none; transition: opacity .3s ease;
+      font: 500 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #18323A;
+    }
+    #splash.gone { opacity: 0; }
+    #splash img { width: 96px; height: 96px; border-radius: 50%; background: #fff; padding: 3px; }
+    #splash .spin {
+      width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(24, 50, 58, .15);
+      border-top-color: #C8463D; animation: splash-spin .9s linear infinite;
+    }
+    @keyframes splash-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { #splash .spin { animation-duration: 2.4s; } }
   </style>
+  <!-- Flutter fetches its fonts only once main.dart.js has run: fetch them alongside it. -->
+  <link rel="preload" href="assets/packages/ui_kit/assets/fonts/be_vietnam_pro_regular.ttf" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="assets/packages/ui_kit/assets/fonts/be_vietnam_pro_medium.ttf" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="assets/packages/ui_kit/assets/fonts/be_vietnam_pro_semi_bold.ttf" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="assets/packages/ui_kit/assets/fonts/be_vietnam_pro_bold.ttf" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="assets/packages/ui_kit/assets/fonts/be_vietnam_pro_extra_bold.ttf" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="assets/packages/ui_kit/assets/fonts/anton_regular.ttf" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="assets/packages/ui_kit/assets/fonts/paytone_one_regular.ttf" as="fetch" crossorigin="anonymous">
 </head>
 <body>
+  <div id="splash" role="status" aria-live="polite">
+    <img src="icons/splash-logo.png" alt="Logo Liên đoàn Karate tỉnh Lâm Đồng">
+    <div class="spin"></div>
+    <div>Liên đoàn Karate tỉnh Lâm Đồng · Đang tải…</div>
+  </div>
+  <script>
+    // The loading screen goes once Flutter has drawn its first frame.
+    window.addEventListener('flutter-first-frame', function () {
+      var splash = document.getElementById('splash');
+      if (!splash) return;
+      splash.classList.add('gone');
+      setTimeout(function () { splash.remove(); }, 400);
+    });
+  </script>
   <script>
     // The site lives at karatelamdong.com: old pages.dev links, printed QR codes and www follow it.
     if (location.hostname === 'karatelamdong.pages.dev' || location.hostname === 'www.karatelamdong.com') {

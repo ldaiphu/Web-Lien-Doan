@@ -134,6 +134,12 @@ abstract class LienDoanRepository {
   Future<Athlete> saveAthlete(Athlete athlete);
   Future<void> deleteAthlete(Athlete athlete);
 
+  /// The bytes of a picture in the athletes' bucket, or null when it cannot be read.
+  Future<Uint8List?> athleteImageBytes(String path);
+
+  /// Points a profile at another portrait and changes nothing else (masters' "Thu nhỏ ảnh chân dung").
+  Future<void> setAthletePortrait(String athleteId, String path);
+
   Future<List<Tournament>> tournaments();
 
   /// Saves the tournament, then moves registrations / results of renamed categories
@@ -893,6 +899,19 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         await _db.from('athletes').delete().eq('id', a.id!);
         await removeImages([?a.portraitPath, ...a.certificatePaths]);
       });
+
+  @override
+  Future<Uint8List?> athleteImageBytes(String path) async {
+    try {
+      return await _db.storage.from(isProfileDocumentPath(path) ? documentsBucket : bucket).download(path);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setAthletePortrait(String athleteId, String path) =>
+      _guard(() => _db.from('athletes').update({'portrait_path': path}).eq('id', athleteId));
 
   // ------------------------------------------------------------ tournaments
 

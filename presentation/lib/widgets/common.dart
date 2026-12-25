@@ -40,8 +40,8 @@ class FederationLogo extends StatelessWidget {
       child: ClipOval(
         child: url == null
             ? fallback
-            : Image.network(
-                url,
+            : Image(
+                image: shownSize(context, NetworkImage(url), size, size),
                 fit: BoxFit.contain,
                 filterQuality: FilterQuality.medium,
                 semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
@@ -1273,8 +1273,8 @@ class StorageImage extends StatelessWidget {
     if (url == null) return missing;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Image.network(
-        url,
+      child: Image(
+        image: shownSize(context, NetworkImage(url), width, height),
         width: width,
         height: height,
         fit: fit,
@@ -1284,8 +1284,18 @@ class StorageImage extends StatelessWidget {
   }
 }
 
-/// Picks an image from the device (max 5 MB, resized to at most [maxWidth] × [maxHeight]).
-Future<PickedImage?> pickImageFile(BuildContext context, {double maxWidth = 1400, double maxHeight = 1800}) async {
+/// [image] decoded no larger than a [width] × [height] box needs on this screen (twice its longest
+/// side, so a picture of another shape still covers the box sharply). Portraits on the live site
+/// weighed 0.8 MB on average; decoding each at its own 1400 × 1800 made long lists heavy on phones.
+ImageProvider shownSize(BuildContext context, ImageProvider image, double width, double height) {
+  if (!width.isFinite || !height.isFinite) return image;
+  final side = ((width > height ? width : height) * MediaQuery.devicePixelRatioOf(context) * 2).ceil();
+  return ResizeImage(image, width: side, height: side, policy: ResizeImagePolicy.fit);
+}
+
+/// Picks an image from the device (max 5 MB, resized to at most [maxWidth] × [maxHeight]), then
+/// fitted to [kind] when given (a portrait is kept at 900 × 1200, a background at 2400 px).
+Future<PickedImage?> pickImageFile(BuildContext context, {double maxWidth = 1400, double maxHeight = 1800, PictureKind? kind}) async {
   final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: maxWidth, maxHeight: maxHeight, imageQuality: 85);
   if (file == null) return null;
   final bytes = await file.readAsBytes();
@@ -1294,7 +1304,8 @@ Future<PickedImage?> pickImageFile(BuildContext context, {double maxWidth = 1400
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ảnh quá lớn (tối đa 5 MB).')));
     return null;
   }
-  return PickedImage(bytes, file.mimeType ?? 'image/jpeg');
+  final picked = PickedImage(bytes, file.mimeType ?? 'image/jpeg');
+  return kind == null ? picked : picked.fitted(kind);
 }
 
 /// Image chooser with a fixed-ratio preview (3×4 portrait or A4 certificate):
@@ -1348,7 +1359,7 @@ class ImagePickField extends StatelessWidget {
   }
 
   Future<void> _pick(BuildContext context) async {
-    final img = await pickImageFile(context);
+    final img = await pickImageFile(context, kind: pictureKindOf(camera));
     if (img != null) onPicked(img);
   }
 
@@ -1493,7 +1504,7 @@ class _BackgroundImageButtonState extends State<BackgroundImageButton> {
     if (!reset) {
       final logo = widget.which == FederationImage.logo;
       // backgrounds keep up to 3600 px, sharp on large high-density screens (bucket limit 5 MB)
-      img = await pickImageFile(context, maxWidth: logo ? 800 : 3600, maxHeight: logo ? 800 : 2400);
+      img = await pickImageFile(context, maxWidth: logo ? 800 : 3600, maxHeight: logo ? 800 : 2400, kind: logo ? PictureKind.logo : PictureKind.background);
       if (img == null || !mounted) return;
     }
     setState(() => _busy = true);
