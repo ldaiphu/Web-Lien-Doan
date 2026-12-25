@@ -14,7 +14,9 @@
   <title>Liên đoàn Karate tỉnh Lâm Đồng</title>
   <link rel="manifest" href="manifest.json">
   <style>
-    body { margin: 0; background: #F7F8F6; }
+    /* Flutter sets touch-action: none, which also blocks pinching: let two fingers zoom and move the page.
+       One finger still goes to Flutter. */
+    body { margin: 0; background: #F7F8F6; touch-action: pinch-zoom !important; }
   </style>
 </head>
 <body>
@@ -23,6 +25,43 @@
     if (location.hostname === 'karatelamdong.pages.dev' || location.hostname === 'www.karatelamdong.com') {
       location.replace('https://karatelamdong.com' + location.pathname + location.search + location.hash);
     }
+  </script>
+  <script>
+    // Pinch zoom, set up before Flutter starts.
+    (function () {
+      // Flutter sizes the app and its canvas from visualViewport, which follows the zoom. Zoomed in, it would lay
+      // the page out again in a corner, on a canvas up to 25 times larger (too much for a phone's memory).
+      // So it sees the viewport as if not zoomed in; the keyboard and a scale under 1 (desktop site) still count.
+      var viewport = window.visualViewport;
+      if (viewport) {
+        var real = function (name) {
+          return Object.getOwnPropertyDescriptor(VisualViewport.prototype, name).get.call(viewport);
+        };
+        var define = function (name, get) { Object.defineProperty(viewport, name, { configurable: true, get: get }); };
+        ['width', 'height'].forEach(function (side) {
+          define(side, function () { return real(side) * Math.max(1, real('scale')); });
+        });
+        define('scale', function () { return Math.min(1, real('scale')); });
+      }
+      // Ctrl + mouse wheel (and a trackpad pinch) zooms the page: Flutter would scroll with it and cancel the zoom.
+      window.addEventListener('wheel', function (event) {
+        if (event.ctrlKey) event.stopImmediatePropagation();
+      }, { capture: true, passive: true });
+      // iPhone and iPad zoom in by themselves on a text field under 16 px. maximum-scale=1 stops that, and iOS
+      // ignores it for pinching. Android obeys it for pinching too, so it keeps Flutter's own setting.
+      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (!ios) return;
+      var content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0';
+      function apply() {
+        document.querySelectorAll('meta[name="viewport"]').forEach(function (meta) {
+          if (meta.content !== content) meta.content = content;
+        });
+      }
+      apply();
+      // Flutter replaces the tag when it starts
+      new MutationObserver(apply).observe(document.head, { childList: true });
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

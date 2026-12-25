@@ -5,6 +5,7 @@ import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/verify/certificate_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/widgets/idle_guard.dart';
+import 'package:presentation/widgets/text_focus_guard.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Stand-alone pages opened by link instead of the app shell:
@@ -66,11 +67,13 @@ class LienDoanApp extends StatelessWidget {
             // would turn into '/'). This one says nothing to the browser: the shell writes the address itself.
             builder: (context, _) => IdleGuard(
               state: state,
-              child: Navigator(
-                key: state.history.navigatorKey,
-                reportsRouteUpdateToEngine: false,
-                onGenerateInitialRoutes: (_, _) => [MaterialPageRoute<void>(builder: _Home.of)],
-                onGenerateRoute: (_) => null,
+              child: TextFocusGuard(
+                child: Navigator(
+                  key: state.history.navigatorKey,
+                  reportsRouteUpdateToEngine: false,
+                  onGenerateInitialRoutes: (_, _) => [MaterialPageRoute<void>(builder: _Home.of)],
+                  onGenerateRoute: (_) => null,
+                ),
               ),
             ),
           ),
