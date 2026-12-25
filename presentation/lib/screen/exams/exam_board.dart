@@ -66,7 +66,7 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
   }();
   late final List<_JudgeRow> _rows = [
     for (final j in _exam.judges.isEmpty
-        ? [for (final role in ExamJudge.roles) ExamJudge(name: '', role: role)]
+        ? [for (final role in ExamJudge.standardBoard) ExamJudge(name: '', role: role)]
         : _exam.judges)
       _JudgeRow(j),
   ];
@@ -176,21 +176,12 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
     Navigator.of(context).pop();
   }
 
-  /// An empty row for one more member, numbered after the ones on the board.
-  _JudgeRow _newRow() {
-    var n = 1;
-    while (_rows.any((r) => r.role == ExamJudge.memberRole(n))) {
-      n++;
-    }
-    return _JudgeRow(ExamJudge(name: '', role: ExamJudge.memberRole(n)));
-  }
-
   /// Fills the first empty row with a board member, or adds a row.
   void _pickBoard(BoardMember m) {
     setState(() {
       var row = _rows.where((r) => r.name.text.trim().isEmpty).firstOrNull;
       if (row == null) {
-        row = _newRow();
+        row = _JudgeRow(const ExamJudge(name: ''));
         _rows.add(row);
       }
       row.name.text = m.fullName.trim();
@@ -249,7 +240,7 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
               label: 'Thêm thành viên',
               icon: Icons.person_add_alt_rounded,
               compact: true,
-              onPressed: _rows.length >= 15 ? null : () => setState(() => _rows.add(_newRow())),
+              onPressed: _rows.length >= 15 ? null : () => setState(() => _rows.add(_JudgeRow(const ExamJudge(name: '')))),
             ),
           ),
           const SizedBox(height: 10),

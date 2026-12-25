@@ -411,17 +411,17 @@ class ExamJudge {
   /// "Phó Chủ tịch Liên đoàn", "HLV Karate", …; may be empty.
   final String position;
 
-  /// "Trưởng ban", "Phó ban", "Ủy viên 1", …; boards saved earlier may hold "Ủy viên" or "Thư ký".
+  /// "Trưởng ban", "Phó ban", "Ủy viên"; boards saved earlier may hold "Thư ký".
   final String role;
 
   const ExamJudge({this.salutation = 'Ông', required this.name, this.position = '', this.role = 'Ủy viên'});
 
   static const salutations = ['Ông', 'Bà'];
 
-  /// The board as the federation forms it: a head, a deputy and three members.
-  static const roles = ['Trưởng ban', 'Phó ban', 'Ủy viên 1', 'Ủy viên 2', 'Ủy viên 3'];
+  static const roles = ['Trưởng ban', 'Phó ban', 'Ủy viên'];
 
-  static String memberRole(int n) => 'Ủy viên $n';
+  /// The board as the federation forms it: a head, a deputy and three members.
+  static const standardBoard = ['Trưởng ban', 'Phó ban', 'Ủy viên', 'Ủy viên', 'Ủy viên'];
 
   factory ExamJudge.fromJson(Map<String, dynamic> j) => ExamJudge(
         salutation: j['salutation'] == 'Bà' ? 'Bà' : 'Ông',
