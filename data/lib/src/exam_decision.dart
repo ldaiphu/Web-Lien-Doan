@@ -17,6 +17,7 @@ import 'vi_text.dart';
 part 'exam_board.dart';
 part 'entry_list.dart';
 part 'exam_request.dart';
+part 'tournament_decision.dart';
 
 /// Ground every recognition decision quotes first: the federation's own rules.
 const String kFederationRulesGround = 'Căn cứ Quyết định số 03/QĐ-LĐKRT ngày 16/01/2026 của Liên đoàn Karate tỉnh Lâm Đồng '

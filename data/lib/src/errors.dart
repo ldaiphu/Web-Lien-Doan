@@ -68,6 +68,12 @@ class AppException implements Exception {
         final used = error.details is String && (error.details as String).isNotEmpty ? ' (số lớn nhất đã cấp: ${error.details})' : '';
         return AppException('Số này đã được dùng trong năm$used: số tiếp theo phải lớn hơn.');
       }
+      if (m.contains('decision_number_taken')) {
+        return const AppException('Số quyết định này đã được dùng trong năm: chọn số khác.');
+      }
+      if (m.contains('decision_not_found')) return const AppException('Không tìm thấy số quyết định này.');
+      if (m.contains('request_decided')) return const AppException('Tờ trình này đã được liên đoàn xử lý, không sửa được nữa.');
+      if (m.contains('request_not_found')) return const AppException('Không tìm thấy tờ trình này (có thể đã bị xóa).');
       if (m.contains('athlete_not_found')) return const AppException('Không tìm thấy hồ sơ võ sinh.');
       if (m.contains('tournament_closed')) return const AppException('Giải đấu này chưa mở hoặc đã hết hạn đăng ký.');
       if (m.contains('result_admin_only')) return const AppException('Chỉ liên đoàn mới được nhập kết quả thi.');

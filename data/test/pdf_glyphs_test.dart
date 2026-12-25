@@ -25,6 +25,7 @@ const _sources = [
   'lib/src/exam_request.dart',
   'lib/src/exam_board.dart',
   'lib/src/entry_list.dart',
+  'lib/src/tournament_decision.dart',
   'lib/src/certificate_print.dart',
   'lib/src/models.dart',
   'lib/src/belts.dart',

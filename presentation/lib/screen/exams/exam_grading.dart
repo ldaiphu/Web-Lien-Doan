@@ -14,6 +14,7 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/utils/web_frame.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/decision_number_button.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -832,6 +833,13 @@ class _SendDecisionDialogState extends State<_SendDecisionDialog> {
                       decoration: const InputDecoration(counterText: '', hintText: 'VD: 125'),
                     ),
                   ),
+                ),
+                DecisionNumberButton(
+                  kind: DecisionKind.examRecognition,
+                  refId: widget.exam.id,
+                  title: 'Công nhận kết quả thi – ${widget.exam.name}',
+                  controller: _number,
+                  date: _date,
                 ),
                 SizedBox(
                   width: 220,

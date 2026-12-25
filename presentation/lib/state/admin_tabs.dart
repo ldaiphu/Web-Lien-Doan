@@ -16,5 +16,6 @@ String adminTabSlug(String label) =>
 /// or something of a Trưởng CLB to verify (profile, club, founding decision).
 String? adminTabOf(AppNotification n) {
   if (n.page != 'admin') return null;
+  if (n.title.startsWith('Tờ trình xin tổ chức giải')) return kAdminTabTournaments;
   return n.title.startsWith('Tài khoản câu lạc bộ mới') ? kAdminTabClubs : kAdminTabHeads;
 }

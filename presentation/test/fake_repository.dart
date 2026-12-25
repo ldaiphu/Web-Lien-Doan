@@ -477,6 +477,111 @@ class FakeRepository implements LienDoanRepository {
   /// The federation's forms as saved, and the next certificate number per year.
   final certificateFormMap = <CertificateFormKind, CertificateFormSetting>{};
   final certificateSeries = <int, int>{};
+
+  // ---- the book of decision numbers and clubs' tournament requests
+  final decisionList = <DecisionNumber>[];
+  final decisionSeries = <int, int>{};
+  final tournamentRequestList = <TournamentRequest>[];
+  bool get _requestsFor => !_staff && (session.club?.fullAccess ?? false);
+
+  @override
+  Future<List<DecisionNumber>> decisionNumbers() async => _viewsExams
+      ? ([...decisionList]..sort((a, b) => a.year != b.year ? b.year.compareTo(a.year) : b.number.compareTo(a.number)))
+      : const [];
+
+  @override
+  Future<int?> decisionSeriesNext(int year) async => _viewsExams ? decisionSeries[year] : null;
+
+  @override
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) async {
+    if (!_managesExams) throw _notAllowed;
+    final had = refId == null ? null : decisionList.where((d) => d.kind == kind && d.refId == refId).firstOrNull;
+    if (had != null) return had;
+    var n = decisionSeries[year] ?? 1;
+    while (decisionList.any((d) => d.year == year && d.number == n)) {
+      n++;
+    }
+    final d = DecisionNumber(id: _next('dn'), year: year, number: n, kind: kind, refId: refId, title: title, issuedAt: DateTime.now());
+    decisionList.add(d);
+    decisionSeries[year] = n + 1;
+    return d;
+  }
+
+  @override
+  Future<void> setDecisionSeries(int year, int next) async {
+    if (!_managesExams) throw _notAllowed;
+    final used = decisionList.where((d) => d.year == year).fold(0, (m, d) => d.number > m ? d.number : m);
+    if (next <= used) throw AppException('Số này đã được dùng trong năm (số lớn nhất đã cấp: $used): số tiếp theo phải lớn hơn.');
+    decisionSeries[year] = next;
+  }
+
+  @override
+  Future<DecisionNumber> renumberDecision(String id, int number) async {
+    if (!_managesExams) throw _notAllowed;
+    final i = decisionList.indexWhere((d) => d.id == id);
+    final d = decisionList[i];
+    if (decisionList.any((x) => x.id != id && x.year == d.year && x.number == number)) {
+      throw const AppException('Số quyết định này đã được dùng trong năm: chọn số khác.');
+    }
+    final changed = DecisionNumber(id: d.id, year: d.year, number: number, kind: d.kind, refId: d.refId, title: d.title, issuedAt: d.issuedAt);
+    decisionList[i] = changed;
+    if ((decisionSeries[d.year] ?? 1) <= number) decisionSeries[d.year] = number + 1;
+    for (final (j, r) in tournamentRequestList.indexed.toList()) {
+      if (r.decisionId == id) tournamentRequestList[j] = r.copyWith(decisionNo: number);
+    }
+    return changed;
+  }
+
+  @override
+  Future<List<TournamentRequest>> tournamentRequests() async => [
+        for (final r in tournamentRequestList)
+          if (_viewsExams || session.staffRole == StaffRole.tournamentSecretary || (!_staff && r.clubId == _club)) r,
+      ];
+
+  @override
+  Future<void> saveTournamentRequest(TournamentRequest r) async {
+    if (!_requestsFor || r.clubId != _club) throw _notAllowed;
+    if (r.id == null) {
+      tournamentRequestList.insert(0, r.copyWith(id: _next('treq'), createdAt: DateTime.now()));
+      return;
+    }
+    final i = tournamentRequestList.indexWhere((x) => x.id == r.id);
+    if (!tournamentRequestList[i].pending) throw const AppException('Tờ trình này đã được liên đoàn xử lý, không sửa được nữa.');
+    tournamentRequestList[i] = r.copyWith(createdAt: tournamentRequestList[i].createdAt);
+  }
+
+  @override
+  Future<void> deleteTournamentRequest(String id) async {
+    final r = tournamentRequestList.firstWhere((x) => x.id == id);
+    if (!_requestsFor || r.clubId != _club || !r.pending) throw _notAllowed;
+    tournamentRequestList.remove(r);
+  }
+
+  @override
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date}) async {
+    if (!_managesExams) throw _notAllowed;
+    final i = tournamentRequestList.indexWhere((x) => x.id == id);
+    final r = tournamentRequestList[i];
+    if (!r.pending) throw const AppException('Tờ trình này đã được liên đoàn xử lý, không sửa được nữa.');
+    final day = date ?? DateTime.now();
+    final number = approve ? await issueDecisionNumber(DecisionKind.tournamentApproval, r.id, 'Cho phép tổ chức ${r.name}', day.year) : null;
+    final changed = number != null
+        ? r.copyWith(
+            status: TournamentRequestStatus.approved,
+            decisionId: number.id,
+            decisionNo: number.number,
+            decisionDate: DateTime(day.year, day.month, day.day),
+          )
+        : r.copyWith(status: TournamentRequestStatus.rejected, rejectReason: reason);
+    tournamentRequestList[i] = changed;
+    return changed;
+  }
+
+  @override
+  Future<void> linkTournamentRequest(String id, String tournamentId) async {
+    final i = tournamentRequestList.indexWhere((x) => x.id == id);
+    tournamentRequestList[i] = tournamentRequestList[i].copyWith(tournamentId: tournamentId);
+  }
   bool get _managesExams => session.staffRole == StaffRole.master || session.staffRole == StaffRole.accountant;
   bool get _viewsExams => _managesExams || const {StaffRole.generalSecretary, StaffRole.president}.contains(session.staffRole);
   static const _notAllowed = AppException('Bạn không có quyền thực hiện thao tác này.');

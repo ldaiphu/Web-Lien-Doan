@@ -111,6 +111,10 @@ class AppState extends ChangeNotifier {
   /// The office's income and expense book.
   List<FinanceEntry> financeEntries = [];
 
+  /// Clubs' requests to hold a tournament (a club sees its own), and the book of decision numbers.
+  List<TournamentRequest> tournamentRequests = [];
+  List<DecisionNumber> decisionNumbers = [];
+
   /// Clubs of a Trưởng CLB account (it works on one of them at a time).
   List<HeadClub> headClubs = [];
 
@@ -246,6 +250,15 @@ class AppState extends ChangeNotifier {
   /// Download the board list with chosen fields: the keepers only (the user's choice).
   bool get canExportBoard => canManageBoard;
   bool get canManageExams => _role({StaffRole.accountant});
+
+  /// Masters and the office decide clubs' tournament requests and give decision numbers; the
+  /// office's viewers read them, and the thư ký giải reads the requests to create the tournament.
+  bool get canDecideTournamentRequests => canManageExams;
+  bool get canViewTournamentRequests => canViewExams || canManageTournaments;
+  bool get canViewDecisionBook => canViewExams;
+
+  /// A full account of a federation club asks to hold a tournament.
+  bool get canRequestTournament => clubFullAccess && activeClubId != null && !isGuestClub(activeClubId);
   bool get canManageNews => _role({StaffRole.media});
   bool get canEditAchievements => _role({StaffRole.tournamentSecretary});
   bool get canExport => _view({StaffRole.accountant, StaffRole.generalSecretary});
@@ -942,6 +955,11 @@ class AppState extends ChangeNotifier {
           // absent before migration 20261223090000
           repo.paymentAccounts().catchError((_) => <PaymentAccount>[]),
           canViewFinance ? repo.financeEntries().catchError((_) => <FinanceEntry>[]) : Future.value(<FinanceEntry>[]),
+          // absent before migration 20261226090000
+          canViewTournamentRequests || canRequestTournament
+              ? repo.tournamentRequests().catchError((_) => <TournamentRequest>[])
+              : Future.value(<TournamentRequest>[]),
+          canViewDecisionBook ? repo.decisionNumbers().catchError((_) => <DecisionNumber>[]) : Future.value(<DecisionNumber>[]),
         ]);
         if (overtaken()) return;
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
@@ -972,6 +990,8 @@ class AppState extends ChangeNotifier {
         headPaperCopies = {for (final c in data[21] as List<HeadPaperCopy>) c.userId: c};
         paymentAccounts = {for (final a in data[22] as List<PaymentAccount>) a.tournamentId: a};
         financeEntries = data[23] as List<FinanceEntry>;
+        tournamentRequests = data[24] as List<TournamentRequest>;
+        decisionNumbers = data[25] as List<DecisionNumber>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         if (!canSetSeeds) _seeds.clear();
         // schedules are read again for this account (an unpublished one is the staff's)
@@ -1030,6 +1050,8 @@ class AppState extends ChangeNotifier {
     feeConfirmations = [];
     paymentAccounts = {};
     financeEntries = [];
+    tournamentRequests = [];
+    decisionNumbers = [];
     headClubs = [];
     headClubRequests = [];
     myProfile = null;
@@ -1633,6 +1655,58 @@ class AppState extends ChangeNotifier {
   }
 
   Future<TournamentStats> tournamentStats(String id) => repo.tournamentStats(id);
+
+  // ------------------------------------------------------------ tournament requests and decision numbers
+
+  DecisionNumber? decisionById(String? id) => id == null ? null : decisionNumbers.where((d) => d.id == id).firstOrNull;
+
+  Future<void> _reloadRequests() async {
+    tournamentRequests = await repo.tournamentRequests();
+    if (canViewDecisionBook) decisionNumbers = await repo.decisionNumbers();
+    notifyListeners();
+  }
+
+  Future<void> saveTournamentRequest(TournamentRequest r) async {
+    await repo.saveTournamentRequest(r);
+    await _reloadRequests();
+  }
+
+  Future<void> deleteTournamentRequest(String id) async {
+    await repo.deleteTournamentRequest(id);
+    await _reloadRequests();
+  }
+
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date}) async {
+    final r = await repo.decideTournamentRequest(id, approve: approve, reason: reason, date: date);
+    await _reloadRequests();
+    return r;
+  }
+
+  Future<void> linkTournamentRequest(String id, String tournamentId) async {
+    await repo.linkTournamentRequest(id, tournamentId);
+    await _reloadRequests();
+  }
+
+  Future<int?> decisionSeriesNext(int year) => repo.decisionSeriesNext(year);
+
+  /// The next number of [year] for a decision; a decision numbered before keeps its number.
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) async {
+    final d = await repo.issueDecisionNumber(kind, refId, title, year);
+    decisionNumbers = await repo.decisionNumbers();
+    notifyListeners();
+    return d;
+  }
+
+  Future<void> setDecisionSeries(int year, int next) async {
+    await repo.setDecisionSeries(year, next);
+    notifyListeners();
+  }
+
+  Future<void> renumberDecision(String id, int number) async {
+    await repo.renumberDecision(id, number);
+    decisionNumbers = await repo.decisionNumbers();
+    notifyListeners();
+  }
 
   // ------------------------------------------------------------ backup
 

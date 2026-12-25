@@ -15,6 +15,7 @@ import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/schedule.dart';
+import 'package:data/src/tournament_request.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -199,6 +200,21 @@ abstract class LienDoanRepository {
   /// Next number of the federation's belt certificate series in [year] (null: not set yet).
   Future<int?> certificateSeriesNext(int year);
   Future<void> setCertificateSeries(int year, int next);
+
+  /// The federation's book of decision numbers: every number given, the next of [year] (null: not
+  /// set yet), the next number for a decision (kept when ([kind], [refId]) has one), and fixes.
+  Future<List<DecisionNumber>> decisionNumbers();
+  Future<int?> decisionSeriesNext(int year);
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year);
+  Future<void> setDecisionSeries(int year, int next);
+  Future<DecisionNumber> renumberDecision(String id, int number);
+
+  /// Clubs' requests to hold a tournament: a club writes its own while they wait; the office decides.
+  Future<List<TournamentRequest>> tournamentRequests();
+  Future<void> saveTournamentRequest(TournamentRequest r);
+  Future<void> deleteTournamentRequest(String id);
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date});
+  Future<void> linkTournamentRequest(String id, String tournamentId);
 
   /// Numbers the belt certificates among [codes] that have no number yet, in that order, from
   /// [year]'s series; returns the number of every code that has one.
@@ -1101,6 +1117,58 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> setCertificateSeries(int year, int next) =>
       _guard(() => _db.rpc('set_certificate_series', params: {'p_year': year, 'p_next': next}));
+
+  static String _day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<List<DecisionNumber>> decisionNumbers() => _guard(() async =>
+      (await _db.from('decision_numbers').select().order('year', ascending: false).order('number', ascending: false))
+          .map(DecisionNumber.fromJson)
+          .toList());
+
+  @override
+  Future<int?> decisionSeriesNext(int year) => _guard(() async {
+        final row = await _db.from('decision_series').select('next_no').eq('year', year).maybeSingle();
+        return (row?['next_no'] as num?)?.toInt();
+      });
+
+  @override
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) => _guard(() async =>
+      DecisionNumber.fromJson(Map<String, dynamic>.from(await _db.rpc('issue_decision_number',
+          params: {'p_kind': kind, 'p_ref': refId, 'p_title': title, 'p_year': year}) as Map)));
+
+  @override
+  Future<void> setDecisionSeries(int year, int next) =>
+      _guard(() => _db.rpc('set_decision_series', params: {'p_year': year, 'p_next': next}));
+
+  @override
+  Future<DecisionNumber> renumberDecision(String id, int number) => _guard(() async => DecisionNumber.fromJson(
+      Map<String, dynamic>.from(await _db.rpc('renumber_decision', params: {'p_id': id, 'p_number': number}) as Map)));
+
+  @override
+  Future<List<TournamentRequest>> tournamentRequests() => _guard(() async =>
+      (await _db.from('tournament_requests').select().order('created_at', ascending: false)).map(TournamentRequest.fromJson).toList());
+
+  @override
+  Future<void> saveTournamentRequest(TournamentRequest r) => _guard(() => r.id == null
+      ? _db.from('tournament_requests').insert(r.toJson())
+      : _db.from('tournament_requests').update(r.toJson()).eq('id', r.id!));
+
+  @override
+  Future<void> deleteTournamentRequest(String id) => _guard(() => _db.from('tournament_requests').delete().eq('id', id));
+
+  @override
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date}) =>
+      _guard(() async => TournamentRequest.fromJson(Map<String, dynamic>.from(await _db.rpc('decide_tournament_request', params: {
+            'p_id': id,
+            'p_approve': approve,
+            'p_reason': reason,
+            'p_date': date == null ? null : _day(date),
+          }) as Map)));
+
+  @override
+  Future<void> linkTournamentRequest(String id, String tournamentId) =>
+      _guard(() => _db.rpc('link_tournament_request', params: {'p_id': id, 'p_tournament': tournamentId}));
 
   @override
   Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) => _guard(() async {

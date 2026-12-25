@@ -37,6 +37,7 @@ Future<DecisionFonts> decisionFonts() async {
 Future<Uint8List> decisionPdf(ExamDecision d) async => d.toPdf(await decisionFonts());
 Future<Uint8List> requestPdf(ExamRequest r) async => r.toPdf(await decisionFonts());
 Future<Uint8List> boardPdf(ExamBoardDecision d) async => d.toPdf(await decisionFonts());
+Future<Uint8List> letterPdf(OfficialLetter l) async => l.toPdf(await decisionFonts());
 
 CertificatePrintFonts? _printFonts;
 
@@ -264,6 +265,32 @@ Future<void> showExamBoardPreview(
         docx: (_) => decision.toDocx(),
         send: send == null ? null : (pdf, _) => send(pdf),
         sendLabel: 'Gửi bản tự tạo',
+      ),
+    );
+
+/// A one-page paper made by the site (a club's request, a federation decision), with In, Tải Word,
+/// Tải PDF, and [send] when it can be sent.
+Future<void> showLetterPreview(
+  BuildContext context, {
+  required OfficialLetter letter,
+  required String fileName,
+  required String note,
+  String keyPrefix = 'letter',
+  Future<void> Function(Uint8List pdf)? send,
+  String sendLabel = 'Gửi',
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _OfficialPreviewDialog(
+        title: 'Xem trước: ${letter.title}',
+        subtitle: letter.subject,
+        note: note,
+        keyPrefix: keyPrefix,
+        fileName: fileName,
+        pdf: (_) => letterPdf(letter),
+        docx: (_) => letter.toDocx(),
+        send: send == null ? null : (pdf, _) => send(pdf),
+        sendLabel: sendLabel,
       ),
     );
 

@@ -11,6 +11,7 @@ import 'package:presentation/screen/admin/tournament_overview.dart' show showTou
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/certificate_print.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/tournaments/tournament_requests.dart' show TournamentRequestsAdmin;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
@@ -173,65 +174,69 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
     final all = state.tournaments.where((t) => state.canViewTournament(t.id) || state.canConfirmFeesOf(t.id)).toList();
     final list = all.where((t) => searchMatches(t.name, _search.text)).toList();
     final create = state.canCreateTournaments;
-    return AppPanel(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        AppSectionHeader(
-          title: 'Giải đấu',
-          note: create
-              ? '"Tạo giải đấu" mở biểu mẫu theo từng bước: thông tin giải, nội dung thi đấu, lệ phí, ảnh và phôi thẻ, rồi xem '
-                  'lại trước khi lưu. "Chỉnh sửa" trên mỗi giải mở lại biểu mẫu đó.'
-              : state.canManageTournaments
-                  ? 'Tài khoản thư ký giải được giao một giải: toàn quyền với giải này, kể cả lệ phí và cấp quyền cho tài khoản '
-                      'khác; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
-                  : state.canConfirmExamFees
-                      ? 'Văn phòng Liên đoàn kiểm soát lệ phí của các giải do Liên đoàn tổ chức: bấm "Lệ phí" để nhập tài khoản nhận '
-                          'tiền, đối chiếu và xác nhận từng đơn vị. Mức lệ phí do admin Liên đoàn và thư ký giải đặt. Việc khác của giải '
-                          '(danh sách, thẻ, kết quả) cần được cấp quyền.'
-                  : 'Các giải admin Liên đoàn hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
-                      'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do admin Liên đoàn và thư ký giải quản lý.',
-        ),
-        if (create || all.length > 3) ...[
-          const SizedBox(height: 14),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              if (all.length > 3)
-                SizedBox(
-                  width: 320,
-                  child: AppTextField(
-                    controller: _search,
-                    hint: 'Tìm giải đấu',
-                    prefixIcon: Icons.search_rounded,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-              if (create)
-                AppButton(
-                  key: const ValueKey('tournament-create'),
-                  label: 'Tạo giải đấu',
-                  icon: Icons.add_rounded,
-                  onPressed: () => _open(),
-                ),
-            ],
+    final requests = state.canViewTournamentRequests && (state.tournamentRequests.isNotEmpty || state.canViewDecisionBook);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (requests) ...[const TournamentRequestsAdmin(), const SizedBox(height: 16)],
+      AppPanel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppSectionHeader(
+            title: 'Giải đấu',
+            note: create
+                ? '"Tạo giải đấu" mở biểu mẫu theo từng bước: thông tin giải, nội dung thi đấu, lệ phí, ảnh và phôi thẻ, rồi xem '
+                    'lại trước khi lưu. "Chỉnh sửa" trên mỗi giải mở lại biểu mẫu đó.'
+                : state.canManageTournaments
+                    ? 'Tài khoản thư ký giải được giao một giải: toàn quyền với giải này, kể cả lệ phí và cấp quyền cho tài khoản '
+                        'khác; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
+                    : state.canConfirmExamFees
+                        ? 'Văn phòng Liên đoàn kiểm soát lệ phí của các giải do Liên đoàn tổ chức: bấm "Lệ phí" để nhập tài khoản nhận '
+                            'tiền, đối chiếu và xác nhận từng đơn vị. Mức lệ phí do admin Liên đoàn và thư ký giải đặt. Việc khác của giải '
+                            '(danh sách, thẻ, kết quả) cần được cấp quyền.'
+                    : 'Các giải admin Liên đoàn hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
+                        'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do admin Liên đoàn và thư ký giải quản lý.',
           ),
-        ],
-        if (list.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(all.isEmpty ? 'Chưa có giải đấu.' : 'Không có giải đấu phù hợp.', style: AppTextStyle.muted),
-          )
-        else
-          for (final t in list)
-            _TournamentRow(
-              tournament: t,
-              onEdit: state.canManageTournament(t.id) ? () => _open(t) : null,
-              onDelete: () => _delete(t),
+          if (create || all.length > 3) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                if (all.length > 3)
+                  SizedBox(
+                    width: 320,
+                    child: AppTextField(
+                      controller: _search,
+                      hint: 'Tìm giải đấu',
+                      prefixIcon: Icons.search_rounded,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                if (create)
+                  AppButton(
+                    key: const ValueKey('tournament-create'),
+                    label: 'Tạo giải đấu',
+                    icon: Icons.add_rounded,
+                    onPressed: () => _open(),
+                  ),
+              ],
             ),
-      ]),
-    );
+          ],
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(all.isEmpty ? 'Chưa có giải đấu.' : 'Không có giải đấu phù hợp.', style: AppTextStyle.muted),
+            )
+          else
+            for (final t in list)
+              _TournamentRow(
+                tournament: t,
+                onEdit: state.canManageTournament(t.id) ? () => _open(t) : null,
+                onDelete: () => _delete(t),
+              ),
+        ]),
+      ),
+    ]);
   }
 }
 
@@ -252,7 +257,12 @@ enum _TStep {
 class TournamentFormDialog extends StatefulWidget {
   final Tournament? tournament;
 
-  const TournamentFormDialog({super.key, this.tournament});
+  /// A club's approved request the new tournament is made from: its name, dates, place and the
+  /// decision's number fill the form, and the request is linked to the tournament once saved.
+  final TournamentRequest? request;
+  final String? requestDecision;
+
+  const TournamentFormDialog({super.key, this.tournament, this.request, this.requestDecision});
 
   @override
   State<TournamentFormDialog> createState() => _TournamentFormDialogState();
@@ -350,6 +360,12 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       _genders = {...t.categoryGenders};
       _allowAgeUp = t.allowAgeUp;
       _renames = {for (final c in t.categories) c: c};
+    } else if (widget.request case final r?) {
+      _name.text = r.name;
+      _date.text = formatDate(r.startDate);
+      _days.text = '${r.days}';
+      _location.text = [r.location.trim(), r.commune.trim()].where((x) => x.isNotEmpty).join(', ');
+      _decision.text = widget.requestDecision ?? '';
     }
     _initialTexts = [for (final c in _fields) c.text];
     // the step chips and the review follow what is typed
@@ -659,6 +675,17 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       },
       success: old != null ? 'Đã cập nhật giải đấu.' : 'Đã tạo giải đấu ${_name.text.trim()}.',
     );
+    // a tournament made from a club's request: link the request to it
+    if (ok && old == null && widget.request?.id != null) {
+      final made = state.tournaments.where((t) => t.name.trim() == _name.text.trim() && t.startDate == date).firstOrNull;
+      if (made?.id != null) {
+        try {
+          await state.linkTournamentRequest(widget.request!.id!, made!.id!);
+        } catch (_) {
+          // the tournament stays; the request just does not show it
+        }
+      }
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) Navigator.of(context).pop();

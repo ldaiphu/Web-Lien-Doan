@@ -96,6 +96,12 @@ List<AdminTodo> adminTodos(AppState state, {DateTime? now}) {
     add('tournament-fees:${t.id}', Icons.payments_outlined, unpaid, 'đơn vị chưa được xác nhận lệ phí giải', kAdminTabTournaments,
         names: [t.name]);
   }
+  if (state.canDecideTournamentRequests) {
+    final waiting = state.tournamentRequests.where((r) => r.pending).toList();
+    add('tournament-requests', Icons.flag_outlined, waiting.length, 'tờ trình xin tổ chức giải chờ duyệt', kAdminTabTournaments,
+        names: waiting.map((r) => r.name));
+  }
+
   // masters: a backup downloaded on this computer within the last 7 days
   if (state.canBackup) {
     final last = state.lastBackup;

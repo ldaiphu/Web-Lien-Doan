@@ -35,6 +35,7 @@ export 'src/set_export.dart';
 export 'src/schedule.dart';
 export 'src/schedule_draws.dart';
 export 'src/backup.dart';
+export 'src/tournament_request.dart';
 export 'src/set_results.dart';
 export 'src/signature_image.dart';
 export 'src/unconfigured_repository.dart';

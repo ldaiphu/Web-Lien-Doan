@@ -11,6 +11,7 @@ import 'package:presentation/screen/tournaments/guest_profiles_dialog.dart';
 import 'package:presentation/screen/tournaments/registration_grid.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/schedule_section.dart';
+import 'package:presentation/screen/tournaments/tournament_requests.dart';
 import 'package:presentation/screen/tournaments/tournament_unit_dialog.dart';
 import 'package:presentation/screen/tournaments/unit_name.dart';
 import 'package:presentation/state/app_state.dart';
@@ -752,6 +753,10 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       if (tallyLast) ...[
         const SizedBox(height: 26),
         MedalTallySection(preferredId: selected.id),
+      ],
+      if (state.canRequestTournament) ...[
+        const SizedBox(height: 26),
+        const ClubTournamentRequests(),
       ],
     ]);
   }

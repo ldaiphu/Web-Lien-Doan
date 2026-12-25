@@ -6,6 +6,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/decision_number_button.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -273,14 +274,24 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
   /// Number, day of the decision and date of the club's request: side by side on wide screens.
   Widget _headFields() {
     final fields = <Widget>[
-      AppTextField(
-        key: const ValueKey('exam-board-number'),
-        label: 'Số quyết định',
-        hint: 'VD: 105 (trống: văn phòng điền)',
-        controller: _number,
-        maxLength: 40,
-        onChanged: (_) => setState(() {}),
-      ),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AppTextField(
+          key: const ValueKey('exam-board-number'),
+          label: 'Số quyết định',
+          hint: 'VD: 105 (trống: văn phòng điền)',
+          controller: _number,
+          maxLength: 40,
+          onChanged: (_) => setState(() {}),
+        ),
+        DecisionNumberButton(
+          kind: DecisionKind.examBoard,
+          refId: _exam.id,
+          title: 'Thành lập Ban giám khảo – ${_exam.name}',
+          controller: _number,
+          date: _decisionDate,
+          onIssued: () => setState(() {}),
+        ),
+      ]),
       DateField(key: const ValueKey('exam-board-date'), label: 'Ngày ra quyết định', controller: _decisionDate),
       if (_exam.clubId != null)
         DateField(key: const ValueKey('exam-board-request-date'), label: 'Ngày Tờ trình của CLB', controller: _requestDate),

@@ -15,6 +15,7 @@ import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/repository.dart';
 import 'package:data/src/schedule.dart';
+import 'package:data/src/tournament_request.dart';
 import 'package:data/src/weigh_in.dart';
 
 /// Used when the build has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY: the static pages
@@ -96,6 +97,27 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<int?> certificateSeriesNext(int year) async => null;
   @override
   Future<void> setCertificateSeries(int year, int next) => _fail();
+
+  @override
+  Future<List<DecisionNumber>> decisionNumbers() async => const [];
+  @override
+  Future<int?> decisionSeriesNext(int year) async => null;
+  @override
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) => _fail();
+  @override
+  Future<void> setDecisionSeries(int year, int next) => _fail();
+  @override
+  Future<DecisionNumber> renumberDecision(String id, int number) => _fail();
+  @override
+  Future<List<TournamentRequest>> tournamentRequests() async => const [];
+  @override
+  Future<void> saveTournamentRequest(TournamentRequest r) => _fail();
+  @override
+  Future<void> deleteTournamentRequest(String id) => _fail();
+  @override
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date}) => _fail();
+  @override
+  Future<void> linkTournamentRequest(String id, String tournamentId) => _fail();
   @override
   Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) => _fail();
   @override
