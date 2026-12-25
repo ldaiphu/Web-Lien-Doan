@@ -427,6 +427,37 @@ class FakeRepository implements LienDoanRepository {
     tournamentList[i] = tournamentList[i].copyWith(medalTallyHidden: hidden);
   }
 
+  /// "Lịch thi đấu" as saved, by tournament.
+  final schedules = <String, TournamentSchedule>{};
+
+  bool _managesTournament(String id) => _ownsTournament(id) || _grant(id) == TournamentAccessLevel.edit;
+
+  @override
+  Future<TournamentSchedule?> tournamentSchedule(String tournamentId) async {
+    final s = schedules[tournamentId];
+    if (s == null) return null;
+    // like the server: published, or read by the tournament's staff
+    return s.published || _managesTournament(tournamentId) || _grant(tournamentId) != null ? s : null;
+  }
+
+  @override
+  Future<void> saveTournamentSchedule(TournamentSchedule schedule) async {
+    if (!_managesTournament(schedule.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    schedules[schedule.tournamentId] = TournamentSchedule(
+      tournamentId: schedule.tournamentId,
+      settings: schedule.settings,
+      slots: schedule.slots,
+      publishedAt: schedules[schedule.tournamentId]?.publishedAt,
+    );
+  }
+
+  @override
+  Future<void> setSchedulePublished(String tournamentId, bool published) async {
+    final s = schedules[tournamentId];
+    if (s == null || !_managesTournament(tournamentId)) throw const AppException('Hãy lưu lịch thi đấu trước khi công bố.');
+    schedules[tournamentId] = s.copyWith(publishedAt: published ? DateTime.now() : null, clearPublished: !published);
+  }
+
   @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) async => 'certificate-forms/$tournamentId/${_next('form')}.jpg';
 

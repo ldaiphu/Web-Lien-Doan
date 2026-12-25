@@ -1266,3 +1266,44 @@ ExportTable financeExport(AppState s, FinanceReport r, {required bool summary}) 
     signerNames: ['', signer],
   );
 }
+
+/// "Lịch thi đấu": one page (sheet) per mat with the expected start of each category, its entries and
+/// bouts, for the tables at the mats and the units; [timeline] is the live one for the staff, the
+/// saved one for everyone else.
+ExportTable scheduleExport(AppState s, Tournament t, List<List<ScheduledCategory>> timeline, ScheduleSettings settings) {
+  final days = t.days > 1;
+  final awards = scheduleAwards(timeline, settings);
+  return ExportTable(
+    title: 'Lịch thi đấu',
+    columns: const [ExportColumn('')],
+    rows: const [],
+    parts: [
+      for (final (i, mat) in timeline.indexed)
+        if (mat.isNotEmpty)
+          _named(
+            ExportTable(
+              issuer: _issuer(s, null, tournamentId: t.id),
+              title: 'LỊCH THI ĐẤU – THẢM ${i + 1}',
+              subtitle: '${t.name} · giờ dự kiến, có thể sớm hoặc muộn hơn',
+              columns: const [
+                ExportColumn('STT', width: 6, center: true),
+                ExportColumn('Giờ dự kiến', width: 12, center: true),
+                ExportColumn('Nội dung thi đấu', width: 60),
+              ],
+              // the medal ceremonies among the categories, by time; every mat stops for them
+              rows: [
+                for (final (_, _, row) in [
+                  for (final (n, c) in mat.indexed)
+                    (c.empty ? 1 << 30 : c.start, n, <Object>[n + 1, c.empty ? 'Không đủ VĐV' : scheduleSpan(c.start, c.end, days: days), t.categoryLabel(c.category)]),
+                  for (final a in awards) (a.start, -1, <Object>['', scheduleSpan(a.start, a.end, days: days), a.label.toUpperCase()]),
+                ]..sort((x, y) => x.$1 != y.$1 ? x.$1.compareTo(y.$1) : x.$2.compareTo(y.$2)))
+                  row,
+              ],
+              summary: '${mat.where((c) => !c.empty).length} nội dung'
+                  '${mat.any((c) => !c.empty) ? ' · dự kiến xong lúc ${clockOf(mat.where((c) => !c.empty).last.end)}' : ''}',
+            ),
+            'Thảm ${i + 1}',
+          ),
+    ],
+  );
+}

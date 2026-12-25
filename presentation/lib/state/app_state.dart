@@ -974,6 +974,8 @@ class AppState extends ChangeNotifier {
         financeEntries = data[23] as List<FinanceEntry>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         if (!canSetSeeds) _seeds.clear();
+        // schedules are read again for this account (an unpublished one is the staff's)
+        _schedules.clear();
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         // In the background the pictures on screen stay; only new ones are signed.
         if (!quiet) imageUrls.clear();
@@ -1045,6 +1047,7 @@ class AppState extends ChangeNotifier {
     board = [for (final b in board) b.publicView];
     // SET seeds are for masters only
     _seeds.clear();
+    _schedules.clear();
     imageUrls.clear();
     _failedUrls.clear();
     adminClubId = null;
@@ -1668,6 +1671,47 @@ class AppState extends ChangeNotifier {
   bool canSeeMedalTally(Tournament t) => !t.medalTallyHidden || canViewTournament(t.id);
 
   /// Keeps [t]'s medal standings from visitors and clubs, or shows them again.
+  /// "Lịch thi đấu" by tournament, read when shown: null when none is saved or this account may not see
+  /// it yet (not published, and not the tournament's staff).
+  final Map<String, TournamentSchedule?> _schedules = {};
+
+  TournamentSchedule? scheduleOf(String? tournamentId) => tournamentId == null ? null : _schedules[tournamentId];
+  bool scheduleLoaded(String? tournamentId) => _schedules.containsKey(tournamentId);
+
+  Future<TournamentSchedule?> loadSchedule(String tournamentId) async {
+    final TournamentSchedule? s;
+    try {
+      s = await repo.tournamentSchedule(tournamentId);
+    } catch (_) {
+      // read as "no schedule", so the page does not wait for it (also while the table is missing)
+      _schedules[tournamentId] = null;
+      notifyListeners();
+      rethrow;
+    }
+    _schedules[tournamentId] = s;
+    notifyListeners();
+    return s;
+  }
+
+  /// Entries per category of [t] as this account reads them (the whole tournament for its staff).
+  Map<String, int> scheduleEntriesOf(Tournament t) => scheduleEntries(t, registrations);
+
+  /// Categories of [t] that share athletes, which may not run at the same time.
+  Map<String, Set<String>> scheduleClashesOf(Tournament t) => scheduleClashes(t, registrations);
+
+  /// Saves [s] with the figures and times of now, so visitors see what the staff see.
+  Future<void> saveSchedule(Tournament t, TournamentSchedule s) async {
+    final snapshot = s.withSnapshot(scheduleTimeline(t, scheduleEntriesOf(t), s, clashes: scheduleClashesOf(t)));
+    await repo.saveTournamentSchedule(snapshot);
+    _schedules[t.id!] = snapshot.copyWith(publishedAt: _schedules[t.id]?.publishedAt);
+    notifyListeners();
+  }
+
+  Future<void> setSchedulePublished(Tournament t, bool published) async {
+    await repo.setSchedulePublished(t.id!, published);
+    await loadSchedule(t.id!);
+  }
+
   Future<void> setMedalTallyHidden(Tournament t, bool hidden) async {
     await repo.setMedalTallyHidden(t.id!, hidden);
     tournaments = [for (final x in tournaments) x.id == t.id ? x.copyWith(medalTallyHidden: hidden) : x];

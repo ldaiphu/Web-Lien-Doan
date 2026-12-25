@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
 import 'package:presentation/screen/admin/category_import_dialog.dart';
 import 'package:presentation/screen/admin/quick_categories_dialog.dart';
+import 'package:presentation/screen/admin/schedule_dialog.dart';
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
 import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart' show showTournamentExportsDialog;
@@ -1485,6 +1486,14 @@ class _TournamentRow extends StatelessWidget {
               onPressed: () => showTournamentExportsDialog(context, t),
             ),
             if (!feesOnly) AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-schedule:${t.id}'),
+                label: 'Lịch thi đấu',
+                icon: Icons.calendar_view_week_outlined,
+                compact: true,
+                onPressed: () => showScheduleDialog(context, t),
+              ),
             if (manage)
               AppOutlineButton(
                 label: 'Kết quả & trao huy chương',

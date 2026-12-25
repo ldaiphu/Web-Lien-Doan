@@ -14,6 +14,7 @@ import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/repository.dart';
+import 'package:data/src/schedule.dart';
 import 'package:data/src/weigh_in.dart';
 
 /// Used when the build has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY: the static pages
@@ -71,6 +72,15 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveCertificateSetup(String tournamentId, CertificatePrintLayout layout, String? formPath) => _fail();
   @override
   Future<void> setMedalTallyHidden(String tournamentId, bool hidden) => _fail();
+
+  @override
+  Future<TournamentSchedule?> tournamentSchedule(String tournamentId) async => null;
+
+  @override
+  Future<void> saveTournamentSchedule(TournamentSchedule schedule) => _fail();
+
+  @override
+  Future<void> setSchedulePublished(String tournamentId, bool published) => _fail();
   @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) => _fail();
   @override

@@ -14,6 +14,7 @@ import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
+import 'package:data/src/schedule.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -170,6 +171,16 @@ abstract class LienDoanRepository {
 
   /// Keeps [tournamentId]'s medal standings from visitors and clubs ([hidden]) or shows them again.
   Future<void> setMedalTallyHidden(String tournamentId, bool hidden);
+
+  /// A tournament's "Lịch thi đấu", or null when none was saved (or it is not published and this
+  /// account does not run the tournament).
+  Future<TournamentSchedule?> tournamentSchedule(String tournamentId);
+
+  /// Saves the settings and slots (with their figures and times); publishing is left as it is.
+  Future<void> saveTournamentSchedule(TournamentSchedule schedule);
+
+  /// Shows the saved schedule to everyone, or keeps it to the tournament's staff again.
+  Future<void> setSchedulePublished(String tournamentId, bool published);
 
   /// Picture of a tournament's blank certificate form (private documents); returns its path.
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file);
@@ -993,6 +1004,29 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<void> setMedalTallyHidden(String tournamentId, bool hidden) => _guard(() async {
         final rows = await _db.from('tournaments').update({'medal_tally_hidden': hidden}).eq('id', tournamentId).select('id');
         if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<TournamentSchedule?> tournamentSchedule(String tournamentId) => _guard(() async {
+        final row = await _db.from('tournament_schedules').select().eq('tournament_id', tournamentId).maybeSingle();
+        return row == null ? null : TournamentSchedule.fromJson(row);
+      });
+
+  @override
+  Future<void> saveTournamentSchedule(TournamentSchedule schedule) => _guard(() => _db.from('tournament_schedules').upsert({
+        'tournament_id': schedule.tournamentId,
+        'settings': schedule.settings.toJson(),
+        'slots': [for (final x in schedule.slots) x.toJson()],
+      }));
+
+  @override
+  Future<void> setSchedulePublished(String tournamentId, bool published) => _guard(() async {
+        final rows = await _db
+            .from('tournament_schedules')
+            .update({'published_at': published ? DateTime.now().toUtc().toIso8601String() : null})
+            .eq('tournament_id', tournamentId)
+            .select('tournament_id');
+        if (rows.isEmpty) throw const AppException('Hãy lưu lịch thi đấu trước khi công bố.');
       });
 
   @override
