@@ -23,11 +23,13 @@ import 'package:pdf/pdf.dart' as pdf;
 // ignore: depend_on_referenced_packages
 import 'package:pdf/widgets.dart' as pw;
 import 'package:presentation/app.dart';
+import 'package:presentation/screen/admin/set_draws_dialog.dart';
 import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -588,6 +590,50 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   ]);
   await cam.closeDialogs();
 
+  // ---- the schedule by mat
+  await cam.resize(const Size(1200, 1500));
+  await cam.reveal(_key('tournament-schedule:t1'));
+  await cam.tap(_key('tournament-schedule:t1'));
+  await cam.tap(_key('schedule-mats'));
+  await cam.tap(find.text('2 thảm').last);
+  await cam.tap(_key('schedule-auto'));
+  if (find.text('Xếp lại').evaluate().isNotEmpty) await cam.tap(find.text('Xếp lại').last);
+  shots['schedule'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.union([_key('schedule-mats'), _key('schedule-award-end')])),
+    (2, cam.rect(_key('schedule-auto'))),
+    (3, cam.rect(_key('schedule-mat-panel:1'), pad: 3)),
+    (4, cam.rect(_key('schedule-awards'), pad: 3)),
+    (5, cam.rect(_key('schedule-publish'))),
+    (6, cam.rect(_key('schedule-set-draws'))),
+  ], badgeAt: const {1: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.left, 5: AxisDirection.down, 6: AxisDirection.down});
+  await cam.tap(_key('schedule-publish'));
+  await cam.closeDialogs();
+
+  // ---- SET's draw sheets cut per mat: the PDF is read in a browser only, so made-up pages stand in
+  final t1 = state.tournamentById('t1')!;
+  final timeline = scheduleTimeline(t1, state.scheduleEntriesOf(t1), state.scheduleOf('t1')!, clashes: state.scheduleClashesOf(t1));
+  final drawPages = [
+    for (final c in [for (final mat in timeline) ...mat])
+      DrawPageText(width: 1010, height: 710, items: [(text: c.category, x: 40, y: 670, size: 18)]),
+    const DrawPageText(width: 1010, height: 710, items: [(text: 'Kumite ca nhan nam 99kg', x: 40, y: 670, size: 18)]),
+  ];
+  debugPickFile = () async => PickedFile(Uint8List.fromList(const [37, 80, 68, 70]), 'so-do-SET.pdf', 'application/pdf');
+  // ignore: unawaited_futures
+  showSetDrawsDialog(tester.element(find.byType(Scaffold).first), t1, timeline,
+      readPages: (_) async => drawPages, pickPages: (_, _) async => Uint8List(0));
+  await cam.settle();
+  await cam.tap(_key('set-draws-pick'));
+  Finder startsWith(String k) => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith(k));
+  shots['set-draws'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('set-draws-pick'))),
+    (2, cam.rect(_key('set-draws-summary'), pad: 4)),
+    (3, cam.rect(startsWith('set-draws-assign:').first, pad: 4)),
+    (4, cam.rect(_key('set-draws-mat:1'))),
+    (5, cam.rect(_key('set-draws-zip'))),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left});
+  debugPickFile = null;
+  await cam.closeDialogs();
+
   // ---- "Giải đấu": a unit that sent its list straight to the organisers
   state.go(AppPage.tournaments);
   await cam.resize(const Size(1200, 1000));
@@ -1080,6 +1126,36 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         note: 'Mỗi thẻ có **mã QR**; quét mã sẽ thấy thẻ hợp lệ hay chưa (đã xác nhận lệ phí hay chưa).',
       ),
       _Spec(
+        file: 'lich-thi-dau',
+        kicker: _partC,
+        title: 'Lịch thi đấu theo thảm',
+        icon: Icons.view_timeline_outlined,
+        shot: s['schedule'],
+        steps: const [
+          'Bấm **"Lịch thi đấu"** trên khung giải. Chọn **số thảm**, giờ bắt đầu, **nghỉ trưa**, giờ **kết thúc buổi chiều** và giờ **trao huy chương** giữa buổi, cuối ngày.',
+          'Bấm **"Tự xếp lịch"**: các thảm cùng đấu hết **một lứa tuổi rồi mới sang lứa tuổi sau**, Kata trước, Kumite sau. Nội dung có **chung VĐV** (cá nhân và đồng đội, Kata và Kumite) không bao giờ đấu cùng giờ.',
+          'Mỗi thảm một cột, có **giờ dự kiến**. Dùng nút lên, xuống hoặc **"Chuyển sang thảm"** để sửa tay.',
+          'Các lần **trao huy chương** hiện riêng; nội dung kéo quá giờ kết thúc được báo đỏ.',
+          'Bấm **"Lưu & công bố lịch"**: mọi người xem được lịch ở trang **Giải đấu**. Xuất Excel, Word, PDF mỗi thảm một trang để dán tại thảm.',
+          '**"Sơ đồ SET theo thảm"**: xem trang sau.',
+        ],
+        note: 'Làm lịch **sau khi đã chốt danh sách** (gộp, hủy nội dung xong). Đăng ký thay đổi thì bấm "Tự xếp lịch" lại rồi công bố lại.',
+      ),
+      _Spec(
+        file: 'so-do-set',
+        kicker: _partC,
+        title: 'Sơ đồ SET theo thảm',
+        icon: Icons.account_tree_outlined,
+        shot: s['set-draws'],
+        steps: const [
+          'Trong SET, in sơ đồ bằng **"All draws as PDF"**, chọn **"Save as only one PDF file"**.',
+          'Trên web, mở **"Lịch thi đấu"**, bấm **"Sơ đồ SET theo thảm"** rồi **"Chọn file sơ đồ SET (PDF)"**.',
+          'Web đọc tên nội dung trên từng trang và xếp theo lịch. Trang nào **chưa khớp** nội dung nào thì chọn nội dung cho trang đó, hoặc bỏ qua.',
+          'Bấm **"Tải PDF"** cho từng thảm, hoặc **"Tải tất cả các thảm (ZIP)"**. Mỗi trang có **số thảm** trong ô Tatami, cùng **thứ tự và giờ** dự kiến.',
+        ],
+        note: 'Nhập nội dung vào SET bằng **file CSV của web** thì tên trùng khớp, web xếp được hết. File chỉ đọc trên máy, **không tải lên** máy chủ; máy cần có mạng ở lần dùng đầu.',
+      ),
+      _Spec(
         file: 'ket-qua',
         kicker: _partD,
         title: 'Nhập kết quả và trao huy chương',
@@ -1251,6 +1327,7 @@ class _Flow extends StatelessWidget {
     ('CLB', 'Đăng ký VĐV, cán bộ; gửi danh sách có chữ ký; nộp lệ phí', false),
     ('Thư ký giải', 'Theo dõi tổng đăng ký, nhập thay đơn vị; cùng Văn phòng xác nhận lệ phí', true),
     ('Thư ký giải', 'Khóa đăng ký, kiểm tra, cân ký, gộp nội dung; file SET, in thẻ', true),
+    ('Thư ký giải', 'Lịch thi đấu theo thảm, công bố; sơ đồ SET theo thảm', true),
     ('Thư ký giải', 'Ngày thi: nhập kết quả, chiếu bục trao huy chương', true),
     ('Thư ký giải', 'Cập nhật thành tích vào hồ sơ (cấp giấy có mã QR)', true),
     ('Thư ký giải', 'In giấy chứng nhận lên phôi, tổng sắp huy chương', true),
