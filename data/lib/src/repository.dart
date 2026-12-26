@@ -1675,7 +1675,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         // (staff who follow exams; clubs once the exam is completed).
         final rows = await readAllRows((from, to) => _db
             .from('belt_exam_entries')
-            .select('id, exam_id, club_id, athlete_id, full_name, birth_year, gender, current_belt, target_belt, created_at, added_late')
+            .select('id, exam_id, club_id, athlete_id, full_name, birth_year, gender, current_belt, target_belt, created_at')
             .order('full_name')
             .order('id')
             .range(from, to));

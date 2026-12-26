@@ -602,18 +602,6 @@ class BeltExam {
           (club == clubId || (invites(club) && (registrationDeadline == null || !now.isAfter(registrationDeadline!))));
   bool openFor(String? club) => openForAt(club, DateTime.now());
 
-  /// On the exam day of a confirmed club exam, the organizing club and the clubs it invited may still add
-  /// their own candidates (marked "Bổ sung"); mirrors SQL belt_exam_late_open.
-  bool lateOpenAt(String? club, DateTime now) =>
-      isClubExam &&
-      status == ExamStatus.confirmed &&
-      club != null &&
-      (club == clubId || invites(club)) &&
-      examDate.year == now.year &&
-      examDate.month == now.month &&
-      examDate.day == now.day;
-  bool lateOpenFor(String? club) => lateOpenAt(club, DateTime.now());
-
   /// The club's "Gửi file kết quả" button works inside this window.
   bool resultsOpenAt(DateTime now) =>
       status == ExamStatus.confirmed && resultsDue != null && !now.isAfter(resultsDue!);
@@ -695,9 +683,6 @@ class BeltExamEntry {
   /// [result] then reads pending, and a save leaves the stored result alone.
   final bool resultKnown;
 
-  /// Added by a club on the exam day, after the federation confirmed the exam (set by the server).
-  final bool addedLate;
-
   const BeltExamEntry({
     this.id,
     required this.examId,
@@ -711,7 +696,6 @@ class BeltExamEntry {
     this.result = ExamResult.pending,
     this.createdAt,
     this.resultKnown = true,
-    this.addedLate = false,
   });
 
   factory BeltExamEntry.fromJson(Map<String, dynamic> j) => BeltExamEntry(
@@ -727,7 +711,6 @@ class BeltExamEntry {
         result: ExamResult.parse(j['result']),
         createdAt: _date(j['created_at']),
         resultKnown: j.containsKey('result'),
-        addedLate: j['added_late'] == true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -755,7 +738,6 @@ class BeltExamEntry {
         result: result ?? this.result,
         createdAt: createdAt,
         resultKnown: resultKnown || result != null,
-        addedLate: addedLate,
       );
 }
 
