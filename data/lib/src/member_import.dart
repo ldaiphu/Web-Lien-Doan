@@ -1,8 +1,8 @@
 /// Reading member profiles from an Excel file ("Nhập từ Excel" on "Hồ sơ thành viên"): the first
 /// worksheet, from the heading that names "Họ và tên" and "Năm sinh", with the columns of the site's
-/// own member list (`athletesExport`) in any order. Each row is checked and named; nothing is saved
-/// here. A row whose name and birth year match a profile of the club is left out ("Đã có hồ sơ", the
-/// user's choice: no duplicates, no overwriting).
+/// own member list (`athletesExport`) in any order, and the portraits placed on the rows. Each row is
+/// checked and named; nothing is saved here. A row whose name and birth year match a profile of the club is left out ("Đã có hồ sơ", the
+/// user's choice: no duplicates, no overwriting); only its portrait is added when that profile has none.
 library;
 
 import 'dart:typed_data';
@@ -12,6 +12,7 @@ import 'club_people.dart' show nameKey;
 import 'exam_result_import.dart' show xlsxFirstSheet;
 import 'models.dart';
 import 'vi_text.dart';
+import 'xlsx_pictures.dart';
 
 /// The headings of the template, in its order (the site's member list without STT and club).
 const kMemberImportColumns = [
@@ -25,6 +26,7 @@ const kMemberImportColumns = [
   'Số GCN Liên đoàn',
   'Ngày cấp GCN',
   'Điện thoại',
+  'Ảnh chân dung',
 ];
 
 /// Rows a file may bring at once.
@@ -57,6 +59,12 @@ class MemberImportRow {
   final DateTime? federationCertDate;
   final String? phone;
 
+  /// The portrait placed on this row, when there is exactly one.
+  final SheetPicture? picture;
+
+  /// The club's profile with this name and birth year that has no portrait yet: [picture] goes there.
+  final String? portraitFor;
+
   /// Why the row cannot be saved (empty when it can).
   final List<String> problems;
 
@@ -77,6 +85,8 @@ class MemberImportRow {
     this.federationCertNo,
     this.federationCertDate,
     this.phone,
+    this.picture,
+    this.portraitFor,
     this.problems = const [],
     this.notes = const [],
     required this.status,
@@ -84,12 +94,16 @@ class MemberImportRow {
 
   bool get ready => status == MemberImportStatus.ready;
 
+  /// Its profile exists and only gets the portrait of the file.
+  bool get addsPortrait => status == MemberImportStatus.existing && picture != null && portraitFor != null;
+
   /// The profile to save for [clubId].
-  Athlete toAthlete(String clubId) => Athlete(
+  Athlete toAthlete(String clubId, {String? portraitPath}) => Athlete(
         clubId: clubId,
         fullName: fullName,
         birthYear: birthYear!,
         phone: phone,
+        portraitPath: portraitPath,
         gender: gender,
         beltRank: beltRank,
         beltCertificateNo: beltCertificateNo,
@@ -106,7 +120,10 @@ class MemberSheet {
   final List<MemberImportRow> rows;
   final String? error;
 
-  const MemberSheet(this.rows, {this.error});
+  /// Pictures under the heading that sit on no person's row.
+  final int strayPictures;
+
+  const MemberSheet(this.rows, {this.error, this.strayPictures = 0});
 
   int get readyCount => rows.where((r) => r.ready).length;
 }
@@ -141,11 +158,25 @@ MemberSheet readMemberSheet(Uint8List bytes, {Iterable<Athlete> existing = const
       certDate: find((h) => h.contains('ngay cap') && h != heads[fedDate]),
       fedNo: fedNo,
       fedDate: fedDate,
+      photo: find((h) => h == 'anh' || h == 'hinh' || h.startsWith('anh ') || h.startsWith('hinh ')),
       phone: find((h) => h.contains('dien thoai') || h == 'sdt' || h.contains('so dt')),
     );
     final out = <MemberImportRow>[];
     final seen = <String>{};
-    final have = {for (final a in existing) '${nameKey(a.fullName)}|${a.birthYear}'};
+    final have = <String, List<Athlete>>{};
+    for (final a in existing) {
+      (have['${nameKey(a.fullName)}|${a.birthYear}'] ??= []).add(a);
+    }
+    final pictures = <int, List<SheetPicture>>{};
+    try {
+      for (final p in xlsxSheetPictures(bytes)) {
+        if (p.row > r) (pictures[p.row] ??= []).add(p);
+      }
+    } catch (_) {
+      // the rows still count without their pictures
+    }
+    // the first row showing each picture file
+    final shownOn = <String, int>{};
     final latest = (now ?? DateTime.now()).year;
     for (final n in rowNumbers.where((n) => n > r)) {
       final row = cells[n]!;
@@ -221,11 +252,38 @@ MemberSheet readMemberSheet(Uint8List bytes, {Iterable<Athlete> existing = const
       }
       final key = '${nameKey(who)}|$birthYear';
       var status = problems.isEmpty ? MemberImportStatus.ready : MemberImportStatus.invalid;
-      if (status == MemberImportStatus.ready && have.contains(key)) {
+      var (picture, pictureNote) = _portraitOf(pictures.remove(n) ?? const [], cols.photo);
+      if (pictureNote != null) notes.add(pictureNote);
+      String? portraitFor;
+      if (status == MemberImportStatus.ready && have.containsKey(key)) {
         status = MemberImportStatus.existing;
+        final same = have[key]!;
+        if (picture != null) {
+          if (same.length > 1) {
+            notes.add('Có ${same.length} hồ sơ trùng tên và năm sinh: thêm ảnh trong từng hồ sơ.');
+          } else if (!seen.add(key)) {
+            notes.add('Trùng với một dòng phía trên, không dùng ảnh.');
+          } else if ((same.single.portraitPath ?? '').isNotEmpty) {
+            notes.add('Hồ sơ đã có ảnh chân dung, giữ ảnh đang có.');
+          } else {
+            portraitFor = same.single.id;
+          }
+          if (portraitFor == null) picture = null;
+        }
       } else if (status == MemberImportStatus.ready && !seen.add(key)) {
         problems.add('Trùng với một dòng phía trên.');
         status = MemberImportStatus.invalid;
+      }
+      if (picture != null) {
+        final first = shownOn.putIfAbsent(picture.source, () => n);
+        if (first != n) notes.add('Ảnh giống hệt ảnh ở dòng $first, hãy kiểm tra lại.');
+        if (picture.bytes == null) {
+          notes.add('Ảnh không đọc được, hãy thêm ảnh trong hồ sơ.');
+          picture = null;
+          portraitFor = null;
+        } else if (picture.small) {
+          notes.add('Ảnh nhỏ, in thẻ có thể bị mờ.');
+        }
       }
       out.add(MemberImportRow(
         row: n,
@@ -240,15 +298,27 @@ MemberSheet readMemberSheet(Uint8List bytes, {Iterable<Athlete> existing = const
         federationCertNo: fedNo,
         federationCertDate: fedDate,
         phone: phone,
+        picture: picture,
+        portraitFor: portraitFor,
         problems: problems,
         notes: notes,
         status: status,
       ));
     }
     if (out.isEmpty) return const MemberSheet([], error: 'Tệp không có dòng nào dưới tiêu đề "Họ và tên".');
-    return MemberSheet(out);
+    return MemberSheet(out, strayPictures: pictures.values.fold(0, (n, p) => n + p.length));
   }
   return const MemberSheet([], error: 'Không thấy dòng tiêu đề có cột "Họ và tên" và "Năm sinh". Hãy dùng tệp mẫu.');
+}
+
+/// The portrait among the pictures of one row, and what to tell when there is a doubt. With a photo
+/// column only pictures over that column count; two of them are never guessed between.
+(SheetPicture?, String?) _portraitOf(List<SheetPicture> all, int? column) {
+  if (all.isEmpty) return (null, null);
+  final fit = column == null ? all : [for (final p in all) if (p.firstColumn <= column && column <= p.lastColumn) p];
+  if (fit.isEmpty) return (null, 'Bỏ ảnh không nằm ở cột "Ảnh chân dung".');
+  if (fit.length > 1) return (null, 'Dòng có ${fit.length} ảnh, không dùng ảnh nào: chỉ để một ảnh.');
+  return (fit.single, fit.single.straddles ? 'Ảnh nằm lệch giữa hai dòng, hãy kiểm tra đúng người.' : null);
 }
 
 /// "Nam" / "Nữ" from what people type: "nam", "NỮ", "nu", "Female", "x" in a column is not enough.

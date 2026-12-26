@@ -1358,20 +1358,46 @@ class AppState extends ChangeNotifier {
   }
 
   /// Saves the profiles read from an Excel file ("Nhập từ Excel"), one after the other, then reloads
-  /// once. Returns how many were saved and the error of each row that was not (by the row's name).
-  Future<(int, Map<String, Object>)> importAthletes(List<Athlete> athletes) async {
-    var saved = 0;
+  /// once. A row's portrait is fitted and uploaded with it, and a row whose profile exists without a
+  /// portrait only gets that ([MemberImportRow.addsPortrait]). Rows in [withoutPicture] (their numbers)
+  /// leave the picture out. A picture that fails never stops its profile.
+  Future<MemberImportResult> importAthletes(String clubId, List<MemberImportRow> rows,
+      {Set<int> withoutPicture = const {}, void Function(int done)? onProgress}) async {
+    var saved = 0, portraits = 0;
     final failed = <String, Object>{};
-    for (final a in athletes) {
-      try {
-        await repo.saveAthlete(a);
-        saved++;
-      } catch (e) {
-        failed['${a.fullName} (${a.birthYear})'] = e;
+    final noPicture = <String>[];
+    for (final (i, r) in rows.indexed) {
+      final who = '${r.fullName} (${r.birthYear})';
+      final picture = withoutPicture.contains(r.row) ? null : r.picture;
+      if (!r.ready && (picture == null || !r.addsPortrait)) continue;
+      String? path;
+      if (picture != null) {
+        try {
+          final fitted = picture.portrait();
+          if (fitted != null) path = await repo.uploadImage(clubId: clubId, bytes: fitted.bytes, mimeType: fitted.mimeType);
+        } catch (_) {
+          // named below; the profile is saved without it
+        }
+        if (path == null) noPicture.add(who);
       }
+      try {
+        if (r.ready) {
+          await repo.saveAthlete(r.toAthlete(clubId, portraitPath: path));
+          saved++;
+        } else if (path != null) {
+          await repo.setAthletePortrait(r.portraitFor!, path);
+        }
+        if (path != null) portraits++;
+      } catch (e) {
+        failed[who] = e;
+        if (path != null) await repo.removeImages([path]);
+      }
+      onProgress?.call(i + 1);
+      // let the progress show between two pictures
+      if (picture != null) await Future<void>.delayed(Duration.zero);
     }
-    if (saved > 0) await refresh();
-    return (saved, failed);
+    if (saved > 0 || portraits > 0) await refresh();
+    return (saved: saved, portraits: portraits, failed: failed, noPicture: noPicture);
   }
 
   /// Member portraits the master tool "Thu nhỏ ảnh chân dung" looks at: every profile picture in
@@ -2860,3 +2886,7 @@ class AppScope extends InheritedNotifier<AppState> {
   /// Access without subscribing to rebuilds (for callbacks).
   static AppState read(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
+
+/// What "Nhập từ Excel" did: profiles saved, portraits added, the rows not saved with their error, and
+/// the people whose picture could not be read or uploaded.
+typedef MemberImportResult = ({int saved, int portraits, Map<String, Object> failed, List<String> noPicture});

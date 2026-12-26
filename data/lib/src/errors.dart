@@ -129,6 +129,9 @@ class AppException implements Exception {
       }
       if (m.contains('max_masters')) return const AppException('Chỉ được có tối đa 2 tài khoản admin Liên đoàn (Admin Liên đoàn 1 và 2).');
       if (m.contains('code_taken')) return const AppException('Mã này đang được dùng (mã CLB hoặc mã giải đấu khác).');
+      if (m.contains('exam_marks_sent')) {
+        return const AppException('Câu lạc bộ đã gửi bảng chấm thi, không bổ sung thí sinh được nữa. Nhờ Văn phòng Liên đoàn mở lại bảng chấm.');
+      }
       if (m.contains('exam_marks_missing')) return const AppException('Còn thí sinh chưa có điểm hoặc kết quả.');
       if (m.contains('exam_paper_sheet_missing')) {
         return const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');

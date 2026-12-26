@@ -67,6 +67,52 @@ void main() {
     expect((dinh.gender, dinh.position, dinh.beltRank), ('Nữ', MemberPosition.assistant, 'Đai cam'));
   });
 
+  testWidgets('portraits of the file are shown, can be left out, and are saved with new and existing profiles', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    state.adminClubId = 'c1';
+    state.go(AppPage.athletes);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('member-import-open')));
+    await tester.pumpAndSettle();
+
+    // the QR pictures of an exported list stand in for photos: one per row, in the last column
+    final bytes = ExportTable(
+      title: 'Danh sách',
+      columns: [for (final c in ['Họ và tên', 'Năm sinh', 'Giới tính']) ExportColumn(c)],
+      rows: [
+        ['Lâm Văn Mẫu', 2013, 'Nam'],
+        ['Đinh Thị Mẫu', 2011, 'Nữ'],
+        ['Nguyễn Văn An', 2010, 'Nam'],
+      ],
+      qrLinks: ['a', 'b', 'c'],
+      qrTitle: 'Ảnh chân dung',
+    ).toXlsx();
+    debugPickFile = () async => PickedFile(bytes, 'co anh.xlsx', kXlsxMime);
+    addTearDown(() => debugPickFile = null);
+    await tester.tap(find.byKey(const ValueKey('member-import-pick')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Có 3 ảnh chân dung'), findsOneWidget);
+    expect(find.textContaining('1 đã có hồ sơ (bổ sung ảnh cho 1 người)'), findsOneWidget);
+    expect(find.text('Lưu 2 hồ sơ, 1 ảnh'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('member-import-picture-toggle:7')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Có 2 ảnh chân dung'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('member-import-save')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Đã lưu 2 hồ sơ, 2 ảnh chân dung'), findsOneWidget);
+    String? portrait(String name) => repo.athleteList.firstWhere((a) => a.fullName == name).portraitPath;
+    expect(portrait('Lâm Văn Mẫu'), isNotNull);
+    expect(portrait('Đinh Thị Mẫu'), isNull, reason: 'left out by the master');
+    expect(portrait('Nguyễn Văn An'), isNotNull);
+    expect(repo.athleteList.where((a) => a.fullName == 'Nguyễn Văn An'), hasLength(1));
+  });
+
   testWidgets('only a master who picked a club has the import button', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);

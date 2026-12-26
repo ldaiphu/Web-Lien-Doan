@@ -12,7 +12,7 @@ import 'fake_repository.dart';
 
 const _note = 'BẢN XEM TRƯỚC · dữ liệu mẫu · mật khẩu ${FakeRepository.password}\n'
     'HLV: ${FakeRepository.coachEmail}  ·  Admin: ${FakeRepository.masterEmail}\n'
-    '"Nhập từ Excel" → "Tải tệp mẫu", điền vài dòng, rồi "Chọn tệp Excel".';
+    '"Nhập từ Excel" → "Chọn tệp Excel": tệp mẫu có ảnh, hoặc "Tải tệp mẫu" rồi chèn ảnh vào cột cuối.';
 
 Future<void> main() async {
   usePathUrlStrategy();

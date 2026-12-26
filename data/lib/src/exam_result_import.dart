@@ -164,20 +164,8 @@ Map<int, Map<int, String>> xlsxFirstSheet(Uint8List bytes) {
     return f == null ? null : utf8.decode(f.content as List<int>, allowMalformed: true);
   }
 
-  var sheetPath = 'xl/worksheets/sheet1.xml';
-  final workbook = read('xl/workbook.xml');
-  final rels = read('xl/_rels/workbook.xml.rels');
-  final firstId = workbook == null ? null : RegExp(r'<sheet\b[^>]*\br:id="([^"]+)"').firstMatch(workbook)?.group(1);
-  if (firstId != null && rels != null) {
-    for (final m in RegExp(r'<Relationship\b[^>]*>').allMatches(rels)) {
-      final tag = m.group(0)!;
-      if (RegExp('\\bId="${RegExp.escape(firstId)}"').hasMatch(tag)) {
-        final target = RegExp(r'\bTarget="([^"]+)"').firstMatch(tag)?.group(1);
-        if (target != null) sheetPath = target.startsWith('/') ? target.substring(1) : 'xl/$target';
-      }
-    }
-  }
-  final sheet = read(sheetPath) ?? read('xl/worksheets/sheet1.xml');
+  final sheetPath = xlsxFirstSheetPath(zip);
+  final sheet = read(sheetPath);
   if (sheet == null) throw const FormatException('no worksheet');
   final shared = <String>[];
   final strings = read('xl/sharedStrings.xml');
@@ -215,6 +203,32 @@ Map<int, Map<int, String>> xlsxFirstSheet(Uint8List bytes) {
     (out[int.parse(ref.group(2)!)] ??= {})[col - 1] = text;
   }
   return out;
+}
+
+/// The path of the workbook's first worksheet inside its zip.
+String xlsxFirstSheetPath(Archive zip) {
+  String? read(String path) {
+    final f = zip.findFile(path);
+    return f == null ? null : utf8.decode(f.content as List<int>, allowMalformed: true);
+  }
+
+  const usual = 'xl/worksheets/sheet1.xml';
+  final workbook = read('xl/workbook.xml');
+  final rels = read('xl/_rels/workbook.xml.rels');
+  final firstId = workbook == null ? null : RegExp(r'<sheet\b[^>]*\br:id="([^"]+)"').firstMatch(workbook)?.group(1);
+  if (firstId != null && rels != null) {
+    for (final m in RegExp(r'<Relationship\b[^>]*>').allMatches(rels)) {
+      final tag = m.group(0)!;
+      if (RegExp('\\bId="${RegExp.escape(firstId)}"').hasMatch(tag)) {
+        final target = RegExp(r'\bTarget="([^"]+)"').firstMatch(tag)?.group(1);
+        if (target != null) {
+          final path = target.startsWith('/') ? target.substring(1) : 'xl/$target';
+          if (zip.findFile(path) != null) return path;
+        }
+      }
+    }
+  }
+  return usual;
 }
 
 /// The text of a shared or inline string, without phonetic runs.

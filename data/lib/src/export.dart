@@ -155,6 +155,10 @@ class ExportTable {
   /// Name of this list's Excel sheet inside a book (at most 31 characters are kept).
   final String? sheetName;
 
+  /// Height of every row of the Excel table, in points (null: Excel's own), to hold a picture; Excel then
+  /// also keeps the pictures sharper.
+  final double? sheetRowHeight;
+
   /// The place and date above the signatures carry the day the file is made, instead of dots.
   final bool dated;
 
@@ -186,6 +190,7 @@ class ExportTable {
     this.signersInSheet = false,
     this.parts = const [],
     this.sheetName,
+    this.sheetRowHeight,
     this.dated = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -281,7 +286,7 @@ class ExportTable {
     return buildZip({
       '[Content_Types].xml': drawing ? _xlsxContentTypesWithDrawing : _xlsxContentTypes,
       '_rels/.rels': _rootRels,
-      'xl/workbook.xml': _workbook,
+      'xl/workbook.xml': sheetRowHeight == null ? _workbook : _workbook.replaceFirst('</workbook>', '$_pictureDpi</workbook>'),
       'xl/_rels/workbook.xml.rels': _workbookRels,
       'xl/styles.xml': _xlsxStyles,
       'xl/worksheets/sheet1.xml': _sheet(drawing: drawing),
@@ -619,7 +624,8 @@ class ExportTable {
         if (columns.length > 1) merges.add('A$n:$last$n');
         continue;
       }
-      b.write(qrAt(r) != null ? '<row r="$n" ht="58" customHeight="1">' : '<row r="$n">');
+      final height = qrAt(r) != null ? 58 : sheetRowHeight;
+      b.write(height != null ? '<row r="$n" ht="$height" customHeight="1">' : '<row r="$n">');
       for (var i = 0; i < columns.length; i++) {
         final span = spanAt(r, i);
         // a covered cell stays, empty, so the merged area keeps its borders
@@ -916,6 +922,11 @@ const _docxContentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"
 
 const _workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<workbook xmlns="$_ssNs" xmlns:r="$_odRel"><sheets><sheet name="Danh sach" sheetId="1" r:id="rId1"/></sheets></workbook>';
+
+/// Keeps pictures people put in the sheet at 330 dpi when Excel saves it (220 by default, too coarse for
+/// a portrait printed on a card).
+const _pictureDpi = '<extLst><ext uri="{79F54976-1DA5-4618-B147-4CDE4B953A38}" '
+    'xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:workbookPr defaultImageDpi="330"/></ext></extLst>';
 
 const _workbookRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="$_relNs">'

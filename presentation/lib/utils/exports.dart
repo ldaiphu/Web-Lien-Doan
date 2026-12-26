@@ -97,12 +97,15 @@ ExportTable memberImportTemplate(AppState s, String clubId) => ExportTable(
       title: 'Danh sách thành viên câu lạc bộ (mẫu nhập)',
       subtitle: 'Mỗi người một dòng, bắt đầu ngay dưới dòng tiêu đề. Giới tính: Nam hoặc Nữ. Chức vụ: để trống là Võ sinh, '
           'hoặc HLV, Trợ giảng, chức vụ khác ghi rõ (Trưởng CLB thêm trên web vì cần ảnh quyết định). '
-          'Cấp đai: VD Đai vàng, Đai xanh lá, Huyền đai Nhất đẳng. Ngày: dd/mm/yyyy.',
+          'Cấp đai: VD Đai vàng, Đai xanh lá, Huyền đai Nhất đẳng. Ngày: dd/mm/yyyy. '
+          'Ảnh: chèn ảnh thật (không dán đường dẫn), mỗi dòng một ảnh, thu nhỏ cho vừa khít trong ô.',
       columns: [
         for (final c in kMemberImportColumns)
-          ExportColumn(c, width: switch (c) { 'Họ và tên' => 26, 'Cấp đai' => 20, 'Năm sinh' || 'Giới tính' => 10, _ => 15 }),
+          ExportColumn(c, width: switch (c) { 'Họ và tên' => 26, 'Cấp đai' || 'Ảnh chân dung' => 20, 'Năm sinh' || 'Giới tính' => 10, _ => 15 }),
       ],
-      rows: [for (var i = 0; i < 5; i++) [for (final _ in kMemberImportColumns) '']],
+      // tall enough for a portrait
+      sheetRowHeight: 120,
+      rows: [for (var i = 0; i < 40; i++) [for (final _ in kMemberImportColumns) '']],
     );
 
 /// The grading sheet the judges fill in at the exam ("Danh sách thi đai", the clubs' own form):

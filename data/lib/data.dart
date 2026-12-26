@@ -42,3 +42,4 @@ export 'src/signature_image.dart';
 export 'src/unconfigured_repository.dart';
 export 'src/vn_communes.dart';
 export 'src/vn_places.dart';
+export 'src/xlsx_pictures.dart' show SheetPicture;

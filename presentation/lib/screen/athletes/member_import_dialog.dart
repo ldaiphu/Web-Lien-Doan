@@ -1,14 +1,19 @@
 // "Nhập từ Excel" on "Hồ sơ thành viên": the club downloads the template (or uses its own list with
 // the same headings), picks the file, checks the rows the site read and saves the ones that are
-// ready. Rows whose name and birth year match a profile of the club are left out ("Đã có hồ sơ"),
-// rows with a problem are shown in red. Portraits and papers are added later in each profile.
+// ready, with the portraits placed on them (each can be left out). Rows whose name and birth year match
+// a profile of the club are left out ("Đã có hồ sơ") and only add a portrait when that profile has none;
+// rows with a problem are shown in red. Papers are added later in each profile.
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
+
+/// Largest file taken: a list with a photo per person is heavy.
+const _maxFileBytes = 60 * 1024 * 1024;
 
 /// Opens "Nhập hồ sơ từ Excel" for [clubId].
 Future<void> showMemberImportDialog(BuildContext context, String clubId) =>
@@ -27,6 +32,10 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
   MemberSheet? _sheet;
   String? _fileName;
   var _saving = false;
+  var _done = 0;
+
+  /// Rows (their numbers) whose picture the master left out.
+  final _dropped = <int>{};
   String? _error;
 
   void _template(AppState state) {
@@ -35,41 +44,62 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
   }
 
   Future<void> _pick(AppState state) async {
-    final file = await pickFile(accept: '.xlsx', maxBytes: 5 * 1024 * 1024);
+    PickedFile? file;
+    try {
+      file = await pickFile(accept: '.xlsx', maxBytes: _maxFileBytes);
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+      return;
+    }
     if (file == null || !mounted) return;
+    final name = file.name;
+    _dropped.clear();
     final sheet = readMemberSheet(
       file.bytes,
       existing: state.athletes.where((a) => a.clubId == widget.clubId),
       compact: state.isGuestClub(widget.clubId),
     );
     setState(() {
-      _fileName = file.name;
+      _fileName = name;
       _sheet = sheet;
       _error = sheet.error;
     });
   }
 
-  Future<void> _save(AppState state, List<MemberImportRow> ready) async {
+  Future<void> _save(AppState state, List<MemberImportRow> rows) async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     setState(() {
       _saving = true;
+      _done = 0;
       _error = null;
     });
-    final (saved, failed) = await state.importAthletes([for (final r in ready) r.toAthlete(widget.clubId)]);
+    final result = await state.importAthletes(widget.clubId, rows, withoutPicture: _dropped, onProgress: (done) {
+      if (mounted) setState(() => _done = done);
+    });
     if (!mounted) return;
-    if (failed.isEmpty) {
+    final (:saved, :portraits, :failed, :noPicture) = result;
+    final did = 'Đã lưu $saved hồ sơ${portraits > 0 ? ', $portraits ảnh chân dung' : ''}';
+    if (failed.isEmpty && noPicture.isEmpty) {
       navigator.pop();
-      messenger.showSnackBar(SnackBar(content: Text('Đã lưu $saved hồ sơ. Thêm ảnh chân dung và giấy tờ trong từng hồ sơ.')));
+      messenger.showSnackBar(SnackBar(
+        content: Text('$did. ${portraits > 0 ? 'Giấy tờ' : 'Ảnh chân dung và giấy tờ'} bổ sung trong từng hồ sơ.'),
+      ));
       return;
     }
-    final first = failed.entries.first;
+    final first = failed.entries.firstOrNull;
     setState(() {
       _saving = false;
       // the ones saved are now "Đã có hồ sơ" when the file is read again
       _sheet = null;
-      _error = 'Đã lưu $saved hồ sơ, ${failed.length} hồ sơ không lưu được '
-          '(${first.key}: ${AppException.from(first.value).message}). Chọn lại tệp để xem các dòng còn lại.';
+      _error = [
+        '$did.',
+        if (first != null)
+          '${failed.length} dòng không lưu được (${first.key}: ${AppException.from(first.value).message}). Chọn lại tệp để xem các dòng còn lại.',
+        if (noPicture.isNotEmpty)
+          'Không lấy được ảnh của ${noPicture.length} người, hãy thêm ảnh trong hồ sơ: '
+              '${noPicture.take(10).join(', ')}${noPicture.length > 10 ? ' ...' : ''}.',
+      ].join(' ');
     });
   }
 
@@ -79,6 +109,10 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
     final sheet = _sheet;
     final rows = sheet?.rows ?? const <MemberImportRow>[];
     final ready = [for (final r in rows) if (r.ready) r];
+    bool usesPicture(MemberImportRow r) => r.picture != null && !_dropped.contains(r.row);
+    final toSave = [for (final r in rows) if (r.ready || (r.addsPortrait && usesPicture(r))) r];
+    final added = toSave.length - ready.length;
+    final pictures = toSave.where(usesPicture).length;
     final existing = rows.where((r) => r.status == MemberImportStatus.existing).length;
     final invalid = rows.where((r) => r.status == MemberImportStatus.invalid).length;
     final compact = state.isGuestClub(widget.clubId);
@@ -91,7 +125,8 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
         Text(
           '1. Tải tệp mẫu (hoặc dùng danh sách sẵn có với các cột giống mẫu), mỗi người một dòng. '
           '2. Chọn tệp. 3. Kiểm tra các dòng web đọc được rồi bấm "Lưu". '
-          '${compact ? 'Hồ sơ đơn vị ngoài liên đoàn chỉ lưu thông tin thi đấu.' : 'Ảnh chân dung và giấy tờ bổ sung sau trong từng hồ sơ.'}',
+          '${compact ? 'Hồ sơ đơn vị ngoài liên đoàn chỉ lưu ảnh và thông tin thi đấu.' : 'Giấy tờ bổ sung sau trong từng hồ sơ.'}\n'
+          'Ảnh chân dung: chèn ảnh vào cột "Ảnh chân dung", mỗi dòng một ảnh, nằm gọn trong ô. Tệp tối đa 60 MB, danh sách dài nên chia nhiều tệp.',
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 12),
@@ -119,12 +154,42 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
           Text(
             key: const ValueKey('member-import-summary'),
             'Đọc được ${rows.length} dòng: ${ready.length} hồ sơ mới'
-            '${existing > 0 ? ', $existing đã có hồ sơ (bỏ qua)' : ''}'
+            '${existing > 0 ? ', $existing đã có hồ sơ (${added > 0 ? 'bổ sung ảnh cho $added người' : 'bỏ qua'})' : ''}'
             '${invalid > 0 ? ', $invalid dòng cần sửa trong tệp' : ''}.',
             style: AppTextStyle.body.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 10),
-          for (final r in rows) _RowTile(r),
+          if (pictures > 0) ...[
+            AppNotice(
+              key: const ValueKey('member-import-pictures'),
+              'Có $pictures ảnh chân dung sẽ được lưu. Hãy xem từng ảnh đã đúng người chưa, ảnh sai thì bấm "Bỏ ảnh".',
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (sheet!.strayPictures > 0) ...[
+            Text('${sheet.strayPictures} ảnh không nằm ở dòng của ai nên không dùng.',
+                key: const ValueKey('member-import-stray'), style: AppTextStyle.small.copyWith(color: UIColor.redText)),
+            const SizedBox(height: 10),
+          ],
+          PagedItems<MemberImportRow>(
+            key: ObjectKey(sheet),
+            id: 'member-import',
+            unit: 'dòng',
+            items: rows,
+            perPage: 20,
+            builder: (shown) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final r in shown)
+                _RowTile(
+                  r,
+                  usesPicture: usesPicture(r),
+                  onPicture: _saving ? null : () => setState(() => _dropped.contains(r.row) ? _dropped.remove(r.row) : _dropped.add(r.row)),
+                ),
+            ]),
+          ),
+          if (_saving) ...[
+            const SizedBox(height: 10),
+            Text('Đang lưu $_done/${toSave.length}. Giữ cửa sổ này mở đến khi xong.', style: AppTextStyle.small),
+          ],
         ],
       ]),
       actions: [
@@ -132,10 +197,10 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
         if (sheet != null)
           AppButton(
             key: const ValueKey('member-import-save'),
-            label: 'Lưu ${ready.length} hồ sơ',
+            label: ready.isEmpty && added > 0 ? 'Bổ sung $added ảnh' : 'Lưu ${ready.length} hồ sơ${added > 0 ? ', $added ảnh' : ''}',
             icon: Icons.save_alt_rounded,
             loading: _saving,
-            onPressed: ready.isEmpty || _saving ? null : () => _save(state, ready),
+            onPressed: toSave.isEmpty || _saving ? null : () => _save(state, toSave),
           ),
       ],
     );
@@ -146,7 +211,11 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
 class _RowTile extends StatelessWidget {
   final MemberImportRow row;
 
-  const _RowTile(this.row);
+  /// The picture will be saved; [onPicture] leaves it out or takes it back.
+  final bool usesPicture;
+  final VoidCallback? onPicture;
+
+  const _RowTile(this.row, {required this.usesPicture, required this.onPicture});
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +231,7 @@ class _RowTile extends StatelessWidget {
     ].join(' · ');
     final (label, red) = switch (r.status) {
       MemberImportStatus.ready => ('Mới', false),
-      MemberImportStatus.existing => ('Đã có hồ sơ', false),
+      MemberImportStatus.existing => (r.addsPortrait && usesPicture ? 'Bổ sung ảnh' : 'Đã có hồ sơ', false),
       MemberImportStatus.invalid => ('Cần sửa', true),
     };
     final lines = [...r.problems, ...r.notes];
@@ -177,6 +246,35 @@ class _RowTile extends StatelessWidget {
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(width: 54, child: Text('Dòng ${r.row}', style: AppTextStyle.small)),
+        if (r.picture != null && r.status != MemberImportStatus.invalid) ...[
+          Column(children: [
+            Opacity(
+              opacity: usesPicture ? 1 : 0.3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  key: ValueKey('member-import-picture:${r.row}'),
+                  width: 60,
+                  height: 80,
+                  child: switch (r.picture!.bytes) {
+                    final bytes? => Image.memory(bytes, cacheWidth: 180, fit: BoxFit.cover, errorBuilder: (_, _, _) => const _NoPicture()),
+                    null => const _NoPicture(),
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            InkWell(
+              key: ValueKey('member-import-picture-toggle:${r.row}'),
+              onTap: onPicture,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(usesPicture ? 'Bỏ ảnh' : 'Dùng ảnh', style: AppTextStyle.small.copyWith(color: UIColor.redText)),
+              ),
+            ),
+          ]),
+          const SizedBox(width: 10),
+        ],
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(r.fullName.isEmpty ? '(không có tên)' : r.fullName, style: AppTextStyle.body.copyWith(fontWeight: FontWeight.w600)),
@@ -186,7 +284,7 @@ class _RowTile extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 8),
-        r.status == MemberImportStatus.existing
+        r.status == MemberImportStatus.existing && !(r.addsPortrait && usesPicture)
             ? Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(20)),
@@ -196,4 +294,13 @@ class _RowTile extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// In place of a picture that cannot be read.
+class _NoPicture extends StatelessWidget {
+  const _NoPicture();
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(color: UIColor.iconBg, child: const Icon(Icons.broken_image_outlined, color: UIColor.textMuted));
 }
