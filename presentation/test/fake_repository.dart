@@ -578,6 +578,38 @@ class FakeRepository implements LienDoanRepository {
     return changed;
   }
 
+  final refereeList = <Referee>[];
+  final tournamentRefereeMap = <String, List<TournamentReferee>>{};
+
+  @override
+  Future<List<Referee>> referees() async =>
+      _viewsExams || tournamentList.any((t) => _managesTournament(t.id!)) ? [...refereeList] : const [];
+
+  @override
+  Future<void> saveReferee(Referee r) async {
+    if (!_managesExams) throw _notAllowed;
+    refereeList.removeWhere((x) => x.id == r.id);
+    refereeList.add(Referee.fromJson({...r.toJson(), 'id': r.id ?? _next('referee')}));
+  }
+
+  @override
+  Future<void> deleteReferee(String id) async {
+    if (!_managesExams) throw _notAllowed;
+    refereeList.removeWhere((x) => x.id == id);
+  }
+
+  @override
+  Future<Map<String, List<TournamentReferee>>> tournamentReferees() async => {
+        for (final e in tournamentRefereeMap.entries)
+          if (_viewsExams || _viewsTournament(e.key)) e.key: [for (final p in e.value) TournamentReferee.fromJson(p.toJson())],
+      };
+
+  @override
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people) async {
+    if (!_managesTournament(tournamentId)) throw _notAllowed;
+    tournamentRefereeMap[tournamentId] = [...people];
+  }
+
   final tournamentReportMap = <String, TournamentReport>{};
   final reportPhotos = <String, Uint8List>{};
 

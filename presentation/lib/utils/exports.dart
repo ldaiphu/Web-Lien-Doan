@@ -599,6 +599,104 @@ ExportTable tournamentUnitsExport(AppState s, Tournament t) {
   );
 }
 
+/// The federation's list of referees.
+ExportTable refereesExport(AppState s) => ExportTable(
+      title: 'Danh sách trọng tài',
+      columns: const [
+        ExportColumn('STT', width: 6, center: true),
+        ExportColumn('Họ và tên', width: 28),
+        ExportColumn('Năm sinh', width: 10, center: true),
+        ExportColumn('Cấp bậc', width: 20),
+        ExportColumn('Bằng cấp', width: 20),
+        ExportColumn('Đơn vị', width: 26),
+        ExportColumn('Số điện thoại', width: 16, center: true),
+      ],
+      rows: [
+        for (final (i, r) in s.referees.indexed)
+          [i + 1, r.fullName, r.birthYear, r.level == RefereeLevel.none ? '' : r.level.label, r.licence, r.unit, r.phone],
+      ],
+      unit: 'trọng tài',
+      issuer: _issuer(s, null),
+      signers: _signers(null),
+    );
+
+/// The referees of a tournament, without phone numbers: the whole list, then one copy per mat for its
+/// head to check attendance on and sign. Before anyone has a mat, the list alone.
+ExportTable tournamentRefereesExport(AppState s, Tournament t, List<TournamentReferee> people) {
+  final subtitle = '${t.name} · ${formatDateRange(t.startDate, t.days)}${t.location == null ? '' : ' · ${t.location}'}';
+  final table = people.any((p) => p.atTable);
+  final title = table ? 'Danh sách trọng tài, thư ký và tổ bảng điểm' : 'Danh sách trọng tài';
+  final whole = ExportTable(
+    title: title,
+    subtitle: subtitle,
+    columns: const [
+      ExportColumn('STT', width: 6, center: true),
+      ExportColumn('Họ và tên', width: 28),
+      ExportColumn('Nhiệm vụ', width: 20),
+      ExportColumn('Sàn', width: 8, center: true),
+      ExportColumn('Cấp bậc', width: 20),
+      ExportColumn('Bằng cấp', width: 18),
+      ExportColumn('Đơn vị', width: 26),
+    ],
+    rows: [
+      for (final (i, p) in people.indexed)
+        [i + 1, p.name, p.role, p.mat, p.level == RefereeLevel.none ? '' : p.level.label, p.licence, p.unit],
+    ],
+    unit: 'người',
+    issuer: _issuer(s, null),
+    signers: _signers(null),
+    sheetName: 'Toàn giải',
+  );
+  final mats = {for (final p in people) ?p.mat}.toList()..sort();
+  if (mats.isEmpty) return whole;
+  return ExportTable(
+    title: title,
+    columns: const [ExportColumn('')],
+    rows: const [],
+    parts: [whole, for (final m in mats) _matReferees(s, t, m, people, subtitle)],
+  );
+}
+
+/// One mat's copy: a morning and an afternoon box per day (up to two days) and a note.
+ExportTable _matReferees(AppState s, Tournament t, int mat, List<TournamentReferee> people, String subtitle) {
+  final own = [for (final p in people) if (p.mat == mat) p]..sort(TournamentReferee.compare);
+  String names(String role) => [for (final p in people) if (p.role == role && (p.mat == mat || p.wholeTournament)) p.name].join(', ');
+  final chief = names(TournamentReferee.chief);
+  final head = names(TournamentReferee.matChief);
+  return ExportTable(
+    title: 'Danh sách trọng tài sàn $mat',
+    subtitle: chief.isEmpty ? subtitle : '$subtitle · Tổng trọng tài: $chief',
+    columns: [
+      const ExportColumn('STT', width: 8, center: true),
+      const ExportColumn('Họ và tên', width: 28),
+      const ExportColumn('Nhiệm vụ', width: 16),
+      const ExportColumn('Đơn vị', width: 24),
+      if (t.days <= 2)
+        for (var d = 1; d <= t.days; d++) ...[
+          ExportColumn(t.days == 1 ? 'Sáng' : 'Sáng ngày $d', width: 9, center: true),
+          ExportColumn(t.days == 1 ? 'Chiều' : 'Chiều ngày $d', width: 9, center: true),
+        ]
+      else
+        for (var d = 1; d <= t.days && d <= 6; d++) ExportColumn('Ngày $d', width: 8, center: true),
+      const ExportColumn('Ghi chú', width: 18),
+    ],
+    rows: [
+      for (final (i, p) in own.indexed)
+        [
+          i + 1, p.name, p.role, p.unit, //
+          for (var k = 0; k < (t.days <= 2 ? t.days * 2 : t.days.clamp(1, 6)); k++) null,
+          null,
+        ],
+    ],
+    unit: 'người',
+    issuer: _issuer(s, null),
+    signers: const ['Tổng trọng tài', 'Trưởng sàn'],
+    signerNames: [chief, head],
+    portrait: t.days == 1,
+    sheetName: 'Sàn $mat',
+  );
+}
+
 /// Medal standings by unit ("tổng sắp huy chương"): gold, then silver, then bronze.
 ExportTable medalTallyExport(AppState s, Tournament t) {
   final tally = s.medalTallyOf(t);

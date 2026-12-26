@@ -5,7 +5,7 @@ import 'package:presentation/utils/format.dart';
 String _nn(int n) => n.toString().padLeft(2, '0');
 
 /// The report as the site can write it by itself: names, dates and figures from the tournament's
-/// entries and results. What the site does not know (referees, a committee never typed) is left as
+/// entries and results. What the site does not know (referees or a committee never typed) is left as
 /// "……" for the organisers to fill in.
 ReportContent tournamentReportDraft(AppState s, Tournament t, TournamentDecisions decisions) {
   const blank = ReportContent.blank;
@@ -34,7 +34,9 @@ ReportContent tournamentReportDraft(AppState s, Tournament t, TournamentDecision
                 '- ${m.role.trim().isEmpty ? 'Ủy viên' : m.role.trim()}: ${m.salutation} ${m.name.trim()}'
                     '${m.position.trim().isEmpty ? '' : ', ${m.position.trim()}'};',
             ].join('\n'),
-      referees: '- Số lượng: $blank trọng tài. Trong đó:\n+ Trọng tài quốc tế: $blank trọng tài;\n+ Trọng tài quốc gia: $blank trọng tài;\n'
+      referees: s.refereesOf(t.id).isNotEmpty
+          ? refereeReportText(s.refereesOf(t.id))
+          : '- Số lượng: $blank trọng tài. Trong đó:\n+ Trọng tài quốc tế: $blank trọng tài;\n+ Trọng tài quốc gia: $blank trọng tài;\n'
           '+ Trọng tài tỉnh: $blank trọng tài.',
       signerTitle: 'TM. BAN TỔ CHỨC\nTRƯỞNG BAN',
       signerName: chief?.name.trim() ?? '',

@@ -15,6 +15,7 @@ import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/repository.dart';
 import 'package:data/src/schedule.dart';
+import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
 import 'package:data/src/weigh_in.dart';
@@ -99,6 +100,16 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> setCertificateSeries(int year, int next) => _fail();
 
+  @override
+  Future<List<Referee>> referees() async => const [];
+  @override
+  Future<void> saveReferee(Referee r) => _fail();
+  @override
+  Future<void> deleteReferee(String id) => _fail();
+  @override
+  Future<Map<String, List<TournamentReferee>>> tournamentReferees() async => const {};
+  @override
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people) => _fail();
   @override
   Future<List<TournamentReport>> tournamentReports() async => const [];
   @override

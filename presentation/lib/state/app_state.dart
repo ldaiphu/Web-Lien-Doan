@@ -118,6 +118,10 @@ class AppState extends ChangeNotifier {
   /// The organisers' reports to the federation this account may read.
   List<TournamentReport> tournamentReports = [];
 
+  /// The federation's referees, and those of each tournament (staff who run tournaments).
+  List<Referee> referees = [];
+  Map<String, List<TournamentReferee>> tournamentReferees = {};
+
   /// Clubs of a Trưởng CLB account (it works on one of them at a time).
   List<HeadClub> headClubs = [];
 
@@ -259,6 +263,11 @@ class AppState extends ChangeNotifier {
   bool get canDecideTournamentRequests => canManageExams;
   bool get canViewTournamentRequests => canViewExams || canManageTournaments;
   bool get canViewDecisionBook => canViewExams;
+
+  /// Masters and the office keep the federation's list of referees; whoever runs a tournament reads it.
+  bool get canManageReferees => canManageExams;
+  bool get canViewReferees =>
+      canManageReferees || canManageTournaments || tournamentGrants.values.contains(TournamentAccessLevel.edit);
 
   /// A full account of a federation club asks to hold a tournament.
   bool get canRequestTournament => clubFullAccess && activeClubId != null && !isGuestClub(activeClubId);
@@ -970,6 +979,11 @@ class AppState extends ChangeNotifier {
           canViewDecisionBook ? repo.decisionNumbers().catchError((_) => <DecisionNumber>[]) : Future.value(<DecisionNumber>[]),
           // absent before migration 20261228100000
           isStaff ? repo.tournamentReports().catchError((_) => <TournamentReport>[]) : Future.value(<TournamentReport>[]),
+          // absent before migration 20261228110000
+          isStaff ? repo.referees().catchError((_) => <Referee>[]) : Future.value(<Referee>[]),
+          isStaff
+              ? repo.tournamentReferees().catchError((_) => <String, List<TournamentReferee>>{})
+              : Future.value(<String, List<TournamentReferee>>{}),
         ]);
         if (overtaken()) return;
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
@@ -1003,6 +1017,8 @@ class AppState extends ChangeNotifier {
         tournamentRequests = data[24] as List<TournamentRequest>;
         decisionNumbers = data[25] as List<DecisionNumber>;
         tournamentReports = data[26] as List<TournamentReport>;
+        referees = (data[27] as List<Referee>)..sort((a, b) => compareVi(a.fullName, b.fullName));
+        tournamentReferees = data[28] as Map<String, List<TournamentReferee>>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         if (!canSetSeeds) _seeds.clear();
         // schedules are read again for this account (an unpublished one is the staff's)
@@ -1064,6 +1080,8 @@ class AppState extends ChangeNotifier {
     tournamentRequests = [];
     decisionNumbers = [];
     tournamentReports = [];
+    referees = [];
+    tournamentReferees = {};
     headClubs = [];
     headClubRequests = [];
     myProfile = null;
@@ -1726,6 +1744,29 @@ class AppState extends ChangeNotifier {
   }
 
   Future<int?> decisionSeriesNext(int year) => repo.decisionSeriesNext(year);
+
+  List<TournamentReferee> refereesOf(String? tournamentId) => tournamentReferees[tournamentId] ?? const [];
+
+  Future<void> _reloadReferees() async {
+    referees = (await repo.referees())..sort((a, b) => compareVi(a.fullName, b.fullName));
+    notifyListeners();
+  }
+
+  Future<void> saveReferee(Referee r) async {
+    await repo.saveReferee(r);
+    await _reloadReferees();
+  }
+
+  Future<void> deleteReferee(Referee r) async {
+    await repo.deleteReferee(r.id!);
+    await _reloadReferees();
+  }
+
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people) async {
+    await repo.saveTournamentReferees(tournamentId, people);
+    tournamentReferees = {...tournamentReferees, tournamentId: people};
+    notifyListeners();
+  }
 
   TournamentReport? reportOf(String? tournamentId) => tournamentReports.where((r) => r.tournamentId == tournamentId).firstOrNull;
 

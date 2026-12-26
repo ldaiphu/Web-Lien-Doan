@@ -34,6 +34,8 @@ const kBackupTables = [
   'tournament_staff_access',
   'tournament_schedules',
   'tournament_reports',
+  'referees',
+  'tournament_referees',
   'registrations',
   'entry_seeds',
   'weigh_ins',

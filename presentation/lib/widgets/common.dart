@@ -588,7 +588,7 @@ class _AccessGateState extends State<AccessGate> {
                     _SignupKind.head => 'Liên đoàn lập sẵn danh sách Trưởng CLB. Bạn nhập đúng họ tên và số điện thoại đã báo cho '
                         'liên đoàn để tạo tài khoản, rồi điền hồ sơ và thêm câu lạc bộ. Tài khoản HLV và trợ giảng do Trưởng CLB tạo.',
                     _SignupKind.guest => 'Đơn vị ngoài liên đoàn tạo tài khoản giải đấu: chỉ dùng để đăng ký thi đấu cho '
-                        'giải đã chọn. Thông tin tài khoản tự xóa 7 ngày sau khi giải kết thúc; mã QR của thẻ đã xác nhận vẫn được giữ.',
+                        'giải đã chọn. Tài khoản, đăng ký và thẻ tự xóa 7 ngày sau khi giải kết thúc; thành tích và giấy chứng nhận vẫn được giữ.',
                   }
                 : widget.message,
             style: AppTextStyle.body.copyWith(color: UIColor.textMuted),

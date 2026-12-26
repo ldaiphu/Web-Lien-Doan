@@ -321,6 +321,17 @@ class _ReportDialogState extends State<_ReportDialog> {
                 _heading('2. Ban Tổ chức và Trọng tài'),
                 _field('committee', 'Thành phần Ban Tổ chức *', lines: 5, max: 5000),
                 _field('referees', 'Trọng tài điều hành *', lines: 5, max: 5000),
+                if (state.refereesOf(t.id).isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppOutlineButton(
+                      key: const ValueKey('treport-referees-fill'),
+                      label: 'Lấy từ danh sách trọng tài của giải (${state.refereesOf(t.id).length})',
+                      icon: Icons.sports_rounded,
+                      compact: true,
+                      onPressed: _busy ? null : () => setState(() => _c['referees']!.text = refereeReportText(state.refereesOf(t.id))),
+                    ),
+                  ),
                 Wrap(spacing: 12, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   _heading('Số liệu giải'),
                   AppOutlineButton(

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
 import 'package:presentation/screen/admin/category_import_dialog.dart';
 import 'package:presentation/screen/admin/quick_categories_dialog.dart';
+import 'package:presentation/screen/admin/referees_dialog.dart';
 import 'package:presentation/screen/admin/schedule_dialog.dart';
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
 import 'package:presentation/screen/admin/set_results_import.dart';
@@ -197,7 +198,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
                     : 'Các giải admin Liên đoàn hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
                         'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do admin Liên đoàn và thư ký giải quản lý.',
           ),
-          if (create || all.length > 3) ...[
+          if (create || all.length > 3 || state.canViewReferees) ...[
             const SizedBox(height: 14),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -215,13 +216,22 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
-                if (create)
-                  AppButton(
-                    key: const ValueKey('tournament-create'),
-                    label: 'Tạo giải đấu',
-                    icon: Icons.add_rounded,
-                    onPressed: () => _open(),
-                  ),
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  if (state.canViewReferees)
+                    AppOutlineButton(
+                      key: const ValueKey('referees-open'),
+                      label: 'Danh sách trọng tài (${state.referees.length})',
+                      icon: Icons.sports_rounded,
+                      onPressed: () => showRefereesDialog(context),
+                    ),
+                  if (create)
+                    AppButton(
+                      key: const ValueKey('tournament-create'),
+                      label: 'Tạo giải đấu',
+                      icon: Icons.add_rounded,
+                      onPressed: () => _open(),
+                    ),
+                ]),
               ],
             ),
           ],
@@ -1523,6 +1533,14 @@ class _TournamentRow extends StatelessWidget {
                 icon: Icons.gavel_rounded,
                 compact: true,
                 onPressed: () => showTournamentDecisionsDialog(context, t),
+              ),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-referees:${t.id}'),
+                label: state.refereesOf(t.id).isEmpty ? 'Trọng tài' : 'Trọng tài (${state.refereesOf(t.id).length})',
+                icon: Icons.sports_rounded,
+                compact: true,
+                onPressed: () => showTournamentRefereesDialog(context, t),
               ),
             if (manage)
               AppOutlineButton(

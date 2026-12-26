@@ -16,6 +16,7 @@ import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/schedule.dart';
 import 'package:data/src/paged_rows.dart';
+import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
 import 'package:data/src/weigh_in.dart';
@@ -328,6 +329,15 @@ abstract class LienDoanRepository {
   /// Qualification file of a board member (documents bucket, folder `board/`); returns its path.
   Future<String> uploadBoardFile(PickedFile file);
   Future<void> removeDocumentFiles(List<String> paths);
+
+  /// The federation's referees, by name (staff who run tournaments).
+  Future<List<Referee>> referees();
+  Future<void> saveReferee(Referee r);
+  Future<void> deleteReferee(String id);
+
+  /// The referees of each tournament this account may view, by tournament id.
+  Future<Map<String, List<TournamentReferee>>> tournamentReferees();
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people);
 
   /// The organisers' reports this account may read: drafts of the tournaments it views, and the
   /// reports sent to the federation for the office.
@@ -1521,6 +1531,42 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<String> uploadBoardFile(PickedFile file) => _uploadDocumentFile('board', file);
+
+  static const _refused = AppException('Bạn không có quyền thực hiện thao tác này.');
+
+  @override
+  Future<List<Referee>> referees() =>
+      _guard(() async => (await _db.from('referees').select().order('full_name').order('id')).map(Referee.fromJson).toList());
+
+  @override
+  Future<void> saveReferee(Referee r) => _guard(() async {
+        final rows = r.id == null
+            ? await _db.from('referees').insert(r.toJson()).select('id')
+            : await _db.from('referees').update(r.toJson()).eq('id', r.id!).select('id');
+        if (rows.isEmpty) throw _refused;
+      });
+
+  @override
+  Future<void> deleteReferee(String id) => _guard(() async {
+        final rows = await _db.from('referees').delete().eq('id', id).select('id');
+        if (rows.isEmpty) throw _refused;
+      });
+
+  @override
+  Future<Map<String, List<TournamentReferee>>> tournamentReferees() => _guard(() async => {
+        for (final row in await _db.from('tournament_referees').select('tournament_id, people'))
+          row['tournament_id'] as String: [
+            for (final p in row['people'] as List) TournamentReferee.fromJson(Map<String, dynamic>.from(p as Map)),
+          ],
+      });
+
+  @override
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people) => _guard(() async {
+        final rows = await _db
+            .from('tournament_referees')
+            .upsert({'tournament_id': tournamentId, 'people': [for (final p in people) p.toJson()]}).select('tournament_id');
+        if (rows.isEmpty) throw _refused;
+      });
 
   @override
   Future<List<TournamentReport>> tournamentReports() =>

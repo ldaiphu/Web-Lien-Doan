@@ -36,6 +36,7 @@ export 'src/set_export.dart';
 export 'src/schedule.dart';
 export 'src/schedule_draws.dart';
 export 'src/backup.dart';
+export 'src/referees.dart';
 export 'src/tournament_report.dart';
 export 'src/tournament_request.dart';
 export 'src/set_results.dart';
