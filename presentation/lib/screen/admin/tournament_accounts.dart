@@ -94,7 +94,7 @@ class _TournamentAccountsSectionState extends State<TournamentAccountsSection> {
       Text('Tài khoản đăng ký giải${_accounts == null ? '' : ' (${shown.length})'}', style: AppTextStyle.h3),
       const SizedBox(height: 4),
       Text(
-        'Tài khoản của đơn vị ngoài liên đoàn (và tài khoản CLB tạo bằng mã giải trước đây), chỉ dùng cho giải này; tự xóa 7 ngày sau khi giải kết thúc. Đơn vị ngoài liên đoàn xóa cùng đăng ký và lệ phí; thành tích và giấy chứng nhận vẫn giữ.'
+        'Tài khoản của đơn vị ngoài liên đoàn (và tài khoản CLB tạo bằng mã giải trước đây), chỉ dùng cho giải này; tự xóa 7 ngày sau khi giải kết thúc.'
         '${manage ? ' Mật khẩu không được lưu: khi người dùng quên, bấm "Đặt lại mật khẩu".' : ''}',
         style: AppTextStyle.muted,
       ),
