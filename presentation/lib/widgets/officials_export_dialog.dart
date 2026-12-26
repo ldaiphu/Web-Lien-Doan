@@ -61,7 +61,7 @@ class _OfficialsExportDialogState extends State<_OfficialsExportDialog> {
           AppDropdown<String?>(
             label: 'Câu lạc bộ',
             value: _clubId,
-            items: [(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.label)],
+            items: [(null, 'Tất cả câu lạc bộ'), for (final c in state.pickableClubs(keep: _clubId)) (c.id, c.label)],
             onChanged: (v) => setState(() => _clubId = v),
           ),
           const SizedBox(height: 14),

@@ -145,6 +145,13 @@ abstract class LienDoanRepository {
   /// The bytes of a picture in the athletes' bucket, or null when it cannot be read.
   Future<Uint8List?> athleteImageBytes(String path);
 
+  /// The pictures of the units outside the federation that came for [tournamentId] (masters). Those a
+  /// result, a certificate, a profile or another tournament still shows are [GuestFile.kept].
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId);
+
+  /// Deletes pictures found by [guestUnitFiles]; returns how many are gone.
+  Future<int> deleteGuestUnitFiles(List<String> paths);
+
   /// Points a profile at another portrait and changes nothing else (masters' "Thu nhỏ ảnh chân dung").
   Future<void> setAthletePortrait(String athleteId, String path);
 
@@ -1003,6 +1010,51 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<void> deleteAthlete(Athlete a) => _guard(() async {
         await _db.from('athletes').delete().eq('id', a.id!);
         await removeImages([?a.portraitPath, ...a.certificatePaths]);
+      });
+
+  @override
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId) => _guard(() async {
+        final units = await _db.from('clubs').select('id').eq('guest', true).eq('guest_tournament_id', tournamentId);
+        final out = <GuestFile>[];
+        for (final unit in units) {
+          final id = unit['id'] as String;
+          Future<Iterable<String>> shown(String table, {bool otherTournaments = false}) async {
+            final rows = await readAllRows((from, to) {
+              final q = _db.from(table).select('id, portrait_path').like('portrait_path', '$id/%');
+              return (otherTournaments ? q.neq('tournament_id', tournamentId) : q).order('id').range(from, to);
+            });
+            return rows.map((r) => r['portrait_path'] as String);
+          }
+
+          final kept = {
+            ...await shown('tournament_results'),
+            ...await shown('certificates'),
+            ...await shown('athletes'),
+            ...await shown('registrations', otherTournaments: true),
+          };
+          const page = 1000;
+          for (var offset = 0;; offset += page) {
+            final files = await _db.storage.from(bucket).list(path: id, searchOptions: SearchOptions(limit: page, offset: offset));
+            for (final f in files) {
+              if (f.id == null) continue; // a folder
+              final path = '$id/${f.name}';
+              out.add(GuestFile(path, (f.metadata?['size'] as num?)?.toInt() ?? 0, kept: kept.contains(path)));
+            }
+            if (files.length < page) break;
+          }
+        }
+        return out;
+      });
+
+  @override
+  Future<int> deleteGuestUnitFiles(List<String> paths) => _guard(() async {
+        var gone = 0;
+        for (var i = 0; i < paths.length; i += 100) {
+          final part = paths.sublist(i, i + 100 > paths.length ? paths.length : i + 100);
+          gone += (await _db.storage.from(bucket).remove(part)).length;
+          part.forEach(_urlCache.remove);
+        }
+        return gone;
       });
 
   @override

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
 import 'package:presentation/screen/admin/category_import_dialog.dart';
 import 'package:presentation/screen/admin/quick_categories_dialog.dart';
+import 'package:presentation/screen/admin/guest_files_dialog.dart';
 import 'package:presentation/screen/admin/referees_dialog.dart';
 import 'package:presentation/screen/admin/schedule_dialog.dart';
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
@@ -1564,6 +1565,14 @@ class _TournamentRow extends StatelessWidget {
                 icon: Icons.military_tech_outlined,
                 compact: true,
                 onPressed: () => showDialog(context: context, builder: (_) => ResultsEditorDialog(tournamentId: t.id!)),
+              ),
+            if (state.canClearGuestFiles(t))
+              AppOutlineButton(
+                key: ValueKey('tournament-guest-files:${t.id}'),
+                label: 'Dọn ảnh đơn vị ngoài',
+                icon: Icons.delete_sweep_outlined,
+                compact: true,
+                onPressed: () => showGuestFilesDialog(context, t),
               ),
             if (manage) ...[
               LockButton(open: t.isOpen, onLock: (deadline) => AppScope.read(context).saveTournament(withDeadline(t, deadline))),

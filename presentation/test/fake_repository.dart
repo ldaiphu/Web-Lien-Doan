@@ -964,6 +964,24 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<Uint8List?> athleteImageBytes(String path) async => athleteImages[path];
 
+  /// Pictures of guest units by tournament id.
+  final guestFiles = <String, List<GuestFile>>{};
+
+  @override
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId) async => [...?guestFiles[tournamentId]];
+
+  @override
+  Future<int> deleteGuestUnitFiles(List<String> paths) async {
+    if (session.staffRole != StaffRole.master) throw _notAllowed;
+    var n = 0;
+    for (final l in guestFiles.values) {
+      final before = l.length;
+      l.removeWhere((f) => paths.contains(f.path));
+      n += before - l.length;
+    }
+    return n;
+  }
+
   @override
   Future<void> setAthletePortrait(String athleteId, String path) async {
     final i = athleteList.indexWhere((a) => a.id == athleteId);

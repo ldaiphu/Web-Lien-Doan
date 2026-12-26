@@ -1191,7 +1191,7 @@ class ClubBar extends StatelessWidget {
               hint: allowAllForAdmin ? 'Tất cả câu lạc bộ' : 'Chọn câu lạc bộ',
               items: [
                 if (allowAllForAdmin) (null, 'Tất cả câu lạc bộ'),
-                for (final c in state.clubs) (c.id, c.label),
+                for (final c in state.pickableClubs(keep: state.adminClubId)) (c.id, c.label),
               ],
               onChanged: state.selectAdminClub,
             ),

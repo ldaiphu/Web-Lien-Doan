@@ -787,6 +787,15 @@ class Tournament {
   bool resultsArchivedAt(DateTime now) => !DateTime(now.year, now.month, now.day).isBefore(resultsArchivedFrom);
 }
 
+/// A stored picture of a unit outside the federation; [kept] while something still shows it.
+class GuestFile {
+  final String path;
+  final int size;
+  final bool kept;
+
+  const GuestFile(this.path, this.size, {this.kept = false});
+}
+
 /// The logo printed at the top left of a card drawn on the default background.
 enum CardLogo {
   /// The tournament's own logo, when it has one (else the federation's).

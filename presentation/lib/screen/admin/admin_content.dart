@@ -332,7 +332,7 @@ class _ExportAdminState extends State<ExportAdmin> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final clubItems = <(String?, String)>[(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.label)];
+    final clubItems = <(String?, String)>[(null, 'Tất cả câu lạc bộ'), for (final c in state.pickableClubs(keep: _tournamentClub, tournamentId: _tournamentId)) (c.id, c.label)];
     final exam = state.examById(_examId) ?? state.beltExams.firstOrNull;
     // Tournaments this account may see (masters and the thư ký giải: all; others: granted ones).
     final tournaments = state.tournaments.where((t) => state.canViewTournament(t.id)).toList();

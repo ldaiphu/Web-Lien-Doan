@@ -1177,6 +1177,11 @@ Last updated 2026-12-27. These notes travel with the repo, so they hold what the
     - Export (`tournamentRefereesExport`): the whole list, then one copy per mat for its head, with boxes to tick for attendance. No phone numbers.
   - The organisers' report fills in its referees from it (`refereeReportText`, button `treport-referees-fill`); table staff are counted apart, and ranks are broken down only when someone has one.
   - Tests: `data/test/referees_test.dart`, `presentation/test/referees_test.dart`.
+- 2026-12-27: units outside the federation after their tournament (the user: "vậy sau các giải các clb ngoài liên đoàn và hồ sơ thành viên đó không cần thiết nữa thì xử lý như nào"). The user saw the local preview `presentation/test/preview_guest_files.dart` (port 5604) and approved it ("ok"). No migration.
+  - From the 8th day after the tournament (`resultsArchivedAt`), `AppState.isRetiredGuest` leaves a guest unit out of the club pickers (`pickableClubs`), except where its tournament is chosen. Its entries and fees stay, so the totals do not change; the purge job clears accounts, profiles and contacts as before.
+  - "Dọn ảnh đơn vị ngoài" (`tournament-guest-files:<id>`, masters only, `screen/admin/guest_files_dialog.dart`): deletes the pictures those units sent (`athlete-files/<club>/`), after showing the number and size. Pictures that a result, a certificate, a profile or another tournament's entry still shows are kept (`repo.guestUnitFiles`).
+  - Not yet tried on the live storage. Units the purge job deletes (no entries) leave their pictures behind, out of reach of the button (about 10 files, 3 MB, on 2026-12-28).
+  - Tests: `presentation/test/guest_files_test.dart`.
 ## In progress
 - "Sổ Võ Đường" (temporary name): the member, attendance and tuition pages rented by the month to clubs outside the federation (the user, 2026-12-25: "có thể làm theo cơ chế thu phí cho các CLB ngoài liên đoàn không?", then "làm thử với tên miền miễn phí nào đó cho tôi xem"). Only a try-out so far.
   - Live at https://sovoduong.pages.dev (Cloudflare Pages project `sovoduong`, noindex), from the branch `club-rental-demo` by its own workflow. Never merge that branch: it strips the federation from shared screens. Worktree on the Windows machine: `D:\club-rental-demo`.

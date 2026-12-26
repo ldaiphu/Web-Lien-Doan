@@ -551,6 +551,25 @@ class AppState extends ChangeNotifier {
 
   Club? clubById(String? id) => id == null ? null : clubs.where((c) => c.id == id).firstOrNull;
 
+  /// A unit outside the federation whose tournament ended more than 7 days ago. Its entries and fees
+  /// stay for that tournament's totals, but nobody needs to pick it any more.
+  bool isRetiredGuest(Club c) => c.guest && (tournamentById(c.guestTournamentId)?.resultsArchivedAt(clock()) ?? false);
+
+  /// The clubs to choose from: without retired units, except the one chosen now ([keep]) and those of
+  /// [tournamentId].
+  List<Club> pickableClubs({String? keep, String? tournamentId}) => [
+        for (final c in clubs)
+          if (c.id == keep || (tournamentId != null && c.guestTournamentId == tournamentId) || !isRetiredGuest(c)) c,
+      ];
+
+  /// Tournaments that ended more than 7 days ago with units outside the federation: a master may clear
+  /// the pictures those units sent.
+  bool canClearGuestFiles(Tournament t) =>
+      isMaster && t.resultsArchivedAt(clock()) && clubs.any((c) => c.guest && c.guestTournamentId == t.id);
+
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId) => repo.guestUnitFiles(tournamentId);
+  Future<int> deleteGuestUnitFiles(List<String> paths) => repo.deleteGuestUnitFiles(paths);
+
   String clubName(String? id) {
     if (id == null) return '—';
     if (session.club?.clubId == id) return session.club!.clubName;
