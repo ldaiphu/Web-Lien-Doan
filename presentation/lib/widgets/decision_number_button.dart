@@ -7,7 +7,7 @@ import 'package:ui_kit/ui_kit.dart';
 
 /// "Cấp số": the next number of the federation's book of decisions for this decision, written into
 /// [controller]. The year is that of [date] (the decision's date as typed), else this year; a
-/// decision numbered before keeps its number. Shown to masters and the office only.
+/// decision numbered before keeps its number. Shown to masters and the office, or when [allowed].
 class DecisionNumberButton extends StatefulWidget {
   final String kind;
   final String? refId;
@@ -15,6 +15,9 @@ class DecisionNumberButton extends StatefulWidget {
   final TextEditingController controller;
   final TextEditingController? date;
   final VoidCallback? onIssued;
+
+  /// Also shown to others than masters and the office (a tournament's thư ký giải for its own decisions).
+  final bool allowed;
 
   const DecisionNumberButton({
     super.key,
@@ -24,6 +27,7 @@ class DecisionNumberButton extends StatefulWidget {
     required this.controller,
     this.date,
     this.onIssued,
+    this.allowed = false,
   });
 
   @override
@@ -49,7 +53,7 @@ class _DecisionNumberButtonState extends State<DecisionNumberButton> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    if (!state.canDecideTournamentRequests) return const SizedBox.shrink();
+    if (!state.canDecideTournamentRequests && !widget.allowed) return const SizedBox.shrink();
     return AppOutlineButton(
       key: ValueKey('decision-issue:${widget.kind}'),
       label: _busy ? 'Đang cấp số…' : 'Cấp số từ sổ',

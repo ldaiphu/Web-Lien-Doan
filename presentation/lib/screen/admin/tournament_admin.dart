@@ -11,6 +11,7 @@ import 'package:presentation/screen/admin/tournament_overview.dart' show showTou
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/certificate_print.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/admin/tournament_decisions_dialog.dart';
 import 'package:presentation/screen/tournaments/tournament_requests.dart' show TournamentRequestsAdmin;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/default_art.dart';
@@ -1513,6 +1514,14 @@ class _TournamentRow extends StatelessWidget {
               onPressed: () => showTournamentExportsDialog(context, t),
             ),
             if (!feesOnly) AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
+            if (state.ownsTournament(t.id))
+              AppOutlineButton(
+                key: ValueKey('tournament-decisions:${t.id}'),
+                label: 'Quyết định của giải',
+                icon: Icons.gavel_rounded,
+                compact: true,
+                onPressed: () => showTournamentDecisionsDialog(context, t),
+              ),
             if (manage)
               AppOutlineButton(
                 key: ValueKey('tournament-schedule:${t.id}'),

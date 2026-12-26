@@ -2,15 +2,21 @@
 /// ("Số: n/QĐ-LĐKRT"), which gives every decision the site makes the next number of its year.
 library;
 
+import 'package:data/src/federation_models.dart' show ExamJudge;
+
 /// The kinds of decision the book numbers.
 abstract final class DecisionKind {
   static const tournamentApproval = 'tournament_approval';
+  static const tournamentPlan = 'tournament_plan';
+  static const tournamentCommittee = 'tournament_committee';
   static const examBoard = 'exam_board';
   static const examRecognition = 'exam_recognition';
   static const other = 'other';
 
   static String label(String kind) => switch (kind) {
         tournamentApproval => 'Cho phép tổ chức giải',
+        tournamentPlan => 'Tổ chức giải',
+        tournamentCommittee => 'Thành lập Ban tổ chức giải',
         examBoard => 'Thành lập Ban giám khảo',
         examRecognition => 'Công nhận kết quả thi đai',
         _ => 'Khác',
@@ -49,6 +55,37 @@ class DecisionNumber {
 
   /// "12/QĐ-LĐKRT".
   String get label => '$number/QĐ-LĐKRT';
+}
+
+/// The federation's own decisions about a tournament it holds: the decision organising it (its
+/// number is the tournament's "Số quyết định tổ chức") and the one forming its organising committee.
+class TournamentDecisions {
+  final String? planNo;
+  final List<ExamJudge> committee;
+  final String? committeeNo;
+
+  const TournamentDecisions({this.planNo, this.committee = const [], this.committeeNo});
+
+  factory TournamentDecisions.fromJson(Map<String, dynamic> j) => TournamentDecisions(
+        planNo: j['decision_no'] as String?,
+        committee: [
+          for (final x in (j['organizing_committee'] as List?) ?? const []) ExamJudge.fromJson(Map<String, dynamic>.from(x as Map)),
+        ],
+        committeeNo: j['committee_decision_no'] as String?,
+      );
+
+  Map<String, dynamic> toJson() {
+    String? text(String? s) => (s ?? '').trim().isEmpty ? null : s!.trim();
+    return {
+      'decision_no': text(planNo),
+      'organizing_committee': [for (final m in committee) if (m.name.trim().isNotEmpty) m.toJson()],
+      'committee_decision_no': text(committeeNo),
+    };
+  }
+
+  /// The roles of an organising committee, and the committee to start from.
+  static const roles = ['Trưởng ban', 'Phó Trưởng ban', 'Ủy viên', 'Thư ký'];
+  static const standard = ['Trưởng ban', 'Phó Trưởng ban', 'Ủy viên', 'Ủy viên', 'Thư ký'];
 }
 
 enum TournamentRequestStatus {

@@ -366,3 +366,117 @@ OfficialLetter tournamentApprovalDecision({
     createdAt: at,
   );
 }
+
+String _numberLine(String number) {
+  final n = number.trim();
+  return n.isEmpty ? ExamDecision.number : (n.contains('/') ? 'Số: $n' : 'Số: $n/QĐ-LĐKRT');
+}
+
+String _decisionDateLine(DateTime? d, DateTime at) => d == null
+    ? 'Lâm Đồng, ngày${ExamDecision._gap(7)}tháng ${at.month} năm ${at.year}'
+    : 'Lâm Đồng, ngày ${_two(d.day)} tháng ${_two(d.month)} năm ${d.year}';
+
+/// "các Ông", "các Bà" or "các Ông, Bà", as the members are.
+String _people(List<ExamJudge> members) {
+  final kinds = {for (final m in members) m.salutation};
+  if (kinds.length == 1) return 'các ${kinds.single}';
+  return kinds.isEmpty ? 'các Ông' : 'các Ông, Bà';
+}
+
+/// The federation's decision to hold a tournament itself ("Quyết định tổ chức giải").
+OfficialLetter tournamentPlanDecision({
+  required String tournamentName,
+  required DateTime startDate,
+  int days = 1,
+  String location = '',
+  String number = '',
+  DateTime? decisionDate,
+  String signerTitle = 'Chủ tịch',
+  String signerName = '',
+  DateTime? createdAt,
+}) {
+  final at = createdAt ?? DateTime.now();
+  final office = ExamDecision.officeOf(signerTitle);
+  final name = tournamentName.trim();
+  return OfficialLetter(
+    issuer: ['UBND TỈNH LÂM ĐỒNG', 'LIÊN ĐOÀN KARATE'],
+    number: _numberLine(number),
+    dateLine: _decisionDateLine(decisionDate, at),
+    kind: 'QUYẾT ĐỊNH',
+    subject: 'Về việc tổ chức $name',
+    authority: '$office Liên đoàn Karate tỉnh Lâm Đồng'.toUpperCase(),
+    grounds: [kFederationRulesGround, 'Theo đề nghị của Tổng thư ký Liên đoàn Karate tỉnh Lâm Đồng,'],
+    decides: 'QUYẾT ĐỊNH:',
+    body: [
+      LetterPart('Tổ chức $name:', lead: 'Điều 1.'),
+      LetterPart('1. Thời gian: ${tournamentDatesPhrase(startDate, days)}.', line: true),
+      LetterPart('2. Địa điểm: ${location.trim().isEmpty ? '$_letterDots$_letterDots' : location.trim()}.', line: true),
+      const LetterPart('3. Đối tượng: vận động viên các câu lạc bộ, đơn vị theo Điều lệ giải.', line: true),
+      const LetterPart('Giao Ban tổ chức giải xây dựng Điều lệ, kế hoạch và tổ chức giải theo đúng Luật thi đấu Karate hiện hành '
+          'và các quy định của Liên đoàn; bảo đảm an ninh, an toàn, y tế cho vận động viên và báo cáo kết quả về Ban chấp hành '
+          'Liên đoàn sau khi kết thúc giải.', lead: 'Điều 2.'),
+      const LetterPart('Quyết định này có hiệu lực kể từ ngày ký.', lead: 'Điều 3.'),
+      const LetterPart('Ban Thường vụ Liên đoàn, Ban tổ chức giải và các câu lạc bộ, đơn vị tham gia giải chịu trách nhiệm thi hành '
+          'Quyết định này./.'),
+    ],
+    recipients: const ['- Như Điều 3;', '- Các CLB trực thuộc;', '- Lưu: LĐ.'],
+    signerHeadings: ['TM. BAN CHẤP HÀNH', office.toUpperCase()],
+    signerName: signerName,
+    title: 'Quyết định tổ chức giải',
+    createdAt: at,
+  );
+}
+
+/// The federation's decision forming a tournament's organising committee ("Quyết định thành lập
+/// Ban tổ chức giải"), one line per member.
+OfficialLetter tournamentCommitteeDecision({
+  required String tournamentName,
+  required List<ExamJudge> members,
+  String planNumber = '',
+  DateTime? planDate,
+  String number = '',
+  DateTime? decisionDate,
+  String signerTitle = 'Chủ tịch',
+  String signerName = '',
+  DateTime? createdAt,
+}) {
+  final at = createdAt ?? DateTime.now();
+  final office = ExamDecision.officeOf(signerTitle);
+  final name = tournamentName.trim();
+  final people = _people(members);
+  final plan = planNumber.trim();
+  return OfficialLetter(
+    issuer: ['UBND TỈNH LÂM ĐỒNG', 'LIÊN ĐOÀN KARATE'],
+    number: _numberLine(number),
+    dateLine: _decisionDateLine(decisionDate, at),
+    kind: 'QUYẾT ĐỊNH',
+    subject: 'Về việc thành lập Ban tổ chức $name',
+    authority: '$office Liên đoàn Karate tỉnh Lâm Đồng'.toUpperCase(),
+    grounds: [
+      kFederationRulesGround,
+      if (plan.isNotEmpty)
+        'Căn cứ Quyết định số ${plan.contains('/') ? plan : '$plan/QĐ-LĐKRT'}${planDate == null ? '' : ' ngày ${_dmy(planDate)}'} '
+            'của Liên đoàn Karate tỉnh Lâm Đồng về việc tổ chức $name;',
+      'Theo đề nghị của Tổng thư ký Liên đoàn Karate tỉnh Lâm Đồng,',
+    ],
+    decides: 'QUYẾT ĐỊNH:',
+    body: [
+      LetterPart('Thành lập Ban tổ chức $name gồm $people có tên sau:', lead: 'Điều 1.'),
+      for (final (i, m) in members.indexed)
+        LetterPart(
+          '${i + 1}. ${m.salutation} ${m.name.trim()}${m.position.trim().isEmpty ? '' : ', ${m.position.trim()}'}'
+          '${m.role.trim().isEmpty ? '' : ' – ${m.role.trim()}'};',
+          line: true,
+        ),
+      const LetterPart('Ban tổ chức có nhiệm vụ xây dựng Điều lệ, kế hoạch và điều hành giải; phân công nhiệm vụ cho các thành viên, '
+          'báo cáo kết quả về Ban chấp hành Liên đoàn và tự giải thể sau khi hoàn thành nhiệm vụ.', lead: 'Điều 2.'),
+      const LetterPart('Quyết định này có hiệu lực kể từ ngày ký.', lead: 'Điều 3.'),
+      LetterPart('Ban Thường vụ Liên đoàn và $people có tên tại Điều 1 chịu trách nhiệm thi hành Quyết định này./.'),
+    ],
+    recipients: const ['- Như Điều 3;', '- Lưu: LĐ.'],
+    signerHeadings: ['TM. BAN CHẤP HÀNH', office.toUpperCase()],
+    signerName: signerName,
+    title: 'Quyết định thành lập Ban tổ chức giải',
+    createdAt: at,
+  );
+}

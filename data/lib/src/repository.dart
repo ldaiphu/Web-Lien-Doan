@@ -217,6 +217,10 @@ abstract class LienDoanRepository {
   Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date});
   Future<void> linkTournamentRequest(String id, String tournamentId);
 
+  /// The decisions of a tournament the federation holds: organising it, and its organising committee.
+  Future<TournamentDecisions> tournamentDecisions(String tournamentId);
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d);
+
   /// Numbers the belt certificates among [codes] that have no number yet, in that order, from
   /// [year]'s series; returns the number of every code that has one.
   Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year);
@@ -1174,6 +1178,14 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> linkTournamentRequest(String id, String tournamentId) =>
       _guard(() => _db.rpc('link_tournament_request', params: {'p_id': id, 'p_tournament': tournamentId}));
+
+  @override
+  Future<TournamentDecisions> tournamentDecisions(String tournamentId) => _guard(() async => TournamentDecisions.fromJson(
+      await _db.from('tournaments').select('decision_no, organizing_committee, committee_decision_no').eq('id', tournamentId).single()));
+
+  @override
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d) =>
+      _guard(() => _db.from('tournaments').update(d.toJson()).eq('id', tournamentId));
 
   @override
   Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) => _guard(() async {

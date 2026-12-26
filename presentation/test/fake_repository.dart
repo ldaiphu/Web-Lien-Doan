@@ -494,7 +494,8 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) async {
-    if (!_managesExams) throw _notAllowed;
+    final own = (kind == DecisionKind.tournamentPlan || kind == DecisionKind.tournamentCommittee) && _ownsTournament(refId);
+    if (!_managesExams && !own) throw _notAllowed;
     final had = refId == null ? null : decisionList.where((d) => d.kind == kind && d.refId == refId).firstOrNull;
     if (had != null) return had;
     var n = decisionSeries[year] ?? 1;
@@ -575,6 +576,24 @@ class FakeRepository implements LienDoanRepository {
         : r.copyWith(status: TournamentRequestStatus.rejected, rejectReason: reason);
     tournamentRequestList[i] = changed;
     return changed;
+  }
+
+  final tournamentDecisionMap = <String, TournamentDecisions>{};
+
+  @override
+  Future<TournamentDecisions> tournamentDecisions(String tournamentId) async {
+    final t = tournamentList.firstWhere((x) => x.id == tournamentId);
+    final kept = tournamentDecisionMap[tournamentId];
+    return TournamentDecisions(planNo: t.decisionNo, committee: kept?.committee ?? const [], committeeNo: kept?.committeeNo);
+  }
+
+  @override
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d) async {
+    if (!_ownsTournament(tournamentId)) throw _notAllowed;
+    tournamentDecisionMap[tournamentId] = d;
+    final i = tournamentList.indexWhere((x) => x.id == tournamentId);
+    final t = tournamentList[i];
+    tournamentList[i] = Tournament.fromJson({...t.toJson(), 'id': t.id, 'decision_no': d.toJson()['decision_no']});
   }
 
   @override

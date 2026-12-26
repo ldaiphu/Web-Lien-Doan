@@ -1,6 +1,7 @@
 // Local preview of "Xin tổ chức giải", the office's approval with the next decision number, the
 // book of decision numbers and "Sao lưu toàn bộ dữ liệu", on made-up demo data: no Supabase,
-// nothing leaves the browser. It starts signed in as the office (ketoan) on "Quản trị viên".
+// nothing leaves the browser. It starts signed in as the thư ký giải (tk.giai) on "Quản trị viên",
+// where each tournament row has "Quyết định của giải".
 //   cd presentation && flutter run -d web-server --web-port 5601 -t test/preview_tournament_requests.dart
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +13,8 @@ import 'package:ui_kit/ui_kit.dart';
 import 'fake_repository.dart';
 
 const _note = 'BẢN XEM TRƯỚC · dữ liệu mẫu\n'
-    'Đăng nhập (mật khẩu secret123): ketoan (Văn phòng) · tk.giai (thư ký giải)\n'
+    'Quản trị viên → Giải đấu → "Quyết định của giải" trên khung giải\n'
+    'Đăng nhập (mật khẩu secret123): tk.giai (thư ký giải) · ketoan (Văn phòng)\n'
     '${FakeRepository.coachEmail} (CLB) · ${FakeRepository.masterEmail} (admin)';
 
 Future<void> main() async {
@@ -66,6 +68,7 @@ Future<void> main() async {
     ]),
   ));
   await state.init();
-  await state.signIn('ketoan', FakeRepository.password);
+  await state.signIn('tk.giai', FakeRepository.password);
   state.go(AppPage.admin);
+  state.pickAdminTab('Giải đấu');
 }

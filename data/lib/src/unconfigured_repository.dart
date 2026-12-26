@@ -119,6 +119,10 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> linkTournamentRequest(String id, String tournamentId) => _fail();
   @override
+  Future<TournamentDecisions> tournamentDecisions(String tournamentId) => _fail();
+  @override
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d) => _fail();
+  @override
   Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) => _fail();
   @override
   Future<void> saveExamRecognition(String examId, String? number, DateTime? date) => _fail();

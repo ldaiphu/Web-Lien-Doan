@@ -1689,6 +1689,15 @@ class AppState extends ChangeNotifier {
 
   Future<int?> decisionSeriesNext(int year) => repo.decisionSeriesNext(year);
 
+  Future<TournamentDecisions> tournamentDecisionsOf(String tournamentId) => repo.tournamentDecisions(tournamentId);
+
+  /// Saves a federation tournament's decisions; its "Số quyết định tổ chức" follows.
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d) async {
+    await repo.saveTournamentDecisions(tournamentId, d);
+    tournaments = await repo.tournaments();
+    notifyListeners();
+  }
+
   /// The next number of [year] for a decision; a decision numbered before keeps its number.
   Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) async {
     final d = await repo.issueDecisionNumber(kind, refId, title, year);
