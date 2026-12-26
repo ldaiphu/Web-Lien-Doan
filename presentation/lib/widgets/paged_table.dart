@@ -60,9 +60,14 @@ class PagedItems<T> extends StatefulWidget {
   /// What an item is, for the count: "nội dung", "đăng ký".
   final String unit;
   final List<T> items;
-  final String Function(T item) searchOf;
+  /// Null: no search box, for a list its page already filters; a single page then shows no count.
+  final String Function(T item)? searchOf;
   final Widget Function(List<T> shown) builder;
   final int perPage;
+
+  /// The page to open on (from 0), and what to do when another one is picked.
+  final int initialPage;
+  final ValueChanged<int>? onPage;
 
   /// Space around the search box and the page numbers.
   final EdgeInsets padding;
@@ -70,12 +75,14 @@ class PagedItems<T> extends StatefulWidget {
   const PagedItems({
     super.key,
     required this.id,
-    required this.searchHint,
+    this.searchHint = '',
     required this.unit,
     required this.items,
-    required this.searchOf,
+    this.searchOf,
     required this.builder,
     this.perPage = 7,
+    this.initialPage = 0,
+    this.onPage,
     this.padding = EdgeInsets.zero,
   });
 
@@ -85,7 +92,12 @@ class PagedItems<T> extends StatefulWidget {
 
 class _PagedItemsState<T> extends State<PagedItems<T>> {
   final _search = TextEditingController();
-  int _page = 0;
+  late int _page = widget.initialPage;
+
+  void _open(int page) {
+    setState(() => _page = page);
+    widget.onPage?.call(page);
+  }
 
   @override
   void dispose() {
@@ -97,12 +109,13 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
 
   @override
   Widget build(BuildContext context) {
+    final searchOf = widget.searchOf;
     final words = _fold(_search.text).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    final found = words.isEmpty
+    final found = words.isEmpty || searchOf == null
         ? widget.items
         : [
             for (final r in widget.items)
-              if (_fold(widget.searchOf(r)) case final text when words.every(text.contains)) r,
+              if (_fold(searchOf(r)) case final text when words.every(text.contains)) r,
           ];
     final pages = math.max(1, (found.length / widget.perPage).ceil());
     // rows deleted or filtered away can leave the page past the end
@@ -114,7 +127,8 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
         : '${from + 1}–${from + shown.length} trong ${found.length} ${widget.unit}'
             '${words.isEmpty ? '' : ' tìm thấy'}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
+      if (searchOf != null)
+        Padding(
         padding: widget.padding.copyWith(bottom: 10),
         child: Align(
           alignment: Alignment.centerLeft,
@@ -137,7 +151,8 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
         )
       else
         widget.builder(shown),
-      Padding(
+      if (searchOf != null || pages > 1)
+        Padding(
         padding: widget.padding.copyWith(top: 10),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -161,7 +176,7 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
         key: ValueKey('${widget.id}-prev'),
         icon: Icons.chevron_left_rounded,
         tooltip: 'Trang trước',
-        onPressed: page == 0 ? null : () => setState(() => _page = page - 1),
+        onPressed: page == 0 ? null : () => _open(page - 1),
       ),
       for (final (i, n) in numbers.indexed) ...[
         if (i > 0 && n - numbers[i - 1] > 1) Text('...', style: AppTextStyle.small),
@@ -171,7 +186,7 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
         key: ValueKey('${widget.id}-next'),
         icon: Icons.chevron_right_rounded,
         tooltip: 'Trang sau',
-        onPressed: page == pages - 1 ? null : () => setState(() => _page = page + 1),
+        onPressed: page == pages - 1 ? null : () => _open(page + 1),
       ),
     ]);
   }
@@ -188,7 +203,7 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: ValueKey('${widget.id}-page:${n + 1}'),
-            onTap: current ? null : () => setState(() => _page = n),
+            onTap: current ? null : () => _open(n),
             child: SizedBox(
               width: 32,
               height: 32,

@@ -25,6 +25,7 @@ export 'src/fees.dart';
 export 'src/finance.dart';
 export 'src/medal_tally.dart';
 export 'src/models.dart';
+export 'src/paged_rows.dart';
 export 'src/payment.dart';
 export 'src/tournament_overview.dart';
 export 'src/tournament_checks.dart';

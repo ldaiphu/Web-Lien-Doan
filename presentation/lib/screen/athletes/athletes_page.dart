@@ -8,6 +8,7 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/officials_export_dialog.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Club member profiles ("Hồ sơ thành viên"): trưởng CLB, HLV, trợ giảng, võ sinh in that order
@@ -28,6 +29,14 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
   /// Profile cards with portraits (default) or the Canva-style table / phone list.
   bool _cards = true;
 
+  /// Profiles on a page: every column count of the cards divides it, except 5 and 7.
+  static const _perPage = 48;
+
+  /// The page of the list, for the filters it was picked with; other filters start on page 1.
+  String? _pageFilters;
+  int _pageNo = 0;
+  final _listKey = GlobalKey();
+
   /// Account that opened "Quản lý" (attendance and tuition) instead of the profiles; another
   /// sign-in comes back to the profiles.
   String? _manageFor;
@@ -40,6 +49,8 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
         'athletes-sort': _sort,
         'athletes-cards': _cards,
         'athletes-manage': _manageFor,
+        'athletes-page-filters': _pageFilters,
+        'athletes-page': _pageNo,
       };
 
   @override
@@ -50,6 +61,8 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     if (kept['athletes-sort'] case final PersonSort sort) _sort = sort;
     if (kept['athletes-cards'] case final bool cards) _cards = cards;
     _manageFor = kept['athletes-manage'] as String?;
+    _pageFilters = kept['athletes-page-filters'] as String?;
+    _pageNo = kept['athletes-page'] as int? ?? 0;
   }
 
   @override
@@ -89,6 +102,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     final all = state.visibleAthletes;
     final belts = [for (final b in kBeltRanks) if (all.any((a) => a.beltRank == b)) b];
     final query = _search.text;
+    final filters = '${state.adminClubId}|$_belt|${_position?.name}|${_sort.name}|$query';
     final items = all.where((a) {
       if (_belt != null && a.beltRank != _belt) return false;
       if (_position != null && a.position != _position) return false;
@@ -219,15 +233,30 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
               _ViewToggle(cards: _cards, listLabel: phone ? 'Danh sách' : 'Bảng', onChanged: (v) => setState(() => _cards = v)),
             ]),
           ),
-          const Divider(height: 1, color: UIColor.line),
+          Divider(key: _listKey, height: 1, color: UIColor.line),
           if (items.isEmpty)
             AppEmptyState(
               icon: Icons.person_search_outlined,
               title: all.isEmpty ? 'Chưa có hồ sơ' : 'Không tìm thấy hồ sơ',
               message: all.isEmpty ? 'Nhấn “Thêm hồ sơ” để bắt đầu.' : 'Thử thay đổi từ khóa hoặc bộ lọc.',
             )
-          else if (_cards)
-            Padding(
+          else
+            PagedItems<Athlete>(
+              key: ValueKey('athletes|$filters'),
+              id: 'athletes',
+              unit: 'hồ sơ',
+              items: items,
+              perPage: _perPage,
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+              initialPage: _pageFilters == filters ? _pageNo : 0,
+              onPage: (page) {
+                _pageFilters = filters;
+                _pageNo = page;
+                // the next page starts at its top, not where the page numbers were
+                if (_listKey.currentContext case final list?) Scrollable.ensureVisible(list);
+              },
+              builder: (shown) => _cards
+                  ? Padding(
               padding: EdgeInsets.all(phone ? 12 : 18),
               child: LayoutBuilder(builder: (context, c) {
                 final spacing = phone ? 10.0 : 15.0;
@@ -237,7 +266,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                   spacing: spacing,
                   runSpacing: spacing,
                   children: [
-                    for (final a in items)
+                    for (final a in shown)
                       AthleteProfileCard(
                         athlete: a,
                         width: width,
@@ -250,10 +279,9 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                 );
               }),
             )
-          else if (phone)
-            Column(children: [for (final a in items) _AthleteTile(athlete: a, showClub: showClub, onDelete: canEdit ? _delete : null)])
-          else
-            AppTable(
+                  : phone
+                  ? Column(children: [for (final a in shown) _AthleteTile(athlete: a, showClub: showClub, onDelete: canEdit ? _delete : null)])
+                  : AppTable(
               minWidth: 1100,
               columnWidths: const {0: FixedColumnWidth(76), 11: FixedColumnWidth(140)},
               columns: [
@@ -271,7 +299,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                 'Thao tác',
               ],
               rows: [
-                for (final a in items)
+                for (final a in shown)
                   [
                     StorageImage(path: a.portraitPath, width: 36, height: 48, radius: 4),
                     Text(a.fullName, style: AppTextStyle.bodyStrong),
@@ -292,6 +320,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                     _RowActions(athlete: a, onDelete: canEdit ? _delete : null),
                   ],
               ],
+            ),
             ),
         ]),
       ),

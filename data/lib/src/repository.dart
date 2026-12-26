@@ -15,6 +15,7 @@ import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/schedule.dart';
+import 'package:data/src/paged_rows.dart';
 import 'package:data/src/tournament_request.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -698,12 +699,16 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           final rows = await _pagedRows(table, (q) => q.select(
               'id, exam_id, club_id, athlete_id, full_name, birth_year, gender, current_belt, target_belt, created_at'));
           final results = {
-            for (final r in (await _db.rpc('belt_exam_entry_results') as List).cast<Map<String, dynamic>>()) r['id'] as String: r['result'],
+            for (final r in await _examResultRows()) r['id'] as String: r['result'],
           };
           return [for (final r in rows) {...r, 'result': results[r['id']]}];
         }
         return _pagedRows(table, (q) => q.select());
       });
+
+  /// The belt exam results this account may see; a function's answer is cut at 1000 rows like a table's.
+  Future<List<Map<String, dynamic>>> _examResultRows() => readAllRows((from, to) async =>
+      (await _db.rpc('belt_exam_entry_results').order('id').range(from, to) as List).cast<Map<String, dynamic>>());
 
   /// Every row of [table], 1000 at a time; by id where the table has one, so no page repeats.
   Future<List<Map<String, dynamic>>> _pagedRows(
@@ -953,7 +958,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<List<Athlete>> athletes({String? clubId}) => _guard(() async {
         var q = _db.from('athletes').select();
         if (clubId != null) q = q.eq('club_id', clubId);
-        final rows = await q.order('full_name');
+        final rows = await readAllRows((from, to) => q.order('full_name').order('id').range(from, to));
         return rows.map(Athlete.fromJson).toList();
       });
 
@@ -1200,7 +1205,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<TournamentResult>> tournamentResults() => _guard(() async {
-        final rows = await _db.from('tournament_results').select().order('category').order('place');
+        final rows = await readAllRows(
+            (from, to) => _db.from('tournament_results').select().order('category').order('place').order('id').range(from, to));
         return rows.map(TournamentResult.fromJson).toList();
       });
 
@@ -1230,7 +1236,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<Map<String, DateTime>> certificatePrints(String tournamentId) => _guard(() async {
-        final rows = await _db.from('certificate_prints').select('print_key, printed_at').eq('tournament_id', tournamentId);
+        final rows = await readAllRows((from, to) =>
+            _db.from('certificate_prints').select('print_key, printed_at').eq('tournament_id', tournamentId).order('print_key').range(from, to));
         return {
           for (final r in rows) r['print_key'] as String: DateTime.parse(r['printed_at'] as String).toLocal(),
         };
@@ -1258,7 +1265,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<List<Registration>> registrations({String? clubId}) => _guard(() async {
         var q = _db.from('registrations').select();
         if (clubId != null) q = q.eq('club_id', clubId);
-        final rows = await q.order('created_at', ascending: false);
+        final rows = await readAllRows((from, to) => q.order('created_at', ascending: false).order('id').range(from, to));
         return rows.map(Registration.fromJson).toList();
       });
 
@@ -1654,19 +1661,22 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<List<BeltExamEntry>> beltExamEntries() => _guard(() async {
         // The result column is not readable: the server gives each account only the results it may see
         // (staff who follow exams; clubs once the exam is completed).
-        final rows = await _db
+        final rows = await readAllRows((from, to) => _db
             .from('belt_exam_entries')
             .select('id, exam_id, club_id, athlete_id, full_name, birth_year, gender, current_belt, target_belt, created_at')
-            .order('full_name');
+            .order('full_name')
+            .order('id')
+            .range(from, to));
         final Map<String, Object?> results;
         try {
           results = {
-            for (final r in (await _db.rpc('belt_exam_entry_results') as List).cast<Map<String, dynamic>>()) r['id'] as String: r['result'],
+            for (final r in await _examResultRows()) r['id'] as String: r['result'],
           };
         } on PostgrestException catch (e) {
           // the server from before 20261225090000 has no such function and still lets the column be read
           if (e.code != 'PGRST202') rethrow;
-          final all = await _db.from('belt_exam_entries').select().order('full_name');
+          final all =
+              await readAllRows((from, to) => _db.from('belt_exam_entries').select().order('full_name').order('id').range(from, to));
           return all.map(BeltExamEntry.fromJson).toList();
         }
         return [
@@ -1724,7 +1734,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<Certificate>> certificates() => _guard(() async {
-        final rows = await _db.from('certificates').select().order('created_at');
+        final rows = await readAllRows((from, to) => _db.from('certificates').select().order('created_at').order('id').range(from, to));
         return rows.map(Certificate.fromJson).toList();
       });
 
@@ -1745,7 +1755,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<List<FeeConfirmation>> feeConfirmations() => _guard(() async {
         if (_db.auth.currentUser == null) return const <FeeConfirmation>[];
-        final rows = await _db.from('fee_confirmations').select();
+        final rows = await readAllRows((from, to) => _db.from('fee_confirmations').select().order('id').range(from, to));
         return rows.map(FeeConfirmation.fromJson).toList();
       });
 
@@ -1847,7 +1857,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<Achievement>> achievements() => _guard(() async {
-        final rows = await _db.from('achievements').select().order('achieved_on', ascending: false);
+        final rows = await readAllRows(
+            (from, to) => _db.from('achievements').select().order('achieved_on', ascending: false).order('id').range(from, to));
         return rows.map(Achievement.fromJson).toList();
       });
 
@@ -1865,7 +1876,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<ClubDocument>> documents() => _guard(() async {
-        final rows = await _db.from('documents').select().order('created_at', ascending: false);
+        final rows = await readAllRows(
+            (from, to) => _db.from('documents').select().order('created_at', ascending: false).order('id').range(from, to));
         return rows.map(ClubDocument.fromJson).toList();
       });
 
@@ -2375,7 +2387,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<WeighIn>> weighIns(String tournamentId) => _guard(() async {
-        final rows = await _db.from('weigh_ins').select().eq('tournament_id', tournamentId);
+        final rows = await readAllRows((from, to) =>
+            _db.from('weigh_ins').select().eq('tournament_id', tournamentId).order('registration_id').range(from, to));
         return rows.map(WeighIn.fromJson).toList();
       });
 
@@ -2428,7 +2441,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<EntrySeed>> entrySeeds(String tournamentId) => _guard(() async {
-        final rows = await _db.from('entry_seeds').select().eq('tournament_id', tournamentId);
+        final rows = await readAllRows((from, to) =>
+            _db.from('entry_seeds').select().eq('tournament_id', tournamentId).order('registration_id').range(from, to));
         return rows.map(EntrySeed.fromJson).toList();
       });
 
