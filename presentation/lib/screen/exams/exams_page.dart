@@ -206,7 +206,7 @@ class _ExamCard extends StatelessWidget {
         ],
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          state.canEditExamEntries && e.openFor(state.activeClubId)
+          state.canEditExamEntries && (e.openFor(state.activeClubId) || e.lateOpenFor(state.activeClubId))
               ? AppButton(label: 'Lập danh sách dự thi', icon: Icons.arrow_forward_rounded, onPressed: onOpen)
               : AppOutlineButton(label: 'Xem danh sách & kết quả', icon: Icons.list_alt_rounded, onPressed: onOpen),
           if (editable) ...[
@@ -269,11 +269,15 @@ class _EntriesPanel extends StatelessWidget {
     final invited = exam.invites(club);
     final own = !exam.isClubExam || organizer || invited;
     final open = state.canManageExams ? exam.isOpen : exam.openFor(club);
+    // On the exam day a confirmed club exam takes more candidates from its clubs, marked "Bổ sung".
+    final late = !state.canManageExams && !open && state.clubFullAccess && exam.lateOpenFor(club);
     // The organizer may also remove the candidates of the clubs it invited while the exam is open.
     bool canChange(BeltExamEntry e) =>
-        state.canManageExams || (state.clubFullAccess && own && open && (e.clubId == club || organizer));
+        state.canManageExams ||
+        (state.clubFullAccess && own && open && (e.clubId == club || organizer)) ||
+        (late && e.addedLate && e.clubId == club);
     final String? lockedReason = switch (exam) {
-      _ when state.canManageExams || open => null,
+      _ when state.canManageExams || open || late => null,
       BeltExam(isClubExam: true, status: ExamStatus.confirmed) => 'Liên đoàn đã xác nhận kỳ thi. Danh sách dự thi đã chốt.',
       BeltExam(status: ExamStatus.completed) => 'Kỳ thi đã có kết quả và được cập nhật vào hồ sơ thành viên.',
       BeltExam(status: ExamStatus.rejected) =>
@@ -317,7 +321,15 @@ class _EntriesPanel extends StatelessWidget {
           AppNotice(lockedReason, error: exam.status == ExamStatus.rejected)
         else if (state.activeClubId == null)
           const AppNotice('Chọn một câu lạc bộ ở thanh phía trên để thêm thí sinh vào danh sách.')
-        else
+        else ...[
+          if (late) ...[
+            const AppNotice(
+              key: ValueKey('exam-late-note'),
+              'Hôm nay là ngày thi: câu lạc bộ vẫn bổ sung được võ sinh của mình. Mỗi em bổ sung có nhãn "Bổ sung", '
+              'Văn phòng Liên đoàn được báo, và lệ phí tính thêm cho em đó. Hết ngày thi thì danh sách khóa lại.',
+            ),
+            const SizedBox(height: 10),
+          ],
           Wrap(spacing: 10, runSpacing: 10, children: [
             AppButton(
               label: 'Chọn nhanh từ hồ sơ',
@@ -330,6 +342,7 @@ class _EntriesPanel extends StatelessWidget {
               onPressed: () => showDialog(context: context, builder: (_) => _EntryFormDialog(exam: exam)),
             ),
           ]),
+        ],
         if (entries.isNotEmpty) ...[
           const SizedBox(height: 14),
           // The judges' grading sheet, by level from the lowest belt up.
@@ -413,7 +426,10 @@ class _EntryRow extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(e.fullName, style: AppTextStyle.bodyStrong),
+            Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(e.fullName, style: AppTextStyle.bodyStrong),
+              if (e.addedLate) AppPill('Bổ sung', key: ValueKey('exam-entry-late:${e.id}')),
+            ]),
             Text(
               [
                 '${e.birthYear}',
