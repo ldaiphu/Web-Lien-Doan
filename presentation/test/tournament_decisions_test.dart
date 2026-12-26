@@ -67,4 +67,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tournament-decisions:t1')), findsNothing);
   });
+
+  testWidgets('the office keeps the fees of the federation\'s tournaments, not those a club holds', (tester) async {
+    final repo = FakeRepository();
+    repo.users[loginToEmail('ketoan')] = (StaffRole.accountant, null, null);
+    repo.tournamentRequestList.add(TournamentRequest(
+      id: 'treq1',
+      clubId: 'c1',
+      name: 'Giải của CLB mẫu',
+      startDate: DateTime(2099, 5, 1),
+      status: TournamentRequestStatus.approved,
+      tournamentId: 't1',
+    ));
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    await state.signIn('ketoan', FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(state.isClubTournament('t1'), isTrue);
+    expect(state.canConfirmFeesOf('t1'), isFalse);
+    expect(state.canConfirmFeesOf('t-federation'), isTrue);
+    await state.signOut();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    expect(state.canConfirmFeesOf('t1'), isTrue, reason: 'masters keep every tournament\'s fees');
+  });
 }

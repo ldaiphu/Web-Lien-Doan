@@ -1,6 +1,8 @@
 -- Decisions of a tournament the federation holds itself: "Quyết định tổ chức giải" and "Quyết định
 -- thành lập Ban tổ chức giải", both numbered from the book of decisions. Masters, the office and the
 -- tournament's thư ký giải (tournament_owner) take their numbers; the committee is kept on the tournament.
+-- The office controls the fees of the federation's tournaments only: no longer those of a tournament a
+-- club holds (made from its approved request).
 
 alter table public.decision_numbers drop constraint decision_numbers_kind_check;
 alter table public.decision_numbers add constraint decision_numbers_kind_check check (kind in (
@@ -52,3 +54,11 @@ begin
   update public.decision_series set next_no = n + 1, updated_at = now() where year = p_year;
   return d;
 end $$;
+
+-- As in 20261224100000, except a club's tournament (linked to its request).
+create or replace function public.office_controls_fees(p_tournament uuid)
+returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_tournament is not null and coalesce(public.has_cap('exam_fees'), false)
+    and not exists (select 1 from public.tournament_requests r where r.tournament_id = p_tournament);
+$$;
