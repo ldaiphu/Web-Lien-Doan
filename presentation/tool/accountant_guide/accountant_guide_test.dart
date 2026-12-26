@@ -137,6 +137,10 @@ FakeRepository _demo() {
         clubId: 'c3',
         status: ExamStatus.proposed,
         createdAt: DateTime(2026, 12, 18, 9),
+        proposedJudges: const [
+          ExamJudge(name: 'Hoàng Văn Mẫu', position: 'HLV CLB Karate Mẫu Ba', role: 'Trưởng ban'),
+          ExamJudge(salutation: 'Bà', name: 'Ngô Thị Mẫu', position: 'Ủy viên Ban chấp hành', role: 'Phó ban'),
+        ],
       ),
       BeltExam(
         id: _examDone,
@@ -208,6 +212,19 @@ FakeRepository _demo() {
       createdAt: DateTime(2026, 12, 2, 8, i),
     ));
   }
+  // added by the club on the exam day, after the federation confirmed the exam
+  repo.entryList.add(BeltExamEntry(
+    id: 'late1',
+    examId: _examDone,
+    clubId: 'c1',
+    fullName: 'Lý Văn Mẫu',
+    birthYear: 2015,
+    gender: 'Nam',
+    currentBelt: 'Đai trắng',
+    targetBelt: 'Đai vàng',
+    createdAt: DateTime(2026, 12, 20, 7, 10),
+    addedLate: true,
+  ));
   const fresh = [('Hồ Văn Mẫu', 2013, 'Nam'), ('Đinh Thị Mẫu', 2014, 'Nữ'), ('Vũ Văn Mẫu', 2012, 'Nam')];
   for (final (i, (name, year, gender)) in fresh.indexed) {
     repo.entryList.add(BeltExamEntry(
@@ -424,7 +441,8 @@ class _Cam {
 Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   final shots = <String, _Shot>{};
   final cam = _Cam(tester);
-  await cam.open(_demo());
+  final repo = _demo();
+  await cam.open(repo);
   final state = cam.state;
 
   // ---- signing in: "Quản trị viên" asks for the federation account
@@ -495,6 +513,18 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   ]);
   await cam.closeDialogs();
 
+  // ---- the board the club proposed with its exam
+  await cam.tap(find.textContaining('Chờ xác nhận ('));
+  await cam.tap(_key('exam-board:$_examNew'));
+  final proposal = find.text('Câu lạc bộ đề xuất');
+  shots['proposal'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.union([proposal, _key('exam-board-take-proposal')], pad: 8)),
+    (2, cam.rect(_key('exam-board-take-proposal'))),
+    (3, cam.rect(_key('exam-board-preview'))),
+  ], badgeAt: const {2: AxisDirection.right});
+  await cam.closeDialogs();
+  await cam.tap(find.textContaining('Đã xác nhận ('));
+
   // ---- fees
   final doneRow = _rowOf(_examDoneName, 'Lệ phí thăng đai');
   await cam.tap(_btnIn(doneRow, 'Lệ phí thăng đai'));
@@ -521,6 +551,15 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (3, cam.rect(step3, pad: 2)),
     (4, cam.rect(_key('exam-send-decision'))),
   ]);
+
+  // ---- a candidate the club added on the exam day
+  final latePill = _key('exam-entry-late:late1');
+  await cam.reveal(latePill, alignment: 0.4);
+  final latePanel = cam.rect(_panelOf(latePill).first);
+  final lateRect = cam.rect(latePill);
+  shots['late'] = await cam.shot(crop: Rect.fromLTRB(latePanel.left, lateRect.top - 230, latePanel.right, lateRect.bottom + 230), marks: [
+    (1, cam.rect(latePill, pad: 4)),
+  ], badgeAt: const {1: AxisDirection.right});
 
   // ---- grading
   state.go(AppPage.admin);
@@ -642,6 +681,47 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     badgeAt: const {2: AxisDirection.down, 3: AxisDirection.left},
   );
 
+  // ---- a club's request to hold a tournament, and the book of decision numbers
+  final now = DateTime.now();
+  repo.decisionSeries[now.year] = 17;
+  repo.tournamentRequestList.add(TournamentRequest(
+    id: 'treq1',
+    clubId: 'c2',
+    name: 'Giải Karate CLB Karate Mẫu Hai mở rộng',
+    startDate: DateTime(now.year + 1, 4, 18),
+    days: 2,
+    location: 'Nhà thi đấu Mẫu, số 1 đường Mẫu',
+    commune: kLamDongCommunes.first,
+    expectedAthletes: 180,
+    categories: 'Kata cá nhân nam, nữ các lứa tuổi\nKumite cá nhân nam, nữ theo hạng cân',
+    createdAt: now.subtract(const Duration(days: 1)),
+  ));
+  await state.refresh();
+  await cam.settle();
+  final requests = _key('tournament-requests-admin');
+  await cam.reveal(requests, alignment: 0);
+  shots['requests'] = await cam.shot(crop: cam.rect(requests, pad: 12), marks: [
+    (1, cam.rect(find.descendant(of: requests, matching: find.text('Giải Karate CLB Karate Mẫu Hai mở rộng')).first, pad: 6)),
+    (2, cam.rect(_key('treq-letter:treq1'))),
+    (3, cam.rect(_key('treq-approve:treq1'))),
+    (4, cam.rect(_key('treq-reject:treq1'))),
+    (5, cam.rect(_key('decision-book-open'))),
+  ], badgeAt: const {2: AxisDirection.down, 3: AxisDirection.down, 4: AxisDirection.down, 5: AxisDirection.left});
+  await cam.tap(_key('treq-approve:treq1'));
+  shots['requestApprove'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('treq-decision-date'))),
+    (2, cam.rect(_key('treq-approve-confirm'))),
+  ]);
+  await cam.closeDialogs();
+  await cam.tap(_key('decision-book-open'));
+  shots['decisionBook'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('decision-series-set'))),
+  ], badgeAt: const {1: AxisDirection.up});
+  await cam.closeDialogs();
+  repo.tournamentRequestList.clear();
+  await state.refresh();
+  await cam.settle();
+
   // ---- the receiving account
   await cam.resize(const Size(1440, 900));
   await cam.tap(_key('tournament-fees:t1'));
@@ -729,6 +809,7 @@ class _Spec {
 const _partA = 'Phần A · Thi thăng đai';
 const _partB = 'Phần B · Lệ phí giải đấu của Liên đoàn';
 const _partC = 'Phần C · Thu chi';
+const _partD = 'Phần D · Giải do CLB xin tổ chức, số quyết định';
 
 List<_Spec> _pages(Map<String, _Shot> s) => [
       _Spec(
@@ -818,6 +899,20 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         note: 'Trang web **không in con dấu và chữ ký**: in ra, ký, đóng dấu rồi gửi bản đã ký ở bước 2 trang kỳ thi.',
       ),
       _Spec(
+        file: 'de-xuat-ban-giam-khao',
+        kicker: _partA,
+        title: 'Ban giám khảo CLB đề xuất',
+        icon: Icons.how_to_reg_outlined,
+        shot: s['proposal'],
+        steps: const [
+          'Khi mở kỳ thi, CLB có thể **đề xuất Ban giám khảo**. Dòng kỳ thi và bước 2 trang kỳ thi ghi **"CLB đề xuất Ban giám khảo: …"**.',
+          'Mở **"QĐ Ban giám khảo"**: khung **"Câu lạc bộ đề xuất"** liệt kê những người CLB đề xuất.',
+          'Đồng ý thì bấm **"Lấy theo đề xuất"** để điền sẵn các dòng, rồi sửa, thêm, bớt tùy liên đoàn.',
+          'Bấm **"Lưu & tạo quyết định"** như thường lệ.',
+        ],
+        note: 'Đề xuất chỉ để tham khảo, **liên đoàn quyết định** Ban giám khảo. CLB khác không thấy đề xuất này.',
+      ),
+      _Spec(
         file: 'trang-ky-thi',
         kicker: _partA,
         title: 'Trang kỳ thi: bốn bước giấy tờ',
@@ -830,6 +925,20 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**4. Quyết định công nhận**: **"Gửi quyết định công nhận"** sau khi chấm.',
         ],
         note: 'Quyết định gửi cho CLB đang chọn ở **thanh CLB phía trên** trang; chọn "Tất cả" để gửi mọi CLB.',
+      ),
+      _Spec(
+        file: 'vo-sinh-bo-sung',
+        kicker: _partA,
+        title: 'Võ sinh CLB bổ sung trong ngày thi',
+        icon: Icons.person_add_alt_1_rounded,
+        shot: s['late'],
+        steps: const [
+          'Sau khi kỳ thi được xác nhận, danh sách khóa với CLB. Riêng **trong ngày thi**, CLB tổ chức và CLB được mời vẫn **bổ sung** được võ sinh của mình.',
+          'Mỗi lần bổ sung, chuông báo **"Võ sinh bổ sung trong ngày thi"** ghi CLB, tên, năm sinh.',
+          'Em bổ sung có nhãn **"Bổ sung"** trong danh sách dự thi, được chấm và cấp giấy như các em khác.',
+          '**Lệ phí** tính thêm cho em đó: xem lại số tiền trong **"Lệ phí thăng đai"** trước khi xác nhận.',
+        ],
+        note: 'Hết ngày thi, hoặc khi CLB đã **gửi bảng chấm**, CLB không bổ sung được nữa. Văn phòng vẫn thêm được bất cứ lúc nào.',
       ),
       _Spec(
         file: 'le-phi-thi-dai',
@@ -964,7 +1073,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Mỗi giải ghi **bao nhiêu đơn vị đã xác nhận** trên tổng số đơn vị đăng ký.',
           'Bấm **"Lệ phí"** để mở bảng lệ phí của giải.',
         ],
-        note: 'Văn phòng Liên đoàn **luôn có quyền lệ phí**, không cần xin. Danh sách đăng ký, thẻ và kết quả của giải là việc của **thư ký giải**; cần xem thì nhờ cấp quyền.',
+        note: 'Văn phòng Liên đoàn có quyền lệ phí **các giải Liên đoàn tổ chức**, không cần xin; giải do **CLB xin tổ chức** thì CLB và thư ký giải tự thu (Phần D). Danh sách đăng ký, thẻ và kết quả của giải là việc của **thư ký giải**; cần xem thì nhờ cấp quyền.',
       ),
       _Spec(
         file: 'tai-khoan-nhan-tien',
@@ -1036,6 +1145,47 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**Lệ phí thi thăng đai** tự vào sổ khi bạn xác nhận CLB đã nộp: không nhập lại.',
         ],
         note: '**Lệ phí giải đấu không tính trong sổ này**: dùng "Bảng tổng hợp lệ phí" của từng giải.',
+      ),
+      _Spec(
+        file: 'to-trinh-giai',
+        kicker: _partD,
+        title: 'CLB gửi tờ trình xin tổ chức giải',
+        icon: Icons.assignment_outlined,
+        shot: s['requests'],
+        steps: const [
+          'Khung **"Tờ trình xin tổ chức giải"** ở đầu tab **"Giải đấu"**; "Việc cần xử lý" cũng báo khi có tờ trình mới.',
+          'Mỗi dòng: tên giải, CLB, ngày, địa điểm, số VĐV dự kiến.',
+          '**"Xem tờ trình"** để đọc bản CLB gửi (in, tải Word, PDF).',
+          'Đồng ý: **"Duyệt & cấp số"** (trang sau). Chưa đồng ý: **"Không duyệt"** và ghi lý do.',
+          '**"Sổ số quyết định"**: sổ chung đánh số mọi quyết định /QĐ-LĐKRT.',
+        ],
+        note: 'Giải được duyệt thì **thư ký giải** tạo giải từ quyết định. Lệ phí của giải do CLB tổ chức **không qua Văn phòng**.',
+      ),
+      _Spec(
+        file: 'duyet-cap-so',
+        kicker: _partD,
+        title: 'Duyệt và cấp số quyết định cho phép',
+        icon: Icons.verified_outlined,
+        shot: s['requestApprove'],
+        steps: const [
+          'Chọn **ngày ra quyết định**.',
+          'Bấm **"Duyệt & cấp số"**: trang lấy **số tiếp theo** trong sổ, CLB nhận thông báo kèm số.',
+          'Bấm **"Quyết định"** trên dòng đã duyệt để xem trước, in, tải, hoặc **"Gửi bản tự tạo cho CLB"**.',
+        ],
+        note: 'Trang web không in con dấu và chữ ký: in ra, ký, đóng dấu bản chính thức.',
+      ),
+      _Spec(
+        file: 'so-so-quyet-dinh',
+        kicker: _partD,
+        title: 'Sổ số quyết định',
+        icon: Icons.format_list_numbered_rounded,
+        shot: s['decisionBook'],
+        steps: const [
+          'Mọi quyết định có số **/QĐ-LĐKRT** (tổ chức giải, Ban tổ chức, Ban giám khảo, công nhận kết quả…) lấy số từ **một sổ chung mỗi năm**.',
+          '**Đầu năm**: bấm **"Đặt số tiếp theo"** theo sổ giấy của Liên đoàn (không đặt thì sổ đánh từ số 1).',
+          'Ở các ô số quyết định khác, nút **"Cấp số từ sổ"** lấy số kế tiếp; quyết định đã có số thì giữ nguyên.',
+          '**"Sửa số"** khi cần chỉnh; trang không cho hai quyết định trùng số.',
+        ],
       ),
       const _Spec(
         file: 'luu-y',
@@ -1338,6 +1488,7 @@ class _Contents extends StatelessWidget {
     'Tài khoản, mã QR và xác nhận lệ phí thi',
     'Chấm kết quả, quyết định công nhận, cập nhật hồ sơ',
     'In giấy chứng nhận, giấy khen thủ khoa, bản điện tử',
+    'Ban giám khảo CLB đề xuất, võ sinh bổ sung trong ngày thi',
   ];
   static const _b = [
     'Ai làm việc gì, từ đặt mức lệ phí đến tổng hợp',
@@ -1345,6 +1496,7 @@ class _Contents extends StatelessWidget {
     'Đối chiếu, xác nhận, thu phần còn thiếu',
     'Gửi mã QR cho đơn vị, xuất bảng tổng hợp',
     'Phần C: sổ thu chi hàng quý',
+    'Phần D: tờ trình xin tổ chức giải, sổ số quyết định',
   ];
 
   Widget _part(String title, IconData icon, List<String> items) => Expanded(
@@ -1389,7 +1541,7 @@ class _Contents extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _part('Phần A · Thi thăng đai', Icons.workspace_premium_outlined, _a),
             const SizedBox(width: 24),
-            _part('Phần B, C · Lệ phí giải, thu chi', Icons.payments_outlined, _b),
+            _part('Phần B, C, D · Lệ phí giải, thu chi, quyết định', Icons.payments_outlined, _b),
           ]),
         ),
         const SizedBox(height: 12),
