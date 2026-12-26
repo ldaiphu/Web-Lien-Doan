@@ -327,7 +327,14 @@ class _ExamsAdminState extends State<ExamsAdmin> {
                   'Hạn gửi file kết quả: ${formatDateTime(e.resultsDue)}${e.resultsOpen ? '' : ' (đã hết hạn)'}',
                   style: AppTextStyle.small.copyWith(color: e.resultsOpen ? UIColor.textBody : UIColor.redText),
                 ),
-              if (e.adminNote != null) Text('Ghi chú: ${e.adminNote}', style: AppTextStyle.small),
+              if (e.judges.isEmpty && e.proposedJudges.isNotEmpty)
+                Text(
+                  'CLB đề xuất Ban giám khảo: ${[for (final j in e.proposedJudges) j.line].join('; ')}',
+                  key: ValueKey('exam-proposal:${e.id}'),
+                  style: AppTextStyle.small,
+                ),
+              if (e.note != null) Text('Ghi chú của CLB: ${e.note}', style: AppTextStyle.small),
+              if (e.adminNote != null) Text('Liên đoàn ghi chú: ${e.adminNote}', style: AppTextStyle.small),
             ]),
           ),
           Wrap(spacing: 6, runSpacing: 6, children: [

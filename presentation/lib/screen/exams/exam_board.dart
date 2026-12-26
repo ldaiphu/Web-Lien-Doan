@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/judge_rows.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
@@ -25,27 +26,6 @@ class ExamBoardDialog extends StatefulWidget {
   State<ExamBoardDialog> createState() => _ExamBoardDialogState();
 }
 
-class _JudgeRow {
-  String salutation;
-  String role;
-  final TextEditingController name;
-  final TextEditingController position;
-
-  _JudgeRow(ExamJudge j)
-      : salutation = j.salutation,
-        role = j.role,
-        name = TextEditingController(text: j.name),
-        position = TextEditingController(text: j.position);
-
-  ExamJudge get value => ExamJudge(salutation: salutation, name: name.text.trim(), position: position.text.trim(), role: role.trim());
-  bool get blank => name.text.trim().isEmpty && position.text.trim().isEmpty;
-
-  void dispose() {
-    name.dispose();
-    position.dispose();
-  }
-}
-
 class _ExamBoardDialogState extends State<ExamBoardDialog> {
   late final BeltExam _exam = AppScope.read(context).examById(widget.exam.id) ?? widget.exam;
   late final _number = TextEditingController(text: _exam.decisionNo ?? '');
@@ -65,11 +45,11 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
     }
     return (sent ?? _exam.createdAt)?.toLocal();
   }();
-  late final List<_JudgeRow> _rows = [
+  late final List<JudgeRow> _rows = [
     for (final j in _exam.judges.isEmpty
         ? [for (final role in ExamJudge.standardBoard) ExamJudge(name: '', role: role)]
         : _exam.judges)
-      _JudgeRow(j),
+      JudgeRow(j),
   ];
   late final List<ExamJudge> _saved = _exam.judges;
   late final String _savedNumber = _exam.decisionNo ?? '';
@@ -177,23 +157,25 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
     Navigator.of(context).pop();
   }
 
-  /// Fills the first empty row with a board member, or adds a row.
-  void _pickBoard(BoardMember m) {
-    setState(() {
-      var row = _rows.where((r) => r.name.text.trim().isEmpty).firstOrNull;
-      if (row == null) {
-        row = _JudgeRow(const ExamJudge(name: ''));
-        _rows.add(row);
-      }
-      row.name.text = m.fullName.trim();
-      if (row.position.text.trim().isEmpty) row.position.text = m.title?.trim() ?? '';
-    });
-  }
+  /// The board the club proposed: takes the place of a board not typed yet, else adds who is missing.
+  void _takeProposal() => setState(() {
+        if (_rows.every((r) => r.blank)) {
+          for (final r in _rows) {
+            r.dispose();
+          }
+          _rows
+            ..clear()
+            ..addAll([for (final j in _exam.proposedJudges) JudgeRow(j)]);
+          return;
+        }
+        final names = {for (final r in _rows) nameKey(r.name.text)};
+        for (final j in _exam.proposedJudges) {
+          if (_rows.length < 15 && !names.contains(nameKey(j.name))) _rows.add(JudgeRow(j));
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final board = [for (final m in state.board) if (m.fullName.trim().isNotEmpty) m];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -208,41 +190,15 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
           if (_error != null) ...[AppNotice(_error!, error: true), const SizedBox(height: 10)],
           _headFields(),
           const SizedBox(height: 14),
-          Row(children: [
-            Expanded(child: Text('Thành viên Ban giám khảo', style: AppTextStyle.label)),
-            if (board.isNotEmpty)
-              PopupMenuButton<BoardMember>(
-                key: const ValueKey('exam-board-pick'),
-                tooltip: 'Chọn từ Ban chấp hành',
-                onSelected: _pickBoard,
-                itemBuilder: (_) => [
-                  for (final m in board)
-                    PopupMenuItem(
-                      value: m,
-                      child: Text('${m.fullName}${(m.title ?? '').trim().isEmpty ? '' : ' · ${m.title!.trim()}'}', style: AppTextStyle.body),
-                    ),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.groups_rounded, size: 18, color: UIColor.red),
-                    const SizedBox(width: 6),
-                    Text('Chọn từ BCH', style: AppTextStyle.bodyStrong.copyWith(color: UIColor.red)),
-                  ]),
-                ),
-              ),
-          ]),
-          const SizedBox(height: 8),
-          for (final (i, r) in _rows.indexed) _judgeEditor(i, r),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AppOutlineButton(
-              key: const ValueKey('exam-board-add'),
-              label: 'Thêm thành viên',
-              icon: Icons.person_add_alt_rounded,
-              compact: true,
-              onPressed: _rows.length >= 15 ? null : () => setState(() => _rows.add(_JudgeRow(const ExamJudge(name: '')))),
-            ),
+          if (_exam.proposedJudges.isNotEmpty) ...[
+            _proposal(),
+            const SizedBox(height: 14),
+          ],
+          JudgeRowsEditor(
+            rows: _rows,
+            title: 'Thành viên Ban giám khảo',
+            keyPrefix: 'exam-board',
+            onChanged: () => setState(() {}),
           ),
           const SizedBox(height: 10),
           Text(
@@ -270,6 +226,25 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
       ),
     );
   }
+
+  Widget _proposal() => Container(
+        key: const ValueKey('exam-board-proposal'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Câu lạc bộ đề xuất', style: AppTextStyle.label),
+          const SizedBox(height: 4),
+          for (final j in _exam.proposedJudges) Text(j.line, style: AppTextStyle.body),
+          const SizedBox(height: 8),
+          AppOutlineButton(
+            key: const ValueKey('exam-board-take-proposal'),
+            label: 'Lấy theo đề xuất',
+            icon: Icons.playlist_add_check_rounded,
+            compact: true,
+            onPressed: _busy ? null : _takeProposal,
+          ),
+        ]),
+      );
 
   /// Number, day of the decision and date of the club's request: side by side on wide screens.
   Widget _headFields() {
@@ -305,76 +280,4 @@ class _ExamBoardDialogState extends State<ExamBoardDialog> {
       for (final (i, f) in fields.indexed) ...[if (i > 0) const SizedBox(width: 12), Expanded(child: f)],
     ]);
   }
-
-  Widget _judgeEditor(int i, _JudgeRow r) {
-    final phone = isPhone(context);
-    final salutation = SizedBox(
-      width: 96,
-      child: AppDropdown<String>(
-        key: ValueKey('exam-board-salutation:$i'),
-        value: r.salutation,
-        items: [for (final s in ExamJudge.salutations) (s, s)],
-        onChanged: (v) => setState(() => r.salutation = v ?? r.salutation),
-      ),
-    );
-    final name = AppTextField(
-      key: ValueKey('exam-board-name:$i'),
-      hint: 'Họ và tên',
-      controller: r.name,
-      maxLength: 80,
-      onChanged: (_) => setState(() {}),
-    );
-    final position = AppTextField(
-      key: ValueKey('exam-board-position:$i'),
-      hint: 'Chức vụ (VD: Phó Chủ tịch Liên đoàn, HLV Karate)',
-      controller: r.position,
-      maxLength: 80,
-      onChanged: (_) => setState(() {}),
-    );
-    final roles = [...ExamJudge.roles, if (r.role.isNotEmpty && !ExamJudge.roles.contains(r.role)) r.role];
-    final role = SizedBox(
-      width: 140,
-      child: AppDropdown<String>(
-        key: ValueKey('exam-board-role:$i'),
-        value: r.role.isEmpty ? null : r.role,
-        hint: 'Nhiệm vụ',
-        items: [for (final x in roles) (x, x)],
-        onChanged: (v) => setState(() => r.role = v ?? r.role),
-      ),
-    );
-    final remove = AppIconButton(
-      key: ValueKey('exam-board-remove:$i'),
-      icon: Icons.delete_outline_rounded,
-      tooltip: 'Xóa dòng',
-      onPressed: () => setState(() => _rows.removeAt(i).dispose()),
-    );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 2),
-      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(10)),
-      child: phone
-          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.only(top: 14, right: 8), child: Text('${i + 1}.', style: AppTextStyle.label)),
-                salutation,
-                const SizedBox(width: 8),
-                Expanded(child: name),
-              ]),
-              position,
-              Row(children: [role, const Spacer(), remove]),
-            ])
-          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(padding: const EdgeInsets.only(top: 14, right: 8), child: Text('${i + 1}.', style: AppTextStyle.label)),
-              salutation,
-              const SizedBox(width: 8),
-              Expanded(flex: 4, child: name),
-              const SizedBox(width: 8),
-              Expanded(flex: 5, child: position),
-              const SizedBox(width: 8),
-              role,
-              remove,
-            ]),
-    );
-  }
 }
-

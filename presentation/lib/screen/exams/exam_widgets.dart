@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/e_certificate.dart' show makeECertificateViews;
+import 'package:presentation/screen/exams/judge_rows.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
@@ -59,11 +60,15 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
     text: widget.exam?.resultsDue == null ? '' : formatDate(widget.exam!.resultsDue!.toLocal()),
   );
   late final _note = TextEditingController(text: widget.exam?.note);
+  late final List<JudgeRow> _judges = [for (final j in widget.exam?.proposedJudges ?? const <ExamJudge>[]) JudgeRow(j)];
   bool _saving = false;
   String? _error;
 
   @override
   void dispose() {
+    for (final r in _judges) {
+      r.dispose();
+    }
     for (final c in [_name, _date, _location, _time, _deadline, _decision, _resultsDue, _note]) {
       c.dispose();
     }
@@ -72,6 +77,11 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    final judges = [for (final r in _judges) if (!r.blank) r.value];
+    if (judges.any((j) => j.name.isEmpty)) {
+      setState(() => _error = 'Điền họ và tên cho mỗi giám khảo đề xuất (hoặc xóa dòng còn trống).');
+      return;
+    }
     final state = AppScope.read(context);
     final old = widget.exam;
     final federation = state.canManageExams;
@@ -95,6 +105,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
         decisionNo: federation ? _decision.text : old?.decisionNo,
         resultsDue: federation ? endOfDay(parseDate(_resultsDue.text)) : old?.resultsDue,
         adminNote: old?.adminNote,
+        proposedJudges: judges,
       ));
       if (mounted) {
         Navigator.of(context).pop();
@@ -203,7 +214,19 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
             ]),
           ],
           const SizedBox(height: 16),
-          AppTextField(label: 'Ghi chú (giám khảo, lệ phí, trang phục…)', controller: _note, maxLength: 2000),
+          if (club != null) ...[
+            JudgeRowsEditor(
+              rows: _judges,
+              title: 'Đề xuất Ban giám khảo',
+              keyPrefix: 'exam-propose',
+              stacked: true,
+              onChanged: () => setState(() {}),
+            ),
+            const SizedBox(height: 6),
+            Text('Không bắt buộc, chỉ câu lạc bộ của bạn và liên đoàn thấy. Liên đoàn xem đề xuất rồi ra quyết định thành lập Ban giám khảo.', style: AppTextStyle.small),
+            const SizedBox(height: 16),
+          ],
+          AppTextField(key: const ValueKey('exam-note'), label: 'Ghi chú (lệ phí, trang phục…)', controller: _note, maxLength: 2000),
           if (!federation && !editing) ...[
             const SizedBox(height: 12),
             const AppNotice('Kỳ thi ở trạng thái "Chờ xác nhận" cho tới khi liên đoàn xác nhận. '

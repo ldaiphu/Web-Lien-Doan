@@ -699,6 +699,7 @@ class FakeRepository implements LienDoanRepository {
       recognitionNo: number,
       recognitionDate: date,
       judges: e.judges,
+      proposedJudges: e.proposedJudges,
       entryFee: e.entryFee,
     );
   }
@@ -728,6 +729,7 @@ class FakeRepository implements LienDoanRepository {
       recognitionNo: e.recognitionNo,
       recognitionDate: e.recognitionDate,
       judges: judges,
+      proposedJudges: e.proposedJudges,
       entryFee: e.entryFee,
     );
   }
@@ -1339,6 +1341,7 @@ class FakeRepository implements LienDoanRepository {
       status: exam.status,
       resultsDue: exam.resultsDue,
       adminNote: exam.adminNote,
+      proposedJudges: exam.proposedJudges,
       recognitionNo: old?.recognitionNo,
       recognitionDate: old?.recognitionDate,
       judges: old?.judges ?? const [],

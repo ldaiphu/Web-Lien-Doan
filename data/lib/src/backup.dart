@@ -47,6 +47,7 @@ const kBackupTables = [
   'payment_accounts',
   'finance_entries',
   'belt_exams',
+  'belt_exam_proposals',
   'belt_exam_entries',
   'belt_exam_marks',
   'belt_exam_mark_sheets',

@@ -196,9 +196,11 @@ class _ExamCard extends StatelessWidget {
         if (e.resultsDue != null && e.status == ExamStatus.confirmed)
           line(Icons.upload_file_rounded, 'Hạn gửi file kết quả: ${formatDateTime(e.resultsDue)}'),
         if (e.adminNote != null && (own || state.isStaff)) line(Icons.chat_bubble_outline_rounded, 'Liên đoàn: ${e.adminNote}'),
+        if (e.proposedJudges.isNotEmpty && ((own && state.clubFullAccess) || state.isStaff))
+          line(Icons.how_to_reg_outlined, 'Đề xuất Ban giám khảo: ${[for (final j in e.proposedJudges) j.line].join('; ')}'),
         if (e.note != null) ...[
           const SizedBox(height: 8),
-          Text(e.note!, maxLines: 3, overflow: TextOverflow.ellipsis, style: AppTextStyle.muted),
+          Text('Ghi chú: ${e.note!}', maxLines: 3, overflow: TextOverflow.ellipsis, style: AppTextStyle.muted),
         ],
         if (state.hasDataAccess) ...[
           const SizedBox(height: 8),
@@ -1010,6 +1012,15 @@ class _FederationDecisionPanel extends StatelessWidget {
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               'Ban giám khảo: ${[for (final j in exam.judges) '${j.role} ${j.name}'].join(' · ')}',
+              style: AppTextStyle.small,
+            ),
+          ),
+        if (plan && state.canManageExams && exam.judges.isEmpty && exam.proposedJudges.isNotEmpty)
+          Padding(
+            key: const ValueKey('exam-proposal-summary'),
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'Câu lạc bộ đề xuất: ${[for (final j in exam.proposedJudges) j.line].join('; ')}',
               style: AppTextStyle.small,
             ),
           ),

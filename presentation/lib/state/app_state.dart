@@ -1941,6 +1941,7 @@ class AppState extends ChangeNotifier {
                 recognitionNo: no == null || no.isEmpty ? null : no,
                 recognitionDate: date,
                 judges: e.judges,
+                proposedJudges: e.proposedJudges,
                 entryFee: e.entryFee,
                 createdAt: e.createdAt,
               )
@@ -1977,6 +1978,7 @@ class AppState extends ChangeNotifier {
             recognitionNo: e.recognitionNo,
             recognitionDate: e.recognitionDate,
             judges: judges,
+            proposedJudges: e.proposedJudges,
             entryFee: e.entryFee,
             createdAt: e.createdAt,
           ),

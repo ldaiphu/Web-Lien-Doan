@@ -1658,13 +1658,27 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<List<BeltExam>> beltExams() => _guard(() async {
         final rows = await _db.from('belt_exams').select().order('exam_date', ascending: false);
-        return rows.map(BeltExam.fromJson).toList();
+        // The boards clubs propose are internal: the server gives them to the organizing club and the
+        // staff who follow exams.
+        final proposed = _db.auth.currentUser == null
+            ? const <Map<String, dynamic>>[]
+            : await readAllRows((from, to) => _db.from('belt_exam_proposals').select('exam_id, judges').order('exam_id').range(from, to));
+        final boards = {for (final p in proposed) p['exam_id']: BeltExam.judgeList(p['judges'])};
+        return [for (final e in rows.map(BeltExam.fromJson)) e.copyWith(proposedJudges: boards[e.id])];
       });
 
   @override
-  Future<void> saveBeltExam(BeltExam e) => _guard(() => e.id == null
-      ? _db.from('belt_exams').insert(e.toJson())
-      : _db.from('belt_exams').update(e.toJson()).eq('id', e.id!));
+  Future<void> saveBeltExam(BeltExam e) => _guard(() async {
+        var id = e.id;
+        if (id == null) {
+          id = (await _db.from('belt_exams').insert(e.toJson()).select('id').single())['id'] as String;
+          if (e.proposedJudges.isEmpty) return;
+        } else {
+          await _db.from('belt_exams').update(e.toJson()).eq('id', id);
+        }
+        if (e.clubId == null) return;
+        await _db.from('belt_exam_proposals').upsert({'exam_id': id, 'judges': [for (final j in e.proposedJudges) j.toJson()]});
+      });
 
   @override
   Future<void> deleteBeltExam(String id) => _guard(() => _db.from('belt_exams').delete().eq('id', id));

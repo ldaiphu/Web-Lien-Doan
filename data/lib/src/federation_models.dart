@@ -430,6 +430,9 @@ class ExamJudge {
         role: (j['role'] as String?) ?? '',
       );
 
+  /// "Trưởng ban: Ông Nguyễn Văn A, HLV Karate".
+  String get line => '${role.isEmpty ? '' : '$role: '}$salutation $name${position.isEmpty ? '' : ', $position'}';
+
   Map<String, dynamic> toJson() => {'salutation': salutation, 'name': name.trim(), 'position': position.trim(), 'role': role.trim()};
 
   @override
@@ -482,6 +485,10 @@ class BeltExam {
   /// never by [toJson].
   final List<ExamJudge> judges;
 
+  /// The judging board the organizing club proposes; the federation decides in [judges]. Internal:
+  /// kept in a table of its own that visitors and invited clubs cannot read, never in [toJson].
+  final List<ExamJudge> proposedJudges;
+
   /// Fee per candidate (VND). Changed only by those who confirm exam fees, never by [toJson].
   final int entryFee;
 
@@ -504,6 +511,7 @@ class BeltExam {
     this.recognitionNo,
     this.recognitionDate,
     this.judges = const [],
+    this.proposedJudges = const [],
     this.createdAt,
     this.entryFee = kExamEntryFee,
   });
@@ -528,10 +536,11 @@ class BeltExam {
         recognitionDate: _date(j['recognition_date']),
         createdAt: _date(j['created_at']),
         entryFee: (j['entry_fee'] as num?)?.toInt() ?? kExamEntryFee,
-        judges: [
-          for (final x in (j['judges'] as List?) ?? const []) ExamJudge.fromJson(Map<String, dynamic>.from(x as Map)),
-        ],
+        judges: judgeList(j['judges']),
       );
+
+  static List<ExamJudge> judgeList(Object? list) =>
+      [for (final x in (list as List?) ?? const []) ExamJudge.fromJson(Map<String, dynamic>.from(x as Map))];
 
   Map<String, dynamic> toJson() => {
         'name': name.trim(),
@@ -558,6 +567,7 @@ class BeltExam {
     String? recognitionNo,
     DateTime? recognitionDate,
     List<ExamJudge>? judges,
+    List<ExamJudge>? proposedJudges,
     int? entryFee,
   }) =>
       BeltExam(
@@ -580,6 +590,7 @@ class BeltExam {
         recognitionDate: recognitionDate ?? this.recognitionDate,
         createdAt: createdAt,
         judges: judges ?? this.judges,
+        proposedJudges: proposedJudges ?? this.proposedJudges,
         entryFee: entryFee ?? this.entryFee,
       );
 
