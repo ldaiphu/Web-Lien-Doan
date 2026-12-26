@@ -23,6 +23,7 @@ import 'package:image_picker_platform_interface/image_picker_platform_interface.
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
+import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/common.dart';
@@ -453,9 +454,11 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
     boxes: [g.rect(open)],
   );
   await g.tap(open);
-  await g.type('Tên kỳ thi *', 'Kỳ thi thăng đai quý I/2099');
-  await g.type('Ngày thi *', '15/03/2099');
-  await g.type('Hạn chốt danh sách (hết ngày)', '08/03/2099');
+  await g.type('Tên kỳ thi *', 'Kỳ thi thăng đai CLB Karate Mẫu');
+  // held today, so the exam-day additions show once the federation confirms it
+  final today = formatDate(DateTime.now());
+  await g.type('Ngày thi *', today);
+  await g.type('Hạn chốt danh sách (hết ngày)', today);
   await g.typeKey('exam-time', '07:30');
   await g.shot(
     'Tên, ngày, giờ thi',
@@ -474,6 +477,23 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
     'Chọn **xã, phường, đặc khu** (gõ vài chữ để tìm) và ghi **địa điểm thi**. Muốn mời câu lạc bộ khác cùng thi, bấm '
         '**“CLB cùng tham gia”**: câu lạc bộ được mời tự thêm thí sinh của họ tới hạn chốt.',
     boxes: [g.union([find.byKey(const ValueKey('exam-commune')), find.byKey(const ValueKey('exam-guest-add'))])],
+  );
+  // the board the club proposes, apart from its note
+  for (final (i, name, position) in [(0, 'Lê Văn Mẫu', 'HLV CLB Karate Mẫu'), (1, 'Đỗ Thị Mẫu', 'Ủy viên BCH Liên đoàn')]) {
+    await g.tap(find.byKey(const ValueKey('exam-propose-add')));
+    await g.tester.enterText(find.descendant(of: find.byKey(ValueKey('exam-propose-name:$i')), matching: find.byType(EditableText)), name);
+    await g.tester.enterText(find.descendant(of: find.byKey(ValueKey('exam-propose-position:$i')), matching: find.byType(EditableText)), position);
+    await g.settle();
+  }
+  await g.tap(find.byKey(const ValueKey('exam-propose-salutation:1')));
+  await g.tap(find.text('Bà').last);
+  final propose = find.byKey(const ValueKey('exam-propose-add'));
+  await g.reveal(propose, alignment: 0.7);
+  await g.shot(
+    'Đề xuất Ban giám khảo',
+    'Phần **“Đề xuất Ban giám khảo”** (không bắt buộc): bấm **“Thêm thành viên”** để ghi người câu lạc bộ đề xuất, '
+        'hoặc **“Chọn từ BCH”**. Chỉ câu lạc bộ và liên đoàn thấy; liên đoàn xem đề xuất rồi ra **quyết định thành lập Ban giám khảo**.',
+    boxes: [g.union([find.byKey(const ValueKey('exam-propose-name:0')), propose])],
   );
   final create = find.descendant(of: find.byType(AppDialog).last, matching: guideButton(find.text('Mở kỳ thi')));
   await g.reveal(create);
@@ -569,6 +589,38 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
         'Văn phòng Liên đoàn nhận tiền rồi **xác nhận** trên trang.',
     boxes: [g.rect(fee)],
   );
+
+  // on the exam day the club still adds a candidate, marked "Bổ sung"
+  final lateNote = find.byKey(const ValueKey('exam-late-note'));
+  if (lateNote.evaluate().isNotEmpty) {
+    final examNow = g.repo.examList.firstWhere((e) => e.clubId == g.repo.clubId);
+    final entered = {for (final e in g.repo.entryList) if (e.examId == examNow.id) e.fullName};
+    final extra = g.repo.athleteList.firstWhere((a) => a.clubId == g.repo.clubId && !entered.contains(a.fullName) && a.birthYear > 2000);
+    await g.state.saveExamEntry(BeltExamEntry(
+      examId: examNow.id!,
+      clubId: g.repo.clubId,
+      athleteId: extra.id,
+      fullName: extra.fullName,
+      birthYear: extra.birthYear,
+      gender: extra.gender,
+      currentBelt: extra.beltRank,
+      targetBelt: examTargetsAbove(extra.beltRank).first,
+    ));
+    await g.settle();
+    final added = g.repo.entryList.firstWhere((e) => e.examId == examNow.id && e.fullName == extra.fullName);
+    final pill = find.byKey(ValueKey('exam-entry-late:${added.id}'));
+    await g.reveal(lateNote, alignment: 0.15);
+    await g.shot(
+      'Bổ sung võ sinh trong ngày thi',
+      'Sau khi liên đoàn xác nhận, danh sách khóa lại. Riêng **trong ngày thi**, câu lạc bộ vẫn **bổ sung** được võ sinh của mình '
+          '(“Chọn nhanh từ hồ sơ” hoặc “Nhập thí sinh khác”). Em bổ sung có nhãn **“Bổ sung”**, Văn phòng Liên đoàn được báo, '
+          'lệ phí tính thêm cho em đó. Hết ngày thi, hoặc khi đã gửi bảng chấm, thì không bổ sung được nữa.',
+      boxes: [g.rect(lateNote), if (pill.evaluate().isNotEmpty) g.rect(pill, pad: 6)],
+    );
+    // the rest of the guide grades the four candidates entered before
+    await g.state.deleteExamEntry(added.id!);
+    await g.settle();
+  }
 
   // the judges' marks, typed in from the signed paper sheet
   g.repo.seedMarks();
