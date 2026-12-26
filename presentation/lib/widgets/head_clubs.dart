@@ -6,6 +6,7 @@ import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/person_profile.dart';
+import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Papers sent to the federation: PDF or a picture, at most 10 MB (documents bucket).
@@ -222,6 +223,7 @@ class AddHeadClubForm extends StatefulWidget {
 class _AddHeadClubFormState extends State<AddHeadClubForm> {
   final _name = TextEditingController();
   PickedFile? _decision;
+  String? _commune;
   bool _useProfile = true;
   bool _sending = false;
   String? _error;
@@ -245,6 +247,7 @@ class _AddHeadClubFormState extends State<AddHeadClubForm> {
     final fromProfile = _useProfile ? _profileDecision(state) : null;
     String? problem;
     if (name.length < 2 || name.length > 120) problem = 'Nhập tên câu lạc bộ (2–120 ký tự).';
+    if (problem == null && _commune == null) problem = 'Chọn phường, xã, đặc khu nơi câu lạc bộ tập.';
     if (problem == null && fromProfile == null && _decision == null) problem = 'Tải quyết định thành lập của câu lạc bộ.';
     if (problem != null) {
       setState(() => _error = problem);
@@ -256,12 +259,13 @@ class _AddHeadClubFormState extends State<AddHeadClubForm> {
     });
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await state.addHeadClub(name, file: fromProfile == null ? _decision : null, existingPath: fromProfile);
+      await state.addHeadClub(name, file: fromProfile == null ? _decision : null, existingPath: fromProfile, commune: _commune);
       messenger.showSnackBar(const SnackBar(content: Text('Đã gửi. Câu lạc bộ dùng được sau khi admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực.')));
       if (!mounted) return;
       setState(() {
         _name.clear();
         _decision = null;
+        _commune = null;
       });
       widget.onSent?.call();
     } catch (e) {
@@ -279,6 +283,16 @@ class _AddHeadClubFormState extends State<AddHeadClubForm> {
       Text('Nhập đúng tên câu lạc bộ theo quyết định thành lập của Liên đoàn Karate tỉnh Lâm Đồng.', style: AppTextStyle.small),
       const SizedBox(height: 10),
       AppTextField(label: 'Tên câu lạc bộ *', controller: _name, maxLength: 120),
+      const SizedBox(height: 10),
+      SearchPickField(
+        key: const ValueKey('head-club-commune'),
+        label: 'Phường, xã, đặc khu nơi CLB tập *',
+        title: 'Phường, xã, đặc khu nơi câu lạc bộ tập (tỉnh Lâm Đồng)',
+        hint: 'Chọn phường, xã, đặc khu',
+        value: _commune,
+        options: kLamDongCommunes,
+        onChanged: (v) => setState(() => _commune = v),
+      ),
       const SizedBox(height: 10),
       if (fromProfile != null) ...[
         // a plain row: a ListTile would paint under the panel's decoration

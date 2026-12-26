@@ -483,7 +483,8 @@ abstract class LienDoanRepository {
   Future<List<HeadClub>> myHeadClubs();
 
   /// Asks the federation to add a club typed in by name (waits for a master or the accountant).
-  Future<void> requestHeadClub(String name, String decisionPath);
+  /// [commune]: where the club trains, copied to its "Phường, xã, đặc khu" once approved.
+  Future<void> requestHeadClub(String name, String decisionPath, {String? commune});
 
   /// New decision photo for one of the account's clubs; returns the replaced file.
   Future<String?> setHeadClubDecision(String linkId, String decisionPath);
@@ -1961,7 +1962,18 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<List<ClubContact>> clubDirectory() => _guard(() async {
         final rows = await _db.rpc('club_directory') as List;
-        return rows.cast<Map<String, dynamic>>().map(ClubContact.fromJson).toList();
+        final clubs = rows.cast<Map<String, dynamic>>().map(ClubContact.fromJson).toList();
+        // each club's verified Trưởng CLB, shown while the club leaves the person and phone empty
+        final heads = <String, (String?, String?)>{};
+        try {
+          for (final r in (await _db.rpc('club_head_contacts') as List).cast<Map<String, dynamic>>()) {
+            heads.putIfAbsent(r['club_id'] as String, () => (r['full_name'] as String?, r['phone'] as String?));
+          }
+        } on PostgrestException catch (e) {
+          // the server from before 20261227110000 has no such function
+          if (e.code != 'PGRST202') rethrow;
+        }
+        return [for (final c in clubs) heads[c.id] == null ? c : c.withHead(heads[c.id]!.$1, heads[c.id]!.$2)];
       });
 
   @override
@@ -2051,8 +2063,14 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<void> requestHeadClub(String name, String decisionPath) => _guard(
-      () => _db.rpc('request_head_club', params: {'p_name': name.trim(), 'p_decision_path': decisionPath}));
+  Future<void> requestHeadClub(String name, String decisionPath, {String? commune}) => _guard(() => _db.rpc(
+        'request_head_club',
+        params: {
+          'p_name': name.trim(),
+          'p_decision_path': decisionPath,
+          if (commune != null && commune.trim().isNotEmpty) 'p_commune': commune.trim(),
+        },
+      ));
 
   @override
   Future<String?> setHeadClubDecision(String linkId, String decisionPath) => _guard(() async =>

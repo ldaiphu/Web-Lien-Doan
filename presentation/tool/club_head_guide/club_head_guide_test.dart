@@ -291,10 +291,13 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   final name = find.descendant(of: _addClub, matching: find.byType(EditableText));
   expect(name, findsOneWidget, reason: 'no form for the first club');
   await g.tester.enterText(name.first, _club);
+  await g.tap(find.byKey(const ValueKey('head-club-commune')));
+  await g.tap(find.text(kLamDongCommunes.first).last);
   await g.reveal(_addClub);
   await g.shot(
     'Hồ sơ đã xác thực: thêm câu lạc bộ',
-    'Khi hồ sơ được xác thực, phần **“Câu lạc bộ của tôi”** cho thêm câu lạc bộ: nhập **tên câu lạc bộ** đúng theo quyết định thành lập. '
+    'Khi hồ sơ được xác thực, phần **“Câu lạc bộ của tôi”** cho thêm câu lạc bộ: nhập **tên câu lạc bộ** đúng theo quyết định thành lập '
+        'và chọn **phường, xã** nơi câu lạc bộ tập. '
         'Quyết định đã gửi trong hồ sơ được dùng sẵn; câu lạc bộ khác thì bỏ tích để tải quyết định của câu lạc bộ đó. '
         'Rồi bấm **“Gửi xác thực”**.',
     boxes: [g.rect(_addClub)],

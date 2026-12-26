@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/contact/schedule_editor.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/contact.dart';
-import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/club_logo.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 Future<void> showClubContactDialog(BuildContext context, ClubContact contact) =>
@@ -64,7 +64,8 @@ class _ClubContactDialog extends StatefulWidget {
 
 class _ClubContactDialogState extends State<_ClubContactDialog> {
   final _form = GlobalKey<FormState>();
-  late final _area = TextEditingController(text: widget.contact.area);
+  // "Phường, xã, đặc khu" from the province's list; an older free-text area is kept until changed
+  late String? _area = widget.contact.area;
   late final _address = TextEditingController(text: widget.contact.address);
   late final _phone = TextEditingController(text: widget.contact.phone);
   late final _email = TextEditingController(text: widget.contact.email);
@@ -89,7 +90,7 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
 
   @override
   void dispose() {
-    for (final c in [_area, _address, _phone, _email, _person, _map, _facebook]) {
+    for (final c in [_address, _phone, _email, _person, _map, _facebook]) {
       c.dispose();
     }
     super.dispose();
@@ -134,7 +135,7 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
     final state = AppScope.read(context);
     final slots = [for (final d in _slots) d.slot!];
     final updated = widget.contact.copyWith(
-      area: _area.text,
+      area: _area ?? '',
       address: _address.text,
       phone: _phone.text,
       email: _email.text,
@@ -165,7 +166,8 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final areas = {for (final c in state.directory) ?c.area}.toList()..sort(compareVi);
+    final head = widget.contact;
+    final communes = [if (_area != null && !kLamDongCommunes.contains(_area)) _area!, ...kLamDongCommunes];
     return AppDialog(
       title: 'Thông tin liên hệ',
       subtitle: widget.contact.name,
@@ -191,21 +193,23 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
           }),
         ),
         FormRow(children: [
-          AppTextField(label: 'Khu vực', controller: _area, hint: 'VD: Đà Lạt, Bảo Lộc, Đức Trọng', maxLength: 80),
-          AppTextField(label: 'Người phụ trách', controller: _person, hint: 'VD: HLV Nguyễn Văn A', maxLength: 120),
+          SearchPickField(
+            key: const ValueKey('contact-commune'),
+            label: 'Phường, xã, đặc khu',
+            title: 'Phường, xã, đặc khu nơi câu lạc bộ tập (tỉnh Lâm Đồng)',
+            hint: 'Chọn phường, xã, đặc khu',
+            value: _area,
+            options: communes,
+            onChanged: (v) => setState(() => _area = v),
+          ),
+          AppTextField(
+            key: const ValueKey('contact-person'),
+            label: 'Người phụ trách',
+            controller: _person,
+            hint: head.headName == null ? 'VD: HLV Nguyễn Văn A' : 'Để trống: tự lấy ${head.headName} (Trưởng CLB)',
+            maxLength: 120,
+          ),
         ]),
-        if (areas.isNotEmpty)
-          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Text('Khu vực đã có:', style: AppTextStyle.small),
-            for (final a in areas)
-              ActionChip(
-                label: Text(a, style: AppTextStyle.small.copyWith(color: UIColor.textLabel)),
-                backgroundColor: UIColor.iconBg,
-                side: const BorderSide(color: UIColor.line),
-                visualDensity: VisualDensity.compact,
-                onPressed: () => setState(() => _area.text = a),
-              ),
-          ]),
         AppTextField(
           label: 'Địa chỉ tập luyện',
           controller: _address,
@@ -217,7 +221,7 @@ class _ClubContactDialogState extends State<_ClubContactDialog> {
           AppTextField(
             label: 'Số điện thoại',
             controller: _phone,
-            hint: 'VD: 0913 123 456',
+            hint: head.headPhone == null ? 'VD: 0913 123 456' : 'Để trống: tự lấy số của Trưởng CLB ${head.headPhone}',
             prefixIcon: Icons.call_outlined,
             keyboardType: TextInputType.phone,
             maxLength: 60,

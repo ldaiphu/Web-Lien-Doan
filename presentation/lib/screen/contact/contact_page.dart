@@ -212,7 +212,7 @@ class _DirectoryState extends State<_Directory> with KeepOnBack {
 
   bool _matches(ClubContact c) {
     if (_area != null && (c.area ?? _noArea) != _area) return false;
-    final text = [c.name, c.area, c.address, c.contactPerson, c.phone, c.schedule].whereType<String>().join(' ');
+    final text = [c.name, c.area, c.address, c.shownPerson, c.shownPhone, c.schedule].whereType<String>().join(' ');
     return searchMatches(text, _search.text);
   }
 
@@ -326,7 +326,8 @@ class ClubContactCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final c = contact;
-    final numbers = phoneNumbers(c.phone);
+    // the person and phone the club typed, else those of its verified Trưởng CLB
+    final numbers = phoneNumbers(c.shownPhone);
     final map = mapsUrl(mapUrl: c.mapUrl, address: c.address);
     final zalo = numbers.map(zaloUrl).whereType<String>().firstOrNull;
     final canEdit = state.canEditContact(c.id);
@@ -378,14 +379,14 @@ class ClubContactCard extends StatelessWidget {
         ),
         _InfoLine(
           icon: Icons.call_outlined,
-          text: numbers.isEmpty ? (c.phone ?? 'Chưa cập nhật số điện thoại') : numbers.map(formatPhone).join('  ·  '),
-          muted: c.phone == null,
+          text: numbers.isEmpty ? (c.shownPhone ?? 'Chưa cập nhật số điện thoại') : numbers.map(formatPhone).join('  ·  '),
+          muted: c.shownPhone == null,
           strong: numbers.isNotEmpty,
           url: numbers.isEmpty ? null : telUrl(numbers.first),
           onPhoto: onPhoto,
         ),
-        if (c.contactPerson != null)
-          _InfoLine(icon: Icons.person_outline_rounded, text: 'Phụ trách: ${c.contactPerson}', onPhoto: onPhoto),
+        if (c.shownPerson != null)
+          _InfoLine(icon: Icons.person_outline_rounded, text: 'Phụ trách: ${c.shownPerson}', onPhoto: onPhoto),
         if (siblings.isNotEmpty)
           _InfoLine(
             key: ValueKey('club-siblings:${c.id}'),

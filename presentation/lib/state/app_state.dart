@@ -2046,11 +2046,11 @@ class AppState extends ChangeNotifier {
 
   /// Asks the federation to add a club typed in by name, with its founding decision: a new
   /// [file] (PDF or photo), or [existingPath], the decision already sent with the profile.
-  Future<void> addHeadClub(String name, {PickedFile? file, String? existingPath}) async {
+  Future<void> addHeadClub(String name, {PickedFile? file, String? existingPath, String? commune}) async {
     final path = file != null ? await repo.uploadProfileFile(file) : existingPath;
     if (path == null) throw const AppException('Vui lòng tải quyết định thành lập của câu lạc bộ.');
     try {
-      await repo.requestHeadClub(name, path);
+      await repo.requestHeadClub(name, path, commune: commune);
     } catch (_) {
       if (file != null) await repo.removeDocumentFiles([path]);
       rethrow;

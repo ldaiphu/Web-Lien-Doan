@@ -649,12 +649,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hiện trong danh bạ công khai'), findsNothing); // admin only
     final fields = find.descendant(of: find.byType(AppDialog), matching: find.byType(TextFormField));
-    await tester.enterText(fields.at(3), 'abc');
+    await tester.enterText(fields.at(2), 'abc');
     await tester.tap(_button('Lưu thông tin'));
     await tester.pumpAndSettle();
     expect(find.text('Số điện thoại chưa đúng (8–12 chữ số).'), findsOneWidget);
 
-    await tester.enterText(fields.at(3), '0987 654 321');
+    await tester.enterText(fields.at(2), '0987 654 321');
     await tester.tap(_button('Lưu thông tin'));
     await tester.pumpAndSettle();
     expect(find.byType(AppDialog), findsNothing);
@@ -3259,6 +3259,11 @@ void main() {
     final name = find.descendant(of: find.widgetWithText(AppTextField, 'Tên câu lạc bộ *'), matching: find.byType(TextFormField));
     await tester.ensureVisible(name);
     await tester.enterText(name, 'CLB Karate Đà Lạt');
+    await tester.ensureVisible(find.byKey(const ValueKey('head-club-commune')));
+    await tester.tap(find.byKey(const ValueKey('head-club-commune')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(kLamDongCommunes.first).last);
+    await tester.pumpAndSettle();
     await tester.tap(_button('Gửi xác thực'));
     await tester.pumpAndSettle();
     expect(state.headClubs.single.pending, isTrue);

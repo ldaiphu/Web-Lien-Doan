@@ -1667,8 +1667,17 @@ class FakeRepository implements LienDoanRepository {
   bool get _admin => session.staffRole == StaffRole.master;
 
   @override
-  Future<List<ClubContact>> clubDirectory() async =>
-      contactList.where((c) => c.listed || _staff || c.id == _club).toList();
+  Future<List<ClubContact>> clubDirectory() async => [
+        for (final c in contactList)
+          if (c.listed || _staff || c.id == _club) _withHead(c),
+      ];
+
+  /// As SQL club_head_contacts: the name and phone of the club's verified Trưởng CLB.
+  ClubContact _withHead(ClubContact c) {
+    final link = headLinks.where((h) => h.clubId == c.id && h.approved && h.userId != null).firstOrNull;
+    final p = link == null ? null : profiles['u-${link.userId}'];
+    return p == null || p.status != ProfileStatus.approved ? c : c.withHead(p.fullName, p.phone);
+  }
 
   @override
   Future<void> updateClubContact(ClubContact contact) async {
@@ -1881,7 +1890,7 @@ class FakeRepository implements LienDoanRepository {
       [for (final h in headLinks) if (h.userId == session.email) _link(h)]..sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0));
 
   @override
-  Future<void> requestHeadClub(String name, String decisionPath) async {
+  Future<void> requestHeadClub(String name, String decisionPath, {String? commune}) async {
     if (!_isHead) throw const AppException('Chỉ tài khoản Trưởng CLB mới khai báo được nhiều câu lạc bộ.');
     if (_profileOf(session.email!)?.status != ProfileStatus.approved) {
       throw const AppException('Hồ sơ Trưởng CLB chưa được liên đoàn xác thực.');
@@ -1890,8 +1899,13 @@ class FakeRepository implements LienDoanRepository {
     if (headLinks.any((h) => h.userId == session.email && h.pending && h.clubName.toLowerCase() == key)) {
       throw const AppException('Bạn đã gửi đề nghị cho câu lạc bộ này, đang chờ xác thực.');
     }
-    headLinks.add(HeadClub(id: _next('h'), userId: session.email, clubName: name.trim(), decisionPath: decisionPath));
+    final id = _next('h');
+    headLinks.add(HeadClub(id: id, userId: session.email, clubName: name.trim(), decisionPath: decisionPath));
+    if (commune != null) linkCommunes[id] = commune;
   }
+
+  /// Commune given with each requested club (SQL club_head_links.commune).
+  final linkCommunes = <String, String>{};
 
   @override
   Future<String?> setHeadClubDecision(String linkId, String decisionPath) async {
@@ -1953,6 +1967,16 @@ class FakeRepository implements LienDoanRepository {
     _replace(_link(h, clubId: id, status: HeadClubStatus.approved, note: note, confirmedAt: DateTime.now()));
     final (role, current, coach) = users[h.userId]!;
     if (current == null) users[h.userId!] = (role, id, coach);
+    // as SQL copy_head_link_commune: the club gets the commune unless it has an area already
+    final commune = linkCommunes[h.id];
+    if (commune != null) {
+      final i = contactList.indexWhere((c) => c.id == id);
+      if (i < 0) {
+        contactList.add(ClubContact(id: id, name: clubList.firstWhere((c) => c.id == id).name, area: commune));
+      } else if (contactList[i].area == null) {
+        contactList[i] = contactList[i].copyWith(area: commune);
+      }
+    }
   }
 
   // ------------------------------------------------------------ "Quản lý" of VIP clubs
