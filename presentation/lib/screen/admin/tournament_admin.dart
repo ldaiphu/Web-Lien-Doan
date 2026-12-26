@@ -1993,6 +1993,19 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
     if (t == null) {
       return AppDialog(title: 'Kết quả thi đấu', body: Text('Không tìm thấy giải đấu.', style: AppTextStyle.muted));
     }
+    // 7 days after the tournament its results are read by masters only: nothing to edit here
+    if (state.resultsArchived(t)) {
+      return AppDialog(
+        title: 'Kết quả thi đấu',
+        subtitle: t.name,
+        body: AppNotice(
+          key: const ValueKey('results-archived-admin'),
+          'Giải đã kết thúc quá 7 ngày: thành tích chỉ admin Liên đoàn xem được. Cần kiểm tra lại, '
+          'hãy liên hệ admin Liên đoàn. Thành tích vẫn có trong hồ sơ thành viên và trang tra cứu.',
+        ),
+        actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop())],
+      );
+    }
     final results = state.resultsOf(t.id);
     final category = t.categories.contains(_category) ? _category! : t.categories.firstOrNull;
     final team = category != null && t.isTeam(category);

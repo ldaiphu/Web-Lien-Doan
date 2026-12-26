@@ -1290,7 +1290,7 @@ class TournamentCard extends StatelessWidget {
                     if (url != null) openUrl(url);
                   },
                 ),
-              if (state.resultsOf(t.id).isNotEmpty || !state.canSeeMedalTally(t))
+              if (state.resultsOf(t.id).isNotEmpty || (!state.canSeeMedalTally(t) && !state.resultsArchived(t)))
                 AppOutlineButton(label: 'Kết quả', icon: Icons.military_tech_outlined, onPressed: () => showResultsDialog(context, t)),
               if (state.isStaff && state.canExportCards(t.id))
                 AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, onPressed: () => showBulkCards(context, t)),

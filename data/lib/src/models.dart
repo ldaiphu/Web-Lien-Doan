@@ -776,6 +776,15 @@ class Tournament {
   bool get isPastDeadline => registrationDeadline != null && DateTime.now().isAfter(registrationDeadline!);
 
   DateTime get endDate => startDate.add(Duration(days: days - 1));
+
+  /// The first day the results are kept from everyone but masters: 7 days after the tournament ended
+  /// (SQL can_read_tournament_results; the same days as the purge job).
+  DateTime get resultsArchivedFrom {
+    final end = startDate.add(Duration(days: (days < 1 ? 1 : days) - 1));
+    return DateTime(end.year, end.month, end.day + 8);
+  }
+
+  bool resultsArchivedAt(DateTime now) => !DateTime(now.year, now.month, now.day).isBefore(resultsArchivedFrom);
 }
 
 /// The logo printed at the top left of a card drawn on the default background.

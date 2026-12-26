@@ -583,7 +583,7 @@ class AppState extends ChangeNotifier {
 
     // kept for the award ceremony: the server gives them only to the tournament's staff
     final t = tournamentById(tournamentId);
-    if (t != null && !canSeeMedalTally(t)) return [];
+    if (t != null && (!canSeeMedalTally(t) || resultsArchived(t))) return [];
     return results.where((r) => r.tournamentId == tournamentId).toList()
       ..sort((a, b) {
         var c = rank(a.category).compareTo(rank(b.category));
@@ -1814,6 +1814,10 @@ class AppState extends ChangeNotifier {
   /// Whether this session sees [t]'s results and medal standings: always, unless the tournament's staff
   /// keep them for the award ceremony; its owners, edit and view grantees still see them.
   bool canSeeMedalTally(Tournament t) => !t.medalTallyHidden || canViewTournament(t.id);
+
+  /// 7 days after [t] ended its results are kept from everyone but masters (the server keeps them back
+  /// too); profiles, certificates and the member search keep the medals.
+  bool resultsArchived(Tournament t) => !isMaster && t.resultsArchivedAt(clock());
 
   /// Keeps [t]'s medal standings from visitors and clubs, or shows them again.
   /// "Lịch thi đấu" by tournament, read when shown: null when none is saved or this account may not see

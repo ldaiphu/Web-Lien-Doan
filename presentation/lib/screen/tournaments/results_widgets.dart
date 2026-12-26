@@ -89,6 +89,19 @@ class _TournamentLiveStatsState extends State<TournamentLiveStats> {
 
 // ------------------------------------------------------------------ public results
 
+/// Shown to masters once [t]'s results are kept from everyone else.
+Widget resultsArchivedNote(AppState state, Tournament t) {
+  if (!state.isMaster || !t.resultsArchivedAt(state.clock())) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: AppNotice(
+      key: const ValueKey('results-archived'),
+      'Đã ẩn với mọi người từ ${formatDate(t.resultsArchivedFrom)} (7 ngày sau khi giải kết thúc). Chỉ admin Liên đoàn '
+      'còn xem; thành tích vẫn có trong hồ sơ thành viên, giấy chứng nhận và trang tra cứu.',
+    ),
+  );
+}
+
 Future<void> showResultsDialog(BuildContext context, Tournament t) => showDialog(
       context: context,
       builder: (ctx) => AppDialog(
@@ -123,6 +136,7 @@ class _ResultsViewState extends State<_ResultsView> {
       return Text(kTallyKeptNote, key: const ValueKey('results-tally-kept'), style: AppTextStyle.muted);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      resultsArchivedNote(state, t),
       Align(
         alignment: Alignment.centerLeft,
         child: SegmentedButton<bool>(
@@ -209,7 +223,7 @@ class _MedalTallySectionState extends State<MedalTallySection> {
     // a tournament keeping its results back is listed too, with "công bố tại lễ trao giải"
     final withResults = [
       for (final t in state.tournaments)
-        if (state.resultsOf(t.id).isNotEmpty || !state.canSeeMedalTally(t)) t,
+        if (state.resultsOf(t.id).isNotEmpty || (!state.canSeeMedalTally(t) && !state.resultsArchived(t))) t,
     ]
       ..sort((a, b) => b.startDate.compareTo(a.startDate));
     if (withResults.isEmpty) return const SizedBox.shrink();
@@ -252,6 +266,7 @@ class _MedalTallySectionState extends State<MedalTallySection> {
                   message: 'Ban tổ chức đang giữ kín kết quả và bảng tổng sắp của giải tới lễ trao giải.',
                 )
               : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  resultsArchivedNote(state, t),
                   if (t.medalTallyHidden) ...[const MedalTallyHiddenBadge(), const SizedBox(height: 14)],
                   MedalTallyTable(tally: tally),
                   const SizedBox(height: 16),
