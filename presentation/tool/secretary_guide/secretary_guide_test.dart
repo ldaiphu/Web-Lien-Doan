@@ -321,7 +321,8 @@ class _Cam {
 Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   final shots = <String, _Shot>{};
   final cam = _Cam(tester);
-  await cam.open(_demo());
+  final repo = _demo();
+  await cam.open(repo);
   final state = cam.state;
 
   // ---- signing in: "Quản trị viên" asks for the federation account
@@ -477,6 +478,57 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (2, cam.rect(find.descendant(of: _dialog(), matching: find.byType(AppDropdown<TournamentAccessLevel?>)).last)),
   ], badgeAt: const {2: AxisDirection.down});
   await cam.closeDialogs();
+
+  // ---- "Quyết định của giải": the plan and the organising committee, numbered from the book
+  await cam.resize(const Size(1200, 1500));
+  await cam.tap(_key('tournament-decisions:t1'));
+  await cam.tap(_key('decision-issue:${DecisionKind.tournamentPlan}'));
+  for (final (i, name) in [(0, 'Phạm Văn Mẫu'), (1, 'Trần Thị Mẫu'), (2, 'Lê Văn Mẫu')]) {
+    await cam.type(_key('tdec-member-name:$i'), name);
+  }
+  for (final (i, position) in [(0, 'Chủ tịch Liên đoàn'), (1, 'Tổng thư ký'), (2, 'Ủy viên Ban chấp hành')]) {
+    await cam.type(_key('tdec-member-position:$i'), position);
+  }
+  await cam.tap(_key('tdec-member-salutation:1'));
+  await cam.tap(find.text('Bà').last);
+  shots['decisions'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.union([_key('tdec-plan-number'), _key('decision-issue:${DecisionKind.tournamentPlan}')], pad: 6)),
+    (2, cam.rect(_key('tdec-plan-preview'))),
+    (3, cam.union([_key('tdec-member-name:0'), _key('tdec-member-role:2')], pad: 6)),
+    (4, cam.rect(_key('tdec-member-pick'))),
+    (5, cam.rect(_key('tdec-committee-preview'))),
+    (6, cam.rect(_key('tdec-save'))),
+  ], badgeAt: const {2: AxisDirection.right, 4: AxisDirection.left, 5: AxisDirection.right, 6: AxisDirection.left});
+  await cam.closeDialogs();
+
+  // ---- a club's approved request: the tournament is made from its decision
+  final now = DateTime.now();
+  repo.tournamentRequestList.add(TournamentRequest(
+    id: 'treq1',
+    clubId: repo.clubList.first.id,
+    name: 'Giải Karate CLB mở rộng (mẫu)',
+    startDate: DateTime(now.year + 1, 4, 18),
+    days: 2,
+    location: 'Nhà thi đấu Mẫu, số 1 đường Mẫu',
+    commune: kLamDongCommunes.first,
+    expectedAthletes: 180,
+    status: TournamentRequestStatus.approved,
+    decisionNo: 18,
+    decisionDate: now.subtract(const Duration(days: 1)),
+    createdAt: now.subtract(const Duration(days: 3)),
+  ));
+  await state.refresh();
+  await cam.settle();
+  final requests = _key('tournament-requests-admin');
+  await cam.reveal(requests, alignment: 0);
+  shots['request-create'] = await cam.shot(crop: cam.rect(requests, pad: 12), marks: [
+    (1, cam.rect(find.descendant(of: requests, matching: find.text('Giải Karate CLB mở rộng (mẫu)')).first, pad: 6)),
+    (2, cam.rect(_key('treq-decision:treq1'))),
+    (3, cam.rect(_key('treq-create:treq1'))),
+  ], badgeAt: const {2: AxisDirection.down, 3: AxisDirection.down});
+  repo.tournamentRequestList.clear();
+  await state.refresh();
+  await cam.settle();
 
   // ---- "Danh sách tổng đăng ký"
   await cam.resize(const Size(1500, 1500));
@@ -839,6 +891,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           '**"Lệ phí"**: xem lệ phí từng đơn vị và xác nhận đơn vị đã nộp.',
           '**"Quyền truy cập"**: cho tài khoản khác của liên đoàn xem hoặc sửa giải này.',
+          '**"Quyết định của giải"** (nút cạnh "Lịch thi đấu"): quyết định tổ chức giải và quyết định thành lập Ban tổ chức (trang sau).',
           '**"Xuất danh sách"**: tải danh sách VĐV, đơn vị, cán bộ, kết quả, lệ phí, file cho phần mềm SET.',
           '**"Xuất thẻ"**: tải thẻ A6 của VĐV và cán bộ đơn vị để in.',
           '**"Kết quả & trao huy chương"**: nhập kết quả, chiếu bục trao huy chương, cập nhật hồ sơ, in giấy chứng nhận.',
@@ -950,6 +1003,35 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Chọn **"Chỉ xem"** (xem danh sách, thẻ, kết quả, tải về) hoặc **"Xem và sửa"** (thêm sửa thông tin giải, đăng ký, kết quả). **"Không có quyền"** để thu lại.',
         ],
         note: '**Văn phòng Liên đoàn** luôn xem và xác nhận được lệ phí, không cần cấp quyền. Đặt mức lệ phí, cấp quyền, tạo và xóa giải: chỉ admin Liên đoàn và thư ký giải.',
+      ),
+      _Spec(
+        file: 'quyet-dinh-cua-giai',
+        kicker: _partA,
+        title: 'Quyết định tổ chức giải và Ban tổ chức',
+        icon: Icons.gavel_rounded,
+        shot: s['decisions'],
+        steps: const [
+          '**1. Quyết định tổ chức giải**: bấm **"Cấp số từ sổ"** để lấy số kế tiếp trong sổ chung của Liên đoàn (hoặc gõ số), chọn ngày ra quyết định.',
+          '**"Xem quyết định"**: xem trước, in, tải Word, PDF.',
+          '**2. Ban tổ chức**: mỗi dòng Ông/Bà, họ tên, chức vụ, vai trò (Trưởng ban, Phó Trưởng ban, Ủy viên, Thư ký).',
+          '**"Chọn từ BCH"** điền nhanh người trong Ban chấp hành; **"Thêm thành viên"** khi cần.',
+          'Cấp số cho quyết định Ban tổ chức rồi bấm **"Xem quyết định"** của phần 2.',
+          'Bấm **"Lưu"**. Quyết định đã có số thì cấp lại vẫn giữ số cũ.',
+        ],
+        note: 'Trang web **không in con dấu và chữ ký**: in ra, ký và đóng dấu bản chính thức.',
+      ),
+      _Spec(
+        file: 'giai-tu-to-trinh',
+        kicker: _partA,
+        title: 'Giải do CLB xin tổ chức: tạo từ quyết định',
+        icon: Icons.assignment_turned_in_outlined,
+        shot: s['request-create'],
+        steps: const [
+          'CLB gửi **tờ trình xin tổ chức giải**; Văn phòng Liên đoàn duyệt và cấp số quyết định cho phép.',
+          'Tờ trình đã duyệt hiện ở khung **"Tờ trình xin tổ chức giải"** đầu tab "Giải đấu". **"Quyết định"** để xem quyết định cho phép.',
+          'Bấm **"Tạo giải từ quyết định"**: biểu mẫu tạo giải điền sẵn tên, ngày, địa điểm và số quyết định; bổ sung nội dung, lệ phí rồi lưu.',
+        ],
+        note: 'Lệ phí của giải do CLB tổ chức do **thư ký giải và CLB** thu và xác nhận; Văn phòng Liên đoàn không kiểm soát lệ phí giải này.',
       ),
       _Spec(
         file: 'tong-dang-ky',
@@ -1170,7 +1252,8 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**"In lên phôi"**: in giấy chứng nhận lên phôi giấy.',
           '**"Xuất kết quả"**: bảng kết quả thi đấu (Excel, Word, PDF).',
         ],
-        note: 'Cập nhật nhầm: nút **"Hủy cập nhật vào hồ sơ"** hiện sau khi cập nhật, gỡ huy chương khỏi hồ sơ và thu hồi giấy; sửa xong cập nhật lại, **mã QR đã in vẫn dùng được**.',
+        note: 'Cập nhật nhầm: nút **"Hủy cập nhật vào hồ sơ"** hiện sau khi cập nhật, gỡ huy chương khỏi hồ sơ và thu hồi giấy; sửa xong cập nhật lại, **mã QR đã in vẫn dùng được**. '
+            '**7 ngày sau khi giải kết thúc**, kết quả chỉ còn admin Liên đoàn xem được (huy chương vẫn ở hồ sơ và trang tra cứu): cần kiểm tra lại thì liên hệ admin.',
       ),
       _Spec(
         file: 'nhap-tu-set',
