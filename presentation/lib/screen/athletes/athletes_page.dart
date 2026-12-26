@@ -136,8 +136,8 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                     icon: Icons.badge_outlined,
                     onPressed: () => showOfficialsExportDialog(context, clubId: state.isStaff ? state.adminClubId : null),
                   ),
-                // many profiles at once from the club's own list; staff pick the club first
-                if (canEdit && state.activeClubId != null)
+                // many profiles at once from a club's own list: masters only, once they picked the club
+                if (state.isMaster && canEdit && state.activeClubId != null)
                   AppOutlineButton(
                     key: const ValueKey('member-import-open'),
                     label: 'Nhập từ Excel',

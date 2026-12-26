@@ -1,6 +1,6 @@
 // Local preview of "Nhập từ Excel" on "Hồ sơ thành viên", on made-up demo data: no Supabase, nothing
-// leaves the browser. It starts signed in as a coach on "Hồ sơ thành viên"; the master picks a club
-// in the bar first.
+// leaves the browser. It starts signed in as the master with a club picked on "Hồ sơ thành
+// viên"; the coach has no such button.
 //   cd presentation && flutter run -d web-server --web-port 5601 -t test/preview_member_import.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -36,6 +36,7 @@ Future<void> main() async {
     ]),
   ));
   await state.init();
-  await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+  await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+  state.adminClubId = 'c1';
   state.go(AppPage.athletes);
 }

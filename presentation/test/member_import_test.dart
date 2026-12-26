@@ -28,10 +28,11 @@ PickedFile _filled(AppState state, List<List<Object?>> rows) {
 }
 
 void main() {
-  testWidgets('a coach imports members from Excel: new rows are saved, the others are shown and left out', (tester) async {
+  testWidgets('a master imports members from Excel: new rows are saved, the others are shown and left out', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);
-    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    state.adminClubId = 'c1';
     state.go(AppPage.athletes);
     await tester.pumpAndSettle();
     final before = repo.athleteList.where((a) => a.clubId == 'c1').length;
@@ -66,9 +67,15 @@ void main() {
     expect((dinh.gender, dinh.position, dinh.beltRank), ('Nữ', MemberPosition.assistant, 'Đai cam'));
   });
 
-  testWidgets('visitors and staff without a club picked have no import button', (tester) async {
+  testWidgets('only a master who picked a club has the import button', (tester) async {
     final repo = FakeRepository();
     final state = await _pump(tester, repo);
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    state.go(AppPage.athletes);
+    await tester.pumpAndSettle();
+    expect(find.text('Thêm hồ sơ'), findsWidgets);
+    expect(find.byKey(const ValueKey('member-import-open')), findsNothing);
+    await state.signOut();
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     state.adminClubId = null;
     state.go(AppPage.athletes);
