@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:ui';
 
 import 'package:data/data.dart';
@@ -14,39 +15,143 @@ import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// The round federation badge on a thin white ring, like the printed emblem. Masters may
-/// replace the logo ("Quản trị viên" → "Giao diện"); the bundled one is the fallback.
-class FederationLogo extends StatelessWidget {
+/// The round federation badge on a hairline white ring. Masters may replace the logo ("Quản trị
+/// viên" → "Giao diện"); the bundled one is the fallback. Plain margins around a round emblem in
+/// the picture itself are found once per picture and left out, so they never thicken the ring.
+class FederationLogo extends StatefulWidget {
   final double size;
 
   const FederationLogo({super.key, required this.size});
 
   static const asset = 'assets/images/logo.png';
 
+  /// Width of the white ring: as thin as still shows on a dark background.
+  static double ringOf(double size) => (size * 0.008).clamp(0.5, 2.0);
+
+  @override
+  State<FederationLogo> createState() => _FederationLogoState();
+}
+
+/// Where a round emblem sits in its picture, in parts of the picture's longest side: its centre
+/// measured from the picture's centre, and its diameter.
+typedef _Emblem = ({double dx, double dy, double size});
+
+class _FederationLogoState extends State<FederationLogo> {
+  static const _whole = (dx: 0.0, dy: 0.0, size: 1.0);
+
+  /// Emblems found so far, by address or asset.
+  static final _found = <String, _Emblem>{};
+
+  String? _key;
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_measure, onError: (_, _) => _stop());
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final url = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier?.logoUrl;
+    final key = url ?? FederationLogo.asset;
+    if (key == _key) return;
+    _key = key;
+    _stop();
+    if (_found.containsKey(key)) return;
+    _stream = _provider(context, url).resolve(createLocalImageConfiguration(context))..addListener(_listener);
+  }
+
+  ImageProvider _provider(BuildContext context, String? url) => shownSize(
+        context,
+        url == null ? const AssetImage(FederationLogo.asset) : NetworkImage(url) as ImageProvider,
+        widget.size,
+        widget.size,
+      );
+
+  void _stop() {
+    _stream?.removeListener(_listener);
+    _stream = null;
+  }
+
+  Future<void> _measure(ImageInfo info, bool _) async {
+    final key = _key!;
+    _stop();
+    try {
+      _found[key] = await _emblemOf(info.image);
+    } catch (_) {
+      _found[key] = _whole;
+    } finally {
+      info.dispose();
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Looks at a small copy on white (the badge's own background), so a pale halo or stray
+  /// transparent specks around the emblem count as margin.
+  static Future<_Emblem> _emblemOf(ui.Image image) async {
+    const side = 400;
+    final scale = side / (image.width > image.height ? image.width : image.height);
+    final w = image.width * scale;
+    final h = image.height * scale;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..drawColor(UIColor.white, BlendMode.src)
+      ..drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        Rect.fromLTWH((side - w) / 2, (side - h) / 2, w, h),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    final picture = recorder.endRecording();
+    final small = await picture.toImage(side, side);
+    picture.dispose();
+    final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+    small.dispose();
+    final box = data == null ? null : findLogoBox(data.buffer.asUint8List(), side, side);
+    if (box == null || !box.round) return _whole;
+    return (
+      dx: (box.left + box.width / 2) / side - 0.5,
+      dy: (box.top + box.height / 2) / side - 0.5,
+      size: (box.width > box.height ? box.width : box.height) / side,
+    );
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final url = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier?.logoUrl;
+    final ring = FederationLogo.ringOf(widget.size);
+    final inner = widget.size - 2 * ring;
+    final emblem = _found[url ?? FederationLogo.asset] ?? _whole;
     final fallback = Image.asset(
-      asset,
+      FederationLogo.asset,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
       semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
     );
     return Container(
-      width: size,
-      height: size,
-      padding: EdgeInsets.all(size * 0.03),
+      width: widget.size,
+      height: widget.size,
+      padding: EdgeInsets.all(ring),
       decoration: const BoxDecoration(color: UIColor.white, shape: BoxShape.circle),
       child: ClipOval(
-        child: url == null
-            ? fallback
-            : Image(
-                image: shownSize(context, NetworkImage(url), size, size),
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.medium,
-                semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
-                errorBuilder: (_, _, _) => fallback,
-              ),
+        child: Transform.scale(
+          scale: 1 / emblem.size,
+          child: Transform.translate(
+            offset: Offset(-emblem.dx * inner, -emblem.dy * inner),
+            child: url == null
+                ? fallback
+                : Image(
+                    image: _provider(context, url),
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                    semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
+                    errorBuilder: (_, _, _) => fallback,
+                  ),
+          ),
+        ),
       ),
     );
   }
