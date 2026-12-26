@@ -13,6 +13,7 @@ import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/head_paper_copy.dart';
 import 'package:presentation/widgets/person_profile.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 // "Trưởng CLB & CLB" in "CLB & tài khoản" (request of 2026-12-12): the federation's Trưởng CLB
@@ -332,6 +333,7 @@ class _HeadsPanel extends StatefulWidget {
 
 class _HeadsPanelState extends State<_HeadsPanel> {
   final _search = TextEditingController();
+  final _listKey = GlobalKey();
   _HeadFilter _filter = _HeadFilter.all;
 
   @override
@@ -390,6 +392,7 @@ class _HeadsPanelState extends State<_HeadsPanel> {
         ),
         const SizedBox(height: 12),
         AdminListTools<_HeadFilter>(
+          key: _listKey,
           search: _search,
           hint: 'Tìm tên Trưởng CLB, câu lạc bộ, số điện thoại',
           filters: [for (final f in _HeadFilter.values) (f, _label(f), all.where((r) => _fits(r, f)).length)],
@@ -404,7 +407,21 @@ class _HeadsPanelState extends State<_HeadsPanel> {
             child: Text(all.isEmpty ? 'Chưa có tài khoản Trưởng CLB nào.' : 'Không có Trưởng CLB phù hợp.', style: AppTextStyle.muted),
           )
         else
-          for (final r in shown) _HeadTile(key: ValueKey('head-tile:${r.head.userId}'), row: r),
+          PagedItems<HeadWithClubs>(
+            // another filter or search starts on the first page
+            key: ValueKey('heads|${_filter.name}|${_search.text.trim()}'),
+            id: 'heads',
+            unit: 'Trưởng CLB',
+            items: shown,
+            perPage: 10,
+            // the next page starts at its top, not where the page numbers were
+            onPage: (_) {
+              if (_listKey.currentContext case final top?) Scrollable.ensureVisible(top);
+            },
+            builder: (rows) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final r in rows) _HeadTile(key: ValueKey('head-tile:${r.head.userId}'), row: r),
+            ]),
+          ),
       ]),
     );
   }

@@ -16,6 +16,7 @@ import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/schedule.dart';
 import 'package:data/src/paged_rows.dart';
+import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -327,6 +328,19 @@ abstract class LienDoanRepository {
   /// Qualification file of a board member (documents bucket, folder `board/`); returns its path.
   Future<String> uploadBoardFile(PickedFile file);
   Future<void> removeDocumentFiles(List<String> paths);
+
+  /// The organisers' reports this account may read: drafts of the tournaments it views, and the
+  /// reports sent to the federation for the office.
+  Future<List<TournamentReport>> tournamentReports();
+
+  /// Keeps the draft; [send] also gives the federation a copy of it.
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false});
+
+  /// A picture of a report (private documents); returns its path.
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file);
+
+  /// A private document's bytes; null when it cannot be read.
+  Future<Uint8List?> documentBytes(String path);
 
   // legal documents (Hồ sơ pháp lý)
   Future<List<LegalDocument>> legalDocuments();
@@ -1507,6 +1521,33 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<String> uploadBoardFile(PickedFile file) => _uploadDocumentFile('board', file);
+
+  @override
+  Future<List<TournamentReport>> tournamentReports() =>
+      _guard(() async => (await _db.from('tournament_reports').select()).map(TournamentReport.fromJson).toList());
+
+  @override
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false}) => _guard(() async {
+        final json = content.toJson();
+        final rows = await _db
+            .from('tournament_reports')
+            .upsert({'tournament_id': tournamentId, 'content': json, if (send) 'sent_content': json})
+            .select('tournament_id');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file) =>
+      _uploadDocumentFile('tournament-reports/$tournamentId', file);
+
+  @override
+  Future<Uint8List?> documentBytes(String path) async {
+    try {
+      return await _db.storage.from(documentsBucket).download(path);
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<void> removeDocumentFiles(List<String> paths) async {

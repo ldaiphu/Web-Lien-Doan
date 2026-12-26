@@ -578,6 +578,38 @@ class FakeRepository implements LienDoanRepository {
     return changed;
   }
 
+  final tournamentReportMap = <String, TournamentReport>{};
+  final reportPhotos = <String, Uint8List>{};
+
+  @override
+  Future<List<TournamentReport>> tournamentReports() async => [
+        for (final r in tournamentReportMap.values)
+          if (_viewsTournament(r.tournamentId) || (r.sent != null && _viewsExams)) r,
+      ];
+
+  @override
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false}) async {
+    if (!_managesTournament(tournamentId)) throw _notAllowed;
+    final old = tournamentReportMap[tournamentId];
+    final copy = ReportContent.fromJson(content.toJson());
+    tournamentReportMap[tournamentId] = TournamentReport(
+      tournamentId: tournamentId,
+      draft: copy,
+      sent: send ? copy : old?.sent,
+      sentAt: send ? DateTime.now() : old?.sentAt,
+    );
+  }
+
+  @override
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file) async {
+    final path = 'tournament-reports/$tournamentId/${_next('photo')}.jpg';
+    reportPhotos[path] = file.bytes;
+    return path;
+  }
+
+  @override
+  Future<Uint8List?> documentBytes(String path) async => reportPhotos[path];
+
   final tournamentDecisionMap = <String, TournamentDecisions>{};
 
   @override

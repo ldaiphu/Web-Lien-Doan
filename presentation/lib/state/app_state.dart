@@ -115,6 +115,9 @@ class AppState extends ChangeNotifier {
   List<TournamentRequest> tournamentRequests = [];
   List<DecisionNumber> decisionNumbers = [];
 
+  /// The organisers' reports to the federation this account may read.
+  List<TournamentReport> tournamentReports = [];
+
   /// Clubs of a Trưởng CLB account (it works on one of them at a time).
   List<HeadClub> headClubs = [];
 
@@ -965,6 +968,8 @@ class AppState extends ChangeNotifier {
               ? repo.tournamentRequests().catchError((_) => <TournamentRequest>[])
               : Future.value(<TournamentRequest>[]),
           canViewDecisionBook ? repo.decisionNumbers().catchError((_) => <DecisionNumber>[]) : Future.value(<DecisionNumber>[]),
+          // absent before migration 20261228100000
+          isStaff ? repo.tournamentReports().catchError((_) => <TournamentReport>[]) : Future.value(<TournamentReport>[]),
         ]);
         if (overtaken()) return;
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
@@ -997,6 +1002,7 @@ class AppState extends ChangeNotifier {
         financeEntries = data[23] as List<FinanceEntry>;
         tournamentRequests = data[24] as List<TournamentRequest>;
         decisionNumbers = data[25] as List<DecisionNumber>;
+        tournamentReports = data[26] as List<TournamentReport>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         if (!canSetSeeds) _seeds.clear();
         // schedules are read again for this account (an unpublished one is the staff's)
@@ -1057,6 +1063,7 @@ class AppState extends ChangeNotifier {
     financeEntries = [];
     tournamentRequests = [];
     decisionNumbers = [];
+    tournamentReports = [];
     headClubs = [];
     headClubRequests = [];
     myProfile = null;
@@ -1719,6 +1726,27 @@ class AppState extends ChangeNotifier {
   }
 
   Future<int?> decisionSeriesNext(int year) => repo.decisionSeriesNext(year);
+
+  TournamentReport? reportOf(String? tournamentId) => tournamentReports.where((r) => r.tournamentId == tournamentId).firstOrNull;
+
+  /// Reports the federation received, the latest first.
+  List<TournamentReport> get sentReports =>
+      [for (final r in tournamentReports) if (r.sent != null) r]..sort((a, b) => (b.sentAt ?? DateTime(0)).compareTo(a.sentAt ?? DateTime(0)));
+
+  /// Keeps the draft of a report, or also sends it to the federation, then deletes the pictures
+  /// neither copy uses any more ([uploaded]: those added since the last save).
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false, Set<String> uploaded = const {}}) async {
+    final before = {...?reportOf(tournamentId)?.photoPaths, ...uploaded};
+    await repo.saveTournamentReport(tournamentId, content, send: send);
+    tournamentReports = await repo.tournamentReports();
+    notifyListeners();
+    final kept = reportOf(tournamentId);
+    if (kept != null) await repo.removeDocumentFiles(before.difference(kept.photoPaths).toList());
+  }
+
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file) => repo.uploadReportPhoto(tournamentId, file);
+  Future<Uint8List?> documentBytes(String path) => repo.documentBytes(path);
+  Future<void> discardReportPhotos(Iterable<String> paths) => repo.removeDocumentFiles(paths.toList());
 
   Future<TournamentDecisions> tournamentDecisionsOf(String tournamentId) => repo.tournamentDecisions(tournamentId);
 

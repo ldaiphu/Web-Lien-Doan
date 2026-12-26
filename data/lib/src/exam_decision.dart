@@ -5,6 +5,7 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -12,6 +13,7 @@ import 'belts.dart';
 import 'export.dart';
 import 'federation_models.dart';
 import 'signature_image.dart';
+import 'tournament_report.dart';
 import 'vi_text.dart';
 
 part 'exam_board.dart';

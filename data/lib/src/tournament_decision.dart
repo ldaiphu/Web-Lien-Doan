@@ -9,7 +9,50 @@ class LetterPart {
   final bool line;
   final bool centered;
 
-  const LetterPart(this.text, {this.lead, this.italic = false, this.line = false, this.centered = false});
+  /// A section's heading, in bold.
+  final bool heading;
+
+  const LetterPart(this.text, {this.lead, this.italic = false, this.line = false, this.centered = false, this.heading = false});
+}
+
+/// A table after the letter, on a page of its own; the second column takes the free width.
+class LetterTable {
+  final String title;
+  final List<String> headers;
+  final List<List<String>> rows;
+
+  const LetterTable({required this.title, required this.headers, required this.rows});
+}
+
+/// A picture after the letter with its caption; pictures other than JPEG and PNG are converted.
+class LetterPhoto {
+  final Uint8List bytes;
+  final String caption;
+  final bool png;
+  final int width;
+  final int height;
+
+  const LetterPhoto._(this.bytes, this.caption, this.png, this.width, this.height);
+
+  /// Null when [bytes] is not a picture this can read.
+  static LetterPhoto? of(Uint8List bytes, String caption) {
+    try {
+      final png = bytes.length > 4 && bytes[0] == 0x89 && bytes[1] == 0x50;
+      final jpg = bytes.length > 4 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+      final picture = img.decodeImage(bytes);
+      if (picture == null) return null;
+      return LetterPhoto._(png || jpg ? bytes : img.encodeJpg(picture, quality: 88), caption.trim(), png, picture.width, picture.height);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Its size on paper in mm, two to a page.
+  (double, double) get mm {
+    const maxW = 155.0, maxH = 100.0;
+    final ratio = width / height;
+    return ratio > maxW / maxH ? (maxW, maxW / ratio) : (maxH * ratio, maxH);
+  }
 }
 
 /// A one-page administrative paper on A4 portrait (Word and PDF, Times-like faces), laid out like
@@ -43,6 +86,10 @@ class OfficialLetter {
   final String title;
   final DateTime createdAt;
 
+  /// What follows the signature, from a new page.
+  final LetterTable? table;
+  final List<LetterPhoto> photos;
+
   OfficialLetter({
     required this.issuer,
     required this.number,
@@ -58,6 +105,8 @@ class OfficialLetter {
     required this.signerHeadings,
     required this.signerName,
     required this.title,
+    this.table,
+    this.photos = const [],
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -67,17 +116,65 @@ class OfficialLetter {
   List<String> get texts => [
         ...issuer, number, dateLine, kind, subject, recipient, authority, ...grounds, decides,
         for (final p in body) [?p.lead, p.text].join(' '), ...recipients, ...signerHeadings, signerName,
+        if (table case final t?) ...[t.title, ...t.headers, for (final r in t.rows) ...r],
+        for (final p in photos) p.caption,
       ];
 
   // ---------------------------------------------------------------- docx
 
   Uint8List toDocx() => buildZip({
-        '[Content_Types].xml': _requestContentTypes,
+        '[Content_Types].xml': photos.isEmpty
+            ? _requestContentTypes
+            : _requestContentTypes.replaceFirst('<Override',
+                '<Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override'),
         '_rels/.rels': _rootRels,
         'word/document.xml': _document(),
         'word/styles.xml': _styles,
-        'word/_rels/document.xml.rels': _requestDocumentRels,
+        'word/_rels/document.xml.rels': _requestDocumentRels.replaceFirst('</Relationships>', [
+          for (final (i, p) in photos.indexed)
+            '<Relationship Id="rIdPhoto$i" Type="$_odRel/image" Target="media/photo$i.${p.png ? 'png' : 'jpg'}"/>',
+          '</Relationships>',
+        ].join()),
+        for (final (i, p) in photos.indexed) 'word/media/photo$i.${p.png ? 'png' : 'jpg'}': p.bytes,
       }, createdAt);
+
+  static const _pageBreak = '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>';
+
+  /// The table with single borders; the second column to the left, the others centred.
+  static String _docxTable(LetterTable t, int pageWidth) {
+    const narrow = 1050;
+    final widths = [for (var i = 0; i < t.headers.length; i++) i == 1 ? pageWidth - narrow * (t.headers.length - 1) : narrow];
+    final b = StringBuffer('<w:tbl><w:tblPr><w:tblW w:w="$pageWidth" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>');
+    for (final side in ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']) {
+      b.write('<w:$side w:val="single" w:sz="4" w:space="0" w:color="auto"/>');
+    }
+    b.write('</w:tblBorders></w:tblPr><w:tblGrid>${[for (final w in widths) '<w:gridCol w:w="$w"/>'].join()}</w:tblGrid>');
+    for (final (i, row) in [t.headers, ...t.rows].indexed) {
+      b.write('<w:tr><w:trPr><w:cantSplit/>${i == 0 ? '<w:tblHeader/>' : ''}</w:trPr>');
+      for (final (c, text) in row.indexed) {
+        b.write('<w:tc><w:tcPr><w:tcW w:w="${widths[c]}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'
+            '${ExamDecision._p(text, bold: i == 0, center: i == 0 || c != 1, size: 26, before: 40)}</w:tc>');
+      }
+      b.write('</w:tr>');
+    }
+    b.write('</w:tbl>');
+    return b.toString();
+  }
+
+  static String _docxPhoto(int i, LetterPhoto p) {
+    final (w, h) = p.mm;
+    final cx = (w * 36000).round(), cy = (h * 36000).round();
+    return '<w:p><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="60"/><w:jc w:val="center"/></w:pPr>'
+        '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="$_sigWpNs">'
+        '<wp:extent cx="$cx" cy="$cy"/><wp:docPr id="${i + 10}" name="Ảnh ${i + 1}"/>'
+        '<a:graphic xmlns:a="$_sigANs"><a:graphicData uri="$_sigPicNs"><pic:pic xmlns:pic="$_sigPicNs">'
+        '<pic:nvPicPr><pic:cNvPr id="${i + 10}" name="photo$i"/><pic:cNvPicPr/></pic:nvPicPr>'
+        '<pic:blipFill><a:blip r:embed="rIdPhoto$i"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+        '</wp:inline></w:drawing></w:r></w:p>'
+        '${ExamDecision._p(p.caption, italic: true, center: true, size: 26, after: 200)}';
+  }
 
   String _document() {
     const pageWidth = 11906 - 1701 - 1134;
@@ -112,7 +209,10 @@ class OfficialLetter {
     }
     if (decides.isNotEmpty) b.write(ExamDecision._p(decides, bold: true, center: true, before: 120, after: 120));
     for (final p in body) {
-      if (p.centered) {
+      if (p.heading) {
+        b.write('<w:p><w:pPr><w:keepNext/><w:spacing w:before="60" w:after="80"/><w:ind w:firstLine="567"/>'
+            '${ExamDecision._rPr(bold: true)}</w:pPr>${ExamDecision._run(p.text, bold: true)}</w:p>');
+      } else if (p.centered) {
         b.write(ExamDecision._p(p.text, italic: p.italic, center: true, after: 100));
       } else if (p.line) {
         b.write('<w:p><w:pPr><w:spacing w:before="0" w:after="80"/><w:ind w:left="567"/><w:jc w:val="both"/>'
@@ -130,6 +230,20 @@ class OfficialLetter {
             ExamDecision._p(signerName.trim().isEmpty ? '…………………………' : signerName.trim(), bold: true, center: true),
       ],
     ]));
+    if (table case final t?) {
+      b
+        ..write(_pageBreak)
+        ..write(ExamDecision._p(t.title, bold: true, center: true, after: 160))
+        ..write(_docxTable(t, pageWidth));
+    }
+    if (photos.isNotEmpty) {
+      b
+        ..write(_pageBreak)
+        ..write(ExamDecision._p('MỘT SỐ HÌNH ẢNH', bold: true, center: true, after: 120));
+      for (final (i, p) in photos.indexed) {
+        b.write(_docxPhoto(i, p));
+      }
+    }
     b.write('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" '
         'w:left="1701" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>');
     return b.toString();
@@ -216,7 +330,9 @@ class OfficialLetter {
         for (final g in grounds) para(g, italic: true),
         if (decides.isNotEmpty) ...[pw.SizedBox(height: 4), centered(decides, bold: true), pw.SizedBox(height: 8)],
         for (final p in body)
-          if (p.centered)
+          if (p.heading)
+            pw.Padding(padding: const pw.EdgeInsets.only(left: 1 * cm, top: 2, bottom: 5), child: pw.Text(composeVi(p.text), style: style(bold: true)))
+          else if (p.centered)
             centered(p.text, italic: p.italic)
           else if (p.line)
             line(p.text, italic: p.italic)
@@ -240,6 +356,43 @@ class OfficialLetter {
             ]),
           ),
         ]),
+        if (table case final t?) ...[
+          pw.NewPage(),
+          centered(t.title, bold: true),
+          pw.SizedBox(height: 10),
+          pw.Table(
+            border: pw.TableBorder.all(width: 0.6),
+            defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+            columnWidths: {
+              for (var i = 0; i < t.headers.length; i++) i: i == 1 ? const pw.FlexColumnWidth() : const pw.FixedColumnWidth(1.85 * cm),
+            },
+            children: [
+              for (final (i, row) in [t.headers, ...t.rows].indexed)
+                pw.TableRow(repeat: i == 0, children: [
+                  for (final (c, text) in row.indexed)
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                      child: pw.Text(composeVi(text),
+                          textAlign: i == 0 || c != 1 ? pw.TextAlign.center : pw.TextAlign.left, style: style(bold: i == 0, size: 13)),
+                    ),
+                ]),
+            ],
+          ),
+        ],
+        if (photos.isNotEmpty) ...[
+          pw.NewPage(),
+          centered('MỘT SỐ HÌNH ẢNH', bold: true),
+          for (final p in photos)
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.only(top: 8, bottom: 6),
+              child: pw.Column(children: [
+                pw.Image(pw.MemoryImage(p.bytes),
+                    width: p.mm.$1 * PdfPageFormat.mm, height: p.mm.$2 * PdfPageFormat.mm, fit: pw.BoxFit.contain),
+                if (p.caption.isNotEmpty) pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: centered(p.caption, italic: true, size: 13)),
+              ]),
+            ),
+        ],
       ],
     ));
     return doc.save();
@@ -477,6 +630,65 @@ OfficialLetter tournamentCommitteeDecision({
     signerHeadings: ['TM. BAN CHẤP HÀNH', office.toUpperCase()],
     signerName: signerName,
     title: 'Quyết định thành lập Ban tổ chức giải',
+    createdAt: at,
+  );
+}
+
+/// The organisers' report on a tournament to the federation, laid out as the reports the federation
+/// receives: under its own heading, five numbered sections, then the medal standings and pictures.
+OfficialLetter tournamentReportLetter(ReportContent c, {List<LetterPhoto> photos = const [], DateTime? createdAt}) {
+  final at = createdAt ?? DateTime.now();
+  final d = c.date;
+  final organizer = c.organizer.trim().isEmpty ? 'Ban tổ chức giải' : c.organizer.trim();
+  final name = c.tournamentName.trim();
+  List<LetterPart> lines(String text) => [for (final l in text.split('\n')) if (l.trim().isNotEmpty) LetterPart(l.trim())];
+  final n = c.number.trim();
+  final attached = [if (c.tally.isNotEmpty) 'bảng tổng sắp huy chương', if (photos.isNotEmpty) 'các hình ảnh'];
+  return OfficialLetter(
+    issuer: ['LIÊN ĐOÀN KARATE', 'TỈNH LÂM ĐỒNG', organizer.toUpperCase()],
+    number: n.isEmpty ? 'Số:${ExamDecision._gap(8)}/BC' : (n.contains('/') ? 'Số: $n' : 'Số: $n/BC'),
+    dateLine: '${c.place.trim().isEmpty ? 'Lâm Đồng' : c.place.trim()}, '
+        '${d == null ? 'ngày${ExamDecision._gap(7)}tháng${ExamDecision._gap(7)}năm ${at.year}' : 'ngày ${_two(d.day)} tháng ${_two(d.month)} năm ${d.year}'}',
+    kind: 'BÁO CÁO',
+    subject: 'Kết quả $name',
+    body: [
+      ...lines(c.grounds),
+      LetterPart('$organizer báo cáo kết quả $name như sau:'),
+      const LetterPart('1. Thời gian và địa điểm', heading: true),
+      LetterPart('- Thời gian tổ chức: ${c.time.trim()}.'),
+      LetterPart('- Địa điểm: ${c.location.trim()}.'),
+      const LetterPart('2. Thành phần Ban Tổ chức và Trọng tài', heading: true),
+      const LetterPart('a. Thành phần Ban Tổ chức', heading: true),
+      ...lines(c.committee),
+      const LetterPart('b. Trọng tài điều hành', heading: true),
+      ...lines(c.referees),
+      const LetterPart('3. Số lượng đoàn và vận động viên tham gia', heading: true),
+      ...lines(c.units),
+      const LetterPart('4. Các lứa tuổi và nội dung thi đấu', heading: true),
+      ...lines(c.categories),
+      const LetterPart('5. Kết quả toàn đoàn', heading: true),
+      ...lines(c.results),
+      if (c.remarks.trim().isNotEmpty) ...[
+        const LetterPart('6. Đánh giá, kiến nghị', heading: true),
+        ...lines(c.remarks),
+      ],
+      LetterPart('Trên đây là kết quả tổ chức $name.'),
+      if (attached.isNotEmpty) LetterPart('(Kèm theo ${attached.join(' và ')})', italic: true, centered: true),
+    ],
+    recipients: const ['- Liên đoàn Karate tỉnh Lâm Đồng;', '- Lưu.'],
+    signerHeadings: [for (final h in c.signerTitle.split('\n')) if (h.trim().isNotEmpty) h.trim().toUpperCase()],
+    signerName: c.signerName,
+    title: 'Báo cáo kết quả giải',
+    table: c.tally.isEmpty
+        ? null
+        : LetterTable(
+            title: 'BẢNG TỔNG SẮP HUY CHƯƠNG',
+            headers: const ['Hạng', 'Đơn vị', 'Vàng', 'Bạc', 'Đồng', 'Tổng'],
+            rows: [
+              for (final r in c.tally) ['${r.rank}', r.name, '${r.gold}', '${r.silver}', '${r.bronze}', '${r.total}'],
+            ],
+          ),
+    photos: photos,
     createdAt: at,
   );
 }

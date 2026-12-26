@@ -12,6 +12,7 @@ import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/certificate_print.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/admin/tournament_decisions_dialog.dart';
+import 'package:presentation/screen/admin/tournament_report_dialog.dart';
 import 'package:presentation/screen/tournaments/tournament_requests.dart' show TournamentRequestsAdmin;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/default_art.dart';
@@ -178,6 +179,7 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
     final requests = state.canViewTournamentRequests && (state.tournamentRequests.isNotEmpty || state.canViewDecisionBook);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (requests) ...[const TournamentRequestsAdmin(), const SizedBox(height: 16)],
+      if (state.sentReports.isNotEmpty) ...[const TournamentReportsPanel(), const SizedBox(height: 16)],
       AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           AppSectionHeader(
@@ -1521,6 +1523,14 @@ class _TournamentRow extends StatelessWidget {
                 icon: Icons.gavel_rounded,
                 compact: true,
                 onPressed: () => showTournamentDecisionsDialog(context, t),
+              ),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-report:${t.id}'),
+                label: state.reportOf(t.id)?.sent == null ? 'Báo cáo gửi Liên đoàn' : 'Báo cáo (đã gửi)',
+                icon: Icons.summarize_outlined,
+                compact: true,
+                onPressed: () => showTournamentReportDialog(context, t),
               ),
             if (manage)
               AppOutlineButton(

@@ -15,6 +15,8 @@ Future<void> main() async {
   final state = AppState(previewRepo());
   runApp(LienDoanApp(state: state, location: Uri.base));
   await state.init();
+  await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+  state.go(AppPage.admin);
 }
 
 /// The made-up federation of the preview.
@@ -84,6 +86,22 @@ FakeRepository previewRepo() {
     code: 'TRMAU2026',
     createdAt: DateTime.now(),
   ));
+
+  // enough Trưởng CLB for three pages of the list
+  for (var i = 1; i <= 20; i++) {
+    final email = loginToEmail('truong.mau.$i');
+    repo.users[email] = (null, null, 'Trưởng Mẫu ${'$i'.padLeft(2, '0')}');
+    repo.positions[email] = MemberPosition.clubHead;
+    if (i.isEven) {
+      repo.profiles['u-$email'] = AccountProfile(
+        userId: 'u-$email',
+        fullName: 'Trưởng Mẫu ${'$i'.padLeft(2, '0')}',
+        birthYear: 1980 + i,
+        phone: '0123 456 ${600 + i}',
+        status: ProfileStatus.approved,
+      );
+    }
+  }
 
   return repo;
 }
