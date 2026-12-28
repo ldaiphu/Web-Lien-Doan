@@ -34,6 +34,7 @@ The user works from several machines, so nothing may live only on one of them:
 
 ## Rules
 - Reply to the user in Vietnamese. **Code comments in English.**
+- **Keep it simple.** Pick the simplest solution that meets the request, reuse existing widgets and helpers before writing new ones, and add nothing that was not asked for. Security, input checks, tests and accessibility are not extras.
 - Colors only from `UIColor`, text only from `AppTextStyle`; no hex in `presentation`.
 - Never commit secrets (`.env`, `env.json`, keystores, service-role keys, Cloudflare tokens). The Supabase publishable key is public; still pass it via `--dart-define`.
 - Every schema change goes into a new file in `supabase/migrations/`; keep RLS on for every table.
