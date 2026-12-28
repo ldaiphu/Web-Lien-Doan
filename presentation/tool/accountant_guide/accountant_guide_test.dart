@@ -27,6 +27,8 @@ import 'package:presentation/app.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -523,6 +525,71 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (3, cam.rect(_key('exam-board-preview'))),
   ], badgeAt: const {2: AxisDirection.right});
   await cam.closeDialogs();
+
+  // ---- a club that sent its request on paper: the office creates the exam from the signed decision
+  final paperExam = BeltExam(
+    name: 'x',
+    examDate: DateTime(2027, 1, 17),
+    examTime: '08:00',
+    commune: 'Xã Quảng Tín',
+    location: 'Nhà văn hóa Mẫu',
+    clubId: 'c2',
+    decisionNo: '21/QĐ-LĐKRT',
+    judges: const [
+      ExamJudge(name: 'Phạm Văn Mẫu', position: 'Chủ tịch Liên đoàn', role: 'Trưởng ban'),
+      ExamJudge(salutation: 'Bà', name: 'Trần Thị Mẫu', position: 'Tổng thư ký', role: 'Ủy viên'),
+    ],
+  );
+  final decisionDocx = examBoardDecision(state, paperExam).toDocx();
+  debugPickFile = () async => PickedFile(decisionDocx, 'quyet-dinh-mau.docx',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  await cam.tap(_key('exam-create'));
+  await cam.tap(_key('exam-decision-read'));
+  shots['createExam'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.union([_key('exam-decision-read'), _key('exam-decision-read-note')], pad: 8)),
+    (2, cam.rect(_key('exam-organizer'))),
+    (3, cam.rect(_key('exam-confirm-now'))),
+    (4, cam.union([_key('exam-name'), _key('exam-date')], pad: 8)),
+  ]);
+  await cam.reveal(_key('exam-decision-no'));
+  shots['createExamSave'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('exam-decision-no'))),
+    (2, cam.rect(_key('exam-form-save'))),
+  ]);
+  debugPickFile = null;
+  await cam.closeDialogs();
+
+  // ---- the club's list from its Excel file, on the exam page
+  final listXlsx = ExportTable(
+    title: 'Danh sách',
+    columns: [for (final c in kExamEntryImportColumns) ExportColumn(c)],
+    rows: [
+      [1, 'Hồ Văn Mẫu', 2013, 'Nam', 'Đai trắng', 'Đai vàng'],
+      [2, 'Phan Thị Mẫu', 2012, 'Nữ', 'Đai vàng', 'Đai cam'],
+      [3, 'Ngô Văn Mẫu', 2011, 'Nam', 'Đai cam', 'Đai xanh lá'],
+      [4, 'Thiếu Năm Sinh', '', 'Nam', '', 'Đai vàng'],
+    ],
+  ).toXlsx();
+  debugPickFile = () async => PickedFile(listXlsx, 'danh-sach-mau.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  state.adminClubId = 'c3';
+  state.openExam(_examNew);
+  await cam.settle();
+  await cam.reveal(_key('exam-entries-import-open'));
+  await cam.tap(_key('exam-entries-import-open'));
+  await cam.tap(_key('exam-entries-import-pick'));
+  shots['import'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('exam-entries-import-template'))),
+    (2, cam.rect(_key('exam-entries-import-pick'))),
+    (3, cam.rect(_key('exam-entries-import-summary'))),
+    (4, cam.rect(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('exam-entries-import-row:')).last)),
+    (5, cam.rect(_key('exam-entries-import-save'))),
+  ]);
+  debugPickFile = null;
+  await cam.closeDialogs();
+  state.adminClubId = null;
+  state.go(AppPage.admin);
+  await cam.settle();
+  await cam.tap(_key('admin-tab:$_kTabExams'));
   await cam.tap(find.textContaining('Đã xác nhận ('));
 
   // ---- fees
@@ -911,6 +978,47 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Bấm **"Lưu & tạo quyết định"** như thường lệ.',
         ],
         note: 'Đề xuất chỉ để tham khảo, **liên đoàn quyết định** Ban giám khảo. CLB khác không thấy đề xuất này.',
+      ),
+      _Spec(
+        file: 'tao-ky-thi-cho-clb',
+        kicker: _partA,
+        title: 'CLB gửi tờ trình bản giấy: Văn phòng tạo kỳ thi',
+        icon: Icons.post_add_rounded,
+        shot: s['createExam'],
+        steps: const [
+          'Tab "Thi thăng đai", bấm **"Tạo kỳ thi"**. Đã có quyết định tổ chức (PDF xuất từ Word, hoặc file Word): bấm **"Lấy thông tin từ quyết định (PDF)"**. Web tự điền CLB, số quyết định, ngày giờ, địa điểm, xã phường và Ban giám khảo, rồi ghi rõ còn thiếu gì.',
+          '**"Đơn vị tổ chức"**: CLB đã gửi tờ trình bản giấy (chọn "Liên đoàn" nếu là kỳ thi chung).',
+          '**"Đã có quyết định, xác nhận ngay"**: bật thì kỳ thi được xác nhận khi lưu; tắt thì kỳ thi "Chờ xác nhận" để CLB vào web tự lập danh sách.',
+          'Kiểm tra **tên kỳ thi, ngày thi** và các ô web đã điền.',
+        ],
+        note: 'File **scan hoặc ảnh chụp** không có chữ để đọc: nhập tay các ô, file vẫn được lưu vào bước 2 khi lưu kỳ thi.',
+      ),
+      _Spec(
+        file: 'tao-ky-thi-luu',
+        kicker: _partA,
+        title: 'Lưu kỳ thi tạo thay CLB',
+        icon: Icons.save_outlined,
+        shot: s['createExamSave'],
+        steps: const [
+          'Kiểm tra **số quyết định** và **hạn gửi file kết quả** (khi xác nhận ngay).',
+          'Bấm **"Tạo kỳ thi"**: file quyết định vừa đọc được lưu vào **bước 2 "Quyết định tổ chức kỳ thi"**, cùng Ban giám khảo trong quyết định.',
+        ],
+        note: 'Tờ trình bản giấy của CLB: mở trang kỳ thi, bấm **"Tải tờ trình bản giấy của CLB"** ở bước 1 để lưu bản scan.',
+      ),
+      _Spec(
+        file: 'nhap-danh-sach-excel',
+        kicker: _partA,
+        title: 'Nhập danh sách thí sinh từ file Excel của CLB',
+        icon: Icons.table_view_rounded,
+        shot: s['import'],
+        steps: const [
+          'Trên trang kỳ thi, chọn CLB ở thanh trên, bấm **"Nhập danh sách từ Excel"** ở "Danh sách dự thi". **"Tải tệp mẫu"** để gửi CLB điền.',
+          '**"Chọn tệp Excel"**: tệp cần các cột Họ và tên, Năm sinh, Cấp đai thi (Giới tính và Đai hiện tại nếu có).',
+          'Web báo số dòng thêm được, số dòng gắn với hồ sơ thành viên của CLB và số dòng cần sửa.',
+          'Dòng đỏ (thiếu năm sinh, sai cấp đai, trùng người) không được thêm: sửa trong tệp rồi chọn lại.',
+          'Bấm **"Thêm n thí sinh"** để thêm các thí sinh hợp lệ.',
+        ],
+        note: 'Thí sinh trùng **họ tên và năm sinh** với hồ sơ của CLB được gắn với hồ sơ đó, để sau kỳ thi cập nhật đai vào hồ sơ.',
       ),
       _Spec(
         file: 'trang-ky-thi',
@@ -1489,6 +1597,7 @@ class _Contents extends StatelessWidget {
     'Chấm kết quả, quyết định công nhận, cập nhật hồ sơ',
     'In giấy chứng nhận, giấy khen thủ khoa, bản điện tử',
     'Ban giám khảo CLB đề xuất, võ sinh bổ sung trong ngày thi',
+    'CLB gửi tờ trình bản giấy: tạo kỳ thi, đọc quyết định, nhập Excel',
   ];
   static const _b = [
     'Ai làm việc gì, từ đặt mức lệ phí đến tổng hợp',

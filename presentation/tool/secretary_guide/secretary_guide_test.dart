@@ -381,6 +381,51 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   });
   await cam.resize(_desktop);
 
+  // ---- a new tournament from its regulation and the federation's letter (made-up Word files)
+  PickedFile docx(String name, List<String> lines) => PickedFile(
+        buildZip({
+          'word/document.xml': utf8.encode('<w:document><w:body>'
+              '${lines.map((l) => '<w:p><w:r><w:t>${const HtmlEscape(HtmlEscapeMode.element).convert(l)}</w:t></w:r></w:p>').join()}'
+              '</w:body></w:document>'),
+        }),
+        name,
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+  await cam.resize(const Size(1200, 1000));
+  await cam.tap(_key('tournament-create'));
+  debugPickFile = () async => docx('dieu-le-mau.docx', [
+        'ĐIỀU LỆ',
+        'Giải Karate các CLB Mẫu mở rộng năm 2027',
+        'II. THỜI GIAN VÀ ĐỊA ĐIỂM',
+        '2. Khai mạc và Thi đấu: Lúc 7h30 ngày 18/04/2027 tại Nhà thi đấu Mẫu.',
+        'III. LỆ PHÍ',
+        '- Lệ phí thi đấu cá nhân: 250.000 VNĐ',
+        '- Lệ phí thi đấu nội dung cá nhân thứ 2: 150.000 VNĐ',
+        '- Lệ phí thi đấu đồng đội: 700.000 VNĐ',
+        'Các đoàn gửi bản đăng ký chính thức trước ngày 10/04/2027.',
+        'IV. NỘI DUNG THI ĐẤU',
+        '1. Nhóm 1: đến 10 tuổi',
+        '- Kata cá nhân nam, nữ.',
+        '- Kumite cá nhân nam, nữ: 25kg, 30kg, trên 30kg.',
+        '2. Nhóm 2: 11-15 tuổi',
+        '- Kata cá nhân nam, nữ.',
+        '- Kata đồng đội nam, nữ.',
+        'V. LUẬT THI ĐẤU',
+      ]);
+  await cam.tap(_key('tournament-read-regulation'));
+  debugPickFile = () async => docx('cong-van-mau.docx',
+      ['LIÊN ĐOÀN KARATE', 'Số: 9 /LĐKRT-VP', 'Lâm Đồng, ngày 05 tháng 03 năm 2027', 'V/v tổ chức giải Karate các CLB Mẫu mở rộng năm 2027']);
+  await cam.tap(_key('tournament-read-decision'));
+  debugPickFile = null;
+  shots['form-papers'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('tournament-read-regulation'))),
+    (2, cam.rect(_key('tournament-read-decision'))),
+    (3, cam.rect(_key('tournament-papers-note'))),
+    (4, cam.union([_key('tournament-name'), _field('Số quyết định tổ chức')])),
+  ]);
+  await cam.closeDialogs();
+  await cam.resize(_desktop);
+
   // ---- the tournament form, step by step (the same form makes a new tournament)
   await cam.resize(const Size(1200, 1000));
   await cam.tap(_btnIn(row, 'Chỉnh sửa'));
@@ -901,6 +946,20 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         ],
       ),
       _Spec(
+        file: 'tao-giai-tu-dieu-le',
+        kicker: _partA,
+        title: 'Giải đã có điều lệ và quyết định: web tự điền',
+        icon: Icons.document_scanner_outlined,
+        shot: s['form-papers'],
+        steps: const [
+          'Bấm **"Tạo giải đấu"**. Ở đầu bước 1, khung **"Giải đã có điều lệ và quyết định?"**: bấm **"Tải điều lệ"**, chọn file điều lệ (PDF xuất từ Word, hoặc file Word). File này cũng được lưu làm **điều lệ của giải** để CLB tải về.',
+          'Bấm **"Tải quyết định / công văn"** của Liên đoàn: web lấy **số văn bản** và **tên giải** theo dòng "V/v tổ chức giải …".',
+          'Khung xanh ghi **web đã điền những gì** và **còn thiếu ô nào**: tên giải, ngày thi đấu, số ngày, địa điểm, hạn đăng ký, lệ phí và **toàn bộ nội dung thi đấu**.',
+          'Kiểm tra lại từng ô, điền nốt ô còn thiếu, rồi đi tiếp các bước như trang sau.',
+        ],
+        note: 'File **scan hoặc ảnh chụp** không có chữ để đọc: nhập tay các ô đó. Quy định số VĐV tối thiểu mỗi nội dung đặt sau khi lưu, ở **"Gộp / hủy nội dung thiếu VĐV"**.',
+      ),
+      _Spec(
         file: 'tao-giai-1-thong-tin',
         kicker: _partA,
         title: 'Tạo giải, bước 1: Thông tin giải',
@@ -1331,7 +1390,7 @@ class _Contents extends StatelessWidget {
   static const _parts = [
     ('Phần A · Chuẩn bị giải', Icons.edit_calendar_outlined, [
       'Các nút trên khung một giải',
-      'Tạo giải theo 5 bước: thông tin, nội dung, lệ phí, ảnh và phôi thẻ',
+      'Tạo giải từ điều lệ và quyết định, hoặc theo 5 bước',
       'Cấp quyền xem / sửa cho tài khoản khác',
     ]),
     ('Phần B · Trong thời gian đăng ký', Icons.how_to_reg_outlined, [
