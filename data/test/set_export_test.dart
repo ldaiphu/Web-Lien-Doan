@@ -22,6 +22,9 @@ final _t = Tournament(
 Registration _r(String club, String name, int year, String gender, String category, {int? team, bool coach = false, String t = 't1'}) =>
     Registration(tournamentId: t, clubId: club, fullName: name, birthYear: year, gender: gender, category: category, teamNo: team, isCoach: coach);
 
+/// The gap SET names get before the age.
+const _g = SetEntryExport.ageGap;
+
 void main() {
   final units = {'a': 'CLB Karate Mẫu A', 'b': 'CLB Karate Mẫu B (Phường Một)'};
 
@@ -36,10 +39,10 @@ void main() {
     ], unitName: (id) => units[id]!);
 
     expect(x.csv.split('\n'), [
-      'CLB Karate Mẫu A;CLB Karate Mẫu A;VIE;An;Nguyễn Văn;m;2017-01-01;Kata cá nhân nam  đến 10 tuổi;m;;;0;11',
-      'CLB Karate Mẫu A;CLB Karate Mẫu A;VIE;Bình;Trần Thị;f;2013-01-01;Kumite nữ 11-15 tuổi 40kg;f;;;0;16',
-      'CLB Karate Mẫu B - Phường Một;CLB Karate Mẫu B;VIE;Cường;Lê Minh;m;2012-01-01;Kata đồng đội nam 11-15 tuổi;m;t;CLB Karate Mẫu B - Phường Một - Đội 1;0;16',
-      'CLB Karate Mẫu B - Phường Một;CLB Karate Mẫu B;VIE;Dũng;Phạm Quốc;m;2011-01-01;Kata đồng đội nam 11-15 tuổi;m;t;CLB Karate Mẫu B - Phường Một - Đội 1;0;16',
+      'CLB Karate Mẫu A;CLB Karate Mẫu A;VIE;An;Nguyễn Văn;m;2017-01-01;Kata cá nhân nam$_g$_gđến 10 tuổi;m;;;0;11',
+      'CLB Karate Mẫu A;CLB Karate Mẫu A;VIE;Bình;Trần Thị;f;2013-01-01;Kumite nữ${_g}11-15 tuổi 40kg;f;;;0;16',
+      'CLB Karate Mẫu B - Phường Một;CLB Karate Mẫu B;VIE;Cường;Lê Minh;m;2012-01-01;Kata đồng đội nam${_g}11-15 tuổi;m;t;CLB Karate Mẫu B - Phường Một - Đội 1;0;16',
+      'CLB Karate Mẫu B - Phường Một;CLB Karate Mẫu B;VIE;Dũng;Phạm Quốc;m;2011-01-01;Kata đồng đội nam${_g}11-15 tuổi;m;t;CLB Karate Mẫu B - Phường Một - Đội 1;0;16',
       '',
     ]);
     expect((x.athletes, x.teams), (4, 1));
@@ -100,9 +103,9 @@ void main() {
 
   test('categories file: the youngest age group first, with sex, ages and team mark', () {
     expect(SetEntryExport.csvOf(SetEntryExport.categoryRows(_t)).split('\n'), [
-      'Kata cá nhân nam  đến 10 tuổi;m;0;11;',
-      'Kata đồng đội nam 11-15 tuổi;m;0;16;t',
-      'Kumite nữ 11-15 tuổi 40kg;f;0;16;',
+      'Kata cá nhân nam$_g$_gđến 10 tuổi;m;0;11;',
+      'Kata đồng đội nam${_g}11-15 tuổi;m;0;16;t',
+      'Kumite nữ${_g}11-15 tuổi 40kg;f;0;16;',
       'Kumite đồng đội nam;m;0;100;t',
       '',
     ]);
@@ -120,10 +123,15 @@ void main() {
       categoryAges: {for (final k in kinds) for (final g in groups.entries) '$k ${g.key}': g.value, 'Kumite đồng đội nữtừ 11-15 tuổi': groups['từ 11-15 tuổi']!},
       categoryKinds: {for (final k in kinds) if (k.contains('đồng đội')) for (final g in groups.keys) '$k $g': CategoryKind.team4},
     );
+    const g = SetEntryExport.ageGap;
     expect(SetEntryExport.spacedNames(t).values.toList()..sort(), [
-      for (final k in kinds.reversed) ...['$k   đến 10 tuổi', '$k  từ 11-15 tuổi', '$k trên 15 tuổi'],
-      'Kumite đồng đội nữ  từ 11-15 tuổi',
+      for (final k in kinds.reversed) ...['$k$g$g$gđến 10 tuổi', '$k$g${g}từ 11-15 tuổi', '$k${g}trên 15 tuổi'],
+      'Kumite đồng đội nữ$g${g}từ 11-15 tuổi',
     ]);
+    // SET's athletes import makes two plain spaces one: none may touch.
+    for (final name in SetEntryExport.spacedNames(t).values) {
+      expect(name.contains('  '), isFalse, reason: name);
+    }
   });
 
   test('categories file: within an age group Kata before Kumite, individual before team', () {

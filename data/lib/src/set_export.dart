@@ -129,8 +129,10 @@ class SetEntryExport {
 
   /// The categories in [youngestFirst] order under the names SET gets. SET sorts every list by category
   /// name, where "trên 15" comes before "từ 11-15" and "đến 10" last. So the younger the age group, the
-  /// more spaces stand before the age in the name ("nam   đến 10", "nam  từ 11-15", "nam trên 15"): a
-  /// space sorts before any letter, and SET keeps spaces inside a name. The athletes file uses the same names.
+  /// more [ageGap]s stand before the age in the name: a space sorts before any letter. SET's categories
+  /// import keeps two spaces in a row but its athletes import makes them one, which put every entry in a
+  /// new category of its own (seen in SET 13 on 2026-12-28). So each gap is a space and a no-break space,
+  /// which neither import touches, and no two plain spaces ever touch. The athletes file uses the same names.
   static Map<String, String> spacedNames(Tournament t) {
     final order = [for (final c in youngestFirst(t)) if (categoryName(c).isNotEmpty) c];
     AgeGroup? age(String c) => t.categoryAges[c];
@@ -140,11 +142,14 @@ class SetEntryExport {
       final a = age(c);
       final at = _beforeAge.firstMatch(name);
       if (a == null || at == null || at.start == 0) return name;
-      return '${name.substring(0, at.start)}${' ' * (groups.length - groups.indexOf((a.minAge, a.maxAge)))}${name.substring(at.end)}';
+      return '${name.substring(0, at.start)}${ageGap * (groups.length - groups.indexOf((a.minAge, a.maxAge)))}${name.substring(at.end)}';
     }
 
     return {for (final c in order) c: spaced(c)};
   }
+
+  /// One step of the gap before the age in [spacedNames]: a space, then a no-break space.
+  static const ageGap = ' \u00a0';
 
   /// Where the age starts in a category name ("lứa 11-15", "nhóm 2", "từ 11", "đến 10", "trên 15").
   static final _beforeAge = RegExp(r'\s*(?=lứa|nhóm|từ|đến|dưới|trên|\d)', caseSensitive: false);
