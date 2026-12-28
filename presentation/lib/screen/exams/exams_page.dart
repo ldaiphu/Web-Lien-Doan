@@ -4,6 +4,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show ExamFeesDialog;
 import 'package:presentation/screen/exams/exam_board.dart';
+import 'package:presentation/screen/exams/exam_entries_import.dart';
 import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_mark_sheet.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
@@ -82,7 +83,9 @@ class _ExamsPageState extends State<ExamsPage> with KeepOnBack {
             'Liên đoàn xác nhận kỳ thi và hạn gửi file kết quả, sau đó cập nhật cấp đai vào hồ sơ thành viên.',
         trailing: state.clubFullAccess
             ? AppButton(label: 'Mở kỳ thi thăng đai', icon: Icons.add_rounded, onPressed: () => showExamFormDialog(context))
-            : null,
+            : state.canManageExams
+                ? AppButton(label: 'Tạo kỳ thi thăng đai', icon: Icons.add_rounded, onPressed: () => showExamFormDialog(context))
+                : null,
       ),
       const SizedBox(height: 22),
       if (exams.isEmpty)
@@ -343,6 +346,14 @@ class _EntriesPanel extends StatelessWidget {
               icon: Icons.person_add_alt_outlined,
               onPressed: () => showDialog(context: context, builder: (_) => _EntryFormDialog(exam: exam)),
             ),
+            // a club's list sent outside the web, typed in once by the office
+            if (state.canManageExams)
+              AppOutlineButton(
+                key: const ValueKey('exam-entries-import-open'),
+                label: 'Nhập danh sách từ Excel',
+                icon: Icons.table_view_rounded,
+                onPressed: () => showExamEntriesImport(context, exam, state.activeClubId!),
+              ),
           ]),
         ],
         if (entries.isNotEmpty) ...[
@@ -861,6 +872,20 @@ class _ApplicationPanel extends StatelessWidget {
                 kind: DocumentKind.examApplication,
                 examId: exam.id,
                 title: 'Đơn đăng ký thi đai – ${exam.name}',
+                fileName: '',
+              ),
+            ),
+          // a club that sent its request on paper: the office keeps the scan with the exam
+          if (state.canManageExams && exam.isClubExam && exam.status != ExamStatus.rejected)
+            UploadDocumentButton(
+              key: const ValueKey('exam-paper-request'),
+              label: 'Tải tờ trình bản giấy của CLB',
+              meta: ClubDocument(
+                clubId: exam.clubId,
+                toFederation: true,
+                kind: DocumentKind.examApplication,
+                examId: exam.id,
+                title: 'Tờ trình bản giấy câu lạc bộ gửi (Văn phòng tải lên) – ${exam.name}',
                 fileName: '',
               ),
             ),

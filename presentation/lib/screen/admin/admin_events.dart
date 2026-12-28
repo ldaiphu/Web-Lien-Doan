@@ -234,11 +234,20 @@ class _ExamsAdminState extends State<ExamsAdmin> {
     final exams = _filter == null ? all : all.where((e) => e.status == _filter).toList();
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const AppSectionHeader(
+        AppSectionHeader(
           title: 'Xác nhận kỳ thi thăng đai',
           note: 'Câu lạc bộ mở kỳ thi, lập danh sách và gửi đơn có chữ ký. Liên đoàn xác nhận kỳ thi và chọn ngày kết thúc gửi '
               'file kết quả. Sau kỳ thi, câu lạc bộ gửi file kết quả; bấm "Chấm kết quả" để chọn kết quả từng võ sinh, lưu, '
-              'xuất quyết định công nhận kết quả, gửi bản đã ký cho đơn vị tổ chức và cập nhật thành tích vào hồ sơ.',
+              'xuất quyết định công nhận kết quả, gửi bản đã ký cho đơn vị tổ chức và cập nhật thành tích vào hồ sơ. '
+              'Câu lạc bộ gửi tờ trình bản giấy thì bấm "Tạo kỳ thi" và chọn câu lạc bộ đó.',
+          trailing: state.canManageExams
+              ? AppButton(
+                  key: const ValueKey('exam-create'),
+                  label: 'Tạo kỳ thi',
+                  icon: Icons.add_rounded,
+                  onPressed: () => showExamFormDialog(context),
+                )
+              : null,
         ),
         const SizedBox(height: 14),
         SingleChildScrollView(
