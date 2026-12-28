@@ -2974,11 +2974,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setWeighTolerance(Tournament t, double kg) async {
-    await repo.setWeighTolerance(t.id!, kg);
-    tournaments = [for (final x in tournaments) x.id == t.id ? x.copyWith(weighTolerance: kg) : x];
+  /// The weigh-in tolerance of [t]; with [female], the women's own (null: the same as the men's).
+  Future<void> setWeighTolerance(Tournament t, double? kg, {bool female = false}) async {
+    await repo.setWeighTolerance(t.id!, kg, female: female);
+    tournaments = [
+      for (final x in tournaments)
+        x.id != t.id
+            ? x
+            : female
+                ? x.copyWith(weighToleranceFemale: kg, clearWeighToleranceFemale: kg == null)
+                : x.copyWith(weighTolerance: kg ?? 0),
+    ];
     notifyListeners();
   }
+
+  /// The athletes file last exported for SET for [tournamentId] (null: never).
+  Future<SetExportSnapshot?> setExport(String tournamentId) => repo.setExport(tournamentId);
+
+  /// Keeps [lines] as the athletes file last exported for SET, so the next changes start there.
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines) => repo.saveSetExport(tournamentId, lines);
 
   /// Marks [r]'s weigh-in ([result] null clears it, weight included), with the weight typed at
   /// the scales. Shown at once, put back if the save fails.

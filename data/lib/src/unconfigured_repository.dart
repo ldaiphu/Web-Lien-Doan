@@ -20,6 +20,7 @@ import 'package:data/src/sponsors.dart';
 import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
+import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
 
 /// Used when the build has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY: the static pages
@@ -551,7 +552,11 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> clearWeighIn(String registrationId) => _fail();
   @override
-  Future<void> setWeighTolerance(String tournamentId, double kg) => _fail();
+  Future<void> setWeighTolerance(String tournamentId, double? kg, {bool female = false}) => _fail();
+  @override
+  Future<SetExportSnapshot?> setExport(String tournamentId) => _fail();
+  @override
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines) => _fail();
   @override
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) => _fail();
   @override

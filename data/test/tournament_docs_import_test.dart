@@ -76,6 +76,18 @@ void main() {
     expect(i.decisionNo, isNull);
   });
 
+  test('the weigh-in tolerances, for men and women or for both', () {
+    final i = readTournamentDocs(
+      regulation: '- Mỗi hạng cân ban tổ chức sẽ cho thừa hoặc thiếu tối đa 0,2kg đối với vận \n'
+          'động viên nam và 0,5kg đối với vận động viên nữ.',
+    );
+    expect((i.weighToleranceMale, i.weighToleranceFemale), (0.2, 0.5));
+    final j = readTournamentDocs(regulation: 'Dung sai cân 0,5 kg cho mọi hạng cân.');
+    expect((j.weighToleranceMale, j.weighToleranceFemale), (0.5, 0.5));
+    expect(readTournamentDocs(regulation: 'Kumite cá nhân nam: đến 30kg, 35kg.').weighToleranceMale, isNull,
+        reason: 'weights in the categories are no tolerance');
+  });
+
   test('nothing readable gives nothing', () {
     expect(readTournamentDocs().isEmpty, isTrue);
     expect(readTournamentDocs(regulation: 'Biên bản họp').isEmpty, isTrue);

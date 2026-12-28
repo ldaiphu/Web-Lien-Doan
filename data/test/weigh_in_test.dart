@@ -131,6 +131,21 @@ void main() {
     final lenient = _t.copyWith(weighTolerance: 0.2);
     expect(verdictFromWeight(lenient, _k40, 40.2), WeighResult.ok);
     expect(verdictFromWeight(lenient, _k40, 40.3), WeighResult.over);
+    // the tolerance works below too: 34.9 is still in "đến 40kg", 34.8 belongs below
+    expect(verdictFromWeight(lenient, _k40, 34.9), WeighResult.ok);
+    expect(verdictFromWeight(lenient, _k40, 34.8), WeighResult.under);
+  });
+
+  test('women may have their own tolerance', () {
+    final t = _t.copyWith(weighTolerance: 0.2, weighToleranceFemale: 0.5);
+    expect((t.weighToleranceFor('Nam'), t.weighToleranceFor('Nữ'), t.weighToleranceFor(null)), (0.2, 0.5, 0.2));
+    // the athlete's gender, else the category's
+    expect(verdictFromWeight(t, _kGirls, 40.5), WeighResult.ok);
+    expect(verdictFromWeight(t, _kGirls, 40.6), WeighResult.over);
+    expect(verdictFromWeight(t, _k40, 40.5, gender: 'Nam'), WeighResult.over);
+    // without their own, women share the men's
+    expect(_t.copyWith(weighTolerance: 0.2).weighToleranceFor('Nữ'), 0.2);
+    expect(Tournament.fromJson(const {'id': 'x', 'name': 'x', 'start_date': '2027-01-01', 'days': 1, 'categories': [], 'weigh_tolerance_female': 0.5}).weighToleranceFemale, 0.5);
   });
 
   test('a unit confirmation keeps the signature', () {

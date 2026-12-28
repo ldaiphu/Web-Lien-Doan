@@ -21,6 +21,7 @@ import 'package:data/src/paged_rows.dart';
 import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
+import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -690,8 +691,17 @@ abstract class LienDoanRepository {
   /// The organisers' rule for holding a category (athletes or teams, and different units).
   Future<void> setCategoryMinimums(String tournamentId, int entries, int units);
 
-  /// The kilograms over the class limit that still pass the weigh-in (its managers set it).
-  Future<void> setWeighTolerance(String tournamentId, double kg);
+  /// The kilograms over the class limit that still pass the weigh-in (its managers set it); with
+  /// [female], the women's own (null: the same as the men's).
+  Future<void> setWeighTolerance(String tournamentId, double? kg, {bool female = false});
+
+  // ------------------------------------------------------------ SET exports
+
+  /// The athletes file last exported for SET (null: never), to list what changed since.
+  Future<SetExportSnapshot?> setExport(String tournamentId);
+
+  /// Keeps [lines] as the athletes file last exported for SET (the server stamps the time).
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines);
 
   /// The units' confirmations of their weigh-in (signed at the scales).
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId);
@@ -2635,9 +2645,31 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<void> setWeighTolerance(String tournamentId, double kg) => _guard(() async {
-        final rows = await _db.from('tournaments').update({'weigh_tolerance': kg}).eq('id', tournamentId).select('id');
+  Future<void> setWeighTolerance(String tournamentId, double? kg, {bool female = false}) => _guard(() async {
+        final rows = await _db
+            .from('tournaments')
+            .update({female ? 'weigh_tolerance_female' : 'weigh_tolerance': female ? kg : (kg ?? 0)})
+            .eq('id', tournamentId)
+            .select('id');
         if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<SetExportSnapshot?> setExport(String tournamentId) => _guard(() async {
+        final row = await _db
+            .from('set_exports')
+            .select('lines, exported_at')
+            .eq('tournament_id', tournamentId)
+            .eq('kind', 'athletes')
+            .maybeSingle();
+        return row == null ? null : SetExportSnapshot.fromJson(row);
+      });
+
+  @override
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines) => _guard(() async {
+        await _db
+            .from('set_exports')
+            .upsert({'tournament_id': tournamentId, 'kind': 'athletes', 'lines': lines}, onConflict: 'tournament_id,kind');
       });
 
   @override

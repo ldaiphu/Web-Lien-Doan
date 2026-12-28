@@ -36,6 +36,7 @@ export 'src/weigh_in.dart';
 export 'src/entry_seed.dart';
 export 'src/repository.dart';
 export 'src/set_export.dart';
+export 'src/set_changes.dart';
 export 'src/schedule.dart';
 export 'src/schedule_draws.dart';
 export 'src/backup.dart';

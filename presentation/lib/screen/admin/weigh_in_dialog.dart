@@ -1,7 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/state/app_state.dart';
-import 'package:presentation/utils/exports.dart' show tournamentUnitOrder;
+import 'package:presentation/utils/exports.dart' show clubHeadName, tournamentUnitOrder;
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/signature_pad.dart';
@@ -18,6 +18,14 @@ Future<void> showWeighInDialog(BuildContext context, Tournament t) =>
 
 /// The tolerances offered at the scales, in kg.
 const kWeighTolerances = [0.0, 0.1, 0.2, 0.3, 0.5, 1.0];
+
+/// The tolerances of [t] in words, for those who only view the weigh-in.
+String _toleranceText(Tournament t) {
+  String kg(double v) => v == 0 ? 'không có' : '${formatKg(v)} kg';
+  final female = t.weighToleranceFemale;
+  if (female == null) return t.weighTolerance == 0 ? 'Không có dung sai.' : 'Dung sai (thừa hoặc thiếu): ${formatKg(t.weighTolerance)} kg.';
+  return 'Dung sai (thừa hoặc thiếu): nam ${kg(t.weighTolerance)}, nữ ${kg(female)}.';
+}
 
 class _WeighInDialog extends StatefulWidget {
   final Tournament tournament;
@@ -102,7 +110,7 @@ class _WeighInDialogState extends State<_WeighInDialog> {
     }
     if (now?.weightKg == kg) return;
     _kg[r.id]!.text = formatKg(kg);
-    return _save(() => state.setWeighIn(r, verdictFromWeight(t, r.category, kg), weightKg: kg));
+    return _save(() => state.setWeighIn(r, verdictFromWeight(t, r.category, kg, gender: r.gender), weightKg: kg));
   }
 
   Future<void> _move(AppState state, Registration r, String target) async {
@@ -240,9 +248,10 @@ class _WeighInDialogState extends State<_WeighInDialog> {
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 10),
-        if (canEdit)
+        if (canEdit) ...[
+          // the regulation may give women their own tolerance ("0,2 kg với nam, 0,5 kg với nữ")
           Wrap(key: const ValueKey('weigh-tolerance'), spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Text('Dung sai cho phép vượt:', style: AppTextStyle.label),
+            SizedBox(width: 190, child: Text('Dung sai (thừa hoặc thiếu), nam:', style: AppTextStyle.label)),
             for (final kg in kWeighTolerances)
               ChoiceChip(
                 key: ValueKey('weigh-tolerance:$kg'),
@@ -250,12 +259,26 @@ class _WeighInDialogState extends State<_WeighInDialog> {
                 selected: (t.weighTolerance - kg).abs() < 1e-6,
                 onSelected: (_) => _save(() => state.setWeighTolerance(t, kg)),
               ),
-          ])
-        else
-          Text(
-            t.weighTolerance == 0 ? 'Không có dung sai.' : 'Dung sai cho phép vượt: ${formatKg(t.weighTolerance)} kg.',
-            style: AppTextStyle.small,
-          ),
+          ]),
+          const SizedBox(height: 6),
+          Wrap(key: const ValueKey('weigh-tolerance-female'), spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            SizedBox(width: 190, child: Text('Nữ:', style: AppTextStyle.label)),
+            ChoiceChip(
+              key: const ValueKey('weigh-tolerance-female:same'),
+              label: const Text('Như nam'),
+              selected: t.weighToleranceFemale == null,
+              onSelected: (_) => _save(() => state.setWeighTolerance(t, null, female: true)),
+            ),
+            for (final kg in kWeighTolerances)
+              ChoiceChip(
+                key: ValueKey('weigh-tolerance-female:$kg'),
+                label: Text(kg == 0 ? 'Không' : '${formatKg(kg)} kg'),
+                selected: t.weighToleranceFemale != null && (t.weighToleranceFemale! - kg).abs() < 1e-6,
+                onSelected: (_) => _save(() => state.setWeighTolerance(t, kg, female: true)),
+              ),
+          ]),
+        ] else
+          Text(_toleranceText(t), style: AppTextStyle.small),
         const SizedBox(height: 10),
         SizedBox(
           width: phone ? double.infinity : 280,
@@ -362,6 +385,20 @@ class _UnitHeader extends StatelessWidget {
 }
 
 /// The unit's trưởng đoàn checks its results and signs on the screen.
+/// The name filled in for a unit's weigh-in confirmation, still editable: who signed it before,
+/// else the unit's "Trưởng đoàn" entry of the tournament, else its other officials (HLV, then
+/// săn sóc viên), else a federation club's Trưởng CLB; empty when none is known.
+String weighSignerName(AppState state, Tournament t, String clubId) {
+  final before = state.weighConfirmationOf(t.id, clubId)?.signerName.trim() ?? '';
+  if (before.isNotEmpty) return before;
+  final officials = [for (final r in state.registrations) if (r.tournamentId == t.id && r.clubId == clubId && r.isCoach) r];
+  for (final role in kCoachRoles) {
+    final r = officials.where((r) => r.category == role && r.fullName.trim().isNotEmpty).firstOrNull;
+    if (r != null) return r.fullName.trim();
+  }
+  return state.isGuestClub(clubId) ? '' : clubHeadName(state, clubId);
+}
+
 class _ConfirmDialog extends StatefulWidget {
   final Tournament tournament;
   final String clubId;
@@ -382,13 +419,7 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
   @override
   void initState() {
     super.initState();
-    // the unit's "Trưởng đoàn" entry of the tournament, if it registered one
-    final state = AppScope.read(context);
-    final t = widget.tournament;
-    final leader = state.registrations
-        .where((r) => r.tournamentId == t.id && r.clubId == widget.clubId && r.isCoach && r.category == 'Trưởng đoàn')
-        .firstOrNull;
-    _name.text = leader?.fullName.trim() ?? '';
+    _name.text = weighSignerName(AppScope.read(context), widget.tournament, widget.clubId);
   }
 
   @override

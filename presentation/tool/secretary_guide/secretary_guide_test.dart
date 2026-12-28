@@ -8,6 +8,7 @@
 //
 // Without SECRETARY_GUIDE_OUT the test is skipped. PDF previews and the podium screen open in a browser
 // window, which a test cannot draw, so the pages describe them in words instead of showing them.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -24,6 +25,7 @@ import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/set_draws_dialog.dart';
+import 'package:presentation/screen/admin/set_changes_dialog.dart';
 import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
@@ -613,7 +615,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   final move = _key('weigh-move:r4');
   await cam.reveal(move);
   shots['weigh'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.rect(_key('weigh-tolerance'), pad: 4)),
+    (1, cam.union([_key('weigh-tolerance'), _key('weigh-tolerance-female')], pad: 4)),
     (2, cam.rect(_key('weigh-kg:r4'), pad: 3)),
     (3, cam.union([_key('weigh:r4:ok'), _key('weigh:r4:under')], pad: 4)),
     (4, cam.rect(move, pad: 3)),
@@ -676,6 +678,28 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     marks: [for (final (i, k) in exportRows.indexed) (i + 1, exportRow(k))],
     badgeAt: {for (var i = 1; i <= exportRows.length; i++) i: AxisDirection.left},
   );
+
+  // ---- what changed since the athletes file went to SET: an export "three days ago" (made up)
+  // that lacks one entry, still has a withdrawn person and has one athlete in the class before
+  final setT = state.tournamentById('t1')!;
+  final nowLines = SetEntryExport.of(setT, state.registrations, unitName: (u) => state.unitName('t1', u)).rows;
+  final beforeLines = [for (final l in nowLines.skip(1)) [...l]];
+  final movedLine = beforeLines.indexWhere((l) => l[7].contains('Kumite cá nhân'));
+  if (movedLine >= 0) beforeLines[movedLine][7] = beforeLines[movedLine][7].replaceFirst(RegExp(r'\d+kg'), '30kg');
+  beforeLines.add([...nowLines.first]
+    ..[3] = 'Thử'
+    ..[4] = 'Hoàng Văn');
+  repo.setExportList['t1'] = SetExportSnapshot(lines: beforeLines, exportedAt: DateTime(2027, 3, 12, 20, 15));
+  await cam.closeDialogs();
+  unawaited(showSetChangesDialog(tester.element(find.byType(Scaffold).first), setT));
+  await cam.settle();
+  shots['set-changes'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('set-changes-since'), pad: 4)),
+    (2, cam.union([_key('set-changes-summary'), _key('set-change:0')], pad: 4)),
+    (3, cam.rect(_key('set-changes-export'), pad: 4)),
+    (4, cam.rect(_key('set-changes-csv'), pad: 3)),
+    (5, cam.rect(_key('set-changes-mark'), pad: 3)),
+  ], badgeAt: const {4: AxisDirection.up, 5: AxisDirection.up});
   await cam.closeDialogs();
 
   // ---- A6 cards
@@ -1197,7 +1221,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.monitor_weight_outlined,
         shot: s['weigh'],
         steps: const [
-          'Chọn **dung sai** cho phép vượt, theo điều lệ giải.',
+          'Chọn **dung sai** (thừa hoặc thiếu) theo điều lệ: dòng trên cho **nam**, dòng dưới cho **nữ** ("Như nam" khi điều lệ chỉ ghi một mức). Giải tạo từ điều lệ đã có sẵn hai mức này.',
           'Mỗi đơn vị một nhóm. Gõ **số ký thực tế** (ví dụ 41,2) rồi Enter.',
           'Web tự chọn **Đạt, Vượt cân** hoặc **Thiếu cân**; bấm nút khác để đổi tay.',
           'Sai cân: bấm **"Nâng sang…"** hoặc **"Hạ sang…"** để chuyển sang hạng đúng.',
@@ -1252,6 +1276,22 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**File CSV cho phần mềm SET**: nhập vào SET **một lần** sau khi đã chốt, trước khi bốc thăm, theo thứ tự: nội dung, VĐV, cán bộ. Lứa tuổi nhỏ đứng trước.',
         ],
         note: 'Bấm **"Xuất danh sách"** trên khung giải để mở cửa sổ này.',
+      ),
+      _Spec(
+        file: 'thay-doi-set',
+        kicker: _partC,
+        title: 'Đăng ký thay đổi sau khi đã nhập vào SET',
+        icon: Icons.compare_arrows_rounded,
+        shot: s['set-changes'],
+        steps: const [
+          'Tải file **"Vận động viên"** cho cả giải (không lọc đơn vị) để nhập vào SET: web **ghi nhận lần xuất** đó. Sau đó, khi có VĐV rút tên, đổi hạng cân hay đăng ký muộn, bấm **"Thay đổi từ lần xuất trước"** ở dòng File CSV cho SET.',
+          'Web liệt kê từng thay đổi theo đơn vị: **Thêm**, **Rút**, **Đổi nội dung** (từ nội dung trước sang nội dung mới).',
+          'Xuất danh sách này (**Excel, Word, PDF**) để làm trong SET: xóa tay các dòng **Rút** và nội dung cũ của dòng **Đổi nội dung**.',
+          '**"Tải CSV bổ sung"**: file chỉ gồm người mới và nội dung mới. Nhập vào SET bằng **"Import Athlete Entry"** như lần đầu.',
+          'Làm xong trong SET, bấm **"Đã cập nhật xong vào SET"**: lần sau, danh sách chỉ tính từ lúc này.',
+        ],
+        note: 'SET **chỉ thêm** khi nhập file, không tự xóa hay sửa: vì vậy phải xóa tay các dòng Rút. Nên **sao lưu thư mục database của SET** trước mỗi lần nhập.',
+        warning: true,
       ),
       _Spec(
         file: 'xuat-the',
@@ -1400,7 +1440,7 @@ class _Contents extends StatelessWidget {
     ]),
     ('Phần C · Trước ngày thi', Icons.download_rounded, [
       'Kiểm tra trước khi chốt, cân ký, gộp nội dung',
-      'Xuất danh sách, file cho phần mềm SET',
+      'Xuất danh sách, file cho SET, thay đổi sau khi nhập SET',
       'Xuất thẻ VĐV và cán bộ đơn vị',
     ]),
     ('Phần D · Ngày thi và sau giải', Icons.emoji_events_outlined, [

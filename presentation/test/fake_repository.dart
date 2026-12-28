@@ -2601,12 +2601,33 @@ class FakeRepository implements LienDoanRepository {
   final weighConfirmationList = <WeighInConfirmation>[];
 
   @override
-  Future<void> setWeighTolerance(String tournamentId, double kg) async {
+  Future<void> setWeighTolerance(String tournamentId, double? kg, {bool female = false}) async {
     if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
       throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     }
     final i = tournamentList.indexWhere((t) => t.id == tournamentId);
-    tournamentList[i] = tournamentList[i].copyWith(weighTolerance: kg);
+    tournamentList[i] = female
+        ? tournamentList[i].copyWith(weighToleranceFemale: kg, clearWeighToleranceFemale: kg == null)
+        : tournamentList[i].copyWith(weighTolerance: kg ?? 0);
+  }
+
+  /// The athletes file last exported for SET, per tournament.
+  final setExportList = <String, SetExportSnapshot>{};
+
+  @override
+  Future<SetExportSnapshot?> setExport(String tournamentId) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    return setExportList[tournamentId];
+  }
+
+  @override
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    setExportList[tournamentId] = SetExportSnapshot(lines: [for (final l in lines) [...l]], exportedAt: DateTime.now());
   }
 
   @override

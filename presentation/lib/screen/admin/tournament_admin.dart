@@ -668,7 +668,9 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
           'Đã điền ${filled.join(', ')}${added > 0 ? '${filled.isEmpty ? '' : ' và '}thêm $added nội dung thi đấu' : ''}: kiểm tra lại ở từng bước.',
         if (missing.isNotEmpty) 'Chưa có: ${missing.join(', ')}.',
         if (i.minCategoryEntries != null)
-          'Điều lệ quy định mỗi nội dung từ ${i.minCategoryEntries} VĐV: sau khi lưu, đặt ở "Gộp / hủy nội dung thiếu VĐV".',
+          'Điều lệ quy định mỗi nội dung từ ${i.minCategoryEntries} VĐV: web đặt quy định này khi lưu giải.',
+        if (i.weighToleranceMale != null || i.weighToleranceFemale != null)
+          'Dung sai cân${i.weighToleranceFemale != null && i.weighToleranceFemale != i.weighToleranceMale ? ' (nam ${formatKg(i.weighToleranceMale ?? 0)} kg, nữ ${formatKg(i.weighToleranceFemale!)} kg)' : ' ${formatKg(i.weighToleranceMale ?? 0)} kg'}: web đặt khi lưu giải.',
       ].join(' ');
     });
   }
@@ -787,6 +789,29 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       },
       success: old != null ? 'Đã cập nhật giải đấu.' : 'Đã tạo giải đấu ${_name.text.trim()}.',
     );
+    // the regulation's rules kept apart from the form: the minimum athletes per category and the
+    // weigh-in tolerances
+    if (ok && _regulationText != null) {
+      final i = readTournamentDocs(regulation: _regulationText);
+      final saved = old?.id != null
+          ? state.tournaments.where((t) => t.id == old!.id).firstOrNull
+          : state.tournaments.where((t) => t.name.trim() == _name.text.trim() && t.startDate == date).firstOrNull;
+      if (saved?.id != null && state.canManageTournament(saved!.id)) {
+        try {
+          if (i.minCategoryEntries != null && i.minCategoryEntries != saved.minCategoryEntries) {
+            await state.setCategoryMinimums(saved, i.minCategoryEntries!.clamp(1, 8), saved.minCategoryUnits);
+          }
+          if (i.weighToleranceMale != null && i.weighToleranceMale != saved.weighTolerance) {
+            await state.setWeighTolerance(saved, i.weighToleranceMale);
+          }
+          if (i.weighToleranceFemale != null && i.weighToleranceFemale != i.weighToleranceMale) {
+            await state.setWeighTolerance(saved, i.weighToleranceFemale, female: true);
+          }
+        } catch (_) {
+          // the tournament is saved; these are set again in the weigh-in and merge dialogs
+        }
+      }
+    }
     // a tournament made from a club's request: link the request to it
     if (ok && old == null && widget.request?.id != null) {
       final made = state.tournaments.where((t) => t.name.trim() == _name.text.trim() && t.startDate == date).firstOrNull;

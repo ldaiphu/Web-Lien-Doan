@@ -467,9 +467,17 @@ class Tournament {
   final int minCategoryEntries;
   final int minCategoryUnits;
 
-  /// Kilograms an athlete may weigh over the class limit and still pass the weigh-in, set at the
-  /// scales by those who manage the tournament. Saved apart ([toJson] leaves it out).
+  /// Kilograms an athlete may weigh over the class limit, or under the class below, and still pass
+  /// the weigh-in, set at the scales by those who manage the tournament. Saved apart ([toJson]
+  /// leaves it out).
   final double weighTolerance;
+
+  /// The same for women, when the regulation gives them their own (null: [weighTolerance]).
+  final double? weighToleranceFemale;
+
+  /// The tolerance for an athlete of [gender] ("Nữ" takes [weighToleranceFemale] when set).
+  double weighToleranceFor(String? gender) =>
+      gender != null && categoryWords(gender).join(' ') == 'nu' && weighToleranceFemale != null ? weighToleranceFemale! : weighTolerance;
 
   const Tournament({
     this.id,
@@ -508,6 +516,7 @@ class Tournament {
     this.minCategoryEntries = 3,
     this.minCategoryUnits = 3,
     this.weighTolerance = 0,
+    this.weighToleranceFemale,
   });
 
   /// The categories come back in [sortCategories] order, whatever order they were saved in.
@@ -560,6 +569,7 @@ class Tournament {
         minCategoryEntries: (j['min_category_entries'] as num?)?.toInt() ?? 3,
         minCategoryUnits: (j['min_category_units'] as num?)?.toInt() ?? 3,
         weighTolerance: (num.tryParse('${j['weigh_tolerance'] ?? ''}') ?? 0).toDouble(),
+        weighToleranceFemale: num.tryParse('${j['weigh_tolerance_female'] ?? ''}')?.toDouble(),
       );
   }
 
@@ -623,6 +633,8 @@ class Tournament {
     int? minCategoryEntries,
     int? minCategoryUnits,
     double? weighTolerance,
+    double? weighToleranceFemale,
+    bool clearWeighToleranceFemale = false,
   }) =>
       Tournament(
         id: id,
@@ -661,6 +673,7 @@ class Tournament {
         minCategoryEntries: minCategoryEntries ?? this.minCategoryEntries,
         minCategoryUnits: minCategoryUnits ?? this.minCategoryUnits,
         weighTolerance: weighTolerance ?? this.weighTolerance,
+        weighToleranceFemale: clearWeighToleranceFemale ? null : (weighToleranceFemale ?? this.weighToleranceFemale),
       );
 
   CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;

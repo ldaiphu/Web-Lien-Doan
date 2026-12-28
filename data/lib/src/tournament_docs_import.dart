@@ -28,6 +28,11 @@ class TournamentDocsInfo {
 
   /// "Mỗi nội dung thi đấu phải có từ 04 VĐV trở lên mới tổ chức thi đấu."
   final int? minCategoryEntries;
+
+  /// "Cho thừa hoặc thiếu tối đa 0,2kg đối với vận động viên nam và 0,5kg đối với vận động viên
+  /// nữ": the weigh-in tolerance for men and for women (one value given for both fills both).
+  final double? weighToleranceMale;
+  final double? weighToleranceFemale;
   final List<ImportedCategory> categories;
 
   const TournamentDocsInfo({
@@ -43,6 +48,8 @@ class TournamentDocsInfo {
     this.feeTeam,
     this.feeLate,
     this.minCategoryEntries,
+    this.weighToleranceMale,
+    this.weighToleranceFemale,
     this.categories = const [],
   });
 
@@ -144,6 +151,7 @@ TournamentDocsInfo readTournamentDocs({String? regulation, String? decision}) {
   final team = _money(RegExp('(?:Lệ phí|Lê phí)? ?thi đấu đồng đội\\s*:?\\s*$money', caseSensitive: false).firstMatch(r)?.group(1));
   final late = _money(RegExp('sau hạn chót[^0-9]{0,80}?$money', caseSensitive: false).firstMatch(r)?.group(1));
   final min = RegExp(r'mỗi nội dung[^.]{0,40}?từ\s*0?(\d{1,2})\s*(?:VĐV|vận động viên)', caseSensitive: false).firstMatch(r);
+  final (male, female) = _tolerances(r);
 
   return TournamentDocsInfo(
     name: name,
@@ -158,6 +166,36 @@ TournamentDocsInfo readTournamentDocs({String? regulation, String? decision}) {
     feeTeam: team,
     feeLate: late,
     minCategoryEntries: min == null ? null : int.parse(min.group(1)!),
+    weighToleranceMale: male,
+    weighToleranceFemale: female,
     categories: regulation == null ? const [] : readRegulationCategories(regulation),
   );
+}
+
+/// The weigh-in tolerances in the sentence about "thừa / thiếu / dung sai … kg": a value followed
+/// by "nam" or "nữ" (in "đối với (vận động viên) nam") goes to that gender, a value without one to
+/// both. Kept within 0–2 kg and to one decimal, as the site keeps them.
+(double?, double?) _tolerances(String r) {
+  final sentence = RegExp(r'[^.]*(?:thừa hoặc thiếu|thừa, thiếu|dung sai|sai số)[^.]*(?:\.\d[^.]*)*', caseSensitive: false).firstMatch(r)?.group(0);
+  if (sentence == null) return (null, null);
+  double? kg(String v) {
+    final x = double.tryParse(v.replaceAll(',', '.'));
+    return x == null || x < 0 || x > 2 ? null : (x * 10).round() / 10;
+  }
+
+  double? male, female, both;
+  for (final m in RegExp(r'(\d+(?:[.,]\d+)?)\s*kg((?:\s*(?:đối với|với|cho))?(?:\s*(?:vận động viên|VĐV))?\s*(nam|nữ))?', caseSensitive: false)
+      .allMatches(sentence)) {
+    final v = kg(m.group(1)!);
+    if (v == null) continue;
+    switch (m.group(3)?.toLowerCase()) {
+      case 'nam':
+        male ??= v;
+      case 'nữ':
+        female ??= v;
+      default:
+        both ??= v;
+    }
+  }
+  return (male ?? both, female ?? both);
 }

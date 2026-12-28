@@ -7,6 +7,7 @@ import 'package:presentation/app.dart';
 import 'package:presentation/state/admin_tabs.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/files.dart';
+import 'package:ui_kit/ui_kit.dart';
 
 import 'fake_repository.dart';
 
@@ -54,6 +55,8 @@ void main() {
       '1. Nhóm 1: 11-15 tuổi',
       '- Kata cá nhân nam, nữ.',
       'V. LUẬT THI ĐẤU',
+      '- Mỗi nội dung thi đấu phải có từ 04 VĐV trở lên mới tổ chức thi đấu.',
+      '- Mỗi hạng cân ban tổ chức sẽ cho thừa hoặc thiếu tối đa 0,2kg đối với vận động viên nam và 0,5kg đối với vận động viên nữ.',
     ]);
     debugPickFile = () async => file;
     addTearDown(() => debugPickFile = null);
@@ -73,6 +76,15 @@ void main() {
     expect(typed('20/12/2099'), isTrue);
     expect(typed('14/12/2099'), isTrue, reason: '"trước ngày 15" is the 14th');
     expect(typed('Nhà thi đấu Mẫu'), isTrue);
+    expect(find.textContaining('web đặt quy định này khi lưu giải'), findsOneWidget);
+
+    // saved: the regulation's minimum and weigh-in tolerances are set too
+    await tester.tap(find.byKey(const ValueKey('tournament-step:review')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, 'Tạo giải đấu').last);
+    await tester.pumpAndSettle();
+    final made = state.tournaments.singleWhere((t) => t.name == 'Giải Karate các CLB Mẫu năm 2099');
+    expect((made.minCategoryEntries, made.weighTolerance, made.weighToleranceFemale), (4, 0.2, 0.5));
     expect(tester.takeException(), isNull);
   });
 }

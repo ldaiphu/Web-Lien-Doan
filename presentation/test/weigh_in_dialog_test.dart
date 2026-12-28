@@ -153,6 +153,23 @@ void main() {
     expect(find.byKey(const ValueKey('thin:$_k45')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('the signer filled in for a unit: the trưởng đoàn, else another official, else nobody', (tester) async {
+    final repo = _repo();
+    repo.registrationList.addAll(const [
+      Registration(id: 'hlv', tournamentId: 'tw', clubId: 'c1', fullName: 'Đỗ Văn Mẫu', birthYear: 2060, gender: 'Nam', category: 'Huấn luyện viên', isCoach: true),
+      Registration(id: 'lead2', tournamentId: 'tw', clubId: 'c1', fullName: 'Phan Văn Mẫu', birthYear: 2060, gender: 'Nam', category: 'Trưởng đoàn', isCoach: true),
+      Registration(id: 'hlv2', tournamentId: 'tw', clubId: 'c2', fullName: 'Lê Thị Mẫu', birthYear: 2060, gender: 'Nữ', category: 'Huấn luyện viên', isCoach: true),
+    ]);
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    final t = state.tournamentById('tw')!;
+    expect(weighSignerName(state, t, 'c1'), 'Phan Văn Mẫu', reason: 'the trưởng đoàn comes before the HLV');
+    expect(weighSignerName(state, t, 'c2'), 'Lê Thị Mẫu', reason: 'without a trưởng đoàn, the HLV');
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('weigh-in by unit: the typed weight gives the verdict, and the trưởng đoàn signs on the screen', (tester) async {
     tester.view.physicalSize = const Size(1280, 2600);
     tester.view.devicePixelRatio = 1;

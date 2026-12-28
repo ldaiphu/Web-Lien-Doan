@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/entry_seeds_dialog.dart';
+import 'package:presentation/screen/admin/set_changes_dialog.dart';
 import 'package:presentation/screen/admin/weigh_in_dialog.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/download.dart';
@@ -211,6 +212,15 @@ class TournamentExportList extends StatelessWidget {
                 compact: true,
                 onPressed: () => _downloadSet(context, state, t, club, kind),
               ),
+            // what changed since the athletes file was last exported: SET only adds on import
+            if (clubId == null && state.canManageTournament(t.id))
+              AppOutlineButton(
+                key: const ValueKey('set-changes-open'),
+                label: 'Thay đổi từ lần xuất trước',
+                icon: Icons.compare_arrows_rounded,
+                compact: true,
+                onPressed: () => showSetChangesDialog(context, t),
+              ),
             // masters seed the strongest entries; the athlete file carries the seeds
             if (state.canSetSeeds)
               AppOutlineButton(
@@ -223,7 +233,8 @@ class TournamentExportList extends StatelessWidget {
           ]),
           Text(
             'Trong SET, thẻ "Import": nhập Nội dung bằng "Import Categories (for Athletes)", Vận động viên bằng '
-            '"Import Athlete Entry", Cán bộ bằng "Import Coach, Referee, Official Entry".',
+            '"Import Athlete Entry", Cán bộ bằng "Import Coach, Referee, Official Entry". Đăng ký thay đổi sau khi đã nhập: '
+            'bấm "Thay đổi từ lần xuất trước".',
             style: AppTextStyle.small,
           ),
         ]),
@@ -273,7 +284,17 @@ class TournamentExportList extends StatelessWidget {
     }
     final name = {'categories': 'noi dung', 'officials': 'can bo'}[kind] ?? 'van dong vien';
     downloadBytes(SetEntryExport.bytesOf(rows), '${exportFileName(['set', name, t.name, ?club])}.csv', 'text/csv;charset=utf-8');
-    messenger.showSnackBar(SnackBar(key: ValueKey('set-export-done:$kind'), content: Text(done)));
+    // the whole athletes file is what SET gets: the changes listed later start from it
+    var noted = '';
+    if (kind == 'athletes' && clubId == null && state.canManageTournament(t.id)) {
+      try {
+        await state.saveSetExport(t.id!, rows);
+        noted = ' Web đã ghi nhận lần xuất này để liệt kê thay đổi sau.';
+      } catch (_) {
+        noted = ' Chưa ghi nhận được lần xuất này, nên "Thay đổi từ lần xuất trước" vẫn tính từ lần trước.';
+      }
+    }
+    messenger.showSnackBar(SnackBar(key: ValueKey('set-export-done:$kind'), content: Text('$done$noted')));
   }
 }
 
