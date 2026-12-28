@@ -538,6 +538,22 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
     boxes: [if (examSort.evaluate().isNotEmpty) g.rect(examSort), g.rect(sheet)],
   );
 
+  // adding and removing candidates at every stage, on one page
+  final another = guideButton(find.text('Nhập thí sinh khác'));
+  await g.reveal(quick, alignment: 0.12);
+  final bins = find.byTooltip('Xóa');
+  await g.shot(
+    'Bổ sung hoặc hủy võ sinh dự thi',
+    '**Bổ sung:** bấm “Chọn nhanh từ hồ sơ” hoặc “Nhập thí sinh khác”.\n'
+        '**Hủy:** bấm **thùng rác** cạnh tên võ sinh, rồi xác nhận.\n'
+        '**Trước khi Liên đoàn xác nhận:** tự thêm, tự hủy thoải mái. Đã gửi tờ trình thì gửi lại bản mới.\n'
+        '**Sau khi xác nhận:** cần đổi thì báo Văn phòng Liên đoàn.\n'
+        '**Trong ngày thi:** tự bổ sung em mới, hủy được em vừa bổ sung.\n'
+        '**Tiện lợi:** tên, năm sinh, cấp đai lấy sẵn từ hồ sơ. Tờ trình, bảng chấm, lệ phí tự tính lại, '
+        'không phải viết lại.',
+    boxes: [g.union([quick, another]), g.rect(bins.first), g.rect(bins.at(1))],
+  );
+
   final request = find.byKey(const ValueKey('exam-request'));
   await g.reveal(request, alignment: 0.2);
   await g.shot(
