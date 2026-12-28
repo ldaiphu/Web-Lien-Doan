@@ -362,25 +362,30 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   ]);
 
   // ---- the row's buttons
-  // wide enough for all the buttons on one line, so no number covers another button
+  // wide enough for the buttons to take two lines, numbered above the first and below the second
   await cam.resize(const Size(1700, 900));
   row = _rowOf(_tournamentName, 'Chỉnh sửa');
   await cam.reveal(row);
   final rowRect = cam.rect(row, pad: 12);
-  final lastButton = cam.rect(_btnIn(row, 'Xóa'), pad: 0);
-  shots['row'] = await cam.shot(crop: Rect.fromLTRB(rowRect.left, rowRect.top, lastButton.right + 24, rowRect.bottom + 16), marks: [
-    (1, cam.rect(_btnIn(row, 'Lệ phí'), pad: 3)),
-    (2, cam.rect(_btnIn(row, 'Quyền truy cập'), pad: 3)),
-    (3, cam.rect(_key('tournament-exports:t1'), pad: 3)),
-    (4, cam.rect(_btnIn(row, 'Xuất thẻ'), pad: 3)),
-    (5, cam.rect(_btnIn(row, 'Kết quả & trao huy chương'), pad: 3)),
-    (6, cam.rect(_btnIn(row, 'Khóa ngay'), pad: 3)),
-    (7, cam.rect(_btnIn(row, 'Chỉnh sửa'), pad: 3)),
-    (8, cam.rect(_btnIn(row, 'Xóa'), pad: 3)),
-  ], badgeAt: const {
-    1: AxisDirection.down, 2: AxisDirection.down, 3: AxisDirection.down, 4: AxisDirection.down,
-    5: AxisDirection.down, 6: AxisDirection.down, 7: AxisDirection.down, 8: AxisDirection.down,
-  });
+  final buttons = [
+    _btnIn(row, 'Lệ phí'),
+    _btnIn(row, 'Quyền truy cập'),
+    _key('tournament-exports:t1'),
+    _btnIn(row, 'Xuất thẻ'),
+    _key('tournament-decisions:t1'),
+    _key('tournament-referees:t1'),
+    _key('tournament-report:t1'),
+    _key('tournament-schedule:t1'),
+    _btnIn(row, 'Kết quả & trao huy chương'),
+    _btnIn(row, 'Khóa ngay'),
+    _btnIn(row, 'Chỉnh sửa'),
+    _btnIn(row, 'Xóa'),
+  ];
+  shots['row'] = await cam.shot(
+    crop: Rect.fromLTRB(rowRect.left, rowRect.top, rowRect.right, rowRect.bottom + 16),
+    marks: [for (final (i, b) in buttons.indexed) (i + 1, cam.rect(b, pad: 2))],
+    badgeAt: {for (var i = 1; i <= buttons.length; i++) i: i <= 9 ? AxisDirection.up : AxisDirection.down},
+  );
   await cam.resize(_desktop);
 
   // ---- a new tournament from its regulation and the federation's letter (made-up Word files)
@@ -856,7 +861,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   final tr = cam.rect(tally, pad: 0);
   shots['tally'] = await cam.shot(crop: Rect.fromLTRB(tr.left - 14, tr.top - 14, tr.right + 14, tr.bottom - 12), marks: [
     (1, cam.rect(find.byType(MedalTallyTable), pad: 4)),
-    (2, cam.rect(find.byType(ExportButtons))),
+    (2, cam.rect(find.descendant(of: tally, matching: find.byType(ExportButtons)))),
     (3, cam.rect(_key('medal-tally-project'))),
     (4, cam.rect(_key('medal-tally-toggle'))),
   ]);
@@ -960,9 +965,12 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           '**"Lệ phí"**: xem lệ phí từng đơn vị và xác nhận đơn vị đã nộp.',
           '**"Quyền truy cập"**: cho tài khoản khác của liên đoàn xem hoặc sửa giải này.',
-          '**"Quyết định của giải"** (nút cạnh "Lịch thi đấu"): quyết định tổ chức giải và quyết định thành lập Ban tổ chức (trang sau).',
           '**"Xuất danh sách"**: tải danh sách VĐV, đơn vị, cán bộ, kết quả, lệ phí, file cho phần mềm SET.',
           '**"Xuất thẻ"**: tải thẻ A6 của VĐV và cán bộ đơn vị để in.',
+          '**"Quyết định của giải"**: quyết định tổ chức giải và quyết định thành lập Ban tổ chức (trang sau).',
+          '**"Trọng tài"**: chọn trọng tài của giải, chia đều các sàn, xuất danh sách.',
+          '**"Báo cáo gửi Liên đoàn"**: báo cáo sau giải, trang điền sẵn số liệu.',
+          '**"Lịch thi đấu"**: xếp nội dung theo thảm và giờ dự kiến (Phần C).',
           '**"Kết quả & trao huy chương"**: nhập kết quả, chiếu bục trao huy chương, cập nhật hồ sơ, in giấy chứng nhận.',
           '**"Khóa ngay"**: đóng đăng ký ngay bây giờ (hạn đăng ký thành hôm nay). Khi đã khóa, nút thành **"Mở lại 7 ngày"**.',
           '**"Chỉnh sửa"**: mở lại biểu mẫu của giải (các trang sau).',
@@ -1410,9 +1418,9 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Trang **"Giải đấu"** có **bảng tổng sắp**: xếp theo số Vàng, rồi Bạc, rồi Đồng.',
           'Tải bảng tổng sắp ra **Excel, Word, PDF**.',
           '**"Chiếu lên màn hình 2"**: hiện bảng tổng sắp trên màn hình lớn ở bế mạc.',
-          '**"Ẩn tổng sắp với khách"**: giữ kín tới lúc trao giải; bấm **"Công bố tổng sắp"** để mọi người xem.',
+          '**"Giữ kín kết quả với khách"**: giữ kín tới lúc trao giải; bấm **"Công bố kết quả"** để mọi người xem.',
         ],
-        note: 'Ẩn **trước** khi trao giải. Trang ai đang mở sẵn chỉ đổi sau khi tải lại; huy chương từng nội dung vẫn xem được.',
+        note: 'Giữ kín **trước** khi trao giải: khách và CLB không xem được cả tổng sắp lẫn huy chương từng nội dung. Trang ai đang mở sẵn chỉ đổi sau khi tải lại.',
       ),
       const _Spec(
         file: 'ghi-nho',

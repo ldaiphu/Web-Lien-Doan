@@ -48,7 +48,7 @@ const _book = GuideBook(
   pdfTitle: 'Hướng dẫn sử dụng website dành cho Trưởng CLB',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên người, câu lạc bộ, số điện thoại và giấy tờ đều là ví dụ.',
   parts: [
-    ('TẠO TÀI KHOẢN VÀ XÁC THỰC', 'Tạo tài khoản, điền hồ sơ và gửi giấy tờ, thêm câu lạc bộ, chờ liên đoàn xác thực, rồi tạo tài khoản HLV, trợ giảng.'),
+    ('TẠO TÀI KHOẢN VÀ XÁC THỰC', 'Tạo tài khoản, điền hồ sơ, khai câu lạc bộ và gửi giấy tờ, chờ liên đoàn xác thực, rồi tạo tài khoản HLV, trợ giảng.'),
     ('NHẬP HỒ SƠ THÀNH VIÊN', 'Mỗi võ sinh, HLV có một hồ sơ: ảnh chân dung, năm sinh, cấp đai, giấy chứng nhận.'),
     ('THI THĂNG ĐAI', 'Câu lạc bộ mở kỳ thi, lập danh sách, gửi tờ trình, nộp lệ phí, nhập **bảng chấm thi**; liên đoàn xác nhận, '
         'công nhận và cấp giấy chứng nhận.'),
@@ -200,35 +200,51 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   final steps = [for (final s in ['info', 'skills', 'papers', 'review']) find.byKey(ValueKey('profile-step:$s'))];
   await g.shot(
     'Hồ sơ Trưởng CLB có 4 mục',
-    'Hồ sơ chia 4 mục: **thông tin cá nhân**, **chuyên môn và ảnh chân dung**, **giấy tờ**, rồi **xem lại và gửi**. '
+    'Hồ sơ chia 4 mục: **thông tin cá nhân**, **chuyên môn và ảnh chân dung**, **câu lạc bộ và giấy tờ**, rồi **xem lại và gửi**. '
         'Bấm vào mục nào cũng mở được; mục đã đủ có dấu tích xanh.',
     boxes: [g.union(steps)],
   );
   await g.type('Năm sinh *', '1980');
-  await g.type('Dân tộc', 'Kinh');
-  await g.type('Tôn giáo', 'Không');
-  await g.type('Trình độ văn hóa', '12/12');
-  await g.reveal(guideField('Họ và tên *'), alignment: 0.05);
+  final required = guidePanel('RequiredBox');
+  await g.reveal(guideField('Họ và tên *'), alignment: 0.15);
   await g.shot(
     'Mục 1: thông tin cá nhân',
-    'Họ tên và số điện thoại đã có sẵn từ lúc đăng ký. Điền **năm sinh** (bắt buộc), rồi dân tộc, tôn giáo, trình độ văn hóa, '
-        'quê quán, nơi ở, nghề nghiệp, nơi công tác nếu có. Xong bấm **“Tiếp tục”**.',
-    boxes: [g.rect(guideField('Năm sinh *'))],
+    'Họ tên và số điện thoại đã có sẵn từ lúc đăng ký, chỉ cần điền thêm **năm sinh**. Khung vàng ghi **“Cần điền: …”**; '
+        'đủ rồi thì khung chuyển xanh. Dân tộc, quê quán, nơi ở, nghề nghiệp nằm trong **“Thông tin thêm”**, bổ sung sau cũng được. '
+        'Xong bấm **“Tiếp tục”**.',
+    boxes: [g.rect(required.first)],
   );
   await g.tap(guideButton(find.text('Tiếp tục')));
 
-  await g.type('Trình độ chuyên môn', 'HLV Karate; Huyền đai Tam đẳng');
   _picker.next = _art['head'];
   await g.tap(guideButton(find.text('Chọn từ máy')));
   await g.reveal(find.widgetWithText(ImagePickField, 'Ảnh chân dung (3×4) *'));
   await g.shot(
     'Mục 2: chuyên môn và ảnh chân dung',
-    'Ghi **trình độ chuyên môn** và tải tệp văn bằng nếu có. **Ảnh chân dung 3×4** là bắt buộc: bấm **“Chụp ảnh”** '
-        '(trang mở camera có khung canh mặt) hoặc **“Chọn từ máy”**.',
+    '**Ảnh chân dung 3×4** là bắt buộc: bấm **“Chụp ảnh”** (trang mở camera có khung canh mặt) hoặc **“Chọn từ máy”**. '
+        '**Trình độ chuyên môn** và tệp văn bằng ở bên dưới, không bắt buộc.',
     boxes: [g.rect(find.widgetWithText(ImagePickField, 'Ảnh chân dung (3×4) *'))],
   );
   await g.tap(guideButton(find.text('Tiếp tục')));
 
+  await g.type('Tên câu lạc bộ *', _club);
+  await g.tap(find.byKey(const ValueKey('profile-club-commune')));
+  await g.tap(find.text(kLamDongCommunes.first).last);
+  await g.reveal(find.text('Câu lạc bộ của bạn'), alignment: 0.15);
+  await g.shot(
+    'Mục 3: khai câu lạc bộ',
+    'Nhập **tên câu lạc bộ** đúng theo quyết định thành lập và chọn **phường, xã** nơi câu lạc bộ tập. '
+        'Câu lạc bộ được gửi cùng hồ sơ, liên đoàn xác thực cả hai một lần.',
+    boxes: [g.union([guideField('Tên câu lạc bộ *'), find.byKey(const ValueKey('profile-club-commune'))])],
+  );
+  final lost = find.byKey(const ValueKey('paper-lost:decision'));
+  await g.reveal(lost, alignment: 0.75);
+  await g.shot(
+    'Đơn hoặc quyết định bị thất lạc',
+    'Không còn **đơn thành lập CLB** hoặc **quyết định thành lập CLB** thì bấm **“Báo thất lạc giấy này”** dưới giấy đó, '
+        'liên đoàn sẽ xem xét. Bấm nhầm thì bấm “Tôi có giấy này”. Riêng **CCCD** bắt buộc phải gửi.',
+    boxes: [g.rect(lost)],
+  );
   for (final (label, art) in [
     ('CCCD mặt trước *', 'idFront'),
     ('CCCD mặt sau *', 'idBack'),
@@ -244,7 +260,7 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   await g.reveal(find.text('Giấy tờ gửi liên đoàn'), alignment: 0.05);
   await g.shot(
     'Mục 3: giấy tờ gửi liên đoàn',
-    'Tải **CCCD hai mặt**, **đơn thành lập CLB** và **quyết định thành lập CLB**: bấm **“Chụp ảnh”** hoặc **“Chọn ảnh / Chọn tệp”**. '
+    'Tải **CCCD hai mặt**, **đơn thành lập CLB** (tờ trình) và **quyết định thành lập CLB**: bấm **“Chụp ảnh”** hoặc **“Chọn ảnh / Chọn tệp”**. '
         'Chụp rõ, đủ 4 góc. Chưa đủ giấy tờ thì bấm **“Lưu tạm”** ở cuối trang, lần sau điền tiếp.',
     boxes: [g.rect(find.widgetWithText(PaperPickField, 'CCCD mặt trước *')), g.rect(find.widgetWithText(PaperPickField, 'CCCD mặt sau *'))],
   );
@@ -261,8 +277,8 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   await g.reveal(waiting);
   await g.shot(
     'Chờ liên đoàn xác thực',
-    'Hồ sơ chuyển sang **“Chờ xác thực”**. Văn phòng Liên đoàn hoặc admin Liên đoàn đối chiếu giấy tờ rồi xác thực. '
-        'Mở lại trang hoặc bấm **“Kiểm tra lại”** để xem kết quả.',
+    'Hồ sơ và câu lạc bộ cùng chuyển sang **“Chờ xác thực”**. Văn phòng Liên đoàn hoặc admin Liên đoàn đối chiếu giấy tờ rồi '
+        'xác thực cả hai cùng lúc. Trang tự cập nhật khi có kết quả, hoặc bấm **“Kiểm tra lại”**.',
     boxes: [g.rect(waiting)],
   );
 
@@ -281,38 +297,15 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
     boxes: [g.rect(signature, pad: 10)],
   );
 
-  // The federation verifies the profile.
-  await g.asStaff(() async => g.repo.reviewProfile(g.repo.headId, approve: true));
   g.lesson(
     2,
     'Tạo tài khoản HLV, trợ giảng',
-    'Hồ sơ được xác thực thì **thêm câu lạc bộ** để liên đoàn xác nhận, rồi tạo tài khoản cho **HLV** và **trợ giảng** '
-        'của câu lạc bộ. Cuối video: cách đăng nhập lần sau.',
+    'Hồ sơ và câu lạc bộ được xác thực thì tạo tài khoản cho **HLV** và **trợ giảng** của câu lạc bộ. '
+        'Cuối video: cách đăng nhập lần sau.',
   );
-  final name = find.descendant(of: _addClub, matching: find.byType(EditableText));
-  expect(name, findsOneWidget, reason: 'no form for the first club');
-  await g.tester.enterText(name.first, _club);
-  await g.tap(find.byKey(const ValueKey('head-club-commune')));
-  await g.tap(find.text(kLamDongCommunes.first).last);
-  await g.reveal(_addClub);
-  await g.shot(
-    'Hồ sơ đã xác thực: thêm câu lạc bộ',
-    'Khi hồ sơ được xác thực, phần **“Câu lạc bộ của tôi”** cho thêm câu lạc bộ: nhập **tên câu lạc bộ** đúng theo quyết định thành lập '
-        'và chọn **phường, xã** nơi câu lạc bộ tập. '
-        'Quyết định đã gửi trong hồ sơ được dùng sẵn; câu lạc bộ khác thì bỏ tích để tải quyết định của câu lạc bộ đó. '
-        'Rồi bấm **“Gửi xác thực”**.',
-    boxes: [g.rect(_addClub)],
-  );
-  await g.tap(guideButton(find.text('Gửi xác thực')));
-  await g.shot(
-    'Câu lạc bộ chờ xác thực',
-    'Câu lạc bộ hiện **“Chờ xác thực”**. Liên đoàn đối chiếu quyết định thành lập rồi xác nhận. '
-        'Làm Trưởng CLB của nhiều câu lạc bộ thì thêm từng câu lạc bộ, mỗi câu lạc bộ một quyết định.',
-    boxes: [g.union([find.text(_club).last, find.text('Chờ xác thực').last, find.textContaining('Quyết định thành lập chờ').last])],
-  );
-
-  // The federation approves the club; its pages open.
+  // The federation approves the profile and the club at once; the club's pages open.
   await g.asStaff(() async {
+    await g.repo.reviewProfile(g.repo.headId, approve: true);
     final link = (await g.repo.headClubRequests()).firstWhere((h) => h.pending);
     await g.repo.reviewHeadClub(link.id, approve: true, name: _club);
   });
@@ -321,8 +314,8 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   await g.settle();
   await g.openDrawer();
   await g.shot(
-    'Câu lạc bộ đã được xác thực',
-    'Câu lạc bộ được xác thực thì tài khoản mở đủ các trang: **Hồ sơ thành viên**, **Giải đấu**, **Thi thăng đai**, **Văn bản**… '
+    'Hồ sơ và câu lạc bộ đã được xác thực',
+    'Được xác thực rồi thì tài khoản mở đủ các trang: **Hồ sơ thành viên**, **Giải đấu**, **Thi thăng đai**, **Văn bản**… '
         '${g.phone ? 'Trên điện thoại, bấm **nút ba gạch** ở góc trên bên trái để mở danh sách trang.' : 'Các trang nằm ở **thanh bên trái**.'}',
     boxes: [g.rect(find.descendant(of: g.nav, matching: find.text('Hồ sơ thành viên')), pad: 10)],
   );
@@ -333,7 +326,8 @@ Future<void> _partProfile(Guide<_DemoRepository> g) async {
   await g.shot(
     'Tạo tài khoản HLV và trợ giảng',
     'Mở **“Câu lạc bộ của tôi”** (${g.phone ? 'trong danh sách trang' : 'cuối thanh bên trái'}). Mỗi câu lạc bộ có **một tài khoản HLV** và **một tài khoản trợ giảng**: '
-        'bấm **“Tạo tài khoản HLV”** hoặc **“Tạo tài khoản Trợ giảng”**.',
+        'bấm **“Tạo tài khoản HLV”** hoặc **“Tạo tài khoản Trợ giảng”**. '
+        'Làm Trưởng CLB của nhiều câu lạc bộ thì cũng thêm câu lạc bộ khác ở trang này.',
     boxes: [g.union([coachButton, guideButton(find.text('Tạo tài khoản Trợ giảng'))])],
   );
   await g.tap(coachButton);
@@ -378,22 +372,16 @@ Future<void> _partMembers(Guide<_DemoRepository> g) async {
   await g.tap(add);
   await g.type('Họ và tên *', 'Nguyễn Gia Bảo');
   await g.type('Năm sinh *', '2014');
-  await g.shot(
-    'Họ tên, năm sinh, chức vụ',
-    'Nhập **họ và tên**, **năm sinh** và chọn **chức vụ** (võ sinh, HLV, trợ giảng…). Hồ sơ của HLV và trợ giảng có thêm '
-        'các mục cá nhân và trình độ.',
-    boxes: [g.union([guideField('Họ và tên *'), guideField('Chức vụ *')])],
-  );
-  await g.pick('Giới tính', 'Nam');
+  await g.pick('Giới tính *', 'Nam');
   await g.pick('Cấp đai hiện tại', 'Đai vàng');
-  await g.reveal(guideField('Cấp đai hiện tại'));
+  await g.reveal(guideField('Họ và tên *'), alignment: 0.15);
   await g.shot(
-    'Giới tính và cấp đai',
-    'Chọn **giới tính** và **cấp đai hiện tại**. Cấp đai dùng để lập danh sách thi thăng đai: '
-        'kỳ thi chỉ cho thi lên các đai cao hơn.',
-    boxes: [g.union([guideField('Giới tính'), guideField('Cấp đai hiện tại')])],
+    'Điền phần bắt buộc',
+    'Nhập **họ và tên**, **năm sinh** và chọn **giới tính**: khung vàng nhắc phần còn thiếu, đủ thì chuyển xanh. '
+        'Chọn thêm **cấp đai hiện tại**: kỳ thi thăng đai chỉ cho thi lên các đai cao hơn.',
+    boxes: [g.rect(guidePanel('RequiredBox').last)],
   );
-  final portrait = find.widgetWithText(ImagePickField, 'Ảnh chân dung');
+  final portrait = find.widgetWithText(ImagePickField, 'Ảnh chân dung (nên có: dùng cho thẻ thi đấu và giấy chứng nhận)');
   _picker.next = _art['giabao'];
   await g.tap(find.descendant(of: portrait, matching: guideButton(find.text('Chọn từ máy'))));
   await g.reveal(portrait);
@@ -403,25 +391,41 @@ Future<void> _partMembers(Guide<_DemoRepository> g) async {
         'hoặc **“Chọn từ máy”** để lấy ảnh có sẵn. Ảnh dùng cho thẻ thi đấu và giấy chứng nhận.',
     boxes: [g.rect(portrait)],
   );
+  final position = guideField('Chức vụ *');
+  await g.reveal(position);
+  await g.shot(
+    'Chức vụ',
+    'Người mới mặc định là **võ sinh**. HLV, trợ giảng thì đổi ở ô **“Chức vụ”**; hồ sơ của họ có thêm các mục cá nhân và trình độ.',
+    boxes: [g.rect(position)],
+  );
+  await g.tap(find.byKey(const ValueKey('athlete-papers')));
   final certs = find.textContaining('Giấy chứng nhận cấp đai (tối đa');
   if (certs.evaluate().isNotEmpty) {
     await g.reveal(certs, alignment: 0.2);
     await g.shot(
       'Giấy chứng nhận cấp đai (nếu có)',
-      'Đai đã thi trước đây thì tải **ảnh giấy chứng nhận** (tối đa 3), ghi cấp đai, số và ngày cấp. '
+      'Bấm mở phần **“Giấy chứng nhận (không bắt buộc)”**. Đai đã thi trước đây thì tải **ảnh giấy chứng nhận** (tối đa 3), ghi cấp đai, số và ngày cấp. '
           'Đai thi qua website được cấp giấy chứng nhận tự động, không cần tải.',
       boxes: [g.union([certs, guideField('Số chứng nhận')])],
     );
   }
   final save = find.descendant(of: find.byType(AppDialog).last, matching: find.byType(AppButton)).last;
+  final next = find.byKey(const ValueKey('athlete-save-next'));
   await g.reveal(save);
+  await g.shot(
+    'Lưu hồ sơ',
+    'Bấm **“Lưu hồ sơ”** khi xong. Nhập nhiều người liền nhau thì bấm **“Lưu & thêm người tiếp”**: trang lưu rồi mở ngay phiếu trống. '
+        'Trùng họ tên và năm sinh với người đã có, trang sẽ báo trước.',
+    boxes: [g.rect(next), g.rect(save)],
+  );
   await g.tap(save);
   await g.closeDialogs();
   final card = find.text('Nguyễn Gia Bảo');
   await g.reveal(card);
   await g.shot(
     'Hồ sơ đã lưu',
-    'Hồ sơ mới hiện trong danh sách. **Bấm vào tên** để xem đầy đủ, **sửa** thông tin, thêm thành tích hay xem giấy chứng nhận.',
+    'Hồ sơ mới hiện trong danh sách. **Bấm vào tên** để xem đầy đủ, **sửa** thông tin, thêm thành tích hay xem giấy chứng nhận. '
+        'Dòng **“Hồ sơ cần bổ sung”** phía trên lọc ra người còn thiếu giới tính, ảnh hoặc cấp đai.',
     boxes: [g.rect(card, pad: 40)],
   );
   await g.tap(card);
@@ -912,6 +916,4 @@ void _paper(Canvas c, Size s, String title) {
   stampSample(c, s);
 }
 
-/// The form for a Trưởng CLB's next club.
-final _addClub = guidePanel('AddHeadClubForm');
 

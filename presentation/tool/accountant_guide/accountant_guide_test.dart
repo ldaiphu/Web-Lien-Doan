@@ -401,6 +401,15 @@ class _Cam {
     await settle();
   }
 
+  /// Opens the "⋯" menu of an exam's row and picks the item whose label holds [label].
+  Future<void> examMenu(String examId, String label) async {
+    await tap(_key('exam-menu:$examId'));
+    await tap(find.byWidgetPredicate((w) {
+      final k = w.key;
+      return k is ValueKey<String> && k.value.startsWith('menu:') && k.value.contains(label);
+    }));
+  }
+
   Future<void> type(Finder field, String text) async {
     final input = find.descendant(of: field, matching: find.byType(EditableText));
     await tester.enterText(input.first, text);
@@ -488,24 +497,25 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (1, cam.rect(find.byType(SegmentedButton<ExamStatus?>))),
     (2, cam.rect(find.descendant(of: newRow, matching: find.text(_examNewName)), pad: 8)),
     (3, cam.rect(_btnIn(newRow, 'Xác nhận kỳ thi'))),
-    (4, cam.rect(_btnIn(newRow, 'Không duyệt'))),
-    (5, cam.rect(_btnIn(newRow, 'Danh sách'))),
+    (4, cam.rect(_btnIn(newRow, 'Danh sách'))),
+    (5, cam.rect(_key('exam-menu:$_examNew'))),
   ]);
 
   // ---- confirming it
   await cam.tap(_btnIn(newRow, 'Xác nhận kỳ thi'));
   await cam.type(_field('Số quyết định'), '15/QĐ-LĐKRT');
   shots['confirm'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
-    (1, cam.rect(_field('Số quyết định'))),
-    (2, cam.rect(_field('Hạn gửi file kết quả (hết ngày) *'))),
-    (3, cam.rect(_field('Ghi chú gửi câu lạc bộ'))),
-    (4, cam.rect(find.descendant(of: _dialog(), matching: _btn('Xác nhận kỳ thi')))),
+    (1, cam.rect(_key('exam-confirm-summary'))),
+    (2, cam.rect(_field('Số quyết định'))),
+    (3, cam.rect(_field('Hạn gửi file kết quả (hết ngày) *'))),
+    (4, cam.rect(_key('exam-confirm-reject'), pad: 4)),
+    (5, cam.rect(_key('exam-confirm-save'), pad: 4)),
   ]);
   await cam.closeDialogs();
 
   // ---- the confirmed exam: judging board
   await cam.tap(find.textContaining('Đã xác nhận ('));
-  await cam.tap(_key('exam-board:$_examDone'));
+  await cam.examMenu(_examDone, 'Ban giám khảo');
   shots['board'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
     (1, cam.union([_key('exam-board-number'), _key('exam-board-date'), _key('exam-board-request-date')], pad: 8)),
     (2, cam.rect(_key('exam-board-pick'))),
@@ -517,7 +527,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
 
   // ---- the board the club proposed with its exam
   await cam.tap(find.textContaining('Chờ xác nhận ('));
-  await cam.tap(_key('exam-board:$_examNew'));
+  await cam.examMenu(_examNew, 'Ban giám khảo');
   final proposal = find.text('Câu lạc bộ đề xuất');
   shots['proposal'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
     (1, cam.union([proposal, _key('exam-board-take-proposal')], pad: 8)),
@@ -593,8 +603,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   await cam.tap(find.textContaining('Đã xác nhận ('));
 
   // ---- fees
-  final doneRow = _rowOf(_examDoneName, 'Lệ phí thăng đai');
-  await cam.tap(_btnIn(doneRow, 'Lệ phí thăng đai'));
+  await cam.tap(_key('exam-fees:$_examDone'));
   shots['fees'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
     (1, cam.rect(_key('payment-account-edit'), pad: 4)),
     (2, cam.rect(_key('exam-fee-edit'), pad: 4)),
@@ -634,7 +643,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   await cam.tap(_key('admin-tab:$_kTabExams'));
   await cam.tap(find.textContaining('Đã xác nhận ('));
   await cam.resize(const Size(1200, 1000));
-  await cam.tap(_key('exam-grade:$_examDone'));
+  await cam.tap(_key('exam-next:$_examDone'));
   await cam.reveal(find.text('File kết quả câu lạc bộ gửi (1)'), alignment: 0);
   await cam.tap(_key('grade:x5:top'));
   await cam.tap(_key('grade:x3:runnerUp'));
@@ -674,7 +683,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   await state.publishExamResults(_examDone);
   await cam.settle();
   await cam.tap(find.textContaining('Đã có kết quả ('));
-  await cam.tap(_key('exam-grade:$_examDone'));
+  await cam.examMenu(_examDone, 'Kết quả & in giấy');
   final doneSteps = _boxOf(find.text('Các bước')).first;
   shots['completed'] = await cam.shot(crop: cam.union([doneSteps, find.byType(AppNotice).first], pad: 14), marks: [
     (1, cam.rect(_key('grade-print-certs'))),
@@ -735,6 +744,8 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   // ---- tournament fees: the tab, the row
   state.go(AppPage.admin);
   await cam.settle();
+  // tall enough for the to-dos, the tabs and the tournament's row together
+  await cam.resize(const Size(1200, 1500));
   await cam.tap(_key('admin-tab:$_kTabTournaments'));
   final row = _rowOf(_tournamentName, 'Lệ phí');
   shots['feeTab'] = await cam.shot(
@@ -748,6 +759,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     badgeAt: const {2: AxisDirection.down, 3: AxisDirection.left},
   );
 
+  await cam.resize(_desktop);
   // ---- a club's request to hold a tournament, and the book of decision numbers
   final now = DateTime.now();
   repo.decisionSeries[now.year] = 17;
@@ -908,8 +920,9 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         shot: s['admin'],
         steps: const [
           'Vào mục **"Quản trị viên"** ở thanh bên trái.',
-          '**"Việc cần xử lý"** liệt kê việc đang chờ Văn phòng Liên đoàn: hồ sơ Trưởng CLB chờ xác thực, kỳ thi chờ xác nhận, kỳ thi có file kết quả cần chấm, CLB chưa xác nhận lệ phí thi, đơn vị chưa xác nhận lệ phí giải.',
-          'Bấm **"Mở"** ở một dòng để chuyển thẳng tới tab cần làm.',
+          '**"Việc cần xử lý"** liệt kê việc đang chờ Văn phòng Liên đoàn: hồ sơ Trưởng CLB chờ xác thực, kỳ thi chờ xác nhận, kỳ thi cần chấm hoặc CLB chưa gửi kết quả, lệ phí thi và lệ phí giải chưa xác nhận.'
+              ' Dòng có **"Nhắn CLB"** cho sẵn tin nhắn để gửi qua Zalo.',
+          'Bấm **"Mở"** ở một dòng để mở ngay cửa sổ cần làm. Có hơn 6 dòng thì bấm "Xem tất cả".',
           'Các tab của Văn phòng Liên đoàn: **"Thi thăng đai"**, "Xác thực Trưởng CLB", **"Giải đấu"** (lệ phí giải, Phần B), **"Thu chi"** (Phần C).',
         ],
         note: 'Hết việc, khung hiện dòng xanh **"Không có việc nào đang chờ"**.',
@@ -929,10 +942,10 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         shot: s['exams'],
         steps: const [
           'Chọn nhóm kỳ thi: **"Chờ xác nhận"** (CLB mới đề nghị), "Đã xác nhận", "Đã có kết quả", "Không duyệt", "Tất cả".',
-          'Mỗi dòng ghi CLB tổ chức, ngày thi, địa điểm, số thí sinh, số đơn và file kết quả đã gửi.',
-          'Chờ CLB gửi **Tờ trình** (CLB gửi sau khi chốt danh sách), rồi mới bấm **"Xác nhận kỳ thi"** (trang sau).',
-          'Chưa đạt: bấm **"Không duyệt"** và ghi lý do; CLB nhận thông báo kèm lý do.',
+          'Mỗi dòng ghi CLB tổ chức, ngày thi, địa điểm, số thí sinh, đã gửi tờ trình chưa. Kỳ thi đã xác nhận có thêm hàng dấu tích cho biết đã xong bước nào.',
+          'Chờ CLB gửi **Tờ trình** (CLB gửi sau khi chốt danh sách), rồi mới bấm **"Xác nhận kỳ thi"** (trang sau). **Nút đỏ** trên mỗi dòng luôn là việc cần làm tiếp theo.',
           'Bấm **"Danh sách"** để mở trang kỳ thi: xem **Tờ trình** và danh sách thí sinh CLB gửi.',
+          '**Nút ba chấm** chứa các việc còn lại: Ban giám khảo, Sửa, Không duyệt (ghi lý do, CLB nhận thông báo), Xóa.',
         ],
         note: 'Chỉ **xác nhận kỳ thi** và **cấp quyết định tổ chức thi** khi CLB **đã gửi Tờ trình**: tờ trình gửi sau khi chốt danh sách nên số thí sinh mới chính xác.',
       ),
@@ -943,12 +956,13 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.verified_outlined,
         shot: s['confirm'],
         steps: const [
-          'Nhập **số quyết định** tổ chức kỳ thi (nếu đã có).',
+          'Xem **số võ sinh** trong danh sách và CLB **đã gửi tờ trình** chưa. "Xem danh sách & tờ trình" mở trang kỳ thi.',
+          'Nhập **số quyết định** tổ chức kỳ thi, hoặc bấm **"Cấp số từ sổ"**.',
           'Chọn **hạn gửi file kết quả**: CLB gửi file kết quả thi tới hết ngày này (mặc định 7 ngày sau ngày thi).',
-          'Ghi chú gửi CLB (không bắt buộc).',
+          'Chưa đạt: bấm **"Không duyệt"** và ghi lý do gửi CLB.',
           'Bấm **"Xác nhận kỳ thi"**: danh sách dự thi được chốt và CLB nhận thông báo.',
         ],
-        note: 'Đổi hạn sau này: nút **"Hạn gửi kết quả"** trên dòng kỳ thi đã xác nhận.',
+        note: 'Đổi hạn sau này: **nút ba chấm** trên dòng kỳ thi, chọn **"Hạn gửi kết quả"**. CLB đã hết hạn gửi thì nút đỏ là "Gia hạn gửi kết quả".',
       ),
       _Spec(
         file: 'ban-giam-khao',
@@ -957,7 +971,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.groups_rounded,
         shot: s['board'],
         steps: const [
-          'Lập khi CLB đã gửi **Tờ trình** và kỳ thi đã xác nhận. Bấm **"QĐ Ban giám khảo"** trên dòng kỳ thi. Nhập **số quyết định**; **ngày ra quyết định** và **ngày Tờ trình** của CLB đã điền sẵn, sửa nếu cần.',
+          'Lập khi CLB đã gửi **Tờ trình** và kỳ thi đã xác nhận. Bấm **"QĐ Ban giám khảo"** trên dòng kỳ thi (nút đỏ, hoặc trong nút ba chấm). Nhập **số quyết định**; **ngày ra quyết định** và **ngày Tờ trình** của CLB đã điền sẵn, sửa nếu cần.',
           '**"Chọn từ BCH"** điền nhanh một người trong Ban chấp hành.',
           'Mỗi dòng: Ông/Bà, họ tên, chức vụ, vai trò (Trưởng ban, Phó ban, Ủy viên).',
           '**"Thêm thành viên"** (tối đa 15 người).',
@@ -1044,7 +1058,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Sau khi kỳ thi được xác nhận, danh sách khóa với CLB. Riêng **trong ngày thi**, CLB tổ chức và CLB được mời vẫn **bổ sung** được võ sinh của mình.',
           'Mỗi lần bổ sung, chuông báo **"Võ sinh bổ sung trong ngày thi"** ghi CLB, tên, năm sinh.',
           'Em bổ sung có nhãn **"Bổ sung"** trong danh sách dự thi, được chấm và cấp giấy như các em khác.',
-          '**Lệ phí** tính thêm cho em đó: xem lại số tiền trong **"Lệ phí thăng đai"** trước khi xác nhận.',
+          '**Lệ phí** tính thêm cho em đó: xem lại số tiền trong **"Lệ phí"** của kỳ thi trước khi xác nhận.',
         ],
         note: 'Hết ngày thi, hoặc khi CLB đã **gửi bảng chấm**, CLB không bổ sung được nữa. Văn phòng vẫn thêm được bất cứ lúc nào.',
       ),
@@ -1055,7 +1069,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         icon: Icons.payments_outlined,
         shot: s['fees'],
         steps: const [
-          'Bấm **"Lệ phí thăng đai"** trên dòng kỳ thi. **Tài khoản nhận lệ phí**: nhập một lần, dùng cho mọi kỳ thi.',
+          'Bấm **"Lệ phí"** trên dòng kỳ thi. **Tài khoản nhận lệ phí**: nhập một lần, dùng cho mọi kỳ thi.',
           '**Mức lệ phí** mỗi thí sinh: mặc định 50.000 đ, đổi được cho từng kỳ thi.',
           '**"Mã QR"**: mở mã chuyển khoản đúng số tiền của CLB để gửi cho họ. CLB cũng tự thấy mã này trên trang kỳ thi.',
           'Tiền đã vào tài khoản: bấm **"Xác nhận đã nộp đủ"** rồi xác nhận lần nữa.',
@@ -1117,7 +1131,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**"6. Tạo bản xem cho CLB"**: ảnh giấy chứng nhận có chữ chìm "BẢN XEM" để CLB xem trong hồ sơ võ sinh. Web tự tạo ngay khi cập nhật vào hồ sơ; bấm lại sau khi đổi vị trí in hoặc ảnh phôi.',
           '**"Hủy cập nhật vào hồ sơ"**: dùng khi cập nhật nhầm. Đai trở về như trước kỳ thi, giấy chứng nhận bị thu hồi, kỳ thi mở lại để chấm.',
         ],
-        note: 'Kỳ thi đã có kết quả mở lại từ nút **"Kết quả & in giấy"** trên dòng kỳ thi. CLB chỉ thấy kết quả khi kỳ thi đã cập nhật vào hồ sơ.',
+        note: 'Kỳ thi đã có kết quả mở lại từ **"Kết quả & in giấy"** trên dòng kỳ thi (còn CLB chưa nộp lệ phí thì nằm trong nút ba chấm). CLB chỉ thấy kết quả khi kỳ thi đã cập nhật vào hồ sơ.',
       ),
       _Spec(
         file: 'in-giay-chung-nhan',

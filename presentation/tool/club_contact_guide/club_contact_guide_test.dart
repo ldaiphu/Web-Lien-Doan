@@ -221,7 +221,7 @@ Future<void> _coachProfile(Guide<FakeRepository> g) async {
     await g.shot(
       'Trình độ chuyên môn và ảnh chân dung',
       'Bước 2: **trình độ chuyên môn**, các **tệp chứng chỉ** và **ảnh chân dung** (chụp bằng camera được). '
-          'Bước cuối **“Xem lại & gửi”** liệt kê mục còn thiếu; bấm **“Gửi hồ sơ”**. Hồ sơ HLV, trợ giảng **dùng được ngay**, '
+          'Bước cuối **“Xem lại & gửi”** liệt kê mục còn thiếu; bấm **“Lưu hồ sơ”**. Hồ sơ HLV, trợ giảng **dùng được ngay**, '
           'không cần chờ duyệt.',
       boxes: [g.rect(find.byKey(const ValueKey('profile-step:skills'))), g.rect(review)],
     );
