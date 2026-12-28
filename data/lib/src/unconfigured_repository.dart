@@ -15,6 +15,8 @@ import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/repository.dart';
 import 'package:data/src/schedule.dart';
+import 'package:data/src/form_wording.dart';
+import 'package:data/src/sponsors.dart';
 import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
@@ -325,6 +327,16 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveGuideVideo(GuideVideo video) => _fail();
   @override
   Future<void> deleteGuideVideo(GuideVideo video) => _fail();
+  @override
+  Future<FormWording> formWording() async => const FormWording();
+  @override
+  Future<void> saveFormWording(Map<FormPassage, String?> changes) => _fail();
+  @override
+  Future<List<Sponsor>> sponsors() async => const [];
+  @override
+  Future<void> saveSponsor(Sponsor sponsor) => _fail();
+  @override
+  Future<void> deleteSponsor(String id) => _fail();
   @override
   Future<String> uploadGuideVideo(PickedFile file) => _fail();
   @override

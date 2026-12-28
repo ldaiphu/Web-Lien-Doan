@@ -56,6 +56,7 @@ class TournamentEntryList {
   /// The head's signature (a transparent PNG from [signatureFromPicture]); null leaves room to sign by hand.
   final Uint8List? signature;
   final DateTime createdAt;
+  final FormWording wording;
 
   TournamentEntryList({
     required this.tournamentName,
@@ -66,6 +67,7 @@ class TournamentEntryList {
     this.signerTitle = 'TRƯỞNG CÂU LẠC BỘ',
     this.signerName = '',
     this.signature,
+    this.wording = const FormWording(),
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -100,7 +102,7 @@ class TournamentEntryList {
   /// Lines of the table (individual entries and teams).
   int get entries => groups.fold(0, (s, g) => s + g.rows.length);
 
-  String get title => 'DANH SÁCH ĐĂNG KÝ THI ĐẤU';
+  String get title => wording.fill(FormPassage.entryListTitle);
   String get tournamentLine => tournamentName.trim().toUpperCase();
   String get unitLine => 'ĐƠN VỊ: ${unitName.trim().isEmpty ? _dots : unitName.trim()}';
   String get leaderLine => 'TRƯỞNG ĐOÀN: ${leaderName.trim().isEmpty ? _dots : leaderName.trim()}';

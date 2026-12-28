@@ -34,6 +34,7 @@ class ExamBoardDecision {
   /// The day the decision is issued, printed in full; null = the day left blank for the signer.
   final DateTime? decisionDate;
   final DateTime createdAt;
+  final FormWording wording;
 
   ExamBoardDecision({
     required this.examDate,
@@ -48,6 +49,7 @@ class ExamBoardDecision {
     this.signerTitle = 'Chủ tịch',
     this.signerName = '',
     this.decisionDate,
+    this.wording = const FormWording(),
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -65,6 +67,7 @@ class ExamBoardDecision {
         signerTitle: signerTitle,
         signerName: signerName,
         decisionDate: decisionDate,
+        wording: wording,
         createdAt: createdAt,
       );
 
@@ -95,7 +98,7 @@ class ExamBoardDecision {
     return l.isNotEmpty ? l : '$_dots$_dots';
   }
 
-  String get subject => 'Về việc thành lập Ban giám khảo kỳ thi lên đai tại $placePhrase';
+  String get subject => wording.fill(FormPassage.examBoardSubject, {'nơi thi': placePhrase});
   String get authority => '${ExamDecision.officeOf(signerTitle)} Liên đoàn Karate tỉnh Lâm Đồng'.toUpperCase();
   String get signerHeading => ExamDecision.officeOf(signerTitle).toUpperCase();
 
@@ -109,14 +112,17 @@ class ExamBoardDecision {
   List<String> get shortClubs => [for (final c in clubs) ExamDecision.shortClubName(c)];
 
   List<String> get grounds => [
-        kFederationRulesGround,
+        wording.fill(FormPassage.rulesGround),
         if (clubs.isNotEmpty)
-          'Căn cứ Tờ trình số ${requestSerial ?? _dots}/TTr-CLB ngày ${requestDate == null ? _dots : _date(requestDate!)} '
-              'của Câu lạc bộ Karate ${shortClubs.first} về việc tổ chức kỳ thi lên đai.',
-        'Theo đề nghị của Tổng thư ký Liên đoàn Karate tỉnh Lâm Đồng,',
+          wording.fill(FormPassage.examBoardGround, {
+            'số tờ trình': '${requestSerial ?? _dots}',
+            'ngày tờ trình': requestDate == null ? _dots : _date(requestDate!),
+            'câu lạc bộ': shortClubs.first,
+          }),
+        wording.fill(FormPassage.proposer),
       ];
 
-  String get article1 => 'Thành lập Ban giám khảo kỳ thi lên đai tại $placePhrase gồm $people có tên sau:';
+  String get article1 => wording.fill(FormPassage.examBoardArticle1, {'nơi thi': placePhrase, 'các Ông, Bà': people});
 
   /// The three cells of one judge's line.
   static List<String> judgeCells(int i, ExamJudge j) => [
@@ -180,9 +186,8 @@ class ExamBoardDecision {
 
   String get placeLine => '2. Địa điểm: ${location.trim().isEmpty ? '$_dots$_dots$_dots' : location.trim()}';
 
-  static const article3 = 'Ban Giám khảo có trách nhiệm thực hiện nhiệm vụ chấm thi theo Chương trình thi lên đai '
-      'và báo cáo kết quả về Ban chấp hành Liên đoàn.';
-  static const article4 = 'Quyết định này có hiệu lực kể từ ngày ký.';
+  String get article3 => wording.fill(FormPassage.examBoardArticle3);
+  String get article4 => wording.fill(FormPassage.effect);
 
   String get execution {
     final names = shortClubs;
@@ -191,10 +196,10 @@ class ExamBoardDecision {
       1 => ' và Câu lạc bộ Karate ${names.single}',
       _ => ' và các Câu lạc bộ Karate: ${names.sublist(0, names.length - 1).join(', ')} và ${names.last}',
     };
-    return 'Ban Thường vụ Liên đoàn, $people có tên trên$clubsPart chịu trách nhiệm thi hành Quyết định./.';
+    return wording.fill(FormPassage.examBoardExecution, {'các Ông, Bà': people, 'và các câu lạc bộ': clubsPart});
   }
 
-  List<String> get recipients => ['- Như Điều 3;', for (final c in shortClubs) '- CLB Karate $c;', '- Lưu: LĐ.'];
+  List<String> get recipients => wording.linesOf(FormPassage.examBoardRecipients, each: {'từng câu lạc bộ': shortClubs});
 
   // ---------------------------------------------------------------- docx
 

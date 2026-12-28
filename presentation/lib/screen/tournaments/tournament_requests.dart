@@ -29,6 +29,7 @@ OfficialLetter requestLetterOf(AppState state, TournamentRequest r) => tournamen
       categories: r.categories,
       note: r.note,
       headName: clubHeadName(state, r.clubId),
+      wording: state.formWording,
       createdAt: r.createdAt,
     );
 
@@ -45,6 +46,7 @@ OfficialLetter approvalDecisionOf(AppState state, TournamentRequest r) => tourna
       decisionDate: r.decisionDate,
       signerTitle: state.federation.signerTitle?.trim() ?? '',
       signerName: state.federation.signerName?.trim() ?? '',
+      wording: state.formWording,
     );
 
 Future<void> _showRequestLetter(BuildContext context, AppState state, TournamentRequest r) => showLetterPreview(

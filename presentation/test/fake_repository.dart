@@ -1210,6 +1210,31 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<String> uploadLegalFile(PickedFile file) async => 'legal/${_next('f')}-${file.name}';
 
+  var wording = const FormWording();
+  @override
+  Future<FormWording> formWording() async => wording;
+  @override
+  Future<void> saveFormWording(Map<FormPassage, String?> changes) async {
+    if (!_admin && session.staffRole != StaffRole.accountant) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final next = wording.withChanges(changes);
+    wording = FormWording(next.texts, {for (final p in next.texts.keys) p: DateTime.now()});
+  }
+
+  final sponsorList = <Sponsor>[];
+  @override
+  Future<List<Sponsor>> sponsors() async =>
+      [for (final s in sponsorList) if (_admin || s.visibleAt(DateTime.now())) s]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  @override
+  Future<void> saveSponsor(Sponsor sponsor) async {
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    sponsorList
+      ..removeWhere((s) => s.id != null && s.id == sponsor.id)
+      ..add(Sponsor.fromJson({...sponsor.toJson(), 'id': sponsor.id ?? _next('sp')}));
+  }
+
+  @override
+  Future<void> deleteSponsor(String id) async => sponsorList.removeWhere((s) => s.id == id);
+
   final guideVideoList = <GuideVideo>[];
   final removedGuideVideoFiles = <String>[];
   @override

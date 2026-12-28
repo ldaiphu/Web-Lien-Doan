@@ -2031,7 +2031,7 @@ void main() {
     state.go(AppPage.admin); // phones keep the menu in a drawer
     await tester.pumpAndSettle();
     final tabs = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('admin-tab:'));
-    expect(tabs, findsNWidgets(10)); // a master has every tab
+    expect(tabs, findsNWidgets(11)); // a master has every tab
     final rows = <double>{};
     for (final rect in tabs.evaluate().map((e) => tester.getRect(find.byWidget(e.widget)))) {
       expect(rect.left, greaterThanOrEqualTo(0));

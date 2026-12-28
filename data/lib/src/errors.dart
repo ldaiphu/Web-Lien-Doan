@@ -117,6 +117,12 @@ class AppException implements Exception {
       if (m.contains('guide_videos_one_source')) {
         return const AppException('Mỗi tài liệu cần đúng một nguồn: một tệp tải lên hoặc một đường dẫn.');
       }
+      if (m.contains('form_texts_')) return const AppException('Nội dung biểu mẫu chưa đúng: không để trống và không quá 1500 ký tự.');
+      if (m.contains('sponsors_link_valid')) return const AppException('Đường dẫn của nhà tài trợ chưa đúng.');
+      if (m.contains('sponsors_dates_valid')) return const AppException('Ngày kết thúc phải sau ngày bắt đầu.');
+      if (m.contains('sponsors_') && m.contains('_valid')) {
+        return const AppException('Thông tin nhà tài trợ chưa đúng. Hãy kiểm tra lại rồi lưu.');
+      }
       if (m.contains('guide_videos_title_valid')) return const AppException('Tên tài liệu cần 1–200 ký tự.');
       if (m.contains('guide_videos_path_valid')) {
         return const AppException('Không lưu được tệp. Hãy tải lại trang rồi chọn tệp lần nữa.');

@@ -1116,6 +1116,7 @@ ExamDecision examDecision(AppState s, BeltExam exam) {
   ];
   final clubOf = {for (final (club, r) in rows) r: club};
   return ExamDecision(
+    wording: s.formWording,
     examDate: exam.examDate,
     place: exam.location?.trim() ?? '',
     rows: ExamDecision.sortRows([for (final (_, r) in rows) r], clubOrder: (r) => clubOrder.indexOf(clubOf[r]!)),
@@ -1152,6 +1153,7 @@ ExamBoardDecision examBoardDecision(AppState s, BeltExam exam, {List<ExamJudge>?
     }
   }
   return ExamBoardDecision(
+    wording: s.formWording,
     examDate: exam.examDate,
     examTime: exam.examTime ?? '',
     commune: exam.commune?.trim() ?? '',
@@ -1178,6 +1180,7 @@ ExamRequest examRequest(AppState s, BeltExam exam, {Uint8List? signature}) {
       return c != 0 ? c : a.$1.compareTo(b.$1);
     });
   return ExamRequest(
+    wording: s.formWording,
     clubName: s.clubName(clubId),
     commune: exam.commune?.trim() ?? '',
     location: exam.location?.trim() ?? '',
@@ -1269,6 +1272,7 @@ TournamentEntryList tournamentEntryList(AppState s, Tournament t, String clubId,
   }
 
   return TournamentEntryList(
+    wording: s.formWording,
     tournamentName: t.name,
     unitName: s.unitName(t.id, clubId),
     leaderName: leaders.map((r) => r.fullName.trim()).where((n) => n.isNotEmpty).join(', '),

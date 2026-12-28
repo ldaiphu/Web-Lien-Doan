@@ -7,6 +7,7 @@ import 'package:presentation/screen/admin/appearance_admin.dart';
 import 'package:presentation/screen/admin/board_admin.dart';
 import 'package:presentation/screen/admin/clubs_admin.dart';
 import 'package:presentation/screen/admin/finance_admin.dart';
+import 'package:presentation/screen/admin/forms_admin.dart';
 import 'package:presentation/screen/admin/head_clubs_admin.dart';
 import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/state/app_state.dart';
@@ -85,6 +86,7 @@ class _AdminPageState extends State<AdminPage> {
           ]),
         ),
       if (state.canManageExams || president) (Icons.workspace_premium_outlined, kAdminTabExams, const ExamsAdmin()),
+      if (state.canViewForms) (Icons.description_outlined, 'Biểu mẫu', const FormsAdmin()),
       if (state.canViewFinance) (Icons.account_balance_wallet_outlined, 'Thu chi', const FinanceAdmin()),
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
       if (state.canExport) (Icons.file_download_outlined, kAdminTabExports, const ExportAdmin()),

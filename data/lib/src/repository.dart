@@ -15,6 +15,8 @@ import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/schedule.dart';
+import 'package:data/src/form_wording.dart';
+import 'package:data/src/sponsors.dart';
 import 'package:data/src/paged_rows.dart';
 import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
@@ -371,6 +373,17 @@ abstract class LienDoanRepository {
 
   // guides (Tài liệu hướng dẫn sử dụng website: PDF documents and videos), masters only
   Future<List<GuideVideo>> guideVideos();
+
+  /// Passages of the site's papers the office rewrote.
+  Future<FormWording> formWording();
+
+  /// Rewrites passages; null puts one back to its original.
+  Future<void> saveFormWording(Map<FormPassage, String?> changes);
+
+  /// Sponsors' banners in their order: every one for masters, those shown today for others.
+  Future<List<Sponsor>> sponsors();
+  Future<void> saveSponsor(Sponsor sponsor);
+  Future<void> deleteSponsor(String id);
   Future<void> saveGuideVideo(GuideVideo video);
 
   /// Deletes the row and its file, if it has one.
@@ -1692,6 +1705,30 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<String> uploadLegalFile(PickedFile file) => _uploadDocumentFile('legal', file);
 
   // ------------------------------------------------------------ guide videos
+
+  @override
+  Future<FormWording> formWording() => _guard(() async => FormWording.fromRows(await _db.from('form_texts').select('id, text, updated_at')));
+
+  @override
+  Future<void> saveFormWording(Map<FormPassage, String?> changes) => _guard(() async {
+        final kept = [for (final MapEntry(:key, :value) in changes.entries) if (value != null) {'id': key.id, 'text': value}];
+        final dropped = [for (final MapEntry(:key, :value) in changes.entries) if (value == null) key.id];
+        if (kept.isNotEmpty) await _db.from('form_texts').upsert(kept);
+        if (dropped.isNotEmpty) await _db.from('form_texts').delete().inFilter('id', dropped);
+      });
+
+  @override
+  Future<List<Sponsor>> sponsors() => _guard(() async {
+        final rows = await _db.from('sponsors').select().order('sort_order').order('created_at');
+        return rows.map(Sponsor.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveSponsor(Sponsor s) => _guard(
+      () => s.id == null ? _db.from('sponsors').insert(s.toJson()) : _db.from('sponsors').update(s.toJson()).eq('id', s.id!));
+
+  @override
+  Future<void> deleteSponsor(String id) => _guard(() => _db.from('sponsors').delete().eq('id', id));
 
   static const guideVideoBucket = 'guide-videos';
 

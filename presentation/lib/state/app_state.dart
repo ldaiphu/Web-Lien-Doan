@@ -83,6 +83,9 @@ class AppState extends ChangeNotifier {
   /// "Tài liệu hướng dẫn sử dụng website" (PDF documents and videos) on the overview page (public; masters keep them).
   List<GuideVideo> guideVideos = [];
 
+  /// Sponsors' banners: every one for masters, those shown today for everyone else.
+  List<Sponsor> sponsors = [];
+
   /// Section the page just opened should scroll to (see [openSection]); taken once by that section.
   String? scrollTarget;
   List<Club> clubs = [];
@@ -119,6 +122,8 @@ class AppState extends ChangeNotifier {
   List<TournamentReport> tournamentReports = [];
 
   /// The federation's referees, and those of each tournament (staff who run tournaments).
+  /// The site's papers as the federation's office worded them.
+  FormWording formWording = const FormWording();
   List<Referee> referees = [];
   Map<String, List<TournamentReferee>> tournamentReferees = {};
 
@@ -944,6 +949,8 @@ class AppState extends ChangeNotifier {
         repo.boardMembers(),
         repo.legalDocuments().catchError((_) => <LegalDocument>[]),
         repo.guideVideos().catchError((_) => <GuideVideo>[]),
+        // absent before migration 20261229090000
+        repo.sponsors().catchError((_) => <Sponsor>[]),
       ]);
       if (overtaken()) return;
       tournaments = public[0] as List<Tournament>;
@@ -957,6 +964,7 @@ class AppState extends ChangeNotifier {
         ..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.fullName, b.fullName));
       legalDocuments = public[7] as List<LegalDocument>;
       guideVideos = public[8] as List<GuideVideo>;
+      sponsors = public[9] as List<Sponsor>;
       if (hasDataAccess) {
         final seesCertificates = canViewProfiles || hasTournamentAccess || canViewExams || clubFullAccess;
         final data = await Future.wait([
@@ -1003,6 +1011,8 @@ class AppState extends ChangeNotifier {
           isStaff
               ? repo.tournamentReferees().catchError((_) => <String, List<TournamentReferee>>{})
               : Future.value(<String, List<TournamentReferee>>{}),
+          // absent before migration 20261230090000
+          repo.formWording().catchError((_) => formWording),
         ]);
         if (overtaken()) return;
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
@@ -1038,6 +1048,7 @@ class AppState extends ChangeNotifier {
         tournamentReports = data[26] as List<TournamentReport>;
         referees = (data[27] as List<Referee>)..sort((a, b) => compareVi(a.fullName, b.fullName));
         tournamentReferees = data[28] as Map<String, List<TournamentReferee>>;
+        formWording = data[29] as FormWording;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         if (!canSetSeeds) _seeds.clear();
         // schedules are read again for this account (an unpublished one is the staff's)
@@ -2565,6 +2576,64 @@ class AppState extends ChangeNotifier {
         for (final v in guideVideos)
           if (v.placement == placement) v,
       ]..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.title, b.title));
+
+  // ------------------------------------------------------------ the papers' wording
+
+  /// Masters and the office rewrite the papers; whoever views the exams' papers reads them.
+  bool get canManageForms => canManageExams;
+  bool get canViewForms => canViewExams;
+
+  /// Rewrites passages of the site's papers; null puts one back to its original.
+  Future<void> saveFormWording(Map<FormPassage, String?> changes) async {
+    if (changes.isEmpty) return;
+    await repo.saveFormWording(changes);
+    formWording = await repo.formWording();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ sponsors (masters)
+
+  bool get canManageSponsors => isMaster;
+
+  /// The banners everyone sees today, in order.
+  List<Sponsor> get shownSponsors => [for (final s in sponsors) if (s.visibleAt(clock())) s];
+
+  /// The banners this account sees on the page: a master also those being prepared (not ended).
+  List<Sponsor> get sponsorsOnPage =>
+      canManageSponsors ? [for (final s in sponsors) if (!s.ended(clock())) s] : shownSponsors;
+
+  /// Saves [s], with a new [picture] when given; a replaced picture is deleted. A new one goes last.
+  Future<void> saveSponsor(Sponsor s, {PickedImage? picture}) async {
+    final old = s.id == null ? null : sponsors.where((x) => x.id == s.id).firstOrNull?.picturePath;
+    final uploaded = picture == null ? null : await repo.uploadPublicImage(picture.bytes, picture.mimeType, folder: 'sponsors');
+    var saved = uploaded == null ? s : s.copyWith(picturePath: () => uploaded);
+    if (s.id == null) saved = saved.copyWith(sortOrder: sponsors.fold<int>(0, (m, x) => x.sortOrder >= m ? x.sortOrder + 1 : m));
+    try {
+      await _run(() => repo.saveSponsor(saved));
+    } catch (_) {
+      if (uploaded != null) await repo.removePublicImages([uploaded]);
+      rethrow;
+    }
+    if (old != null && old != saved.picturePath) await repo.removePublicImages([old]);
+  }
+
+  Future<void> deleteSponsor(Sponsor s) async {
+    await _run(() => repo.deleteSponsor(s.id!));
+    if (s.picturePath != null) await repo.removePublicImages([s.picturePath!]);
+  }
+
+  /// Moves a banner one place up ([by] -1) or down (1).
+  Future<void> moveSponsor(Sponsor s, int by) {
+    final list = [...sponsors];
+    final i = list.indexWhere((x) => x.id == s.id);
+    if (i < 0 || i + by < 0 || i + by >= list.length) return Future.value();
+    list.insert(i + by, list.removeAt(i));
+    return _run(() async {
+      for (final (n, x) in list.indexed) {
+        if (x.sortOrder != n) await repo.saveSponsor(x.copyWith(sortOrder: n));
+      }
+    });
+  }
 
   // ------------------------------------------------------------ home page (masters)
 

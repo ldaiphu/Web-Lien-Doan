@@ -28,6 +28,7 @@ const kBackupTables = [
   'posts',
   'documents',
   'guide_videos',
+  'sponsors',
   'notifications',
   'tournaments',
   'tournament_units',
@@ -59,6 +60,7 @@ const kBackupTables = [
   'student_terms',
   'tuition_rates',
   'tuition_payments',
+  'form_texts',
 ];
 
 /// One table of a backup: its rows, or why they could not be read.

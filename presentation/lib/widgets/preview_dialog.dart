@@ -294,6 +294,23 @@ Future<void> showLetterPreview(
       ),
     );
 
+/// One of the site's papers with made-up data, worded as [wording] says.
+Future<void> showFormSample(BuildContext context, {required OfficialForm form, required FormWording wording, required FederationInfo info}) {
+  final sample = formSample(form, wording, signerTitle: info.signerTitle?.trim() ?? '', signerName: info.signerName?.trim() ?? '');
+  return showDialog(
+    context: context,
+    builder: (_) => _OfficialPreviewDialog(
+      title: 'Xem mẫu: ${form.label}',
+      subtitle: 'Tên người, câu lạc bộ, ngày và số trong bản này là dữ liệu mẫu',
+      note: 'Bản này chỉ để xem câu chữ. Giấy tờ thật được tạo ở: ${form.place}.',
+      keyPrefix: 'form-sample',
+      fileName: 'mau-${form.name}',
+      pdf: (_) async => sample.toPdf(await decisionFonts()),
+      docx: (_) => sample.toDocx(),
+    ),
+  );
+}
+
 /// PDF preview of a document laid out like the federation's paper forms, with In, Tải Word and Tải PDF.
 class _OfficialPreviewDialog extends StatefulWidget {
   final String title;

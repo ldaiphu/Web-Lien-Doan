@@ -12,6 +12,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'belts.dart';
 import 'export.dart';
 import 'federation_models.dart';
+import 'form_wording.dart';
 import 'signature_image.dart';
 import 'tournament_report.dart';
 import 'vi_text.dart';
@@ -20,10 +21,6 @@ part 'exam_board.dart';
 part 'entry_list.dart';
 part 'exam_request.dart';
 part 'tournament_decision.dart';
-
-/// Ground every recognition decision quotes first: the federation's own rules.
-const String kFederationRulesGround = 'Căn cứ Quyết định số 03/QĐ-LĐKRT ngày 16/01/2026 của Liên đoàn Karate tỉnh Lâm Đồng '
-    'về việc Ban hành Quy chế tổ chức và hoạt động;';
 
 /// One candidate in the appendix.
 class ExamDecisionRow {
@@ -79,6 +76,7 @@ class ExamDecision {
   final String signerTitle;
   final String signerName;
   final DateTime createdAt;
+  final FormWording wording;
 
   ExamDecision({
     required this.examDate,
@@ -87,6 +85,7 @@ class ExamDecision {
     required this.clubs,
     this.signerTitle = 'Chủ tịch',
     this.signerName = '',
+    this.wording = const FormWording(),
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -117,7 +116,11 @@ class ExamDecision {
   static String _date(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
   /// "kỳ thi lên đai ngày 20/9/2026 tại phường …".
-  String get examPhrase => 'kỳ thi lên đai ngày ${_date(examDate)}${place.trim().isEmpty ? '' : ' tại ${place.trim()}'}';
+  String get examPhrase => 'kỳ thi lên đai $_dateAndPlace';
+
+  String get _dateAndPlace => 'ngày ${_date(examDate)}${place.trim().isEmpty ? '' : ' tại ${place.trim()}'}';
+
+  String get subject => wording.fill(FormPassage.examResultSubject, {'kỳ thi': examPhrase});
 
   int get certifiedCount => rows.where((r) => r.certified).length;
 
@@ -160,20 +163,20 @@ class ExamDecision {
   static String _gap(int n) => ' ' * n;
 
   List<String> get grounds => [
-        kFederationRulesGround,
-        'Căn cứ Biên bản chấm thi lên đai ngày ${_date(examDate)}${place.trim().isEmpty ? '' : ' tại ${place.trim()}'}.',
-        'Theo đề nghị của Tổng thư ký Liên đoàn Karate tỉnh Lâm Đồng,',
+        wording.fill(FormPassage.rulesGround),
+        wording.fill(FormPassage.examResultGround, {'ngày và nơi thi': _dateAndPlace}),
+        wording.fill(FormPassage.proposer),
       ];
 
   String get article1 {
     final certified = certifiedCount;
-    return 'Công nhận kết quả $examPhrase cho ${rows.length} võ sinh'
-        '${certified == 0 ? '' : ' và cấp giấy chứng nhận lên đai cho $certified võ sinh'}.';
+    return wording.fill(certified == 0 ? FormPassage.examResultArticle1Plain : FormPassage.examResultArticle1,
+        {'kỳ thi': examPhrase, 'số võ sinh': '${rows.length}', 'số giấy chứng nhận': '$certified'});
   }
 
   String get honorsIntro {
     final runnerUp = rows.any((r) => r.honor == 'Á khoa');
-    return 'Tặng giấy khen cho các võ sinh đạt thủ khoa${runnerUp ? ', á khoa' : ''} các cấp đai trong kỳ thi như sau:';
+    return wording.fill(FormPassage.examResultHonors, {'danh hiệu': 'thủ khoa${runnerUp ? ', á khoa' : ''}'});
   }
 
   /// "Thủ khoa đai nâu cấp 1" for one honoured candidate.
@@ -185,10 +188,11 @@ class ExamDecision {
   String get execution {
     final names = clubs.map(shortClubName).toList();
     final list = names.length <= 1 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} và ${names.last}';
-    return 'Ban chấp hành Liên đoàn${list.isEmpty ? '' : ' và các Câu lạc bộ Karate: $list'} chịu trách nhiệm thi hành Quyết định này.';
+    return wording.fill(
+        FormPassage.examResultExecution, {'và các câu lạc bộ': list.isEmpty ? '' : ' và các Câu lạc bộ Karate: $list'});
   }
 
-  List<String> get recipients => ['- Như Điều $lastArticle;', '- Lưu: LĐ.'];
+  List<String> get recipients => wording.linesOf(FormPassage.examResultRecipients, values: {'điều cuối': '$lastArticle'});
 
   String get appendixTitle => 'KẾT QUẢ ${examPhrase.toUpperCase()}';
 
@@ -254,7 +258,7 @@ class ExamDecision {
     ]));
 
     b.write(_p('QUYẾT ĐỊNH', bold: true, center: true, before: 360));
-    b.write(_p('Về việc công nhận kết quả $examPhrase', bold: true, center: true));
+    b.write(_p(subject, bold: true, center: true));
     b.write(_rule(2200, pageWidth));
     b.write(_p(authority, bold: true, center: true, before: 240, after: 240));
     for (final g in grounds) {
@@ -273,7 +277,7 @@ class ExamDecision {
             '${_run('${honorText(h)}$end')}</w:p>');
       }
     }
-    b.write(_para('Quyết định này có hiệu lực kể từ ngày ký.', lead: 'Điều $lastArticle.'));
+    b.write(_para(wording.fill(FormPassage.effect), lead: 'Điều $lastArticle.'));
     b.write(_para(execution));
 
     // Recipients on the left, the signer on the right.
@@ -460,7 +464,7 @@ class ExamDecision {
         ]),
         pw.SizedBox(height: 20),
         centered('QUYẾT ĐỊNH', bold: true),
-        centered('Về việc công nhận kết quả $examPhrase', bold: true),
+        centered(subject, bold: true),
         pw.SizedBox(height: 2),
         rule(3.9 * cm),
         pw.SizedBox(height: 14),
@@ -484,7 +488,7 @@ class ExamDecision {
               ]),
             ),
         ],
-        para('Quyết định này có hiệu lực kể từ ngày ký.', lead: 'Điều $lastArticle.'),
+        para(wording.fill(FormPassage.effect), lead: 'Điều $lastArticle.'),
         para(execution),
         pw.SizedBox(height: 14),
         pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [

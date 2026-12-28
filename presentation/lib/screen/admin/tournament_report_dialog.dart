@@ -193,7 +193,7 @@ class _ReportDialogState extends State<_ReportDialog> {
     var sent = false;
     await showLetterPreview(
       context,
-      letter: tournamentReportLetter(_content, photos: [
+      letter: tournamentReportLetter(_content, wording: AppScope.read(context).formWording, photos: [
         for (final p in _photos)
           if (p.bytes != null) ?LetterPhoto.of(p.bytes!, p.caption.text),
       ]),
@@ -409,7 +409,7 @@ class TournamentReportsPanel extends StatelessWidget {
     final lost = c.photos.length - photos.length;
     await showLetterPreview(
       context,
-      letter: tournamentReportLetter(c, photos: photos, createdAt: r.sentAt),
+      letter: tournamentReportLetter(c, photos: photos, wording: state.formWording, createdAt: r.sentAt),
       fileName: exportFileName(['bao cao ket qua giai', c.tournamentName]),
       keyPrefix: 'treport-sent',
       note: '${reportSentLabel(r.sentAt)}.${lost > 0 ? ' Không tải được $lost ảnh, hãy mở lại sau.' : ''}',

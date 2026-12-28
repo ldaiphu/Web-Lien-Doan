@@ -428,6 +428,7 @@ OfficialLetter tournamentRequestLetter({
   String categories = '',
   String note = '',
   String headName = '',
+  FormWording wording = const FormWording(),
   DateTime? createdAt,
 }) {
   final at = createdAt ?? DateTime.now();
@@ -441,8 +442,7 @@ OfficialLetter tournamentRequestLetter({
     subject: 'Về việc xin tổ chức ${tournamentName.trim()}',
     recipient: 'Kính gửi: Ban chấp hành Liên đoàn Karate tỉnh Lâm Đồng',
     body: [
-      LetterPart('Câu lạc bộ Karate $short kính trình Ban chấp hành Liên đoàn cho phép Câu lạc bộ tổ chức giải '
-          'với các nội dung như sau:'),
+      LetterPart(wording.fill(FormPassage.requestIntro, {'câu lạc bộ': short})),
       LetterPart('- Tên giải: ${tournamentName.trim()}.', line: true),
       LetterPart('- Thời gian: ${tournamentDatesPhrase(startDate, days)}.', line: true),
       LetterPart('- Địa điểm: ${_placeWithCommune(location, commune)}.', line: true),
@@ -452,12 +452,10 @@ OfficialLetter tournamentRequestLetter({
         for (final l in lines) LetterPart('+ $l', line: true),
       ],
       if (note.trim().isNotEmpty) LetterPart('- Đề xuất khác: ${note.trim()}', line: true),
-      LetterPart('Câu lạc bộ Karate $short xin cam kết tổ chức giải theo đúng Luật thi đấu Karate hiện hành và các quy định '
-          'của Liên đoàn, bảo đảm an ninh, an toàn và y tế cho vận động viên; rất mong nhận được sự chấp thuận của '
-          'Ban chấp hành Liên đoàn.'),
-      const LetterPart('Trân trọng!'),
+      LetterPart(wording.fill(FormPassage.requestCommitment, {'câu lạc bộ': short})),
+      LetterPart(wording.fill(FormPassage.requestThanks)),
     ],
-    recipients: const ['- Như trên;', '- Lưu: CLB.'],
+    recipients: wording.linesOf(FormPassage.requestRecipients),
     signerHeadings: const ['TM. CÂU LẠC BỘ', 'CHỦ NHIỆM'],
     signerName: headName,
     title: 'Tờ trình xin tổ chức giải',
@@ -479,6 +477,7 @@ OfficialLetter tournamentApprovalDecision({
   DateTime? decisionDate,
   String signerTitle = 'Chủ tịch',
   String signerName = '',
+  FormWording wording = const FormWording(),
   DateTime? createdAt,
 }) {
   final at = createdAt ?? DateTime.now();
@@ -486,6 +485,7 @@ OfficialLetter tournamentApprovalDecision({
   final office = ExamDecision.officeOf(signerTitle);
   final n = number.trim();
   final d = decisionDate;
+  final names = {'câu lạc bộ': short, 'tên giải': tournamentName.trim()};
   return OfficialLetter(
     issuer: ['UBND TỈNH LÂM ĐỒNG', 'LIÊN ĐOÀN KARATE'],
     number: n.isEmpty ? ExamDecision.number : (n.contains('/') ? 'Số: $n' : 'Số: $n/QĐ-LĐKRT'),
@@ -493,26 +493,24 @@ OfficialLetter tournamentApprovalDecision({
         ? 'Lâm Đồng, ngày${ExamDecision._gap(7)}tháng ${at.month} năm ${at.year}'
         : 'Lâm Đồng, ngày ${_two(d.day)} tháng ${_two(d.month)} năm ${d.year}',
     kind: 'QUYẾT ĐỊNH',
-    subject: 'Về việc cho phép Câu lạc bộ Karate $short tổ chức ${tournamentName.trim()}',
+    subject: wording.fill(FormPassage.approvalSubject, names),
     authority: '$office Liên đoàn Karate tỉnh Lâm Đồng'.toUpperCase(),
     grounds: [
-      kFederationRulesGround,
-      'Căn cứ Tờ trình ngày ${requestDate == null ? _letterDots : _dmy(requestDate)} của Câu lạc bộ Karate $short '
-          'về việc xin tổ chức giải;',
-      'Theo đề nghị của Tổng thư ký Liên đoàn Karate tỉnh Lâm Đồng,',
+      wording.fill(FormPassage.rulesGround),
+      wording.fill(FormPassage.approvalGround,
+          {...names, 'ngày tờ trình': requestDate == null ? _letterDots : _dmy(requestDate)}),
+      wording.fill(FormPassage.proposer),
     ],
     decides: 'QUYẾT ĐỊNH:',
     body: [
-      LetterPart('Cho phép Câu lạc bộ Karate $short tổ chức ${tournamentName.trim()}:', lead: 'Điều 1.'),
+      LetterPart(wording.fill(FormPassage.approvalArticle1, names), lead: 'Điều 1.'),
       LetterPart('1. Thời gian: ${tournamentDatesPhrase(startDate, days)}.', line: true),
       LetterPart('2. Địa điểm: ${_placeWithCommune(location, commune)}.', line: true),
-      LetterPart('Câu lạc bộ Karate $short có trách nhiệm xây dựng Điều lệ giải gửi Liên đoàn; tổ chức giải theo đúng '
-          'Luật thi đấu Karate hiện hành và các quy định của Liên đoàn; bảo đảm an ninh, an toàn, y tế cho vận động viên '
-          'và báo cáo kết quả về Liên đoàn sau khi kết thúc giải.', lead: 'Điều 2.'),
-      const LetterPart('Quyết định này có hiệu lực kể từ ngày ký.', lead: 'Điều 3.'),
-      LetterPart('Ban Thường vụ Liên đoàn và Câu lạc bộ Karate $short chịu trách nhiệm thi hành Quyết định này./.'),
+      LetterPart(wording.fill(FormPassage.approvalArticle2, names), lead: 'Điều 2.'),
+      LetterPart(wording.fill(FormPassage.effect), lead: 'Điều 3.'),
+      LetterPart(wording.fill(FormPassage.approvalExecution, names)),
     ],
-    recipients: ['- Như Điều 3;', '- CLB Karate $short;', '- Lưu: LĐ.'],
+    recipients: wording.linesOf(FormPassage.approvalRecipients, values: names),
     signerHeadings: ['TM. BAN CHẤP HÀNH', office.toUpperCase()],
     signerName: signerName,
     title: 'Quyết định cho phép tổ chức giải',
@@ -546,33 +544,32 @@ OfficialLetter tournamentPlanDecision({
   DateTime? decisionDate,
   String signerTitle = 'Chủ tịch',
   String signerName = '',
+  FormWording wording = const FormWording(),
   DateTime? createdAt,
 }) {
   final at = createdAt ?? DateTime.now();
   final office = ExamDecision.officeOf(signerTitle);
   final name = tournamentName.trim();
+  final names = {'tên giải': name};
   return OfficialLetter(
     issuer: ['UBND TỈNH LÂM ĐỒNG', 'LIÊN ĐOÀN KARATE'],
     number: _numberLine(number),
     dateLine: _decisionDateLine(decisionDate, at),
     kind: 'QUYẾT ĐỊNH',
-    subject: 'Về việc tổ chức $name',
+    subject: wording.fill(FormPassage.planSubject, names),
     authority: '$office Liên đoàn Karate tỉnh Lâm Đồng'.toUpperCase(),
-    grounds: [kFederationRulesGround, 'Theo đề nghị của Tổng thư ký Liên đoàn Karate tỉnh Lâm Đồng,'],
+    grounds: [wording.fill(FormPassage.rulesGround), wording.fill(FormPassage.proposer)],
     decides: 'QUYẾT ĐỊNH:',
     body: [
-      LetterPart('Tổ chức $name:', lead: 'Điều 1.'),
+      LetterPart(wording.fill(FormPassage.planArticle1, names), lead: 'Điều 1.'),
       LetterPart('1. Thời gian: ${tournamentDatesPhrase(startDate, days)}.', line: true),
       LetterPart('2. Địa điểm: ${location.trim().isEmpty ? '$_letterDots$_letterDots' : location.trim()}.', line: true),
-      const LetterPart('3. Đối tượng: vận động viên các câu lạc bộ, đơn vị theo Điều lệ giải.', line: true),
-      const LetterPart('Giao Ban tổ chức giải xây dựng Điều lệ, kế hoạch và tổ chức giải theo đúng Luật thi đấu Karate hiện hành '
-          'và các quy định của Liên đoàn; bảo đảm an ninh, an toàn, y tế cho vận động viên và báo cáo kết quả về Ban chấp hành '
-          'Liên đoàn sau khi kết thúc giải.', lead: 'Điều 2.'),
-      const LetterPart('Quyết định này có hiệu lực kể từ ngày ký.', lead: 'Điều 3.'),
-      const LetterPart('Ban Thường vụ Liên đoàn, Ban tổ chức giải và các câu lạc bộ, đơn vị tham gia giải chịu trách nhiệm thi hành '
-          'Quyết định này./.'),
+      LetterPart(wording.fill(FormPassage.planAudience), line: true),
+      LetterPart(wording.fill(FormPassage.planArticle2), lead: 'Điều 2.'),
+      LetterPart(wording.fill(FormPassage.effect), lead: 'Điều 3.'),
+      LetterPart(wording.fill(FormPassage.planExecution)),
     ],
-    recipients: const ['- Như Điều 3;', '- Các CLB trực thuộc;', '- Lưu: LĐ.'],
+    recipients: wording.linesOf(FormPassage.planRecipients),
     signerHeadings: ['TM. BAN CHẤP HÀNH', office.toUpperCase()],
     signerName: signerName,
     title: 'Quyết định tổ chức giải',
@@ -591,42 +588,47 @@ OfficialLetter tournamentCommitteeDecision({
   DateTime? decisionDate,
   String signerTitle = 'Chủ tịch',
   String signerName = '',
+  FormWording wording = const FormWording(),
   DateTime? createdAt,
 }) {
   final at = createdAt ?? DateTime.now();
   final office = ExamDecision.officeOf(signerTitle);
   final name = tournamentName.trim();
+  final names = {'tên giải': name};
   final people = _people(members);
+  names['các Ông, Bà'] = people;
   final plan = planNumber.trim();
   return OfficialLetter(
     issuer: ['UBND TỈNH LÂM ĐỒNG', 'LIÊN ĐOÀN KARATE'],
     number: _numberLine(number),
     dateLine: _decisionDateLine(decisionDate, at),
     kind: 'QUYẾT ĐỊNH',
-    subject: 'Về việc thành lập Ban tổ chức $name',
+    subject: wording.fill(FormPassage.committeeSubject, names),
     authority: '$office Liên đoàn Karate tỉnh Lâm Đồng'.toUpperCase(),
     grounds: [
-      kFederationRulesGround,
+      wording.fill(FormPassage.rulesGround),
       if (plan.isNotEmpty)
-        'Căn cứ Quyết định số ${plan.contains('/') ? plan : '$plan/QĐ-LĐKRT'}${planDate == null ? '' : ' ngày ${_dmy(planDate)}'} '
-            'của Liên đoàn Karate tỉnh Lâm Đồng về việc tổ chức $name;',
-      'Theo đề nghị của Tổng thư ký Liên đoàn Karate tỉnh Lâm Đồng,',
+        wording.fill(FormPassage.committeeGround, {
+          ...names,
+          'số và ngày quyết định':
+              '${plan.contains('/') ? plan : '$plan/QĐ-LĐKRT'}${planDate == null ? '' : ' ngày ${_dmy(planDate)}'}',
+        }),
+      wording.fill(FormPassage.proposer),
     ],
     decides: 'QUYẾT ĐỊNH:',
     body: [
-      LetterPart('Thành lập Ban tổ chức $name gồm $people có tên sau:', lead: 'Điều 1.'),
+      LetterPart(wording.fill(FormPassage.committeeArticle1, names), lead: 'Điều 1.'),
       for (final (i, m) in members.indexed)
         LetterPart(
           '${i + 1}. ${m.salutation} ${m.name.trim()}${m.position.trim().isEmpty ? '' : ', ${m.position.trim()}'}'
           '${m.role.trim().isEmpty ? '' : ' – ${m.role.trim()}'};',
           line: true,
         ),
-      const LetterPart('Ban tổ chức có nhiệm vụ xây dựng Điều lệ, kế hoạch và điều hành giải; phân công nhiệm vụ cho các thành viên, '
-          'báo cáo kết quả về Ban chấp hành Liên đoàn và tự giải thể sau khi hoàn thành nhiệm vụ.', lead: 'Điều 2.'),
-      const LetterPart('Quyết định này có hiệu lực kể từ ngày ký.', lead: 'Điều 3.'),
-      LetterPart('Ban Thường vụ Liên đoàn và $people có tên tại Điều 1 chịu trách nhiệm thi hành Quyết định này./.'),
+      LetterPart(wording.fill(FormPassage.committeeArticle2), lead: 'Điều 2.'),
+      LetterPart(wording.fill(FormPassage.effect), lead: 'Điều 3.'),
+      LetterPart(wording.fill(FormPassage.committeeExecution, names)),
     ],
-    recipients: const ['- Như Điều 3;', '- Lưu: LĐ.'],
+    recipients: wording.linesOf(FormPassage.committeeRecipients),
     signerHeadings: ['TM. BAN CHẤP HÀNH', office.toUpperCase()],
     signerName: signerName,
     title: 'Quyết định thành lập Ban tổ chức giải',
@@ -636,7 +638,7 @@ OfficialLetter tournamentCommitteeDecision({
 
 /// The organisers' report on a tournament to the federation, laid out as the reports the federation
 /// receives: under its own heading, five numbered sections, then the medal standings and pictures.
-OfficialLetter tournamentReportLetter(ReportContent c, {List<LetterPhoto> photos = const [], DateTime? createdAt}) {
+OfficialLetter tournamentReportLetter(ReportContent c, {List<LetterPhoto> photos = const [], FormWording wording = const FormWording(), DateTime? createdAt}) {
   final at = createdAt ?? DateTime.now();
   final d = c.date;
   final organizer = c.organizer.trim().isEmpty ? 'Ban tổ chức giải' : c.organizer.trim();
@@ -653,7 +655,7 @@ OfficialLetter tournamentReportLetter(ReportContent c, {List<LetterPhoto> photos
     subject: 'Kết quả $name',
     body: [
       ...lines(c.grounds),
-      LetterPart('$organizer báo cáo kết quả $name như sau:'),
+      LetterPart(wording.fill(FormPassage.reportIntro, {'đơn vị tổ chức': organizer, 'tên giải': name})),
       const LetterPart('1. Thời gian và địa điểm', heading: true),
       LetterPart('- Thời gian tổ chức: ${c.time.trim()}.'),
       LetterPart('- Địa điểm: ${c.location.trim()}.'),
@@ -672,10 +674,10 @@ OfficialLetter tournamentReportLetter(ReportContent c, {List<LetterPhoto> photos
         const LetterPart('6. Đánh giá, kiến nghị', heading: true),
         ...lines(c.remarks),
       ],
-      LetterPart('Trên đây là kết quả tổ chức $name.'),
+      LetterPart(wording.fill(FormPassage.reportClosing, {'tên giải': name})),
       if (attached.isNotEmpty) LetterPart('(Kèm theo ${attached.join(' và ')})', italic: true, centered: true),
     ],
-    recipients: const ['- Liên đoàn Karate tỉnh Lâm Đồng;', '- Lưu.'],
+    recipients: wording.linesOf(FormPassage.reportRecipients),
     signerHeadings: [for (final h in c.signerTitle.split('\n')) if (h.trim().isNotEmpty) h.trim().toUpperCase()],
     signerName: c.signerName,
     title: 'Báo cáo kết quả giải',
