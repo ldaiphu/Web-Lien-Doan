@@ -21,6 +21,7 @@ import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/utils/pdf_text.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/default_art_picker.dart';
 import 'package:presentation/widgets/fee_payment.dart';
@@ -314,6 +315,14 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
   Map<String, String> _renames = {};
   PickedFile? _regulation;
   bool _clearRegulation = false;
+
+  /// "Giải đã có điều lệ và quyết định": the text of the papers read so far, the decision's file
+  /// name, and what the last reading filled in.
+  String? _regulationText;
+  String? _decisionText;
+  String? _decisionFileName;
+  String? _docsNote;
+  bool _docsReading = false;
   PickedImage? _athleteCard;
   PickedImage? _coachCard;
   bool _clearAthleteCard = false;
@@ -575,6 +584,95 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         _renames.removeWhere((_, v) => v == c);
       });
 
+  /// Reads the regulation ([regulation]) or the decision and fills in what the papers say. The
+  /// regulation also becomes the tournament's regulation file, and its categories are added.
+  Future<void> _readPaper({required bool regulation}) async {
+    final f = await pickFile(accept: '.pdf,.docx');
+    if (f == null || !mounted) return;
+    if (f.bytes.length > _maxFileBytes) {
+      setState(() => _docsNote = 'Tệp quá lớn (tối đa 10 MB).');
+      return;
+    }
+    setState(() => _docsReading = true);
+    String? text;
+    try {
+      text = f.name.toLowerCase().endsWith('.docx') ? docxText(f.bytes) : await pdfText(f.bytes);
+    } catch (_) {
+      text = null;
+    }
+    if (!mounted) return;
+    final empty = text == null || text.trim().isEmpty;
+    final owns = AppScope.read(context).ownsTournament(_old?.id);
+    final before = _categories.length;
+    _change(() {
+      _docsReading = false;
+      _error = null;
+      if (regulation) {
+        _regulation = f;
+        _clearRegulation = false;
+        if (!empty) _regulationText = text;
+      } else {
+        _decisionFileName = f.name;
+        if (!empty) _decisionText = text;
+      }
+      if (empty) {
+        _docsNote = '${regulation ? 'Điều lệ' : 'Quyết định'} này là bản scan (ảnh chụp), không có chữ để đọc: nhập các ô bằng tay.'
+            '${regulation ? ' File vẫn được lưu làm điều lệ của giải.' : ''}';
+        return;
+      }
+      final i = readTournamentDocs(regulation: _regulationText, decision: _decisionText);
+      String money(int v) => groupThousands(v);
+      final filled = <String>[];
+      void fill(TextEditingController c, String? v, String label) {
+        if (v == null || v.isEmpty) return;
+        c.text = v;
+        filled.add(label);
+      }
+
+      fill(_name, i.name, 'tên giải');
+      fill(_decision, i.decisionNo, 'số quyết định');
+      fill(_date, i.startDate == null ? null : formatDate(i.startDate!), 'ngày thi đấu');
+      fill(_days, i.days?.toString(), 'số ngày');
+      fill(_location, i.location, 'địa điểm');
+      fill(_deadline, i.registrationDeadline == null ? null : formatDate(i.registrationDeadline!), 'hạn đăng ký');
+      if (owns) {
+        fill(_fee1, i.feeIndividual1 == null ? null : money(i.feeIndividual1!), 'lệ phí cá nhân');
+        fill(_fee2, i.feeIndividual2 == null ? null : money(i.feeIndividual2!), 'lệ phí nội dung thứ 2');
+        if (i.feeTeam != null) {
+          fill(_feeTeam4, money(i.feeTeam!), 'lệ phí đồng đội');
+          _feeTeam7.text = money(i.feeTeam!);
+        }
+        fill(_feeLate, i.feeLate == null ? null : money(i.feeLate!), 'lệ phí muộn');
+      }
+      if (regulation) {
+        for (final c in i.categories) {
+          if (_categories.contains(c.name)) continue;
+          _categories = [..._categories, c.name];
+          if (c.age != null) _ages[c.name] = c.age!;
+          if (c.kind.isTeam) _kinds[c.name] = c.kind;
+          if (c.gender != null) _genders[c.name] = c.gender!;
+        }
+      }
+      final added = _categories.length - before;
+      final missing = [
+        if (_name.text.trim().isEmpty) 'tên giải',
+        if (_date.text.trim().isEmpty) 'ngày thi đấu',
+        if (_location.text.trim().isEmpty) 'địa điểm',
+        if (_decision.text.trim().isEmpty) 'số quyết định (tải quyết định)',
+        if (_deadline.text.trim().isEmpty) 'hạn đăng ký',
+      ];
+      _docsNote = [
+        if (filled.isEmpty && added == 0)
+          'Không thấy thông tin giải trong file này.'
+        else
+          'Đã điền ${filled.join(', ')}${added > 0 ? '${filled.isEmpty ? '' : ' và '}thêm $added nội dung thi đấu' : ''}: kiểm tra lại ở từng bước.',
+        if (missing.isNotEmpty) 'Chưa có: ${missing.join(', ')}.',
+        if (i.minCategoryEntries != null)
+          'Điều lệ quy định mỗi nội dung từ ${i.minCategoryEntries} VĐV: sau khi lưu, đặt ở "Gộp / hủy nội dung thiếu VĐV".',
+      ].join(' ');
+    });
+  }
+
   Future<void> _pickRegulation() async {
     final f = await pickFile(accept: _regulationAccept);
     if (f == null || !mounted) return;
@@ -774,12 +872,50 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     );
   }
 
+  /// "Giải đã có điều lệ và quyết định": reads them to fill in the form.
+  Widget _papersBox() => Container(
+        key: const ValueKey('tournament-papers'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: UIColor.page, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Giải đã có điều lệ và quyết định?', style: AppTextStyle.label),
+          const SizedBox(height: 4),
+          Text(
+            'Tải file PDF (xuất từ Word) hoặc Word: web tự điền tên giải, ngày, địa điểm, số quyết định, hạn đăng ký, lệ phí '
+            'và các nội dung thi đấu. Điều lệ được lưu làm điều lệ của giải.',
+            style: AppTextStyle.small,
+          ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            AppOutlineButton(
+              key: const ValueKey('tournament-read-regulation'),
+              label: _regulationText == null ? 'Tải điều lệ' : 'Tải điều lệ khác',
+              icon: Icons.description_outlined,
+              onPressed: _docsReading || _saving ? null : () => _readPaper(regulation: true),
+            ),
+            AppOutlineButton(
+              key: const ValueKey('tournament-read-decision'),
+              label: _decisionFileName == null ? 'Tải quyết định / công văn' : 'Tải quyết định khác',
+              icon: Icons.gavel_rounded,
+              onPressed: _docsReading || _saving ? null : () => _readPaper(regulation: false),
+            ),
+            if (_docsReading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          ]),
+          if (_docsNote != null) ...[
+            const SizedBox(height: 8),
+            AppNotice(key: const ValueKey('tournament-papers-note'), _docsNote!),
+          ],
+        ]),
+      );
+
   List<Widget> _infoStep() {
     final old = _old;
     final regulationLabel = _regulation?.name ?? (_clearRegulation ? null : old?.regulationName ?? (old?.regulationPath == null ? null : 'Điều lệ đã tải'));
     return [
+      _papersBox(),
+      const SizedBox(height: 16),
       FormRow(children: [
-        AppTextField(label: 'Tên giải đấu *', controller: _name, maxLength: 200),
+        AppTextField(key: const ValueKey('tournament-name'), label: 'Tên giải đấu *', controller: _name, maxLength: 200),
         AppTextField(label: 'Số quyết định tổ chức', controller: _decision, maxLength: 100, hint: 'VD: 25/QĐ-LĐKLĐ'),
       ]),
       const SizedBox(height: 16),
