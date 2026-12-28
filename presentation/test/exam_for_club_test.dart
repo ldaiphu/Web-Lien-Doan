@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/state/admin_tabs.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 
 import 'fake_repository.dart';
@@ -107,6 +108,45 @@ void main() {
     expect(find.textContaining('chờ câu lạc bộ lập danh sách dự thi'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('the decision\'s Word file fills in the exam, and goes to step 2 with its board', (tester) async {
+    final repo = FakeRepository();
+    final state = await _pump(tester, repo, const Size(1440, 2600), FakeRepository.masterEmail);
+    // a decision as the site writes it, for a club's exam that is not on the web yet
+    final source = BeltExam(
+      name: 'x',
+      examDate: DateTime(2099, 3, 15),
+      examTime: '08:30',
+      commune: 'Xã Quảng Tín',
+      location: 'Nhà văn hóa Mẫu',
+      clubId: 'c1',
+      decisionNo: '55/QĐ-LĐKRT',
+      judges: const [
+        ExamJudge(name: 'Giám Khảo Một', position: 'HLV Karate', role: 'Trưởng ban'),
+        ExamJudge(salutation: 'Bà', name: 'Giám Khảo Hai', position: 'HLV Karate', role: 'Ủy viên'),
+      ],
+    );
+    final docx = examBoardDecision(state, source).toDocx();
+    debugPickFile = () async => PickedFile(docx, 'quyet dinh.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    addTearDown(() => debugPickFile = null);
+    await _openForm(tester, state);
+    await tester.tap(find.byKey(const ValueKey('exam-decision-read')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-decision-read-note')), findsOneWidget);
+    expect(find.textContaining('Ban giám khảo (2 người)'), findsOneWidget);
+    expect(find.text('Quang Trung Karate'), findsWidgets, reason: 'the club the decision names is picked');
+    await tester.ensureVisible(find.byKey(const ValueKey('exam-form-save')));
+    await tester.tap(find.byKey(const ValueKey('exam-form-save')));
+    await tester.pumpAndSettle();
+    final exam = repo.examList.singleWhere((e) => e.decisionNo == '55/QĐ-LĐKRT');
+    expect((exam.clubId, exam.status, exam.examDate, exam.examTime, exam.location, exam.commune),
+        ('c1', ExamStatus.confirmed, DateTime(2099, 3, 15), '08:30', 'Nhà văn hóa Mẫu', 'Xã Quảng Tín'));
+    expect(exam.name, 'Kỳ thi lên đai tại xã Quảng Tín ngày 15/03/2099');
+    expect([for (final j in exam.judges) (j.salutation, j.name, j.role)], [('Ông', 'Giám Khảo Một', 'Trưởng ban'), ('Bà', 'Giám Khảo Hai', 'Ủy viên')]);
+    final doc = repo.documentList.singleWhere((d) => d.examId == exam.id);
+    expect((doc.kind, doc.clubId, doc.toFederation), (DocumentKind.examPlan, 'c1', false));
+    expect(tester.takeException(), isNull);
+  });
 }
+
 
 const kXlsxMimeForTest = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

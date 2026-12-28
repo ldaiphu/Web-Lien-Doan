@@ -6,7 +6,9 @@ import 'package:presentation/screen/athletes/e_certificate.dart' show makeECerti
 import 'package:presentation/screen/exams/judge_rows.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/utils/pdf_text.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
@@ -68,6 +70,13 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
   /// the decision is already out, so the exam starts confirmed.
   String? _organizer;
   bool _confirmNow = true;
+
+  /// The decision the office read the details from: uploaded to step 2 when the exam is saved, and
+  /// its judging board saved with it.
+  PickedFile? _decisionFile;
+  ExamDecisionInfo? _decisionRead;
+  String? _readNote;
+  bool _reading = false;
   bool _saving = false;
   String? _error;
 
@@ -94,6 +103,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
     final federation = state.canManageExams;
     final club = old?.clubId ?? (federation ? _organizer : state.activeClubId);
     final decided = _decided(federation, club);
+    final before = {for (final e in state.beltExams) e.id};
     setState(() {
       _saving = true;
       _error = null;
@@ -116,6 +126,8 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
         adminNote: old?.adminNote,
         proposedJudges: judges,
       ));
+      final file = _decisionFile;
+      if (old == null && file != null) await _keepDecision(state, before, club, file, decided);
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -135,6 +147,95 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
     }
   }
 
+  /// Picks the federation's decision (PDF or Word) and fills in what it says; the office checks it.
+  Future<void> _readDecision(AppState state) async {
+    PickedFile? file;
+    try {
+      file = await pickFile(accept: '.pdf,.docx', maxBytes: 20 * 1024 * 1024);
+    } catch (e) {
+      if (mounted) setState(() => _readNote = AppException.from(e).message);
+      return;
+    }
+    if (file == null || !mounted) return;
+    setState(() {
+      _reading = true;
+      _readNote = null;
+    });
+    String? text;
+    try {
+      text = file.name.toLowerCase().endsWith('.docx') ? docxText(file.bytes) : await pdfText(file.bytes);
+    } catch (_) {
+      text = null;
+    }
+    if (!mounted) return;
+    final info = readExamDecision(text ?? '', clubs: [for (final c in state.clubs) if (!c.guest) (c.id, c.name)]);
+    setState(() {
+      _reading = false;
+      _decisionFile = file;
+      if (text == null || text.trim().isEmpty || info.isEmpty) {
+        _decisionRead = null;
+        _readNote = text == null || text.trim().isEmpty
+            ? 'File này là bản scan (ảnh chụp), không có chữ để đọc: nhập các ô bằng tay. File vẫn được tải vào '
+                'bước 2 "Quyết định tổ chức kỳ thi" khi lưu.'
+            : 'Không thấy thông tin kỳ thi trong file này: nhập các ô bằng tay. File vẫn được tải vào bước 2 khi lưu.';
+        return;
+      }
+      _decisionRead = info;
+      if (info.clubId != null) {
+        _organizer = info.clubId;
+        _confirmNow = true;
+        _guests.remove(info.clubId);
+      }
+      if (info.decisionNo != null) _decision.text = info.decisionNo!;
+      if (info.examDate != null) _date.text = formatDate(info.examDate!);
+      if (info.examTime != null) _time.text = info.examTime!;
+      if (info.location != null) _location.text = info.location!;
+      if (info.commune != null) _commune = info.commune;
+      if (_name.text.trim().isEmpty) {
+        final where = info.commune ?? (info.clubId == null ? null : state.clubName(info.clubId));
+        _name.text = [
+          'Kỳ thi lên đai',
+          if (where != null) 'tại ${where.split(' - ').first.replaceFirstMapped(RegExp('^(Xã|Phường|Đặc khu)'), (m) => m[0]!.toLowerCase())}',
+          if (info.examDate != null) 'ngày ${formatDate(info.examDate!)}',
+        ].join(' ');
+      }
+      final missing = [
+        if (info.clubId == null) info.clubName == null ? 'câu lạc bộ' : 'câu lạc bộ ("${info.clubName}" chưa khớp CLB nào, chọn ở ô Đơn vị tổ chức)',
+        if (info.decisionNo == null) 'số quyết định',
+        if (info.examDate == null) 'ngày thi',
+        if (info.examTime == null) 'giờ thi',
+        if (info.location == null) 'địa điểm',
+        if (info.commune == null) 'xã, phường',
+      ];
+      _readNote = [
+        'Đã điền theo quyết định, kiểm tra lại trước khi lưu.',
+        if (info.judges.isNotEmpty) 'Ban giám khảo (${info.judges.length} người) được lưu cùng kỳ thi.',
+        if (missing.isNotEmpty) 'Chưa đọc được: ${missing.join(', ')}.',
+        'Khi lưu, file được tải vào bước 2 "Quyết định tổ chức kỳ thi".',
+      ].join(' ');
+    });
+  }
+
+  /// After a new exam is saved: the decision file goes to step 2, and the board it names is kept.
+  Future<void> _keepDecision(AppState state, Set<String?> before, String? club, PickedFile file, bool decided) async {
+    final exam = state.beltExams.where((e) => !before.contains(e.id) && e.name == _name.text.trim()).firstOrNull ??
+        state.beltExams.where((e) => !before.contains(e.id)).firstOrNull;
+    if (exam == null) return;
+    await state.sendDocument(
+      ClubDocument(
+        clubId: club,
+        toFederation: false,
+        kind: DocumentKind.examPlan,
+        examId: exam.id,
+        title: 'Quyết định tổ chức kỳ thi – ${exam.name}',
+        fileName: '',
+      ),
+      file,
+    );
+    final judges = _decisionRead?.judges ?? const <ExamJudge>[];
+    if (judges.isNotEmpty) await state.saveExamBoard(exam, judges, decided ? _decision.text : exam.decisionNo);
+  }
+
   /// Whether the exam has its decision: staff editing any exam or opening their own, or opening one
   /// for a club with "Đã có quyết định" on.
   bool _decided(bool federation, String? club) =>
@@ -147,6 +248,21 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
     final names = [...byName.keys]..sort(compareVi);
     final club = _organizer;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        AppOutlineButton(
+          key: const ValueKey('exam-decision-read'),
+          label: _decisionFile == null ? 'Lấy thông tin từ quyết định (PDF)' : 'Chọn quyết định khác',
+          icon: Icons.document_scanner_outlined,
+          onPressed: _reading || _saving ? null : () => _readDecision(state),
+        ),
+        if (_reading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+        if (_decisionFile != null) Text(_decisionFile!.name, style: AppTextStyle.muted),
+      ]),
+      if (_readNote != null) ...[
+        const SizedBox(height: 8),
+        AppNotice(key: const ValueKey('exam-decision-read-note'), _readNote!),
+      ],
+      const SizedBox(height: 12),
       SearchPickField(
         key: const ValueKey('exam-organizer'),
         label: 'Đơn vị tổ chức *',

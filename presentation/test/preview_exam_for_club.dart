@@ -2,7 +2,8 @@
 // data: no Supabase, nothing leaves the browser. It starts signed in as the kế toán on "Quản trị viên →
 // Thi thăng đai". "Tạo kỳ thi" picks the organizing club and "Đã có quyết định, xác nhận ngay"; on the
 // exam page the office uploads the paper request and adds the list with "Nhập danh sách từ Excel"
-// (download the template there, fill it in, pick it).
+// (download the template there, fill it in, pick it). "Lấy thông tin từ quyết định (PDF)" in the form
+// reads a decision with text (not a scan) and fills in the club, number, date, time and place.
 //   cd presentation && flutter run -d web-server --web-port 5601 -t test/preview_exam_for_club.dart
 // Files sent in the preview live in this tab only (blob URLs) and are gone on reload.
 import 'dart:js_interop';
@@ -60,6 +61,8 @@ Future<void> main() async {
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
   final repo = _PreviewRepository();
+  // a club named like the one in the office's real decisions, so a real file finds its club
+  repo.clubList.add(Club(id: 'c-qt', name: 'CLB Karate xã Quảng Tín'));
   repo.users[loginToEmail('ketoan')] = (StaffRole.accountant, null, null);
   final state = AppState(repo);
   runApp(Directionality(
