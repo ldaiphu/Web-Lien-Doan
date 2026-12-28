@@ -10,6 +10,7 @@ import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/utils/pdf_text.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/decision_number_button.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:presentation/widgets/time_field.dart';
@@ -499,6 +500,8 @@ class _ConfirmExamDialogState extends State<_ConfirmExamDialog> {
     final state = AppScope.of(context);
     final e = widget.exam;
     final confirming = e.status != ExamStatus.confirmed;
+    final entries = state.examEntries.where((x) => x.examId == e.id).length;
+    final request = state.documents.any((d) => d.examId == e.id && d.kind == DocumentKind.examApplication);
     return AppDialog(
       title: confirming ? 'Xác nhận kỳ thi thăng đai' : 'Hạn gửi file kết quả',
       subtitle: '${e.name} · ${formatDate(e.examDate)}${e.clubId == null ? '' : ' · ${state.clubName(e.clubId)}'}',
@@ -506,8 +509,39 @@ class _ConfirmExamDialogState extends State<_ConfirmExamDialog> {
       body: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (confirming) ...[
+            Row(key: const ValueKey('exam-confirm-summary'), children: [
+              Expanded(
+                child: Text(
+                  '$entries võ sinh trong danh sách · ${request ? 'đã gửi tờ trình' : 'chưa gửi tờ trình'}',
+                  style: AppTextStyle.bodyStrong.copyWith(color: entries > 0 && request ? UIColor.success : UIColor.warning),
+                ),
+              ),
+              const SizedBox(width: 10),
+              AppOutlineButton(
+                key: const ValueKey('exam-confirm-open'),
+                label: 'Xem danh sách & tờ trình',
+                compact: true,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  state.openExam(e.id!);
+                },
+              ),
+            ]),
+            const SizedBox(height: 16),
+          ],
           FormRow(children: [
-            AppTextField(label: 'Số quyết định', controller: _decision, maxLength: 100),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AppTextField(label: 'Số quyết định', controller: _decision, maxLength: 100),
+              const SizedBox(height: 8),
+              // the decision holding the exam is the one forming its judging board: the same number
+              DecisionNumberButton(
+                kind: DecisionKind.examBoard,
+                refId: e.id,
+                title: 'Thành lập Ban giám khảo – ${e.name}',
+                controller: _decision,
+              ),
+            ]),
             DateField(
               label: 'Hạn gửi file kết quả (hết ngày) *',
               controller: _due,
@@ -527,7 +561,20 @@ class _ConfirmExamDialogState extends State<_ConfirmExamDialog> {
       ),
       actions: [
         AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
+        if (e.status == ExamStatus.proposed)
+          AppOutlineButton(
+            key: const ValueKey('exam-confirm-reject'),
+            label: 'Không duyệt',
+            danger: true,
+            onPressed: _saving
+                ? null
+                : () async {
+                    await rejectExam(context, e);
+                    if (context.mounted && state.examById(e.id!)?.status == ExamStatus.rejected) Navigator.of(context).pop();
+                  },
+          ),
         AppButton(
+          key: const ValueKey('exam-confirm-save'),
           label: confirming ? 'Xác nhận kỳ thi' : 'Lưu',
           icon: Icons.verified_outlined,
           loading: _saving,

@@ -124,9 +124,9 @@ class _AdminPageState extends State<AdminPage> {
         trailing: AppOutlineButton(label: 'Đăng xuất', icon: Icons.logout_rounded, onPressed: state.signOut),
       ),
       const SizedBox(height: 20),
-      // what waits for this staff member, each with a button to its tab; the page stays where it is
+      // what waits for this staff member, each opening its window, or its tab scrolled into view
       AdminTodoPanel(onOpen: (label) {
-        if (tabs.any((t) => t.$2 == label)) state.pickAdminTab(label);
+        if (tabs.any((t) => t.$2 == label)) state.openAdminTab(label);
       }),
       if (followsAdminTodos(state)) const SizedBox(height: 18),
       // every tab in sight: they wrap onto more lines instead of scrolling sideways

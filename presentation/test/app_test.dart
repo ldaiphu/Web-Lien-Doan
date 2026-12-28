@@ -5,9 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/admin_content.dart' show StaffAdmin;
-import 'package:presentation/screen/admin/admin_events.dart' show ExamsAdmin;
 import 'package:presentation/screen/admin/admin_page.dart';
-import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog, TournamentsAdmin;
+import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog, TournamentFeesDialog;
 import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthleteDetail;
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/management_page.dart' show attendanceLook;
@@ -1071,8 +1070,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(tab);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('exam-grade:e1')));
-    await tester.tap(find.byKey(const ValueKey('exam-grade:e1')));
+    await tester.ensureVisible(find.byKey(const ValueKey('exam-next:e1')));
+    expect(find.descendant(of: find.byKey(const ValueKey('exam-next:e1')), matching: find.text('Chấm kết quả')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('exam-next:e1')));
     await tester.pumpAndSettle();
     expect(find.text('Chấm kết quả thi đai'), findsOneWidget);
     expect(find.text('Kết quả thi thăng đai – Karate Center'), findsOneWidget);
@@ -2001,7 +2001,7 @@ void main() {
     expect(find.byKey(const ValueKey('tournament-account:u-giai')), findsOneWidget);
   });
 
-  testWidgets('"Việc cần xử lý" lists the exams and fees waiting, each opening its tab', (tester) async {
+  testWidgets('"Việc cần xử lý" lists the exams and fees waiting, each opening its window', (tester) async {
     final repo = FakeRepository();
     repo.examList.add(BeltExam(id: 'e2', name: 'Kỳ thi CLB đề xuất', examDate: DateTime(2099, 4, 1), clubId: 'c1', status: ExamStatus.proposed));
     repo.entryList.add(const BeltExamEntry(
@@ -2012,21 +2012,26 @@ void main() {
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await _openNav(tester, 'Quản trị viên');
     Finder todo(String key) => find.byKey(ValueKey('admin-todo:$key'));
-    expect(todo('exam-proposed'), findsOneWidget);
-    expect(find.text('Kỳ thi CLB đề xuất'), findsOneWidget); // named under the line
-    expect(todo('exam-fees'), findsOneWidget);
+    expect(todo('exam-proposed:e2'), findsOneWidget);
+    expect(find.textContaining('Kỳ thi CLB đề xuất ·'), findsOneWidget); // named under the line
+    expect(todo('exam-fees:e1'), findsOneWidget);
     expect(todo('tournament-fees:t1'), findsOneWidget);
-    expect(todo('exam-results'), findsNothing); // no result file sent yet
+    expect(todo('exam-results:e1'), findsNothing); // no result file sent yet
 
     await tester.tap(find.byKey(const ValueKey('admin-todo-open:tournament-fees:t1')));
     await tester.pumpAndSettle();
-    expect(find.byType(TournamentsAdmin), findsOneWidget);
+    expect(find.byType(TournamentFeesDialog), findsOneWidget);
+    Navigator.of(tester.element(find.byType(TournamentFeesDialog))).pop();
+    await tester.pumpAndSettle();
     await state.confirmFee(FeeKind.tournament, 't1', 'c1', amount: 200000);
     await tester.pumpAndSettle();
     expect(todo('tournament-fees:t1'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('admin-todo-open:exam-proposed')));
+    await tester.tap(find.byKey(const ValueKey('admin-todo-open:exam-proposed:e2')));
     await tester.pumpAndSettle();
-    expect(find.byType(ExamsAdmin), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-confirm-save')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-confirm-summary')), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
 
     // the president only views: nothing waits for them
     await state.signOut();

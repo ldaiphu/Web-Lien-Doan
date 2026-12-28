@@ -190,9 +190,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('admin-tab:$kAdminTabExams')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('exam-board:e2')), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.text('QĐ Ban giám khảo'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('exam-board:e2')));
+    // the red button while the exam is confirmed and has candidates, else in the "⋯" menu
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('exam-menu:e2')), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const ValueKey('exam-menu:e2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('menu:QĐ Ban giám khảo')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-board-dialog')), findsOneWidget);
     expect(tester.takeException(), isNull);
