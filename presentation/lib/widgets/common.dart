@@ -1492,10 +1492,13 @@ class ImagePickField extends StatelessWidget {
       decoration: BoxDecoration(
         color: UIColor.surfaceSoft,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: UIColor.line),
+        // a required picture stands out until it is there
+        border: label.contains('*') && !hasImage
+            ? Border.all(color: UIColor.deadlineText, width: 1.5)
+            : Border.all(color: UIColor.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: AppTextStyle.label),
+        AppFieldLabel(label),
         const SizedBox(height: 10),
         Wrap(spacing: 14, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.end, children: [
           preview,

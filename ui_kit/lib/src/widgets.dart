@@ -391,10 +391,32 @@ class AppField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         // a field straight on a dark page background gets a light label
-        Text(label, style: AppBackdrop.isDark(context) ? AppTextStyle.label.copyWith(color: UIColor.onDark) : AppTextStyle.label),
+        AppFieldLabel(label),
         const SizedBox(height: 7),
         child,
       ]);
+}
+
+/// The label of a field; the "*" of a required one stands out in red.
+class AppFieldLabel extends StatelessWidget {
+  final String label;
+
+  const AppFieldLabel(this.label, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppBackdrop.isDark(context) ? AppTextStyle.label.copyWith(color: UIColor.onDark) : AppTextStyle.label;
+    final star = label.indexOf(' *');
+    if (star < 0) return Text(label, style: style);
+    return Text.rich(TextSpan(style: style, children: [
+      TextSpan(text: label.substring(0, star)),
+      TextSpan(
+        text: ' *',
+        style: style.copyWith(color: UIColor.red, fontWeight: FontWeight.w800, fontSize: (style.fontSize ?? 12) + 3, height: 1),
+      ),
+      TextSpan(text: label.substring(star + 2)),
+    ]));
+  }
 }
 
 /// Labelled text input.

@@ -853,11 +853,19 @@ class _ApplicationPanel extends StatelessWidget {
         AppSectionHeader(
           key: const ValueKey('exam-application'),
           title: '1. Đơn đăng ký thi thăng đai',
-          note: state.isClub
+          note: state.isClub && exam.isClubExam && exam.clubId == clubId
+              ? 'Lập xong danh sách dự thi thì gửi tờ trình cho liên đoàn. Web soạn sẵn, bạn xem lại rồi bấm gửi.'
+              : state.isClub
               ? 'Xuất danh sách (xem trước, in), ký tên rồi gửi bản chụp hoặc bản quét cho liên đoàn.'
               : 'Đơn kèm danh sách có chữ ký các câu lạc bộ đã gửi.',
         ),
+        // the quick way first, made by the site; the paper way under it
+        if (exam.isClubExam) _ExamRequestBlock(exam: exam, canSend: canSend && exam.clubId == clubId),
         const SizedBox(height: 14),
+        if (canSend && exam.isClubExam) ...[
+          Text('Cách khác: in danh sách, ký tay rồi gửi bản chụp', style: AppTextStyle.small),
+          const SizedBox(height: 8),
+        ],
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           ExportButtons(
             table: () => examExport(state, exam, clubId: clubId),
@@ -866,6 +874,7 @@ class _ApplicationPanel extends StatelessWidget {
           if (canSend)
             UploadDocumentButton(
               label: 'Gửi đơn đã ký',
+              outlined: exam.isClubExam,
               meta: ClubDocument(
                 clubId: clubId,
                 toFederation: true,
@@ -890,7 +899,6 @@ class _ApplicationPanel extends StatelessWidget {
               ),
             ),
         ]),
-        if (exam.isClubExam) _ExamRequestBlock(exam: exam, canSend: canSend && exam.clubId == clubId),
         if (docs.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -990,12 +998,20 @@ class _ExamRequestBlock extends StatelessWidget {
         ],
         const SizedBox(height: 10),
         Wrap(spacing: 10, runSpacing: 10, children: [
-          AppOutlineButton(
-            key: const ValueKey('exam-request-open'),
-            label: canSend ? 'Xem & gửi tờ trình' : 'Xem tờ trình',
-            icon: Icons.description_outlined,
-            onPressed: () => _open(context),
-          ),
+          if (canSend)
+            AppButton(
+              key: const ValueKey('exam-request-open'),
+              label: 'Xem & gửi tờ trình',
+              icon: Icons.send_rounded,
+              onPressed: () => _open(context),
+            )
+          else
+            AppOutlineButton(
+              key: const ValueKey('exam-request-open'),
+              label: 'Xem tờ trình',
+              icon: Icons.description_outlined,
+              onPressed: () => _open(context),
+            ),
         ]),
       ]),
     );

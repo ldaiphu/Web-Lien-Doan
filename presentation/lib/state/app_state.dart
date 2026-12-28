@@ -889,6 +889,16 @@ class AppState extends ChangeNotifier {
     _checkingNews = true;
     final before = session;
     try {
+      // an account without a club gets no notification: its profile and clubs are read instead
+      if (isClubless) {
+        final (profile, links) = await (repo.myProfile(), repo.myHeadClubs()).wait;
+        if (!identical(session, before)) return;
+        String clubStates(List<HeadClub> list) => [for (final h in list) '${h.id}:${h.status.name}'].join(',');
+        if (profile?.status != myProfile?.status || clubStates(links) != clubStates(headClubs)) {
+          await refresh(quiet: true);
+        }
+        return;
+      }
       final latest = await repo.notifications();
       if (!identical(session, before)) return; // signed out or reloaded meanwhile
       final known = _lastNews;
@@ -2147,11 +2157,11 @@ class AppState extends ChangeNotifier {
   /// [file] (PDF or photo), or [existingPath], the decision already sent with the profile.
   Future<void> addHeadClub(String name, {PickedFile? file, String? existingPath, String? commune}) async {
     final path = file != null ? await repo.uploadProfileFile(file) : existingPath;
-    if (path == null) throw const AppException('Vui lòng tải quyết định thành lập của câu lạc bộ.');
+    if (path == null && !(myProfile?.isLost(ProfileFile.decision) ?? false)) throw const AppException('Vui lòng tải quyết định thành lập của câu lạc bộ.');
     try {
       await repo.requestHeadClub(name, path, commune: commune);
     } catch (_) {
-      if (file != null) await repo.removeDocumentFiles([path]);
+      if (file != null) await repo.removeDocumentFiles([path!]);
       rethrow;
     }
     await _reloadHeadClubs();
@@ -2204,7 +2214,8 @@ class AppState extends ChangeNotifier {
   // ------------------------------------------------------------ club accounts' own profiles
 
   /// Saves the own profile. [portrait], [papers] and [addFiles] are uploaded first; [draft] holds
-  /// the stored files still wanted. Files the profile no longer uses are deleted.
+  /// the stored files still wanted. Files the profile no longer uses are deleted. The club typed in
+  /// with it ([AccountProfile.clubName]) is sent too, with the same founding decision.
   Future<void> saveMyProfile(
     AccountProfile draft, {
     PickedImage? portrait,
@@ -2212,8 +2223,10 @@ class AppState extends ChangeNotifier {
     List<PickedFile> addFiles = const [],
   }) async {
     final uploaded = <String>[];
+    final oldDecision = myProfile?.files[ProfileFile.decision];
+    final AccountProfile sent;
     try {
-      final sent = await _uploadProfileFiles(draft, portrait, papers, addFiles, uploaded);
+      sent = await _uploadProfileFiles(draft, portrait, papers, addFiles, uploaded);
       final unused = await repo.saveMyProfile(sent);
       // the "Lưu tạm" is done with: its files the profile does not use go too
       final kept = myProfileDraft;
@@ -2227,8 +2240,56 @@ class AppState extends ChangeNotifier {
       if (uploaded.isNotEmpty) await repo.removeDocumentFiles(uploaded).catchError((_) {});
       rethrow;
     }
+    // the profile is sent from here on: a club that fails is told, not undone
+    Object? clubProblem;
+    try {
+      await _sendClubsWithProfile(sent, oldDecision);
+    } catch (e) {
+      clubProblem = e;
+    }
     // the account's name follows the profile
     await refresh();
+    if (clubProblem != null) {
+      throw AppException('Đã gửi hồ sơ, nhưng chưa gửi được câu lạc bộ: ${AppException.from(clubProblem).message}');
+    }
+  }
+
+  /// The club typed in with the profile, and a waiting club whose founding decision was the
+  /// profile's old one: it follows the new one.
+  Future<void> _sendClubsWithProfile(AccountProfile sent, String? oldDecision) async {
+    final decision = sent.files[ProfileFile.decision];
+    if (!isHeadAccount || (decision == null && !sent.isLost(ProfileFile.decision))) return;
+    if (decision != null && oldDecision != decision) {
+      for (final h in headClubs) {
+        if (!h.pending || h.decisionPath != oldDecision) continue;
+        final old = await repo.setHeadClubDecision(h.id, decision);
+        if (old != null && old != decision) await _removeHeadFile(old);
+      }
+    }
+    final name = sent.clubName?.trim() ?? '';
+    if (isClubless && name.isNotEmpty && !headClubs.any((h) => h.pending || h.approved)) {
+      await repo.requestHeadClub(name, decision, commune: sent.clubCommune);
+    }
+  }
+
+  /// The club came without its founding decision because the Trưởng CLB reported it lost.
+  bool decisionLost(HeadClub link) {
+    if (link.decisionPath != null) return false;
+    final profile = clubPeople.where((p) => p.isHead && p.userId == link.userId).firstOrNull?.profile ??
+        (headClubs.any((h) => h.id == link.id) ? myProfile : null);
+    return profile?.isLost(ProfileFile.decision) ?? false;
+  }
+
+  /// Clubs waiting for review whose Trưởng CLB profile waits too: they are checked together.
+  List<HeadClub> clubsWithProfile(String userId) => [for (final h in headClubRequests) if (h.pending && h.userId == userId) h];
+
+  /// Clubs waiting for review on their own: the Trưởng CLB's profile is not waiting or turned down.
+  List<HeadClub> get clubsToReview {
+    final held = {
+      for (final p in clubPeople)
+        if (p.isHead && (p.profileState == ProfileState.pending || p.profileState == ProfileState.rejected)) p.userId,
+    };
+    return [for (final h in headClubRequests) if (h.pending && !held.contains(h.userId)) h];
   }
 
   /// "Lưu tạm": keeps the own profile as typed so far, files uploaded, without sending it and

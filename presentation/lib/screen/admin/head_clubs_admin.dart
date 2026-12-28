@@ -4,6 +4,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
+import 'package:presentation/widgets/head_message.dart';
 import 'package:presentation/widgets/head_paper_copy.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -16,7 +17,8 @@ class HeadClubsAdmin extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final all = state.headClubRequests;
-    final pending = [for (final h in all) if (h.pending) h];
+    // clubs sent with a profile are checked on the profile's card
+    final pending = state.clubsToReview;
     final decisions = [for (final h in all) if (h.approved && h.decisionPath != null && !h.decisionConfirmed) h];
     final profiles = [for (final p in state.clubPeople) if (p.isHead && p.profileState == ProfileState.pending) p];
     final byUser = <String, List<HeadClub>>{};
@@ -37,8 +39,8 @@ class HeadClubsAdmin extends StatelessWidget {
       section(
         'Hồ sơ Trưởng CLB chờ xác thực (${profiles.length})',
         review
-            ? 'Đối chiếu CCCD, đơn và quyết định thành lập với thông tin khai báo và với bản liên đoàn lưu. Hồ sơ được xác '
-                'thực thì Trưởng CLB thêm được câu lạc bộ.'
+            ? 'Đối chiếu CCCD, đơn và quyết định thành lập với thông tin khai báo và với bản liên đoàn lưu. Trưởng CLB khai câu '
+                'lạc bộ kèm hồ sơ thì xác thực cả hai cùng lúc.'
             : 'Chế độ chỉ xem: admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực.',
         [for (final p in profiles) _ProfileCard(person: p)],
         'Không có hồ sơ nào chờ xác thực.',
@@ -94,6 +96,16 @@ class _ProfileCard extends StatelessWidget {
         const SizedBox(height: 10),
         HeadPaperCompare(person, button: false),
         const SizedBox(height: 10),
+        for (final h in state.clubsWithProfile(person.userId))
+          Padding(
+            key: ValueKey('profile-club:${h.id}'),
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(children: [
+              const Icon(Icons.apartment_outlined, size: 18, color: UIColor.textMuted),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Câu lạc bộ khai báo: ${h.clubName}', style: AppTextStyle.bodyStrong)),
+            ]),
+          ),
         Wrap(spacing: 6, runSpacing: 6, children: [
           AppOutlineButton(
             label: 'Chi tiết',
@@ -104,10 +116,11 @@ class _ProfileCard extends StatelessWidget {
           if (state.canEditHeadPaperCopies) HeadPaperCopyButton(person),
           if (state.canReviewHeadClubs) ...[
             AppOutlineButton(
-              label: 'Xác thực hồ sơ',
+              key: ValueKey('profile-approve:${person.userId}'),
+              label: state.clubsWithProfile(person.userId).isEmpty ? 'Xác thực hồ sơ' : 'Xác thực hồ sơ & CLB',
               icon: Icons.verified_outlined,
               compact: true,
-              onPressed: () => showProfileReviewDialog(context, person, approve: true),
+              onPressed: () => showProfileApproval(context, person),
             ),
             AppOutlineButton(
               label: 'Không xác thực',
@@ -169,16 +182,35 @@ class _DecisionCard extends StatelessWidget {
 
 /// Master / kế toán: approve a typed-in club (link it to a club or create it).
 Future<void> showApproveHeadClubDialog(BuildContext context, HeadClub link) =>
-    showDialog(context: context, builder: (_) => _ApproveDialog(link: link));
+    _reviewThenTell(context, link.userId, (_) => _ApproveDialog(link: link));
 
 /// Master / kế toán: reject a typed-in club with a reason.
 Future<void> showRejectHeadClubDialog(BuildContext context, HeadClub link) =>
-    showDialog(context: context, builder: (_) => _RejectDialog(link: link));
+    _reviewThenTell(context, link.userId, (_) => _RejectDialog(link: link));
+
+/// Master / kế toán: verify a Trưởng CLB profile, with the club sent along with it when there is one.
+Future<void> showProfileApproval(BuildContext context, ClubPerson person) {
+  final club = AppScope.read(context).clubsWithProfile(person.userId).firstOrNull;
+  return club == null
+      ? showProfileReviewDialog(context, person, approve: true)
+      : _reviewThenTell(context, person.userId, (ctx) => _ApproveDialog(link: club, person: person));
+}
+
+/// Opens a review dialog; once the review is saved, offers the message to the Trưởng CLB.
+Future<void> _reviewThenTell(BuildContext context, String? userId, WidgetBuilder dialog) async {
+  final state = AppScope.read(context);
+  final done = await showDialog<bool>(context: context, builder: dialog);
+  if (done != true || !context.mounted) return;
+  final head = state.clubPeople.where((p) => p.userId == userId && p.isHead).firstOrNull;
+  if (head == null) return;
+  await showHeadMessageDialog(context, head, [for (final h in state.headClubRequests) if (h.userId == userId) h]);
+}
 
 /// Master / kế toán: verify a Trưởng CLB profile, or turn it down with a reason the person sees.
-Future<void> showProfileReviewDialog(BuildContext context, ClubPerson person, {required bool approve}) => showDialog(
-      context: context,
-      builder: (_) => _NoteActionDialog(
+Future<void> showProfileReviewDialog(BuildContext context, ClubPerson person, {required bool approve}) => _reviewThenTell(
+      context,
+      person.userId,
+      (_) => _NoteActionDialog(
         title: approve ? 'Xác thực hồ sơ Trưởng CLB' : 'Không xác thực hồ sơ',
         subtitle: approve
             ? '${person.name}: đã đối chiếu CCCD, đơn và quyết định thành lập. Sau khi xác thực, Trưởng CLB thêm được câu lạc bộ.'
@@ -256,7 +288,7 @@ class _NoteActionDialogState extends State<_NoteActionDialog> {
     try {
       await widget.run(note.isEmpty ? null : note);
       messenger.showSnackBar(SnackBar(content: Text(widget.success)));
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
     } finally {
@@ -324,13 +356,13 @@ class _PendingCard extends StatelessWidget {
               label: 'Xác thực',
               icon: Icons.verified_outlined,
               compact: true,
-              onPressed: () => showDialog(context: context, builder: (_) => _ApproveDialog(link: link)),
+              onPressed: () => showApproveHeadClubDialog(context, link),
             ),
             AppOutlineButton(
               label: 'Từ chối',
               compact: true,
               danger: true,
-              onPressed: () => showDialog(context: context, builder: (_) => _RejectDialog(link: link)),
+              onPressed: () => showRejectHeadClubDialog(context, link),
             ),
           ]);
     return Container(
@@ -356,7 +388,10 @@ class _PendingCard extends StatelessWidget {
 class _ApproveDialog extends StatefulWidget {
   final HeadClub link;
 
-  const _ApproveDialog({required this.link});
+  /// Set: the profile the club came with is verified first, in the same step.
+  final ClubPerson? person;
+
+  const _ApproveDialog({required this.link, this.person});
 
   @override
   State<_ApproveDialog> createState() => _ApproveDialogState();
@@ -367,6 +402,9 @@ class _ApproveDialogState extends State<_ApproveDialog> {
   final _note = TextEditingController();
   String? _clubId;
   bool _matched = false;
+
+  /// The profile went through: another try only sends the club.
+  bool _profileDone = false;
   bool _saving = false;
   String? _error;
 
@@ -399,15 +437,20 @@ class _ApproveDialogState extends State<_ApproveDialog> {
     final state = AppScope.read(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
+      if (widget.person case final person? when !_profileDone) {
+        await state.reviewProfile(person.userId, approve: true);
+        _profileDone = true;
+      }
       await state.reviewHeadClub(widget.link, approve: true, clubId: _clubId, name: _clubId == null ? name : null, note: _note.text);
       messenger.showSnackBar(SnackBar(
         content: Text(_clubId == null
             ? 'Đã tạo câu lạc bộ $name và xác thực cho Trưởng CLB ${widget.link.fullName ?? ''}.'
             : 'Đã xác thực ${state.clubName(_clubId)} cho Trưởng CLB ${widget.link.fullName ?? ''}.'),
       ));
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() => _error = AppException.from(e).message);
+      final message = AppException.from(e).message;
+      if (mounted) setState(() => _error = _profileDone ? 'Hồ sơ đã xác thực, câu lạc bộ thì chưa: $message' : message);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -442,8 +485,8 @@ class _ApproveDialogState extends State<_ApproveDialog> {
       AppTextField(label: 'Ghi chú (không bắt buộc)', controller: _note, maxLength: 500),
     ]);
     return AppDialog(
-      title: 'Xác thực câu lạc bộ',
-      subtitle: 'Đối chiếu ảnh quyết định thành lập trước khi xác thực. Mỗi câu lạc bộ chỉ có một Trưởng CLB.',
+      title: widget.person == null ? 'Xác thực câu lạc bộ' : 'Xác thực hồ sơ và câu lạc bộ',
+      subtitle: '${widget.person == null ? '' : 'Đã đối chiếu CCCD, đơn và thông tin của ${widget.person!.name}. '}${state.decisionLost(link) ? 'Trưởng CLB báo thất lạc quyết định thành lập: hãy đối chiếu với bản liên đoàn lưu.' : 'Đối chiếu ảnh quyết định thành lập trước khi xác thực.'} Mỗi câu lạc bộ chỉ có một Trưởng CLB.',
       maxWidth: 640,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (phone) ...[Center(child: decision), const SizedBox(height: 14), form]
@@ -488,7 +531,7 @@ class _RejectDialogState extends State<_RejectDialog> {
     try {
       await AppScope.read(context).reviewHeadClub(widget.link, approve: false, note: _note.text);
       messenger.showSnackBar(SnackBar(content: Text('Đã từ chối "${widget.link.clubName}".')));
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
     } finally {

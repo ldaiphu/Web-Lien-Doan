@@ -528,7 +528,7 @@ abstract class LienDoanRepository {
 
   /// Asks the federation to add a club typed in by name (waits for a master or the accountant).
   /// [commune]: where the club trains, copied to its "Phường, xã, đặc khu" once approved.
-  Future<void> requestHeadClub(String name, String decisionPath, {String? commune});
+  Future<void> requestHeadClub(String name, String? decisionPath, {String? commune});
 
   /// New decision photo for one of the account's clubs; returns the replaced file.
   Future<String?> setHeadClubDecision(String linkId, String decisionPath);
@@ -2239,7 +2239,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<void> requestHeadClub(String name, String decisionPath, {String? commune}) => _guard(() => _db.rpc(
+  Future<void> requestHeadClub(String name, String? decisionPath, {String? commune}) => _guard(() => _db.rpc(
         'request_head_club',
         params: {
           'p_name': name.trim(),

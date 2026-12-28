@@ -259,11 +259,12 @@ String? _headClubMessage(String m) {
 
 /// Errors of the club accounts' own profiles and the Trưởng CLB codes.
 String? _clubPeopleMessage(String m) {
+  if (m.contains('head_profile_first')) return 'Hãy xác thực hồ sơ Trưởng CLB trước, rồi xác thực câu lạc bộ.';
   if (m.contains('profile_not_approved')) {
-    return 'Hồ sơ Trưởng CLB của bạn cần được liên đoàn xác thực trước khi thêm câu lạc bộ.';
+    return 'Hãy gửi hồ sơ Trưởng CLB trước khi thêm câu lạc bộ.';
   }
   if (m.contains('profile_incomplete')) {
-    return 'Hồ sơ Trưởng CLB cần đủ ảnh CCCD hai mặt, đơn thành lập và quyết định thành lập CLB.';
+    return 'Hồ sơ Trưởng CLB cần đủ ảnh CCCD hai mặt, đơn thành lập và quyết định thành lập CLB (hoặc báo thất lạc).';
   }
   if (m.contains('invalid_profile_file')) return 'Tệp của hồ sơ không hợp lệ. Hãy chọn lại tệp.';
   if (m.contains('invalid_profile') || (m.contains('account_profiles_') && m.contains('_valid'))) {

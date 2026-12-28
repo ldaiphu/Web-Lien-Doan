@@ -1997,10 +1997,13 @@ class FakeRepository implements LienDoanRepository {
       [for (final h in headLinks) if (h.userId == session.email) _link(h)]..sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0));
 
   @override
-  Future<void> requestHeadClub(String name, String decisionPath, {String? commune}) async {
+  Future<void> requestHeadClub(String name, String? decisionPath, {String? commune}) async {
     if (!_isHead) throw const AppException('Chỉ tài khoản Trưởng CLB mới khai báo được nhiều câu lạc bộ.');
-    if (_profileOf(session.email!)?.status != ProfileStatus.approved) {
-      throw const AppException('Hồ sơ Trưởng CLB chưa được liên đoàn xác thực.');
+    if (!const {ProfileStatus.approved, ProfileStatus.pending}.contains(_profileOf(session.email!)?.status)) {
+      throw const AppException('Hãy gửi hồ sơ Trưởng CLB trước khi thêm câu lạc bộ.');
+    }
+    if (decisionPath == null && !_profileOf(session.email!)!.isLost(ProfileFile.decision)) {
+      throw const AppException('Ảnh quyết định thành lập CLB không hợp lệ. Vui lòng tải lại ảnh.');
     }
     final key = name.trim().toLowerCase();
     if (headLinks.any((h) => h.userId == session.email && h.pending && h.clubName.toLowerCase() == key)) {

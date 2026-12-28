@@ -110,10 +110,14 @@ class PaperPickField extends StatelessWidget {
       decoration: BoxDecoration(
         color: UIColor.surfaceSoft,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: UIColor.line),
+        // a required paper stands out until it is there
+        border: label.contains('*') && !has ? Border.all(color: UIColor.deadlineText, width: 1.5) : Border.all(color: UIColor.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: AppTextStyle.label),
+        Row(children: [
+          Expanded(child: AppFieldLabel(label)),
+          if (label.contains('*') && has) const Icon(Icons.check_circle_rounded, size: 18, color: UIColor.success),
+        ]),
         const SizedBox(height: 8),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           preview,
@@ -160,6 +164,37 @@ class HeadClubStatusPill extends StatelessWidget {
   }
 }
 
+/// A paper the Trưởng CLB reported lost, in place of its [PaperPickField].
+class LostPaperField extends StatelessWidget {
+  final String label;
+  final VoidCallback onFound;
+
+  const LostPaperField({super.key, required this.label, required this.onFound});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: UIColor.deadlineBg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: UIColor.deadlineLine),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AppFieldLabel(label),
+          const SizedBox(height: 6),
+          Row(children: [
+            const Icon(Icons.report_outlined, size: 18, color: UIColor.deadlineText),
+            const SizedBox(width: 6),
+            Expanded(child: Text('Đã báo thất lạc', style: AppTextStyle.bodyStrong.copyWith(color: UIColor.deadlineText))),
+          ]),
+          const SizedBox(height: 4),
+          Text('Vẫn gửi hồ sơ được. Liên đoàn đối chiếu với bản đang lưu, và có thể liên hệ hỏi thêm.', style: AppTextStyle.small),
+          const SizedBox(height: 8),
+          AppOutlineButton(label: 'Tôi có giấy này', icon: Icons.undo_rounded, compact: true, onPressed: onFound),
+        ]),
+      );
+}
+
 /// Founding-decision line of a club: confirmed or not, a tap opens the paper.
 class HeadDecisionLine extends StatelessWidget {
   final HeadClub link;
@@ -169,11 +204,12 @@ class HeadDecisionLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final path = link.decisionPath;
+    final label = AppScope.of(context).decisionLost(link) ? 'Quyết định thành lập: báo thất lạc' : link.decisionLabel;
     final color = link.decisionConfirmed ? UIColor.success : (path == null ? UIColor.redText : UIColor.warning);
     final text = Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(link.decisionConfirmed ? Icons.verified_outlined : Icons.description_outlined, size: 16, color: color),
       const SizedBox(width: 6),
-      Flexible(child: Text(link.decisionLabel, style: AppTextStyle.small.copyWith(color: color))),
+      Flexible(child: Text(label, style: AppTextStyle.small.copyWith(color: color))),
     ]);
     if (path == null) return text;
     return InkWell(
@@ -248,7 +284,8 @@ class _AddHeadClubFormState extends State<AddHeadClubForm> {
     String? problem;
     if (name.length < 2 || name.length > 120) problem = 'Nhập tên câu lạc bộ (2–120 ký tự).';
     if (problem == null && _commune == null) problem = 'Chọn phường, xã, đặc khu nơi câu lạc bộ tập.';
-    if (problem == null && fromProfile == null && _decision == null) problem = 'Tải quyết định thành lập của câu lạc bộ.';
+    final lost = state.myProfile?.isLost(ProfileFile.decision) ?? false;
+    if (problem == null && fromProfile == null && _decision == null && !lost) problem = 'Tải quyết định thành lập của câu lạc bộ.';
     if (problem != null) {
       setState(() => _error = problem);
       return;
@@ -279,6 +316,7 @@ class _AddHeadClubFormState extends State<AddHeadClubForm> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final fromProfile = _profileDecision(state);
+    final lost = state.myProfile?.isLost(ProfileFile.decision) ?? false;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('Nhập đúng tên câu lạc bộ theo quyết định thành lập của Liên đoàn Karate tỉnh Lâm Đồng.', style: AppTextStyle.small),
       const SizedBox(height: 10),
@@ -308,7 +346,7 @@ class _AddHeadClubFormState extends State<AddHeadClubForm> {
       ],
       if (fromProfile == null || !_useProfile)
         PaperPickField(
-          label: 'Quyết định thành lập CLB * (PDF hoặc ảnh)',
+          label: lost ? 'Quyết định thành lập CLB (đã báo thất lạc, không bắt buộc)' : 'Quyết định thành lập CLB * (PDF hoặc ảnh)',
           existingPath: null,
           picked: _decision,
           onPicked: (f) => setState(() => _decision = f),

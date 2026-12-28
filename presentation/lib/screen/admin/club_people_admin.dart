@@ -11,6 +11,7 @@ import 'package:presentation/widgets/camera_dialog.dart' show CameraGuide;
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/head_clubs.dart';
+import 'package:presentation/widgets/head_message.dart';
 import 'package:presentation/widgets/head_paper_copy.dart';
 import 'package:presentation/widgets/person_profile.dart';
 import 'package:presentation/widgets/paged_table.dart';
@@ -526,12 +527,20 @@ class _HeadTileState extends State<_HeadTile> {
           compact: true,
           onPressed: () => showPersonProfileDialog(context, head),
         ),
+        if (state.canReviewHeadClubs)
+          AppOutlineButton(
+            key: ValueKey('head-message:${head.userId}'),
+            label: 'Nhắn Zalo',
+            icon: Icons.chat_outlined,
+            compact: true,
+            onPressed: () => showHeadMessageDialog(context, head, clubs),
+          ),
         if (review) ...[
           AppOutlineButton(
-            label: 'Xác thực hồ sơ',
+            label: state.clubsWithProfile(head.userId).isEmpty ? 'Xác thực hồ sơ' : 'Xác thực hồ sơ & CLB',
             icon: Icons.verified_outlined,
             compact: true,
-            onPressed: () => showProfileReviewDialog(context, head, approve: true),
+            onPressed: () => showProfileApproval(context, head),
           ),
           if (s != ProfileState.rejected)
             AppOutlineButton(
@@ -620,7 +629,7 @@ class _ClubTileState extends State<_ClubTile> {
       // the founding decision at a glance while the club is folded
       if (link != null && link.approved)
         Tooltip(
-          message: link.decisionLabel,
+          message: state.decisionLost(link) ? 'Quyết định thành lập: báo thất lạc' : link.decisionLabel,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(
               link.decisionConfirmed ? Icons.verified_outlined : Icons.pending_outlined,

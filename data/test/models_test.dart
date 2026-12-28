@@ -1276,7 +1276,8 @@ void main() {
     test('the new server errors read as Vietnamese', () {
       String msg(String m) => AppException.from(PostgrestException(message: m, code: 'P0001')).message;
       String fn(String e) => AppException.from(FunctionException(status: 400, details: {'error': e})).message;
-      expect(msg('profile_not_approved'), contains('xác thực'));
+      expect(msg('profile_not_approved'), contains('gửi hồ sơ'));
+      expect(msg('head_profile_first'), contains('hồ sơ Trưởng CLB trước'));
       expect(msg('profile_incomplete'), contains('CCCD'));
       expect(msg('invite_used'), contains('đã được dùng'));
       expect(fn('club_code_retired'), contains('họ tên và số điện thoại'));

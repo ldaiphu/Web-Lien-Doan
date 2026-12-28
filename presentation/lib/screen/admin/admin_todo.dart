@@ -46,7 +46,7 @@ List<AdminTodo> adminTodos(AppState state, {DateTime? now}) {
       'hồ sơ Trưởng CLB chờ xác thực',
       kAdminTabHeads,
     );
-    add('head-clubs', Icons.apartment_outlined, state.headClubRequests.where((h) => h.pending).length, 'câu lạc bộ chờ duyệt', kAdminTabHeads);
+    add('head-clubs', Icons.apartment_outlined, state.clubsToReview.length, 'câu lạc bộ chờ duyệt', kAdminTabHeads);
     add(
       'head-decisions',
       Icons.description_outlined,
