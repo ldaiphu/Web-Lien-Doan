@@ -6,6 +6,7 @@ import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/head_message.dart';
 import 'package:presentation/widgets/head_paper_copy.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Xác thực Trưởng CLB": Trưởng CLB profiles, typed-in clubs and founding decisions waiting for
@@ -26,38 +27,68 @@ class HeadClubsAdmin extends StatelessWidget {
       byUser.putIfAbsent(h.userId ?? '', () => []).add(h);
     }
     final review = state.canReviewHeadClubs;
-    Widget section(String title, String note, List<Widget> cards, String empty) => AppPanel(
+    String linkText(HeadClub h) {
+      final p = state.personById(h.userId);
+      return [h.clubName, ?p?.name, ?p?.phone, if (p != null) loginName(p.account.email)].join(' ');
+    }
+
+    // five cards a page; the search box comes with the second page
+    Widget section<T>(String id, String title, String note, List<T> items, Widget Function(T) card, String Function(T) text, String empty) =>
+        AppPanel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             AppSectionHeader(title: title, note: note),
-            if (cards.isEmpty)
-              Padding(padding: const EdgeInsets.only(top: 8), child: Text(empty, style: AppTextStyle.muted))
+            const SizedBox(height: 8),
+            if (items.isEmpty)
+              Text(empty, style: AppTextStyle.muted)
             else
-              ...cards,
+              Builder(
+                builder: (list) => PagedItems<T>(
+                  id: id,
+                  unit: 'mục',
+                  searchHint: 'Tìm câu lạc bộ, Trưởng CLB, số điện thoại',
+                  items: items,
+                  searchOf: items.length > 5 ? text : null,
+                  perPage: 5,
+                  // the next page starts at its top, not where the page numbers were
+                  onPage: (_) => Scrollable.ensureVisible(list),
+                  builder: (rows) =>
+                      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final r in rows) card(r)]),
+                ),
+              ),
           ]),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      section(
+      section<ClubPerson>(
+        'review-profiles',
         'Hồ sơ Trưởng CLB chờ xác thực (${profiles.length})',
         review
             ? 'Đối chiếu CCCD, đơn và quyết định thành lập với thông tin khai báo và với bản liên đoàn lưu. Trưởng CLB khai câu '
                 'lạc bộ kèm hồ sơ thì xác thực cả hai cùng lúc.'
             : 'Chế độ chỉ xem: admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực.',
-        [for (final p in profiles) _ProfileCard(person: p)],
+        profiles,
+        (p) => _ProfileCard(key: ValueKey(p.userId), person: p),
+        (p) => [p.name, ?p.phone, loginName(p.account.email), for (final h in state.clubsWithProfile(p.userId)) h.clubName].join(' '),
         'Không có hồ sơ nào chờ xác thực.',
       ),
       const SizedBox(height: 18),
-      section(
+      section<HeadClub>(
+        'review-clubs',
         'Câu lạc bộ chờ xác thực (${pending.length})',
         'Trưởng CLB khai báo câu lạc bộ kèm quyết định thành lập. Xem quyết định rồi gắn vào câu lạc bộ có sẵn hoặc tạo câu '
             'lạc bộ mới; xác thực cũng là xác nhận quyết định thành lập.',
-        [for (final h in pending) _PendingCard(link: h, others: byUser[h.userId ?? ''] ?? const [])],
+        pending,
+        (h) => _PendingCard(key: ValueKey(h.id), link: h, others: byUser[h.userId ?? ''] ?? const []),
+        linkText,
         'Không có câu lạc bộ nào chờ xác thực.',
       ),
       const SizedBox(height: 18),
-      section(
+      section<HeadClub>(
+        'review-decisions',
         'Quyết định thành lập chờ xác nhận (${decisions.length})',
         'Câu lạc bộ đã xác thực nhưng quyết định thành lập chưa được đối chiếu, hoặc Trưởng CLB vừa gửi quyết định mới.',
-        [for (final h in decisions) _DecisionCard(link: h)],
+        decisions,
+        (h) => _DecisionCard(key: ValueKey(h.id), link: h),
+        linkText,
         'Không có quyết định nào chờ xác nhận.',
       ),
     ]);
@@ -68,7 +99,7 @@ class HeadClubsAdmin extends StatelessWidget {
 class _ProfileCard extends StatelessWidget {
   final ClubPerson person;
 
-  const _ProfileCard({required this.person});
+  const _ProfileCard({super.key, required this.person});
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +170,7 @@ class _ProfileCard extends StatelessWidget {
 class _DecisionCard extends StatelessWidget {
   final HeadClub link;
 
-  const _DecisionCard({required this.link});
+  const _DecisionCard({super.key, required this.link});
 
   @override
   Widget build(BuildContext context) {
@@ -332,7 +363,7 @@ class _PendingCard extends StatelessWidget {
   /// Every club of the same account (this one included).
   final List<HeadClub> others;
 
-  const _PendingCard({required this.link, required this.others});
+  const _PendingCard({super.key, required this.link, required this.others});
 
   @override
   Widget build(BuildContext context) {

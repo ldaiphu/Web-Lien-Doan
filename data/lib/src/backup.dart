@@ -30,6 +30,7 @@ const kBackupTables = [
   'guide_videos',
   'sponsors',
   'notifications',
+  'audit_log',
   'tournaments',
   'tournament_units',
   'tournament_staff_access',

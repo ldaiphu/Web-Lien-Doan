@@ -1480,4 +1480,10 @@ void main() {
     // the office grading sets it
     expect(hidden.copyWith(result: ExamResult.failed).toJson()['result'], 'failed');
   });
+
+  test('a line of the audit log reads what the server keeps', () {
+    final e = AuditEntry.fromJson({'id': 7, 'at': '2026-12-29T02:00:00Z', 'actor_login': 'ketoan@karatelamdong.test', 'action': 'Xóa câu lạc bộ', 'target': 'CLB Mẫu', 'detail': null});
+    expect((e.id, e.actor, e.action, e.target, e.detail), (7, 'ketoan@karatelamdong.test', 'Xóa câu lạc bộ', 'CLB Mẫu', null));
+    expect(e.at.isAtSameMomentAs(DateTime.utc(2026, 12, 29, 2)), isTrue);
+  });
 }

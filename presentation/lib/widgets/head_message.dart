@@ -38,10 +38,26 @@ String headMessage(ClubPerson head, List<HeadClub> clubs) {
 Future<void> showHeadMessageDialog(BuildContext context, ClubPerson head, List<HeadClub> clubs) =>
     showMessageDialog(context, name: head.name, phone: head.phone, text: headMessage(head, clubs));
 
-/// [text] for [name], sent by hand through Zalo as [showHeadMessageDialog] does.
-Future<void> showMessageDialog(BuildContext context, {required String name, String? phone, required String text}) => showDialog(
+/// [text] for [name], sent by hand through Zalo as [showHeadMessageDialog] does. With a [note] the
+/// text cannot be had again, so a tap outside does not close it.
+Future<void> showMessageDialog(BuildContext context, {required String name, String? phone, required String text, String? note}) =>
+    showDialog(
       context: context,
-      builder: (_) => _HeadMessageDialog(name: name, phone: phone, text: text),
+      barrierDismissible: note == null,
+      builder: (_) => _HeadMessageDialog(name: name, phone: phone, text: text, note: note),
+    );
+
+/// A login with its new password, shown once (nothing is stored) and ready to send.
+Future<void> showCredentialsDialog(BuildContext context,
+        {required String login, required String password, String? name, String? phone}) =>
+    showMessageDialog(
+      context,
+      name: name ?? login,
+      phone: phone,
+      note: 'Mật khẩu chỉ hiển thị một lần: sao chép trước khi đóng.',
+      text: 'Chào ${name ?? 'anh/chị'}, Liên đoàn Karate tỉnh Lâm Đồng gửi thông tin đăng nhập karatelamdong.com:\n'
+          'Tên đăng nhập: $login\nMật khẩu: $password\n'
+          'Anh/chị đừng chuyển tin nhắn này cho người khác.',
     );
 
 /// Asks the club holding [exam] for what is missing: its candidates before the exam, the results after it.
@@ -80,8 +96,9 @@ class _HeadMessageDialog extends StatefulWidget {
   final String name;
   final String? phone;
   final String text;
+  final String? note;
 
-  const _HeadMessageDialog({required this.name, required this.phone, required this.text});
+  const _HeadMessageDialog({required this.name, required this.phone, required this.text, this.note});
 
   @override
   State<_HeadMessageDialog> createState() => _HeadMessageDialogState();
@@ -113,7 +130,10 @@ class _HeadMessageDialogState extends State<_HeadMessageDialog> {
       title: 'Báo cho ${widget.name}',
       subtitle: phone == null ? 'Chưa có số điện thoại.' : 'Số điện thoại: ${formatPhone(phone)}',
       maxWidth: 520,
-      body: AppTextField(label: 'Tin nhắn (sửa được)', controller: _text, maxLines: 9),
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (widget.note case final note?) ...[AppNotice(note), const SizedBox(height: 12)],
+        AppTextField(label: 'Tin nhắn (sửa được)', controller: _text, maxLines: 9),
+      ]),
       actions: [
         AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
         AppOutlineButton(label: 'Sao chép', icon: Icons.copy_rounded, onPressed: _copy),

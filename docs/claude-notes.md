@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-28. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-29. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -29,7 +29,7 @@ Last updated 2026-12-28. These notes travel with the repo, so they hold what the
   - Deploy only through CI; there is no local wrangler login.
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
-  - Edge Functions `register-coach` (v8), `manage-staff` (v5) and `club-staff` (v1), all with `verify_jwt` false.
+  - Edge Functions `register-coach` (v8), `manage-staff` (v6) and `club-staff` (v1), all with `verify_jwt` false.
   - `deploy_edge_function` through the MCP works; send the whole `index.ts`.
 - **Migrations:**
   - The Supabase MCP declines `apply_migration`, `DROP POLICY` and data `DELETE`/`UPDATE`. Don't retry them. This is so on both the Mac and the Windows machine.
@@ -264,6 +264,9 @@ Last updated 2026-12-28. These notes travel with the repo, so they hold what the
     - `20261231120000_set_exports_and_female_tolerance.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-28 at the user's "ok", having told the other session. It adds `tournaments.weigh_tolerance_female` (numeric(3,1), nullable, check 0–2) and the table `set_exports` (tournament, kind `athletes`, `lines` jsonb, `exported_at` / `exported_by` stamped by the trigger function `stamp_set_export`, execute for nobody), and replaces nothing.
       - Checked first: none of them existed; `can_manage_tournament(uuid)` has one overload. Verified read-only: the column and its check (validated), RLS on, the three policies (`can_manage_tournament`, coalesced), grants `authenticated` select / insert / update and `anon` none; `anon` reads and `authenticated` updates the new column through the table grants.
       - Then a `do` block per account on the live tournament ending in `raise exception 'RESULT …'`: a master inserts (time and account stamped by the server whatever is sent), updates and reads; kế toán, BCH and a club account get 42501 and read 0; `anon` gets 42501. No thư ký giải account existed on live. 0 rows left (checked).
+    - `20270101090000_notices_and_audit_log.sql`: applied by Claude with `execute_sql` in `begin; … commit;` on 2026-12-29 at the user's "làm thay tôi", having told the other session. It adds the table `audit_log`, the functions `write_audit` (only `service_role`), `audit_change` (trigger function) and `send_notice`, and eight triggers `*_audit`; it replaces nothing. Then `manage-staff` v6 was deployed.
+      - Checked first: none of its objects existed. Verified read-only: RLS on, the one policy (masters read), `authenticated` select only and `anon` none, the triggers, the three bodies by md5, `security definer`, `search_path`, execute rights.
+      - Then a `do` block per account ending in `raise exception 'RESULT …'` (0 lines and 0 notices left, checked): a master sends to one club and to all 19, a blank title gives `notice_invalid` and an unknown club `notice_no_clubs`, and reads the log lines of both and of a VIP given and ended; BCH, chủ tịch, kế toán, tổng thư ký and a Trưởng CLB get 42501 sending and read 0 lines; `anon` gets 42501 on both; nobody may call `write_audit`. The triggers on the other seven tables were not fired on live (the MCP declines UPDATE and DELETE).
     - **New tables get no privileges by default here**: `authenticated` could not even SELECT `athlete_loans` until the grant. Give each new table `grant select … to authenticated` (and `all` to `service_role`), and revoke RPCs from `public, anon` when visitors don't need them.
   - **Before redefining `has_cap` (or any shared function), copy the live body with `pg_get_functiondef` right before applying, and recheck it afterwards.** Two sessions work on this project at once: tell each other before applying anything.
   - Per-account checks with `set_config('request.jwt.claims', …)` give every row the same answer unless the claims are set and the checks run in one lateral subquery per row: `cross join lateral (select <checks> from (select set_config(…, true) as s offset 0) z)`. Add `auth.uid() = user_id` as a check of the check.
@@ -1240,6 +1243,15 @@ Last updated 2026-12-28. These notes travel with the repo, so they hold what the
   - Not wanted: one table of all unpaid fees, tournament fees entering "Thu chi" by themselves.
   - `tool/accountant_guide` follows the new rows since 2026-12-29. That day the account, member, exam, contact, VIP, office, thư ký giải and LAN guides were rendered again as PDFs on a second Windows machine, folder `D:\Tài liệu hướng dẫn`, with the two tournament guides downloaded from the site. The site still has the older account, member and exam guides: the user uploads the new ones.
   - Tests: `presentation/test/office_steps_test.dart`.
+- 2026-12-29: tools for the masters who run the site (the user: "tự vào vai người điều hành web nêu các phần cải thiện ở đây", then "cả 6"). Local preview `presentation/test/preview_operator.dart` (port 5604, the master; 45 made-up clubs). Migration `20270101090000_notices_and_audit_log.sql`, and `manage-staff` v6, which writes its own log lines. The user had it all applied and shipped with "làm thay tôi".
+  - Paged lists: "Tài khoản CLB" 10 a page (`club-accounts`); "Xác thực Trưởng CLB" 5 a page in each section (`review-profiles`, `review-clubs`, `review-decisions`), with a search from 6 up.
+  - "Tài khoản quản trị": a role changes only after a confirm naming the old role, the new one and its rights.
+  - A new password, or a new staff account, comes as a message ready for Zalo (`showCredentialsDialog` in `widgets/head_message.dart`), kept open on a tap outside.
+  - "Tiến độ CLB" (`clubs-view:progress`, `clubProgress` in `utils/club_progress.dart`) for masters, the office, tổng thư ký and chủ tịch: Chưa đăng ký, Chưa có hồ sơ hợp lệ, Chờ liên đoàn duyệt, Chưa thêm CLB, Chưa nhập võ sinh, Đã nhập; "Nhắn Zalo" (`progress-message:<id>`) for masters and the office.
+  - "Gửi thông báo" (`clubs-notice`, masters): RPC `send_notice` writes one bell line per federation club, all or those ticked. A Trưởng CLB without a club and units outside the federation do not get it.
+  - Admin tab "Nhật ký" (masters, `audit_admin.dart`): table `audit_log`, filled by the trigger function `audit_change` (accounts, VIP, clubs, deleted profiles / tournaments / exams, fee confirmations, income and expenses), by `send_notice` and by `manage-staff`. Work done without a signed-in user (purge job, SQL Editor) and `club-staff` are not logged. The backup has the table too.
+  - Be Vietnam Pro has no "→": write "sang".
+  - Tests: `presentation/test/operator_tools_test.dart`.
 ## In progress
 - "Sổ Võ Đường" (temporary name): the member, attendance and tuition pages rented by the month to clubs outside the federation (the user, 2026-12-25: "có thể làm theo cơ chế thu phí cho các CLB ngoài liên đoàn không?", then "làm thử với tên miền miễn phí nào đó cho tôi xem"). Only a try-out so far.
   - Live at https://sovoduong.pages.dev (Cloudflare Pages project `sovoduong`, noindex), from the branch `club-rental-demo` by its own workflow. Never merge that branch: it strips the federation from shared screens. Worktree on the Windows machine: `D:\club-rental-demo`.

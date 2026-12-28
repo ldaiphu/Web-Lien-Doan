@@ -351,6 +351,10 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> hideNotifications(List<int> ids) async {}
   @override
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds}) => _fail();
+  @override
+  Future<List<AuditEntry>> auditLog({int limit = 500}) => _fail();
+  @override
   Future<OverviewStats> overviewStats() => _fail();
   @override
   Future<TournamentStats> tournamentStats(String tournamentId) => _fail();

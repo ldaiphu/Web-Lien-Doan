@@ -1019,13 +1019,21 @@ class FakeRepository implements LienDoanRepository {
     staffTournaments[email] = tournamentId;
   }
   @override
-  Future<void> setStaffRole(String userId, StaffRole role) async {}
+  Future<void> setStaffRole(String userId, StaffRole role) async {
+    final email = userId.substring(2);
+    final (old, club, name) = users[email]!;
+    users[email] = (role, club, name);
+    _audit('Đổi vai trò quản trị', loginName(email), '${old?.label} sang ${role.label}');
+  }
   @override
   Future<void> removeStaff(String userId) async {}
 
   final resets = <String, String>{};
   @override
-  Future<void> resetPassword(String userId, String password) async => resets[userId] = password;
+  Future<void> resetPassword(String userId, String password) async {
+    resets[userId] = password;
+    _audit('Đặt lại mật khẩu', loginName(userId.replaceFirst('u-', '')));
+  }
 
   @override
   Future<List<Coach>> coaches() async => [
@@ -1658,7 +1666,7 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<List<AppNotification>> notifications() async => [
         for (final n in notificationList)
-          if (!hiddenIds.contains(n.id))
+          if (!hiddenIds.contains(n.id) && (noticeClubs[n.id] == null || noticeClubs[n.id] == _club))
             AppNotification(id: n.id, createdAt: n.createdAt, title: n.title, body: n.body, page: n.page, read: readIds.contains(n.id)),
       ];
   @override
@@ -1666,6 +1674,33 @@ class FakeRepository implements LienDoanRepository {
   final hiddenIds = <int>{};
   @override
   Future<void> hideNotifications(List<int> ids) async => hiddenIds.addAll(ids);
+
+  /// The club each notice of [sendNotice] is for; other notifications reach everyone here.
+  final noticeClubs = <int, String>{};
+  final auditList = <AuditEntry>[];
+  void _audit(String action, String? target, [String? detail]) => auditList.insert(
+      0,
+      AuditEntry(
+          id: auditList.length + 1, at: DateTime.now(), actor: session.email, action: action, target: target, detail: detail));
+
+  @override
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds}) async {
+    if (session.staffRole != StaffRole.master) throw _denied;
+    final targets = [for (final c in await clubs()) if (!c.guest && (clubIds == null || clubIds.contains(c.id))) c.id];
+    for (final club in targets) {
+      final id = 9000 + noticeClubs.length;
+      noticeClubs[id] = club;
+      notificationList.insert(0, AppNotification(id: id, createdAt: DateTime.now(), title: title, body: body));
+    }
+    _audit('Gửi thông báo', title, '${clubIds == null ? 'tất cả ' : ''}${targets.length} câu lạc bộ');
+    return targets.length;
+  }
+
+  @override
+  Future<List<AuditEntry>> auditLog({int limit = 500}) async {
+    if (session.staffRole != StaffRole.master) throw _denied;
+    return auditList.take(limit).toList();
+  }
   final markRows = <String, ExamMarks>{};
   final marksSentAt = <String, DateTime>{};
 

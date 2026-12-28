@@ -1261,6 +1261,10 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// A notice in the bell of [clubIds], or of every federation club (null); returns how many clubs got it.
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds}) => repo.sendNotice(title, body, clubIds: clubIds);
+  Future<List<AuditEntry>> auditLog() => repo.auditLog();
+
   /// Opens the page a notification points to, on the admin page the tab it is about.
   void openNotification(AppNotification n) {
     final target = AppPage.values.where((p) => p.name == n.page).firstOrNull;

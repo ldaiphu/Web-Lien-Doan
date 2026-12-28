@@ -82,6 +82,8 @@ class AppException implements Exception {
       if (m.contains('not_allowed_contact')) {
         return const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
       }
+      if (m.contains('notice_invalid')) return const AppException('Thông báo cần tiêu đề (tối đa 200 ký tự), nội dung tối đa 500 ký tự.');
+      if (m.contains('notice_no_clubs')) return const AppException('Chưa có câu lạc bộ nào để gửi thông báo.');
       if (m.contains('club_not_found')) return const AppException('Không tìm thấy câu lạc bộ.');
       if (m.contains('invalid_unit_name') || m.contains('tournament_units_name_valid')) {
         return const AppException('Tên đơn vị cần 2–120 ký tự (để trống để dùng tên câu lạc bộ).');

@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:presentation/screen/admin/backup_panel.dart';
 import 'package:presentation/screen/home/post_widgets.dart';
@@ -12,6 +11,7 @@ import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/head_message.dart' show showCredentialsDialog;
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -498,75 +498,68 @@ String randomPassword() {
   return List.generate(12, (_) => chars[r.nextInt(chars.length)]).join();
 }
 
-/// Shows a login and its new password once; nothing is stored, so the master copies it now.
-Future<void> showCredentialsDialog(BuildContext context, {required String login, required String password}) => showDialog(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: 'Thông tin đăng nhập',
-        subtitle: 'Mật khẩu chỉ hiển thị một lần. Gửi riêng cho người dùng; họ có thể tự đổi mật khẩu sau khi đăng nhập.',
-        maxWidth: 480,
-        body: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
-          child: SelectableText('Tên đăng nhập: $login\nMật khẩu: $password', style: AppTextStyle.bodyStrong.copyWith(fontSize: 15)),
-        ),
-        actions: [
-          AppOutlineButton(
-            label: 'Sao chép',
-            icon: Icons.copy_rounded,
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: 'Tên đăng nhập: $login\nMật khẩu: $password'));
-              ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Đã sao chép.')));
-            },
-          ),
-          AppButton(label: 'Đã ghi lại', onPressed: () => Navigator.of(ctx).pop()),
-        ],
-      ),
-    );
-
-/// Master sets a new password for a staff or club account, then sees it once.
-Future<void> showResetPasswordDialog(BuildContext context, {required String userId, required String login}) async {
-  final controller = TextEditingController(text: randomPassword());
-  final form = GlobalKey<FormState>();
-  final password = await showDialog<String>(
-    context: context,
-    builder: (ctx) => AppDialog(
-      title: 'Đặt lại mật khẩu',
-      subtitle: 'Tài khoản $login. Mật khẩu cũ sẽ không dùng được nữa.',
-      maxWidth: 480,
-      body: Form(
-        key: form,
-        child: AppField(
-          label: 'Mật khẩu mới (ít nhất 8 ký tự)',
-          child: Row(children: [
-            Expanded(
-              child: AppTextField(
-                controller: controller,
-                maxLength: 72,
-                validator: (v) => (v ?? '').length < 8 ? 'Mật khẩu cần ít nhất 8 ký tự.' : null,
-              ),
-            ),
-            const SizedBox(width: 8),
-            AppIconButton(icon: Icons.casino_outlined, tooltip: 'Tạo ngẫu nhiên', onPressed: () => controller.text = randomPassword()),
-          ]),
-        ),
-      ),
-      actions: [
-        AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(ctx).pop()),
-        AppButton(
-          label: 'Đặt mật khẩu',
-          icon: Icons.key_outlined,
-          onPressed: () {
-            if (form.currentState!.validate()) Navigator.of(ctx).pop(controller.text);
-          },
-        ),
-      ],
-    ),
-  );
-  controller.dispose();
+/// Master sets a new password for a staff or club account, then sees it once, ready to send to [phone].
+Future<void> showResetPasswordDialog(BuildContext context,
+    {required String userId, required String login, String? name, String? phone}) async {
+  final password = await showDialog<String>(context: context, builder: (_) => _NewPasswordDialog(login: login));
   if (password == null || !context.mounted) return;
   final ok = await runWithFeedback(context, () => AppScope.read(context).resetPassword(userId, password));
-  if (ok && context.mounted) await showCredentialsDialog(context, login: login, password: password);
+  if (ok && context.mounted) await showCredentialsDialog(context, login: login, password: password, name: name, phone: phone);
+}
+
+/// Asks for the new password; it owns the field, which must outlive the closing animation.
+class _NewPasswordDialog extends StatefulWidget {
+  final String login;
+
+  const _NewPasswordDialog({required this.login});
+
+  @override
+  State<_NewPasswordDialog> createState() => _NewPasswordDialogState();
+}
+
+class _NewPasswordDialogState extends State<_NewPasswordDialog> {
+  final _form = GlobalKey<FormState>();
+  final _password = TextEditingController(text: randomPassword());
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        title: 'Đặt lại mật khẩu',
+        subtitle: 'Tài khoản ${widget.login}. Mật khẩu cũ sẽ không dùng được nữa.',
+        maxWidth: 480,
+        body: Form(
+          key: _form,
+          child: AppField(
+            label: 'Mật khẩu mới (ít nhất 8 ký tự)',
+            child: Row(children: [
+              Expanded(
+                child: AppTextField(
+                  controller: _password,
+                  maxLength: 72,
+                  validator: (v) => (v ?? '').length < 8 ? 'Mật khẩu cần ít nhất 8 ký tự.' : null,
+                ),
+              ),
+              const SizedBox(width: 8),
+              AppIconButton(icon: Icons.casino_outlined, tooltip: 'Tạo ngẫu nhiên', onPressed: () => _password.text = randomPassword()),
+            ]),
+          ),
+        ),
+        actions: [
+          AppOutlineButton(label: 'Hủy', onPressed: () => Navigator.of(context).pop()),
+          AppButton(
+            label: 'Đặt mật khẩu',
+            icon: Icons.key_outlined,
+            onPressed: () {
+              if (_form.currentState!.validate()) Navigator.of(context).pop(_password.text);
+            },
+          ),
+        ],
+      );
 }
 
 // ------------------------------------------------------------------ staff accounts (master)
@@ -618,7 +611,7 @@ class _StaffAdminState extends State<StaffAdmin> {
     );
     if (mounted) setState(() => _saving = false);
     if (!ok || !mounted) return;
-    await showCredentialsDialog(context, login: login, password: password);
+    await showCredentialsDialog(context, login: login, password: password, phone: _zalo.text);
     _login.clear();
     _zalo.clear();
     _password.text = randomPassword();
@@ -856,7 +849,7 @@ class _StaffDetailsDialogState extends State<_StaffDetailsDialog> {
   }
 }
 
-class _StaffRow extends StatelessWidget {
+class _StaffRow extends StatefulWidget {
   final StaffMember member;
   final bool me;
   final int masters;
@@ -865,9 +858,31 @@ class _StaffRow extends StatelessWidget {
   const _StaffRow({required this.member, required this.me, required this.masters, required this.onRemove});
 
   @override
+  State<_StaffRow> createState() => _StaffRowState();
+}
+
+class _StaffRowState extends State<_StaffRow> {
+  /// Rebuilds the role field, back on the current role when a change is not confirmed.
+  int _roleField = 0;
+
+  Future<void> _changeRole(StaffRole r) async {
+    final state = AppScope.read(context);
+    final m = widget.member;
+    final ok = await confirmDialog(
+      context,
+      title: 'Đổi vai trò của ${m.login}?',
+      message: 'Từ: ${m.role.label}\nSang: ${r.label}\n\nQuyền sau khi đổi: ${r.description}.',
+      confirmLabel: 'Đổi vai trò',
+    );
+    if (!mounted) return;
+    if (ok) await runWithFeedback(context, () => state.setStaffRole(m.userId, r), success: 'Đã đổi vai trò của ${m.login}.');
+    if (mounted) setState(() => _roleField++);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final m = member;
+    final _StaffRow(member: m, :me, :masters, :onRemove) = widget;
     final master = m.role == StaffRole.master;
     final roles = [if (master || masters < kMaxMasters) StaffRole.master, ...StaffRole.lower];
     return Container(
@@ -906,13 +921,13 @@ class _StaffRow extends StatelessWidget {
           Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (!me)
               SizedBox(
+                key: ValueKey(_roleField),
                 width: 190,
                 child: AppDropdown<StaffRole>(
                   value: m.role,
                   items: [for (final r in roles) (r, r.label)],
                   onChanged: (r) {
-                    if (r == null || r == m.role) return;
-                    runWithFeedback(context, () => state.setStaffRole(m.userId, r), success: 'Đã đổi vai trò của ${m.login}.');
+                    if (r != null && r != m.role) _changeRole(r);
                   },
                 ),
               ),
@@ -929,7 +944,7 @@ class _StaffRow extends StatelessWidget {
               label: 'Đặt lại mật khẩu',
               icon: Icons.key_outlined,
               compact: true,
-              onPressed: () => showResetPasswordDialog(context, userId: m.userId, login: m.login),
+              onPressed: () => showResetPasswordDialog(context, userId: m.userId, login: m.login, phone: m.zalo),
             ),
             if (!me) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: onRemove),
           ]),

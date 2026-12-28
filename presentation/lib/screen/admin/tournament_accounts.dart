@@ -162,7 +162,8 @@ class _TournamentAccountsSectionState extends State<TournamentAccountsSection> {
               label: 'Đặt lại mật khẩu',
               icon: Icons.key_outlined,
               compact: true,
-              onPressed: () => showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email)),
+              onPressed: () =>
+                  showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email), name: c.fullName, phone: c.phone),
             ),
             AppOutlineButton(
               key: ValueKey('tournament-account-lock:${c.userId}'),

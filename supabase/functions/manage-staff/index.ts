@@ -18,6 +18,16 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const ROLES = ["master", "chu_tich", "bch", "ke_toan", "truyen_thong", "thu_ky_giai", "tong_thu_ky"];
+// As the site names them (StaffRole.label), for the audit log.
+const ROLE_LABELS: Record<string, string> = {
+  master: "Admin Liên đoàn",
+  chu_tich: "Chủ tịch liên đoàn",
+  bch: "Ban chấp hành",
+  ke_toan: "Văn phòng Liên đoàn",
+  truyen_thong: "Truyền thông",
+  thu_ky_giai: "Thư ký giải",
+  tong_thu_ky: "Tổng thư ký",
+};
 // Accounts created with a plain username sign in as <username>@USERNAME_DOMAIN (never emailed).
 const USERNAME_DOMAIN = "karatelamdong.test";
 
@@ -96,6 +106,19 @@ Deno.serve(async (req) => {
     return reply(400, { error: m.includes("last_master") ? "last_master" : m.includes("max_masters") ? "max_masters" : "db_error" });
   };
 
+  // One line of "Nhật ký" (audit_log). Triggers cannot tell who acts through the service role, so it
+  // is written here; a failed line never undoes the work.
+  const audit = async (what: string, target: string | null | undefined, detail?: string) => {
+    const { error } = await svc.rpc("write_audit", {
+      p_actor: who.user!.id,
+      p_action: what,
+      p_target: target?.replace(`@${USERNAME_DOMAIN}`, "") ?? null,
+      p_detail: detail ?? null,
+    });
+    if (error) console.error("write_audit", error.message);
+  };
+  const loginOf = async (id: string) => (await svc.auth.admin.getUserById(id)).data.user?.email;
+
   switch (action) {
     case "create": {
       const email = loginToEmail(String(body.login ?? body.email ?? ""));
@@ -121,6 +144,7 @@ Deno.serve(async (req) => {
         if (created) await svc.auth.admin.deleteUser(existing as string);
         return dbError(error);
       }
+      await audit("Tạo tài khoản quản trị", email, `vai trò: ${ROLE_LABELS[role]}`);
       return reply(200, { user_id: existing, created, email });
     }
     case "set_role": {
@@ -128,9 +152,12 @@ Deno.serve(async (req) => {
       if (userId === who.user.id && role !== "master") return reply(400, { error: "cannot_demote_self" });
       const extra = extraFields(body, role);
       if (extra === "invalid") return reply(400, { error: "invalid_field" });
+      const { data: before } = await svc.from("admins").select("role, duty, president").eq("user_id", userId).maybeSingle();
       const { data, error } = await svc.from("admins").update({ ...staffRow(role), ...extra }).eq("user_id", userId).select("user_id");
       if (error) return dbError(error);
       if (!data?.length) return reply(404, { error: "not_found" });
+      const old = before?.role === "master" ? "master" : before?.president ? "chu_tich" : String(before?.duty ?? "");
+      await audit("Đổi vai trò quản trị", await loginOf(userId), `${ROLE_LABELS[old] ?? "không rõ"} sang ${ROLE_LABELS[role]}`);
       return reply(200, { ok: true });
     }
     case "update": {
@@ -148,6 +175,7 @@ Deno.serve(async (req) => {
       if (error) return dbError(error);
       const { data: user } = await svc.auth.admin.getUserById(userId);
       if (user?.user?.email?.endsWith(`@${USERNAME_DOMAIN}`)) await svc.auth.admin.deleteUser(userId);
+      await audit("Xóa tài khoản quản trị", user?.user?.email);
       return reply(200, { ok: true });
     }
     case "reset_password": {
@@ -160,6 +188,7 @@ Deno.serve(async (req) => {
       if (!staff && !member) return reply(404, { error: "not_found" });
       const { error } = await svc.auth.admin.updateUserById(userId, { password });
       if (error) return reply(400, { error: error.code === "weak_password" ? "weak_password" : "update_failed" });
+      await audit("Đặt lại mật khẩu", await loginOf(userId), staff ? "tài khoản quản trị" : "tài khoản câu lạc bộ");
       return reply(200, { ok: true });
     }
     default:

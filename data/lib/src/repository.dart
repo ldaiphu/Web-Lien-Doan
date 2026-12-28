@@ -470,6 +470,13 @@ abstract class LienDoanRepository {
   /// Removes notifications from this user's bell only (others still see them).
   Future<void> hideNotifications(List<int> ids);
 
+  /// Masters: a notice in the bell of the clubs in [clubIds], or of every federation club (null).
+  /// Returns how many clubs it went to.
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds});
+
+  /// Masters: the latest [limit] lines of the audit log, newest first.
+  Future<List<AuditEntry>> auditLog({int limit = 500});
+
   // achievements
   Future<List<Achievement>> achievements();
   Future<void> saveAchievement(Achievement achievement);
@@ -2064,6 +2071,18 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         await _db
             .from('notification_hides')
             .upsert([for (final id in ids) {'notification_id': id}], onConflict: 'notification_id,user_id', ignoreDuplicates: true);
+      });
+
+  @override
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds}) => _guard(() async {
+        final n = await _db.rpc('send_notice', params: {'p_title': title, 'p_body': body, 'p_clubs': clubIds});
+        return (n as num).toInt();
+      });
+
+  @override
+  Future<List<AuditEntry>> auditLog({int limit = 500}) => _guard(() async {
+        final rows = await _db.from('audit_log').select().order('id', ascending: false).limit(limit);
+        return rows.map(AuditEntry.fromJson).toList();
       });
 
   // ------------------------------------------------------------ achievements

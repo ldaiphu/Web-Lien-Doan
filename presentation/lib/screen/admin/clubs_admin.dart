@@ -3,16 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_content.dart' show showResetPasswordDialog;
 import 'package:presentation/screen/admin/admin_list.dart';
 import 'package:presentation/screen/admin/club_people_admin.dart';
+import 'package:presentation/screen/admin/club_progress_admin.dart';
+import 'package:presentation/screen/admin/notice_dialog.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/officials_export_dialog.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// "CLB & tài khoản": the Trưởng CLB with their clubs (and the personal codes), the club accounts
+/// "CLB & tài khoản": the Trưởng CLB with their clubs, how far each club has come, the club accounts
 /// and the tournament accounts, one at a time behind a switch at the top. Kế toán and tổng thư ký
-/// see only the first.
+/// see only the first two.
 class ClubsAdmin extends StatefulWidget {
   const ClubsAdmin({super.key});
 
@@ -20,7 +23,7 @@ class ClubsAdmin extends StatefulWidget {
   State<ClubsAdmin> createState() => _ClubsAdminState();
 }
 
-enum _ClubsView { heads, accounts, tournament }
+enum _ClubsView { heads, progress, accounts, tournament }
 
 class _ClubsAdminState extends State<ClubsAdmin> {
   _ClubsView _view = _ClubsView.heads;
@@ -33,6 +36,7 @@ class _ClubsAdminState extends State<ClubsAdmin> {
     final heads = state.clubPeople.where((p) => p.isHead).length;
     final views = [
       if (state.canViewClubPeople) (_ClubsView.heads, Icons.verified_user_outlined, 'Trưởng CLB & CLB ($heads)'),
+      if (state.canViewClubPeople) (_ClubsView.progress, Icons.checklist_rounded, 'Tiến độ CLB'),
       if (accounts) (_ClubsView.accounts, Icons.badge_outlined, 'Tài khoản CLB (${state.coaches.where((c) => c.fullAccess).length})'),
       if (accounts)
         (_ClubsView.tournament, Icons.emoji_events_outlined, 'Tài khoản thi đấu (${state.coaches.where((c) => !c.fullAccess).length})'),
@@ -49,47 +53,49 @@ class _ClubsAdminState extends State<ClubsAdmin> {
           )
         : null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (views.length < 2 && export != null) ...[
-        Align(alignment: Alignment.centerLeft, child: export),
-        const SizedBox(height: 14),
-      ],
-      if (views.length > 1) ...[
-        Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          // a white box, readable on any page colour; on phones the choices wrap instead of hiding the last
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: UIColor.white,
-              border: Border.all(color: UIColor.line),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Wrap(spacing: 2, runSpacing: 2, children: [
-              for (final (v, icon, label) in views)
-                Material(
-                  key: ValueKey('clubs-view:${v.name}'),
-                  color: v == view ? UIColor.ink : UIColor.transparent,
+      Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        // a white box, readable on any page colour; on phones the choices wrap instead of hiding the last
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: UIColor.white,
+            border: Border.all(color: UIColor.line),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Wrap(spacing: 2, runSpacing: 2, children: [
+            for (final (v, icon, label) in views)
+              Material(
+                key: ValueKey('clubs-view:${v.name}'),
+                color: v == view ? UIColor.ink : UIColor.transparent,
+                borderRadius: BorderRadius.circular(9),
+                child: InkWell(
                   borderRadius: BorderRadius.circular(9),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(9),
-                    onTap: () => setState(() => _view = v),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(icon, size: 16, color: v == view ? UIColor.white : UIColor.iconMuted),
-                        const SizedBox(width: 7),
-                        Text(label, style: AppTextStyle.label.copyWith(color: v == view ? UIColor.white : UIColor.textLabel)),
-                      ]),
-                    ),
+                  onTap: () => setState(() => _view = v),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(icon, size: 16, color: v == view ? UIColor.white : UIColor.iconMuted),
+                      const SizedBox(width: 7),
+                      Text(label, style: AppTextStyle.label.copyWith(color: v == view ? UIColor.white : UIColor.textLabel)),
+                    ]),
                   ),
                 ),
-            ]),
+              ),
+          ]),
+        ),
+        if (state.isMaster)
+          AppOutlineButton(
+            key: const ValueKey('clubs-notice'),
+            label: 'Gửi thông báo',
+            icon: Icons.campaign_outlined,
+            onPressed: () => showNoticeDialog(context),
           ),
-          ?export,
-        ]),
-        const SizedBox(height: 14),
-      ],
+        ?export,
+      ]),
+      const SizedBox(height: 14),
       switch (view) {
         _ClubsView.heads => const ClubPeopleSection(),
+        _ClubsView.progress => const ClubProgressSection(),
         _ClubsView.accounts => const _CoachesSection(),
         _ClubsView.tournament => const _TournamentAccountsSection(),
       },
@@ -110,6 +116,7 @@ class _CoachesSection extends StatefulWidget {
 
 class _CoachesSectionState extends State<_CoachesSection> {
   final _search = TextEditingController();
+  final _listKey = GlobalKey();
   _AccountFilter _filter = _AccountFilter.all;
 
   @override
@@ -208,6 +215,7 @@ class _CoachesSectionState extends State<_CoachesSection> {
           )
         else ...[
           AdminListTools<_AccountFilter>(
+            key: _listKey,
             search: _search,
             hint: 'Tìm tên, tên đăng nhập, câu lạc bộ',
             filters: [for (final f in _AccountFilter.values) (f, _label(f), coaches.where((c) => _fits(state, c, f)).length)],
@@ -219,7 +227,21 @@ class _CoachesSectionState extends State<_CoachesSection> {
           if (shown.isEmpty)
             Padding(padding: const EdgeInsets.only(top: 12), child: Text('Không có tài khoản phù hợp.', style: AppTextStyle.muted))
           else
-            for (final c in shown) _accountRow(state, c),
+            PagedItems<Coach>(
+              // another filter or search starts on the first page
+              key: ValueKey('club-accounts|${_filter.name}|${_search.text.trim()}'),
+              id: 'club-accounts',
+              unit: 'tài khoản',
+              items: shown,
+              perPage: 10,
+              // the next page starts at its top, not where the page numbers were
+              onPage: (_) {
+                if (_listKey.currentContext case final top?) Scrollable.ensureVisible(top);
+              },
+              builder: (rows) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final c in rows) _accountRow(state, c),
+              ]),
+            ),
         ],
       ]),
     );
@@ -263,7 +285,7 @@ class _CoachesSectionState extends State<_CoachesSection> {
               (
                 'Đặt lại mật khẩu',
                 Icons.key_outlined,
-                () => showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email)),
+                () => showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email), name: c.fullName, phone: c.phone),
                 false,
               ),
               if (head)
@@ -457,7 +479,7 @@ class _TournamentAccountsSectionState extends State<_TournamentAccountsSection> 
                 (
                   'Đặt lại mật khẩu',
                   Icons.key_outlined,
-                  () => showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email)),
+                  () => showResetPasswordDialog(context, userId: c.userId, login: loginName(c.email), name: c.fullName, phone: c.phone),
                   false,
                 ),
                 (

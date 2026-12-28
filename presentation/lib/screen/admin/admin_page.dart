@@ -4,6 +4,7 @@ import 'package:presentation/screen/admin/admin_content.dart';
 import 'package:presentation/screen/admin/admin_events.dart';
 import 'package:presentation/screen/admin/admin_todo.dart';
 import 'package:presentation/screen/admin/appearance_admin.dart';
+import 'package:presentation/screen/admin/audit_admin.dart';
 import 'package:presentation/screen/admin/board_admin.dart';
 import 'package:presentation/screen/admin/clubs_admin.dart';
 import 'package:presentation/screen/admin/finance_admin.dart';
@@ -91,6 +92,7 @@ class _AdminPageState extends State<AdminPage> {
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
       if (state.canExport) (Icons.file_download_outlined, kAdminTabExports, const ExportAdmin()),
       if (state.canViewAccounts) (Icons.manage_accounts_outlined, 'Tài khoản quản trị', const StaffAdmin()),
+      if (state.isMaster) (Icons.history_rounded, 'Nhật ký', const AuditAdmin()),
     ];
     if (tabs.isEmpty) {
       return PageBody(children: [

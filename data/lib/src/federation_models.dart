@@ -1756,3 +1756,30 @@ class AppNotification {
 
   AppNotification markRead() => AppNotification(id: id, createdAt: createdAt, title: title, body: body, page: page, read: true);
 }
+
+/// Longest title and body of a notice a master sends to clubs (SQL send_notice).
+const int kNoticeTitleMax = 200;
+const int kNoticeBodyMax = 500;
+
+/// One line of "Nhật ký" (audit_log): who did what, to whom or what, and when. Masters only.
+class AuditEntry {
+  final int id;
+  final DateTime at;
+
+  /// The account's email; null for one that is unknown.
+  final String? actor;
+  final String action;
+  final String? target;
+  final String? detail;
+
+  const AuditEntry({required this.id, required this.at, this.actor, required this.action, this.target, this.detail});
+
+  factory AuditEntry.fromJson(Map<String, dynamic> j) => AuditEntry(
+        id: (j['id'] as num).toInt(),
+        at: _date(j['at']) ?? DateTime.now(),
+        actor: j['actor_login'] as String?,
+        action: j['action'] as String,
+        target: j['target'] as String?,
+        detail: j['detail'] as String?,
+      );
+}
