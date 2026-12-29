@@ -1261,6 +1261,7 @@ Last updated 2026-12-29. These notes travel with the repo, so they hold what the
   - Two `flutter test` shards of `presentation` started at the same moment can fail to load a file with "Cannot copy file … cache.dill" and hang: run the shard again.
   - Tests: `data/test/member_import_test.dart`, `presentation/test/member_import_test.dart`.
 ## In progress
+- "Văn phòng AI", the user's 3D office for making short videos, is a separate project and is not in this repo (which is public). To go on with it on the desktop computer (the user, 2026-12-29): the user copies `van-phong-ai-mang-sang-may-ban.zip` from `D:\QuangTrung` on the laptop, unpacks it, opens that folder in VS Code and starts from its `GHI-CHU.md`, which holds the setup, how it works and the open questions.
 - "Sổ Võ Đường" (temporary name): the member, attendance and tuition pages rented by the month to clubs outside the federation (the user, 2026-12-25: "có thể làm theo cơ chế thu phí cho các CLB ngoài liên đoàn không?", then "làm thử với tên miền miễn phí nào đó cho tôi xem"). Only a try-out so far.
   - Live at https://sovoduong.pages.dev (Cloudflare Pages project `sovoduong`, noindex), from the branch `club-rental-demo` by its own workflow. Never merge that branch: it strips the federation from shared screens. Worktree on the Windows machine: `D:\club-rental-demo`.
   - Made-up data in memory (`FakeRepository`), no Supabase, reset on reload. `presentation/test/club_rental_demo.dart`, `test/club_rental/`, test `club_rental_test.dart`.
