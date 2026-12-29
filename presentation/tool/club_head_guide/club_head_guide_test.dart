@@ -371,13 +371,13 @@ Future<void> _partMembers(Guide<_DemoRepository> g) async {
   );
   await g.tap(add);
   await g.type('Họ và tên *', 'Nguyễn Gia Bảo');
-  await g.type('Năm sinh *', '2014');
+  await g.type('Năm sinh *', '15/03/2014');
   await g.pick('Giới tính *', 'Nam');
   await g.pick('Cấp đai hiện tại', 'Đai vàng');
   await g.reveal(guideField('Họ và tên *'), alignment: 0.15);
   await g.shot(
     'Điền phần bắt buộc',
-    'Nhập **họ và tên**, **năm sinh** và chọn **giới tính**: khung vàng nhắc phần còn thiếu, đủ thì chuyển xanh. '
+    'Nhập **họ và tên**, **năm sinh** (biết đủ thì gõ cả ngày, ví dụ **15/03/2014**) và chọn **giới tính**: khung vàng nhắc phần còn thiếu, đủ thì chuyển xanh. '
         'Chọn thêm **cấp đai hiện tại**: kỳ thi thăng đai chỉ cho thi lên các đai cao hơn.',
     boxes: [g.rect(guidePanel('RequiredBox').last)],
   );
