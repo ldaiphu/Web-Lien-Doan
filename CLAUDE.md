@@ -26,7 +26,7 @@ Workspace packages:
 ## Working across machines
 The user works from several machines, so nothing may live only on one of them:
 - **Commit and push every verified change to `main` right away.**
-- Project status, open items and gotchas live in @docs/claude-notes.md. Keep it current and commit it with the change; per-machine memory is not shared.
+- Project status, open items, gotchas and how to save tokens live in @docs/claude-notes.md (loaded every session, keep it short). Finished work goes in `docs/claude-history.md`, migration logs in `docs/claude-migrations.md`: search those two, never read them whole. Commit the notes with the change; per-machine memory is not shared.
 - **New machine setup:**
   - copy `env.example.json` to `env.json` and fill it from GitHub → Settings → Secrets and variables → Actions → Variables;
   - the Supabase MCP comes from `.mcp.json` and `.claude/settings.json`; sign in when Claude Code asks;
