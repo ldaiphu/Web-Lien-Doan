@@ -13,6 +13,7 @@ import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/club_logo.dart';
 import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/head_clubs.dart';
+import 'package:presentation/widgets/privacy_policy.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// The round federation badge on a hairline white ring. Masters may replace the logo ("Quản trị
@@ -724,6 +725,10 @@ class _AccessGateState extends State<AccessGate> {
           if (_error != null) ...[
             const SizedBox(height: 10),
             Text(_error!, style: AppTextStyle.muted.copyWith(color: UIColor.redText)),
+          ],
+          if (_register && !_checkStep) ...[
+            const SizedBox(height: 10),
+            const PrivacyConsentLine('Khi bấm "Tạo tài khoản", bạn đồng ý với'),
           ],
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [

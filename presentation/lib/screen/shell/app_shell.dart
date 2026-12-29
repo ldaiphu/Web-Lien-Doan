@@ -12,6 +12,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/screen/shell/notification_bell.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
+import 'package:presentation/widgets/privacy_policy.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Sidebar groups: public federation pages, club data, administration.
@@ -286,6 +287,14 @@ class Sidebar extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
         child: Text('Hồ sơ thành viên và vận động viên\nLiên đoàn Karate tỉnh Lâm Đồng', style: AppTextStyle.sideFooter),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          key: const ValueKey('privacy-policy-footer'),
+          onPressed: () => showPrivacyPolicy(context),
+          child: Text('Chính sách bảo mật', style: AppTextStyle.sideFooter.copyWith(decoration: TextDecoration.underline)),
+        ),
       ),
     ]);
 

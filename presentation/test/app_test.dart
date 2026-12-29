@@ -260,6 +260,14 @@ void main() {
     expect(fields, findsNWidgets(4));
     expect(typed(0), 'le.thi.moi');
     expect(find.text('Gợi ý từ họ tên; bạn đổi được (chữ không dấu, số, dấu chấm).'), findsOneWidget);
+    // making the account accepts the privacy policy, a tap away
+    expect(find.textContaining('Khi bấm "Tạo tài khoản", bạn đồng ý với'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('privacy-policy-open')));
+    await tester.tap(find.byKey(const ValueKey('privacy-policy-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('privacy-policy')), findsOneWidget);
+    await tester.tap(_button('Đã hiểu'));
+    await tester.pumpAndSettle();
     await tester.enterText(fields.at(0), 'Có Dấu');
     await tester.pump();
     expect(find.text('Gợi ý từ họ tên; bạn đổi được (chữ không dấu, số, dấu chấm).'), findsNothing);

@@ -7,6 +7,7 @@ import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/person_profile.dart';
+import 'package:presentation/widgets/privacy_policy.dart';
 import 'package:presentation/widgets/qualification_files.dart';
 import 'package:presentation/widgets/required_fields.dart';
 import 'package:presentation/widgets/residence_fields.dart';
@@ -719,6 +720,8 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
             : 'Hồ sơ dùng được ngay sau khi lưu; khách vào web không xem được.',
         style: AppTextStyle.small,
       ),
+      // HLV and trợ giảng did not make their account themselves: this is where they accept
+      if (!_head) const PrivacyConsentLine('Khi lưu hồ sơ, bạn đồng ý với'),
     ];
   }
 }
