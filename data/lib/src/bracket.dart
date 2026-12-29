@@ -2,6 +2,8 @@
 /// both ways of giving the bronze medals, and the podium the results follow.
 library;
 
+import 'dart:math';
+
 DateTime? _date(Object? v) => v == null ? null : DateTime.tryParse(v as String);
 
 /// How the bronze medals of a bracket are given.
@@ -46,6 +48,9 @@ class BracketEntrant {
   /// Every registration of the entrant (a team has one per member).
   final List<String> registrationIds;
 
+  /// The seed a master gave the entrant in this category ("Gắn số seed"), 1 = top seed.
+  final int? seed;
+
   const BracketEntrant({
     this.registrationId,
     this.clubId,
@@ -54,6 +59,7 @@ class BracketEntrant {
     this.teamNo,
     this.members = const [],
     this.registrationIds = const [],
+    this.seed,
   });
 
   factory BracketEntrant.fromJson(Map<String, dynamic> j) => BracketEntrant(
@@ -66,6 +72,7 @@ class BracketEntrant {
         registrationIds: [
           for (final r in (j['regs'] as List?) ?? [?j['reg']]) r as String,
         ],
+        seed: (j['seed'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -76,6 +83,7 @@ class BracketEntrant {
         'team': teamNo,
         if (members.isNotEmpty) 'members': members,
         if (registrationIds.isNotEmpty) 'regs': registrationIds,
+        'seed': ?seed,
       };
 
   bool get isTeam => teamNo != null;
@@ -248,7 +256,104 @@ class _Rng {
 List<int?> drawPositions(List<BracketEntrant> entrants, int seed) {
   if (entrants.isEmpty) return const [];
   final rng = _Rng(seed);
-  return _place([for (var i = 0; i < entrants.length; i++) i], bracketSize(entrants.length), entrants, rng);
+  final size = bracketSize(entrants.length);
+  if (entrants.any((e) => e.seed != null) && size >= 2) return _placeSeeded(entrants, size, rng);
+  return _place([for (var i = 0; i < entrants.length; i++) i], size, entrants, rng);
+}
+
+/// SET's lines for seeds 1–16 on a 16-line table, top to bottom (checked in SET 13 on 2026-12-29).
+const _set16 = [16, 8, 12, 4, 14, 6, 10, 2, 15, 7, 11, 3, 13, 5, 9, 1];
+
+/// The 0-based line of seed [s] on a [size]-line table, as SET places it, or null when the table
+/// has no fixed line for it (a 32-line table seeds 16 on its even lines; a smaller one keeps the
+/// 16-line order on every second, fourth… line).
+int? seedLine(int s, int size) {
+  if (size >= 16) {
+    final step = size ~/ 16;
+    final i = _set16.indexOf(s);
+    if (i < 0) return null;
+    return i * step + step - 1;
+  }
+  // 8 lines: the seeds of the even lines of the 16 table; 4 and 2 lines likewise
+  var order = _set16;
+  var lines = 16;
+  while (lines > size) {
+    order = [for (var i = 1; i < order.length; i += 2) order[i]];
+    lines ~/= 2;
+  }
+  final i = order.indexOf(s);
+  return i < 0 ? null : i;
+}
+
+/// Seeded entrants on their fixed lines, the byes beside seed 1, 2, 3…, then the others drawn with
+/// a club's entrants kept as far apart as the table allows.
+List<int?> _placeSeeded(List<BracketEntrant> entrants, int size, _Rng rng) {
+  const free = -3;
+  final lines = List<int>.filled(size, free);
+  final seeded = [for (var i = 0; i < entrants.length; i++) if (entrants[i].seed != null) i]
+    ..sort((a, b) => entrants[a].seed!.compareTo(entrants[b].seed!));
+  final placed = <int>{};
+  for (final i in seeded) {
+    final line = seedLine(entrants[i].seed!, size);
+    if (line == null || lines[line] != free) continue;
+    lines[line] = i;
+    placed.add(i);
+  }
+  var byes = size - entrants.length;
+  // the byes go beside the top seeds first
+  for (final i in seeded.where(placed.contains)) {
+    if (byes == 0) break;
+    final partner = lines.indexOf(i) ^ 1;
+    if (lines[partner] == free) {
+      lines[partner] = kBracketBye;
+      byes--;
+    }
+  }
+  // the rest of the byes: one per empty pair, alternating halves
+  final emptyPairs = [for (var p = 0; p < size ~/ 2; p++) if (lines[2 * p] == free && lines[2 * p + 1] == free) p];
+  rng.shuffle(emptyPairs);
+  final top = emptyPairs.where((p) => p * 2 < size ~/ 2).toList();
+  final bottom = emptyPairs.where((p) => p * 2 >= size ~/ 2).toList();
+  final alternate = <int>[];
+  for (var k = 0; k < max(top.length, bottom.length); k++) {
+    if (k < top.length) alternate.add(top[k]);
+    if (k < bottom.length) alternate.add(bottom[k]);
+  }
+  for (final p in alternate) {
+    if (byes == 0) break;
+    lines[2 * p + (rng.below(2))] = kBracketBye;
+    byes--;
+  }
+  // the others: clubs with the most entrants first, each to the free line farthest from its club
+  final rest = [for (var i = 0; i < entrants.length; i++) if (!placed.contains(i)) i];
+  final byClub = <String, List<int>>{};
+  for (final i in rest) {
+    byClub.putIfAbsent(entrants[i].clubKey, () => []).add(i);
+  }
+  final groups = byClub.values.toList();
+  rng.shuffle(groups);
+  groups.sort((a, b) => b.length - a.length);
+  int apart(int a, int b) => a == b ? 0 : (a ^ b).bitLength;
+  for (final g in groups) {
+    rng.shuffle(g);
+    for (final i in g) {
+      final club = entrants[i].clubKey;
+      final mates = [for (var l = 0; l < size; l++) if (lines[l] >= 0 && entrants[lines[l]].clubKey == club) l];
+      final open = [for (var l = 0; l < size; l++) if (lines[l] == free) l];
+      rng.shuffle(open);
+      var best = open.first;
+      var bestScore = -1;
+      for (final l in open) {
+        final score = mates.isEmpty ? 0 : mates.map((m) => apart(l, m)).reduce(min);
+        if (score > bestScore) {
+          best = l;
+          bestScore = score;
+        }
+      }
+      lines[best] = i;
+    }
+  }
+  return [for (final l in lines) l >= 0 ? l : null];
 }
 
 List<int?> _place(List<int> list, int size, List<BracketEntrant> entrants, _Rng rng) {

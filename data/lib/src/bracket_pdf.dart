@@ -23,9 +23,11 @@ const _faint = PdfColor.fromInt(0xFF6E7B83);
 
 /// How an entrant reads on a sheet: "Name (Unit)", or the team's name.
 String bracketLabel(BracketEntrant e) {
+  // a seed prints as SET prints it: "(*1) Name (Unit)"
+  final seed = e.seed == null ? '' : '(*${e.seed}) ';
   final unit = e.unit?.trim();
-  if (e.isTeam || unit == null || unit.isEmpty || e.name.contains(unit)) return e.name;
-  return '${e.name} (${shortUnitName(unit)})';
+  if (e.isTeam || unit == null || unit.isEmpty || e.name.contains(unit)) return '$seed${e.name}';
+  return '$seed${e.name} (${shortUnitName(unit)})';
 }
 
 /// A unit's name without the words every unit has ("Câu lạc bộ", "CLB", "Karate", "Võ đường"), as
@@ -176,6 +178,9 @@ pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime prin
         pw.Expanded(child: pw.Text(composeVi(who == null ? '' : bracketLabel(t.entrants[who])), maxLines: 1, style: const pw.TextStyle(fontSize: 8))),
       ]),
     ), width: 182, height: 18);
+  }
+  if (t.entrants.any((e) => e.seed != null)) {
+    at(mx, my + 4 * 18 + 12, pw.Text('*Seeded', style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: _ink)), width: 182);
   }
   if (t.mode == BracketMode.bronzePair) {
     at(mx, my + 4 * 18 + 3, pw.Text(composeVi('Hai VĐV thua bán kết cùng hạng ba.'), style: const pw.TextStyle(fontSize: 6.5, color: _faint)), width: 182);

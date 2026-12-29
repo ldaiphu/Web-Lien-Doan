@@ -1,5 +1,8 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/admin/entry_seeds_dialog.dart';
+import 'package:presentation/screen/scoreboard/scoreboard_control.dart' show openScoreboard;
+import 'package:presentation/screen/tournaments/draw_screen.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
@@ -17,6 +20,13 @@ List<String> bracketCategoryOrder(Tournament t, TournamentSchedule? schedule) {
   if (slots.isEmpty) return cats;
   final rank = {for (final s in slots) s.category: s.mat * 1000 + s.order};
   return cats..sort((a, b) => (rank[a] ?? 1 << 30).compareTo(rank[b] ?? 1 << 30));
+}
+
+/// Plays the draw of [b] on the draw screen (second screen).
+void showBracketOnScreen(BuildContext context, Tournament t, TournamentBracket b) {
+  final schedule = AppScope.read(context).scheduleOf(t.id);
+  showDrawOnScreen(DrawShow.of(b,
+      event: t.name, category: t.categoryLabel(b.category), mat: schedule?.slots.where((s) => s.category == b.category).firstOrNull?.mat));
 }
 
 /// One PDF of draw sheets, like SET prints them.
@@ -91,8 +101,12 @@ class _BracketsDialogState extends State<BracketsDialog> {
       );
       if (!ok || !mounted) return;
     }
-    await _run('draw:$category', () => state.drawBracket(t, category, state.bracketOf(t.id, category)?.mode ?? BracketMode.bronzePair),
-        done: 'Đã bốc thăm "$category".');
+    await _run('draw:$category', () async {
+      await state.drawBracket(t, category, state.bracketOf(t.id, category)?.mode ?? BracketMode.bronzePair);
+      // a draw screen that is open plays it at once
+      final b = state.bracketOf(t.id, category);
+      if (b != null && mounted) showBracketOnScreen(context, t, b);
+    }, done: 'Đã bốc thăm "$category".');
   }
 
   Future<void> _drawAll(List<String> cats) async {
@@ -127,7 +141,9 @@ class _BracketsDialogState extends State<BracketsDialog> {
       maxWidth: 980,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppNotice(
-          'Bốc thăm tách VĐV cùng đơn vị ra xa nhau; ô trống (đi thẳng vòng sau) chia ngẫu nhiên. '
+          'Bấm "Mở màn hình 2" và kéo cửa sổ đó sang máy chiếu: mỗi lần bốc thăm (hoặc "Chiếu lên màn hình 2") tên VĐV lần lượt vào sơ đồ. '
+          'VĐV có số seed (Master gắn) vào ô cố định như SET và in "(*n)" trên sơ đồ; ô đi thẳng dành cho seed 1, 2, 3…; '
+          'gắn hoặc đổi seed xong thì bốc lại nội dung đó. Những VĐV còn lại được bốc ngẫu nhiên, tách VĐV cùng đơn vị ra xa nhau. '
               'Mặc định hai VĐV thua bán kết cùng hạng ba, không đấu vớt. '
               'Sau khi công bố, các đơn vị có VĐV trong giải xem và in được sơ đồ; khách không thấy.',
         ),
@@ -141,6 +157,19 @@ class _BracketsDialogState extends State<BracketsDialog> {
               loading: _busy == 'draw-all',
               onPressed: busy ? null : () => _drawAll(undrawn),
             ),
+          if (state.canSetSeeds)
+            AppOutlineButton(
+              key: const ValueKey('brackets-seeds'),
+              label: 'Gắn số seed',
+              icon: Icons.format_list_numbered_rounded,
+              onPressed: busy ? null : () => showEntrySeedsDialog(context, t),
+            ),
+          AppOutlineButton(
+            key: const ValueKey('brackets-screen'),
+            label: 'Mở màn hình 2 (hoạt ảnh bốc thăm)',
+            icon: Icons.connected_tv_rounded,
+            onPressed: openDrawScreen,
+          ),
           AppOutlineButton(
             key: const ValueKey('brackets-print-all'),
             label: 'In tất cả sơ đồ (${drawn.length})',
@@ -207,6 +236,13 @@ class _BracketsDialogState extends State<BracketsDialog> {
             icon: Icons.print_outlined,
             compact: true,
             onPressed: busy ? null : () => printBrackets(context, t, [b], title: 'Sơ đồ ${t.categoryLabel(category)}'),
+          ),
+          AppOutlineButton(
+            key: ValueKey('bracket-show:$category'),
+            label: 'Chiếu lên màn hình 2',
+            icon: Icons.connected_tv_rounded,
+            compact: true,
+            onPressed: busy ? null : () => showBracketOnScreen(context, t, b),
           ),
           AppOutlineButton(
             key: ValueKey('bracket-bouts:$category'),
@@ -280,6 +316,14 @@ class _BracketBoutsDialogState extends State<BracketBoutsDialog> {
             decoration: BoxDecoration(color: UIColor.white, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(8)),
             child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               SizedBox(width: 150, child: Text('Trận ${bout.number} · ${bout.repechage ? 'Đấu vớt' : play.roundName(bout.round)}', style: AppTextStyle.bodyStrong)),
+              if (bout.ready)
+                AppOutlineButton(
+                  key: ValueKey('bracket-scoreboard:${bout.key}'),
+                  label: 'Mở bảng điểm',
+                  icon: Icons.scoreboard_outlined,
+                  compact: true,
+                  onPressed: () => openScoreboard(t.id, b.id, bout.key),
+                ),
               for (final (side, aka) in [(bout.a, true), (bout.b, false)])
                 ChoiceChip(
                   key: ValueKey('bracket-win:${bout.key}:${aka ? 'aka' : 'ao'}'),

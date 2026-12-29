@@ -50,6 +50,8 @@ export 'src/signature_image.dart';
 export 'src/form_samples.dart';
 export 'src/form_wording.dart';
 export 'src/sponsors.dart';
+export 'src/scoreboard.dart';
+export 'src/wkf_kata.dart';
 export 'src/unconfigured_repository.dart';
 export 'src/vn_communes.dart';
 export 'src/vn_places.dart';

@@ -48,7 +48,10 @@ grant select (id, tournament_id, category, mode, entrants, seed, slots, results,
   on table public.tournament_brackets to authenticated;
 grant all on table public.tournament_brackets to service_role;
 
--- Entrants of a category, oldest registration first: one per athlete, or one per team of a club
+-- Entrants of a category, oldest registration first, each with the seed a master gave it in this
+-- category ("Gắn số seed", entry_seeds; a team takes its members' seed). Seeds go on fixed lines
+-- of the draw, as SET places them, and print as (*n) on the sheets, so the units see them there.
+-- One per athlete, or one per team of a club
 -- in a team category. "regs" lists every registration of the entrant.
 create or replace function public.bracket_entrants(p_tournament uuid, p_category text)
 returns jsonb language sql stable security definer set search_path = public as $$
@@ -63,7 +66,8 @@ returns jsonb language sql stable security definer set search_path = public as $
   entrants as (
     select jsonb_build_object(
              'reg', r.id, 'regs', jsonb_build_array(r.id), 'club', r.club_id, 'name', r.full_name,
-             'unit', public.tournament_unit_name(p_tournament, r.club_id)) as e,
+             'unit', public.tournament_unit_name(p_tournament, r.club_id),
+             'seed', (select s.seed from public.entry_seeds s where s.registration_id = r.id and s.category = p_category)) as e,
            r.created_at as at, r.id::text as tie
       from regs r
      where (select k from kind) = 'individual'
@@ -76,7 +80,8 @@ returns jsonb language sql stable security definer set search_path = public as $
                           || case when coalesce(r.team_no, 1) > 1 then ' (đội ' || coalesce(r.team_no, 1) || ')' else '' end, 120),
              'unit', public.tournament_unit_name(p_tournament, r.club_id),
              'team', coalesce(r.team_no, 1),
-             'members', jsonb_agg(r.full_name order by r.created_at, r.id)) as e,
+             'members', jsonb_agg(r.full_name order by r.created_at, r.id),
+             'seed', min((select s.seed from public.entry_seeds s where s.registration_id = r.id and s.category = p_category))) as e,
            min(r.created_at) as at, r.club_id::text || '|' || coalesce(r.team_no, 1) as tie
       from regs r
      where (select k from kind) <> 'individual'
