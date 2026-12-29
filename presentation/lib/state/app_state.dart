@@ -1798,6 +1798,18 @@ class AppState extends ChangeNotifier {
     await _afterBracketChange(b.tournamentId, b.category, b);
   }
 
+  /// Whether [tournamentId]'s brackets are shown to its units.
+  bool bracketsPublished(String? tournamentId) =>
+      bracketInfos.any((b) => b.tournamentId == tournamentId && b.publishedAt != null);
+
+  /// "Công bố sơ đồ" / "Ẩn sơ đồ" for every bracket of [tournamentId].
+  Future<void> setBracketsPublished(String tournamentId, bool published) async {
+    await repo.setBracketsPublished(tournamentId, published);
+    await loadBrackets(tournamentId);
+    bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+    notifyListeners();
+  }
+
   Future<void> deleteBracket(TournamentBracket b) async {
     await repo.deleteBracket(b.id);
     await _afterBracketChange(b.tournamentId, b.category, b);

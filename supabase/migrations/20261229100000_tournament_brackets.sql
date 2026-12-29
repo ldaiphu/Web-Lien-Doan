@@ -9,7 +9,9 @@
 -- Bouts are kept as { "<bout key>": { "w": winner, "l": loser, "s": score } } with entrant
 -- indexes; the app writes the medals of a category into tournament_results once its final
 -- has a winner (RLS there already requires can_manage_tournament).
--- Brackets are public, like the results.
+-- Who reads them (the user, 2026-12-29: "chỉ ban tổ chức và các đơn vị dự giải"): those who view the
+-- tournament (masters, its thư ký giải, grantees) always; a club account of a unit with entries in
+-- the tournament once the brackets are published (published_at). Visitors never.
 
 create table public.tournament_brackets (
   id uuid primary key default gen_random_uuid(),
@@ -27,18 +29,23 @@ create table public.tournament_brackets (
   arranged_at timestamptz,
   updated_by uuid references auth.users (id) on delete set null,
   updated_at timestamptz not null default now(),
+  published_at timestamptz,
   unique (tournament_id, category)
 );
 alter table public.tournament_brackets enable row level security;
 
--- Everyone reads brackets; every write goes through the functions below.
+-- Every write goes through the functions below.
 create policy tournament_brackets_read on public.tournament_brackets
-  for select to anon, authenticated using (true);
+  for select to authenticated using (
+    coalesce(public.can_view_tournament(tournament_id), false)
+    or (published_at is not null and exists (
+      select 1 from public.registrations r
+      where r.tournament_id = tournament_brackets.tournament_id and r.club_id = (select public.current_club_id()))));
 
 revoke all on table public.tournament_brackets from anon, authenticated;
 -- the *_by columns (staff accounts) stay out of the public columns
-grant select (id, tournament_id, category, mode, entrants, seed, slots, results, draw_no, drawn_at, arranged_at, updated_at)
-  on table public.tournament_brackets to anon, authenticated;
+grant select (id, tournament_id, category, mode, entrants, seed, slots, results, draw_no, drawn_at, arranged_at, updated_at, published_at)
+  on table public.tournament_brackets to authenticated;
 grant all on table public.tournament_brackets to service_role;
 
 -- Entrants of a category, oldest registration first: one per athlete, or one per team of a club
@@ -277,6 +284,27 @@ begin
   delete from public.tournament_brackets where id = p_bracket;
 end $$;
 
+-- "Công bố sơ đồ" / "Ẩn sơ đồ": every bracket of the tournament at once, for those who manage it.
+create or replace function public.set_brackets_published(p_tournament uuid, p_published boolean)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  n int;
+begin
+  if not coalesce(public.can_manage_tournament(p_tournament), false) then
+    raise exception 'not_allowed' using errcode = 'P0001';
+  end if;
+  update public.tournament_brackets
+     set published_at = case when p_published then coalesce(published_at, now()) else null end
+   where tournament_id = p_tournament;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
 revoke all on function public.bracket_entrants(uuid, text) from public, anon, authenticated;
 revoke all on function public.bracket_signature(jsonb) from public, anon, authenticated;
 revoke all on function public.draw_bracket(uuid, text, text) from public, anon;
@@ -284,8 +312,10 @@ revoke all on function public.arrange_bracket(uuid, jsonb) from public, anon;
 revoke all on function public.set_bracket_bout(uuid, text, int, int, text) from public, anon;
 revoke all on function public.set_bracket_mode(uuid, text) from public, anon;
 revoke all on function public.delete_bracket(uuid) from public, anon;
+revoke all on function public.set_brackets_published(uuid, boolean) from public, anon;
 grant execute on function public.draw_bracket(uuid, text, text) to authenticated;
 grant execute on function public.arrange_bracket(uuid, jsonb) to authenticated;
 grant execute on function public.set_bracket_bout(uuid, text, int, int, text) to authenticated;
+grant execute on function public.set_brackets_published(uuid, boolean) to authenticated;
 grant execute on function public.set_bracket_mode(uuid, text) to authenticated;
 grant execute on function public.delete_bracket(uuid) to authenticated;

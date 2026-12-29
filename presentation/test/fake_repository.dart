@@ -443,8 +443,6 @@ class FakeRepository implements LienDoanRepository {
   /// "Lịch thi đấu" as saved, by tournament.
   final schedules = <String, TournamentSchedule>{};
 
-  bool _managesTournament(String id) => _ownsTournament(id) || _grant(id) == TournamentAccessLevel.edit;
-
   @override
   Future<TournamentSchedule?> tournamentSchedule(String tournamentId) async {
     final s = schedules[tournamentId];
@@ -955,12 +953,20 @@ class FakeRepository implements LienDoanRepository {
   }
 
   @override
-  Future<List<BracketInfo>> bracketInfos() async =>
-      [for (final b in bracketList) BracketInfo(id: b.id, tournamentId: b.tournamentId, category: b.category)];
+  Future<List<BracketInfo>> bracketInfos() async => [
+        for (final b in bracketList)
+          if (_readsBracket(b)) BracketInfo(id: b.id, tournamentId: b.tournamentId, category: b.category, publishedAt: b.publishedAt),
+      ];
 
   @override
   Future<List<TournamentBracket>> tournamentBrackets(String tournamentId) async =>
-      bracketList.where((b) => b.tournamentId == tournamentId).toList();
+      bracketList.where((b) => b.tournamentId == tournamentId && _readsBracket(b)).toList();
+
+  /// Mirrors tournament_brackets_read: the tournament's viewers, or once published a club account
+  /// of a unit with entries in it. Visitors never.
+  bool _readsBracket(TournamentBracket b) =>
+      (_staff && _viewsTournament(b.tournamentId)) ||
+      (b.publishedAt != null && _club != null && registrationList.any((r) => r.tournamentId == b.tournamentId && r.clubId == _club));
 
   @override
   Future<String> drawBracket(String tournamentId, String category, BracketMode mode) async {
@@ -1042,6 +1048,15 @@ class FakeRepository implements LienDoanRepository {
   Future<void> deleteBracket(String bracketId) async {
     if (session.staffRole != StaffRole.master) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     bracketList.removeWhere((b) => b.id == bracketId);
+  }
+
+  @override
+  Future<void> setBracketsPublished(String tournamentId, bool published) async {
+    if (!_managesTournament(tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final now = DateTime.now();
+    for (final b in bracketList.where((b) => b.tournamentId == tournamentId).toList()) {
+      _putBracket(published ? b.copyWith(publishedAt: b.publishedAt ?? now) : b.copyWith(unpublish: true));
+    }
   }
 
   @override

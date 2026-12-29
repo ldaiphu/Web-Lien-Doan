@@ -129,6 +129,9 @@ class TournamentBracket {
   final DateTime? arrangedAt;
   final DateTime? updatedAt;
 
+  /// When the tournament's brackets were shown to its units ("Công bố sơ đồ"); null = staff only.
+  final DateTime? publishedAt;
+
   const TournamentBracket({
     required this.id,
     required this.tournamentId,
@@ -142,6 +145,7 @@ class TournamentBracket {
     this.drawnAt,
     this.arrangedAt,
     this.updatedAt,
+    this.publishedAt,
   });
 
   factory TournamentBracket.fromJson(Map<String, dynamic> j) => TournamentBracket(
@@ -160,9 +164,11 @@ class TournamentBracket {
         drawnAt: _date(j['drawn_at']),
         arrangedAt: _date(j['arranged_at']),
         updatedAt: _date(j['updated_at']),
+        publishedAt: _date(j['published_at']),
       );
 
-  TournamentBracket copyWith({BracketMode? mode, List<int?>? slots, Map<String, BoutResult>? results, DateTime? updatedAt}) =>
+  TournamentBracket copyWith(
+          {BracketMode? mode, List<int?>? slots, Map<String, BoutResult>? results, DateTime? updatedAt, DateTime? publishedAt, bool unpublish = false}) =>
       TournamentBracket(
         id: id,
         tournamentId: tournamentId,
@@ -176,6 +182,7 @@ class TournamentBracket {
         drawnAt: drawnAt,
         arrangedAt: arrangedAt,
         updatedAt: updatedAt ?? this.updatedAt,
+        publishedAt: unpublish ? null : publishedAt ?? this.publishedAt,
       );
 
   int get size => bracketSize(entrants.length);
@@ -193,11 +200,16 @@ class BracketInfo {
   final String id;
   final String tournamentId;
   final String category;
+  final DateTime? publishedAt;
 
-  const BracketInfo({required this.id, required this.tournamentId, required this.category});
+  const BracketInfo({required this.id, required this.tournamentId, required this.category, this.publishedAt});
 
-  factory BracketInfo.fromJson(Map<String, dynamic> j) =>
-      BracketInfo(id: j['id'] as String, tournamentId: j['tournament_id'] as String, category: j['category'] as String);
+  factory BracketInfo.fromJson(Map<String, dynamic> j) => BracketInfo(
+        id: j['id'] as String,
+        tournamentId: j['tournament_id'] as String,
+        category: j['category'] as String,
+        publishedAt: _date(j['published_at']),
+      );
 }
 
 /// Positions in the first round: the smallest power of two that holds [entrants] (1 for one).

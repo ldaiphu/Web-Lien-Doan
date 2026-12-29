@@ -289,6 +289,9 @@ abstract class LienDoanRepository {
   /// Masters only.
   Future<void> deleteBracket(String bracketId);
 
+  /// "Công bố sơ đồ" / "Ẩn sơ đồ": shows every bracket of [tournamentId] to its units, or hides them.
+  Future<void> setBracketsPublished(String tournamentId, bool published);
+
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
   Future<void> deleteRegistration(Registration registration);
@@ -1410,11 +1413,11 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   /// The public columns of tournament_brackets (the *_by columns are not granted).
   static const _bracketColumns =
-      'id,tournament_id,category,mode,entrants,seed,slots,results,draw_no,drawn_at,arranged_at,updated_at';
+      'id,tournament_id,category,mode,entrants,seed,slots,results,draw_no,drawn_at,arranged_at,updated_at,published_at';
 
   @override
   Future<List<BracketInfo>> bracketInfos() => _guard(() async {
-        final rows = await _db.from('tournament_brackets').select('id,tournament_id,category');
+        final rows = await _db.from('tournament_brackets').select('id,tournament_id,category,published_at');
         return rows.map(BracketInfo.fromJson).toList();
       });
 
@@ -1447,6 +1450,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteBracket(String bracketId) => _guard(() => _db.rpc('delete_bracket', params: {'p_bracket': bracketId}));
+
+  @override
+  Future<void> setBracketsPublished(String tournamentId, bool published) =>
+      _guard(() => _db.rpc('set_brackets_published', params: {'p_tournament': tournamentId, 'p_published': published}));
 
   // ------------------------------------------------------------ registrations
 

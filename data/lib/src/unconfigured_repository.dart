@@ -191,6 +191,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> deleteBracket(String bracketId) => _fail();
   @override
+  Future<void> setBracketsPublished(String tournamentId, bool published) => _fail();
+  @override
   Future<void> resetPassword(String userId, String password) => _fail();
   @override
   Future<List<BoardMember>> boardMembers() async => const [];
