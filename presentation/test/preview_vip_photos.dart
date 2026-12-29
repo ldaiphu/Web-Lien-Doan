@@ -11,7 +11,8 @@ import 'fake_repository.dart';
 import 'club_photos_demo.dart';
 
 const _note = 'BẢN XEM TRƯỚC · dữ liệu mẫu · mật khẩu ${FakeRepository.password}\n'
-    'Trưởng CLB (VIP): $photosHeadLogin  ·  HLV: $photosCoachLogin  ·  VIP hết hạn: $photosExpiredLogin  ·  Admin: ${FakeRepository.masterEmail}';
+    'Trưởng CLB (VIP): $photosHeadLogin  ·  HLV: $photosCoachLogin  ·  VIP hết hạn: $photosExpiredLogin  ·  Admin: ${FakeRepository.masterEmail}\n'
+    'Thử đăng ký Trưởng CLB: Lê Thị Mới, 0909123456';
 
 Future<void> main() async {
   usePathUrlStrategy();
@@ -22,7 +23,7 @@ Future<void> main() async {
     child: Stack(children: [
       LienDoanApp(state: state, location: Uri.base),
       Positioned(
-        left: 8,
+        right: 8,
         bottom: 8,
         child: IgnorePointer(
           child: Container(

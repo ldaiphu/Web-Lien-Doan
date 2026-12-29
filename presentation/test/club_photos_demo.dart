@@ -23,6 +23,8 @@ PickedImage drawnPhoto(int i, {int width = 900, int height = 600}) {
 FakeRepository clubPhotosDemo({int photos = 30}) {
   final repo = FakeRepository();
   repo.addClubHead(photosHeadLogin, 'c1', 'Lê Văn Trưởng');
+  // free to sign up, to see the privacy policy there
+  repo.headInviteList.add(HeadInvite(id: 'i1', fullName: 'Lê Thị Mới', phone: '0909123456', code: ''));
   repo.addClubHead(photosExpiredLogin, 'c2', 'Trần Thị Mẫu');
   repo.users[loginToEmail(photosCoachLogin)] = (null, 'c1', 'Phạm Văn Huấn');
   repo.positions[loginToEmail(photosCoachLogin)] = MemberPosition.coach;
