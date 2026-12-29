@@ -72,7 +72,7 @@ class AthleteFormDialog extends StatefulWidget {
 class _AthleteFormDialogState extends State<AthleteFormDialog> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.athlete?.fullName);
-  late final _year = TextEditingController(text: widget.athlete?.birthYear.toString());
+  late final _year = TextEditingController(text: widget.athlete?.birthLabel);
   late final _phone = TextEditingController(text: widget.athlete?.phone);
   late final _positionOther = TextEditingController(text: widget.athlete?.positionOther);
   late String? _belt = normalizeBelt(widget.athlete?.beltRank);
@@ -165,7 +165,8 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
       setState(() => _error = 'Vui lòng ghi rõ chức vụ "Khác".');
       return;
     }
-    final year = int.parse(_year.text.trim());
+    final (birthYear, birthDate) = _birthOf(_year.text);
+    final year = birthYear!;
     final twin = '${nameKey(_name.text)}|$year';
     if (widget.athlete == null &&
         _twinTold != twin &&
@@ -192,7 +193,8 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           id: widget.athlete?.id,
           clubId: clubId,
           fullName: _name.text,
-          birthYear: int.parse(_year.text.trim()),
+          birthYear: year,
+          birthDate: birthDate,
           phone: _phone.text,
           gender: _gender,
           beltRank: _belt,
@@ -508,8 +510,10 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
                 AppTextField(
                   label: 'Năm sinh *',
                   controller: _year,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
+                  hint: 'VD: 15/03/2012, hoặc 2012',
+                  // has "/" on phones, unlike the number pad
+                  keyboardType: TextInputType.datetime,
+                  maxLength: 10,
                   validator: _validYear,
                   onChanged: (_) => setState(() {}),
                 ),
@@ -663,9 +667,18 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
 
 String? _required(String? v) => (v == null || v.trim().isEmpty) ? 'Không được để trống.' : null;
 
+/// The birth year typed, and the full date when it is one ("15/03/2012").
+(int?, DateTime?) _birthOf(String text) {
+  final year = int.tryParse(text.trim());
+  if (year != null) return (year, null);
+  final date = parseDate(text);
+  return (date?.year, date);
+}
+
 String? _validYear(String? v) {
-  final y = int.tryParse(v?.trim() ?? '');
-  if (y == null || y < 1900 || y > DateTime.now().year) return 'Năm sinh không hợp lệ.';
+  final (y, date) = _birthOf(v ?? '');
+  if (y == null) return 'Ghi năm (2012) hoặc ngày/tháng/năm (15/03/2012).';
+  if (y < 1900 || y > DateTime.now().year || (date?.isAfter(DateTime.now()) ?? false)) return 'Năm sinh không hợp lệ.';
   return null;
 }
 
@@ -724,7 +737,7 @@ class _AthleteDetailDialog extends StatelessWidget {
           alignment: phone ? WrapAlignment.center : WrapAlignment.start,
           children: [
             BeltBadge(a.beltRank, onDark: true),
-            _DarkChip('${a.birthYear} · ${ageFromBirthYear(a.birthYear)} tuổi'),
+            _DarkChip('${a.birthLabel} · ${ageFromBirthYear(a.birthYear)} tuổi'),
             if (a.gender != null) _DarkChip(a.gender!),
             if (certified) const _DarkChip('Có chứng nhận', icon: Icons.workspace_premium_rounded),
             for (final c in issuedBeltCertificates(state, a.id))

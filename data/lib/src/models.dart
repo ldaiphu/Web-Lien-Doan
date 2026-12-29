@@ -113,6 +113,9 @@ class Athlete {
   final String clubId;
   final String fullName;
   final int birthYear;
+
+  /// Full birth date when known; its year is [birthYear], which ages, certificates and cards use.
+  final DateTime? birthDate;
   final String? phone;
   final String? gender;
   final String? beltRank;
@@ -160,6 +163,7 @@ class Athlete {
     required this.clubId,
     required this.fullName,
     required this.birthYear,
+    this.birthDate,
     this.phone,
     this.gender,
     this.beltRank,
@@ -202,6 +206,7 @@ class Athlete {
       clubId: j['club_id'] as String,
       fullName: j['full_name'] as String,
       birthYear: j['birth_year'] as int,
+      birthDate: _date(j['birth_date']),
       phone: j['phone'] as String?,
       gender: j['gender'] as String?,
       // Older profiles used free text ("Đai cam 7 Kyu"); show and save the new list's name.
@@ -234,6 +239,7 @@ class Athlete {
         'club_id': clubId,
         'full_name': fullName.trim(),
         'birth_year': birthYear,
+        'birth_date': birthDate == null ? null : toSqlDate(birthDate!),
         'phone': _blankToNull(phone),
         'gender': _blankToNull(gender),
         'belt_rank': normalizeBelt(beltRank),
@@ -262,7 +268,13 @@ class Athlete {
         'federation_cert_path': federationCertPath,
       };
 
+  /// "15/03/2012" when the full date is known, else "2012".
+  String get birthLabel => birthDate == null
+      ? '$birthYear'
+      : '${'${birthDate!.day}'.padLeft(2, '0')}/${'${birthDate!.month}'.padLeft(2, '0')}/${birthDate!.year}';
+
   Athlete copyWith({
+    DateTime? birthDate,
     String? beltRank,
     String? portraitPath,
     List<String>? certificatePaths,
@@ -280,6 +292,7 @@ class Athlete {
         clubId: clubId,
         fullName: fullName,
         birthYear: birthYear,
+        birthDate: birthDate ?? this.birthDate,
         phone: phone,
         gender: gender,
         beltRank: beltRank ?? this.beltRank,

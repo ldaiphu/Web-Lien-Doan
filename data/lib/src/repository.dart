@@ -158,6 +158,9 @@ abstract class LienDoanRepository {
   /// Points a profile at another portrait and changes nothing else (masters' "Thu nhỏ ảnh chân dung").
   Future<void> setAthletePortrait(String athleteId, String path);
 
+  /// Adds the full birth date to a profile that only had the year.
+  Future<void> setAthleteBirthDate(String athleteId, DateTime date);
+
   /// Writes [bytes] at [path] in the athletes' bucket, replacing a file already there (the clubs' view
   /// copies of their e-certificates, `<club>/ecert/…`).
   Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType);
@@ -1099,6 +1102,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> setAthletePortrait(String athleteId, String path) =>
       _guard(() => _db.from('athletes').update({'portrait_path': path}).eq('id', athleteId));
+
+  @override
+  Future<void> setAthleteBirthDate(String athleteId, DateTime date) =>
+      _guard(() => _db.from('athletes').update({'birth_date': toSqlDate(date)}).eq('id', athleteId));
 
   @override
   Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) => _guard(() async {

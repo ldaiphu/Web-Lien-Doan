@@ -12,6 +12,7 @@ import 'package:archive/archive.dart';
 
 import 'club_people.dart' show nameKey;
 import 'federation_models.dart';
+import 'member_import.dart' show birthFromCell;
 import 'vi_text.dart';
 
 /// One candidate's row of a grading sheet.
@@ -78,11 +79,11 @@ List<GradingRow>? readGradingSheet(Uint8List bytes) {
       if (who.isEmpty || _fold(who).contains('giam khao') || _fold(who).startsWith('tong')) continue;
       final text = [row[note], row[result]].whereType<String>().map((s) => s.trim()).where((s) => s.isNotEmpty).join(' · ');
       final graded = marks.isEmpty || text.isNotEmpty || marks.any((c) => (row[c] ?? '').trim().isNotEmpty);
-      final y = RegExp(r'(19|20)\d\d').firstMatch(row[year] ?? '')?.group(0);
+      final y = birthFromCell(row[year] ?? '').$1;
       out.add(GradingRow(
         row: n,
         name: who,
-        birthYear: y == null ? null : int.parse(y),
+        birthYear: y,
         club: club == null ? '' : (row[club] ?? '').trim(),
         note: text,
         result: resultFromNote(text, graded: graded),

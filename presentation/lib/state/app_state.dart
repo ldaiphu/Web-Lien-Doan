@@ -1382,6 +1382,7 @@ class AppState extends ChangeNotifier {
         clubId: athlete.clubId,
         fullName: athlete.fullName,
         birthYear: athlete.birthYear,
+        birthDate: athlete.birthDate,
         phone: athlete.phone,
         gender: athlete.gender,
         beltRank: athlete.beltRank,
@@ -1428,17 +1429,18 @@ class AppState extends ChangeNotifier {
 
   /// Saves the profiles read from an Excel file ("Nhập từ Excel"), one after the other, then reloads
   /// once. A row's portrait is fitted and uploaded with it, and a row whose profile exists without a
-  /// portrait only gets that ([MemberImportRow.addsPortrait]). Rows in [withoutPicture] (their numbers)
+  /// portrait or full birth date only gets those ([MemberImportRow.addsPortrait],
+  /// [MemberImportRow.addsBirthDate]). Rows in [withoutPicture] (their numbers)
   /// leave the picture out. A picture that fails never stops its profile.
   Future<MemberImportResult> importAthletes(String clubId, List<MemberImportRow> rows,
       {Set<int> withoutPicture = const {}, void Function(int done)? onProgress}) async {
-    var saved = 0, portraits = 0;
+    var saved = 0, portraits = 0, birthDates = 0;
     final failed = <String, Object>{};
     final noPicture = <String>[];
     for (final (i, r) in rows.indexed) {
       final who = '${r.fullName} (${r.birthYear})';
       final picture = withoutPicture.contains(r.row) ? null : r.picture;
-      if (!r.ready && (picture == null || !r.addsPortrait)) continue;
+      if (!r.ready && !r.addsBirthDate && (picture == null || !r.addsPortrait)) continue;
       String? path;
       if (picture != null) {
         try {
@@ -1453,8 +1455,17 @@ class AppState extends ChangeNotifier {
         if (r.ready) {
           await repo.saveAthlete(r.toAthlete(clubId, portraitPath: path));
           saved++;
-        } else if (path != null) {
-          await repo.setAthletePortrait(r.portraitFor!, path);
+        } else {
+          if (path != null) await repo.setAthletePortrait(r.portraitFor!, path);
+          if (r.addsBirthDate) {
+            try {
+              await repo.setAthleteBirthDate(r.birthDateFor!, r.birthDate!);
+              birthDates++;
+            } catch (e) {
+              // the picture, if any, is already in the profile
+              failed[who] = e;
+            }
+          }
         }
         if (path != null) portraits++;
       } catch (e) {
@@ -1465,8 +1476,8 @@ class AppState extends ChangeNotifier {
       // let the progress show between two pictures
       if (picture != null) await Future<void>.delayed(Duration.zero);
     }
-    if (saved > 0 || portraits > 0) await refresh();
-    return (saved: saved, portraits: portraits, failed: failed, noPicture: noPicture);
+    if (saved > 0 || portraits > 0 || birthDates > 0) await refresh();
+    return (saved: saved, portraits: portraits, birthDates: birthDates, failed: failed, noPicture: noPicture);
   }
 
   /// Member portraits the master tool "Thu nhỏ ảnh chân dung" looks at: every profile picture in
@@ -3131,4 +3142,4 @@ class AppScope extends InheritedNotifier<AppState> {
 
 /// What "Nhập từ Excel" did: profiles saved, portraits added, the rows not saved with their error, and
 /// the people whose picture could not be read or uploaded.
-typedef MemberImportResult = ({int saved, int portraits, Map<String, Object> failed, List<String> noPicture});
+typedef MemberImportResult = ({int saved, int portraits, int birthDates, Map<String, Object> failed, List<String> noPicture});

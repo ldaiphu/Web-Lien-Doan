@@ -9,6 +9,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
+import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -78,8 +79,9 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
       if (mounted) setState(() => _done = done);
     });
     if (!mounted) return;
-    final (:saved, :portraits, :failed, :noPicture) = result;
-    final did = 'Đã lưu $saved hồ sơ${portraits > 0 ? ', $portraits ảnh chân dung' : ''}';
+    final (:saved, :portraits, :birthDates, :failed, :noPicture) = result;
+    final did = 'Đã lưu $saved hồ sơ${portraits > 0 ? ', $portraits ảnh chân dung' : ''}'
+        '${birthDates > 0 ? ', bổ sung $birthDates ngày sinh' : ''}';
     if (failed.isEmpty && noPicture.isEmpty) {
       navigator.pop();
       messenger.showSnackBar(SnackBar(
@@ -110,7 +112,8 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
     final rows = sheet?.rows ?? const <MemberImportRow>[];
     final ready = [for (final r in rows) if (r.ready) r];
     bool usesPicture(MemberImportRow r) => r.picture != null && !_dropped.contains(r.row);
-    final toSave = [for (final r in rows) if (r.ready || (r.addsPortrait && usesPicture(r))) r];
+    bool completes(MemberImportRow r) => r.addsBirthDate || (r.addsPortrait && usesPicture(r));
+    final toSave = [for (final r in rows) if (r.ready || completes(r)) r];
     final added = toSave.length - ready.length;
     final pictures = toSave.where(usesPicture).length;
     final existing = rows.where((r) => r.status == MemberImportStatus.existing).length;
@@ -126,6 +129,7 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
           '1. Tải tệp mẫu (hoặc dùng danh sách sẵn có với các cột giống mẫu), mỗi người một dòng. '
           '2. Chọn tệp. 3. Kiểm tra các dòng web đọc được rồi bấm "Lưu". '
           '${compact ? 'Hồ sơ đơn vị ngoài liên đoàn chỉ lưu ảnh và thông tin thi đấu.' : 'Giấy tờ bổ sung sau trong từng hồ sơ.'}\n'
+          'Năm sinh: có đủ ngày/tháng/năm (dd/mm/yyyy) thì web lưu đủ, không thì chỉ lưu năm.\n'
           'Ảnh chân dung: chèn ảnh vào cột "Ảnh chân dung", mỗi dòng một ảnh, nằm gọn trong ô. Tệp tối đa 60 MB, danh sách dài nên chia nhiều tệp.',
           style: AppTextStyle.small,
         ),
@@ -154,7 +158,7 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
           Text(
             key: const ValueKey('member-import-summary'),
             'Đọc được ${rows.length} dòng: ${ready.length} hồ sơ mới'
-            '${existing > 0 ? ', $existing đã có hồ sơ (${added > 0 ? 'bổ sung ảnh cho $added người' : 'bỏ qua'})' : ''}'
+            '${existing > 0 ? ', $existing đã có hồ sơ (${added > 0 ? 'bổ sung ảnh, ngày sinh cho $added người' : 'bỏ qua'})' : ''}'
             '${invalid > 0 ? ', $invalid dòng cần sửa trong tệp' : ''}.',
             style: AppTextStyle.body.copyWith(fontWeight: FontWeight.w600),
           ),
@@ -197,7 +201,9 @@ class _MemberImportDialogState extends State<MemberImportDialog> {
         if (sheet != null)
           AppButton(
             key: const ValueKey('member-import-save'),
-            label: ready.isEmpty && added > 0 ? 'Bổ sung $added ảnh' : 'Lưu ${ready.length} hồ sơ${added > 0 ? ', $added ảnh' : ''}',
+            label: ready.isEmpty && added > 0
+                ? 'Bổ sung $added hồ sơ'
+                : 'Lưu ${ready.length} hồ sơ${added > 0 ? ', bổ sung $added' : ''}',
             icon: Icons.save_alt_rounded,
             loading: _saving,
             onPressed: toSave.isEmpty || _saving ? null : () => _save(state, toSave),
@@ -221,7 +227,7 @@ class _RowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = row;
     final details = [
-      if (r.birthYear != null) 'Sinh ${r.birthYear}',
+      if (r.birthDate != null) 'Sinh ${formatDate(r.birthDate)}' else if (r.birthYear != null) 'Sinh ${r.birthYear}',
       ?r.gender,
       r.position == MemberPosition.other ? (r.positionOther ?? r.position.label) : r.position.label,
       ?r.beltRank,
@@ -229,12 +235,13 @@ class _RowTile extends StatelessWidget {
       if (r.federationCertNo != null) 'GCN LĐ ${r.federationCertNo}',
       ?r.phone,
     ].join(' · ');
+    final completes = [if (r.addsPortrait && usesPicture) 'ảnh', if (r.addsBirthDate) 'ngày sinh'].join(', ');
     final (label, red) = switch (r.status) {
       MemberImportStatus.ready => ('Mới', false),
-      MemberImportStatus.existing => (r.addsPortrait && usesPicture ? 'Bổ sung ảnh' : 'Đã có hồ sơ', false),
+      MemberImportStatus.existing => (completes.isEmpty ? 'Đã có hồ sơ' : 'Bổ sung', false),
       MemberImportStatus.invalid => ('Cần sửa', true),
     };
-    final lines = [...r.problems, ...r.notes];
+    final lines = [...r.problems, if (completes.isNotEmpty) 'Bổ sung $completes cho hồ sơ đang có.', ...r.notes];
     return Container(
       key: ValueKey('member-import-row:${r.row}'),
       margin: const EdgeInsets.only(bottom: 8),
@@ -284,7 +291,7 @@ class _RowTile extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 8),
-        r.status == MemberImportStatus.existing && !(r.addsPortrait && usesPicture)
+        r.status == MemberImportStatus.existing && completes.isEmpty
             ? Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(20)),

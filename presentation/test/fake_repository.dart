@@ -983,6 +983,12 @@ class FakeRepository implements LienDoanRepository {
   }
 
   @override
+  Future<void> setAthleteBirthDate(String athleteId, DateTime date) async {
+    final i = athleteList.indexWhere((a) => a.id == athleteId);
+    athleteList[i] = athleteList[i].copyWith(birthDate: date);
+  }
+
+  @override
   Future<void> setAthletePortrait(String athleteId, String path) async {
     final i = athleteList.indexWhere((a) => a.id == athleteId);
     if (i >= 0) athleteList[i] = athleteList[i].copyWith(portraitPath: path);

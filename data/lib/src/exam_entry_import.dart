@@ -9,7 +9,7 @@ import 'belts.dart';
 import 'club_people.dart' show nameKey;
 import 'exam_result_import.dart' show xlsxFirstSheet;
 import 'federation_models.dart';
-import 'member_import.dart' show beltFromText, dateFromCell, genderFromText;
+import 'member_import.dart' show beltFromText, birthFromCell, genderFromText;
 import 'models.dart';
 import 'vi_text.dart';
 
@@ -126,7 +126,7 @@ List<ExamEntryImportRow>? readExamEntrySheet(
       final yearText = cell(row, year);
       final y = RegExp(r'^(19|20)\d\d$').hasMatch(yearText)
           ? int.parse(yearText)
-          : dateFromCell(yearText)?.year ?? int.tryParse(RegExp(r'(19|20)\d\d').firstMatch(yearText)?.group(0) ?? '');
+          : birthFromCell(yearText).$1;
       final notes = <String>[];
       final genderText = cell(row, gender);
       var g = genderFromText(genderText);

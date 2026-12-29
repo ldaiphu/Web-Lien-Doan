@@ -423,6 +423,9 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> setAthletePortrait(String athleteId, String path) => _fail();
 
   @override
+  Future<void> setAthleteBirthDate(String athleteId, DateTime date) => _fail();
+
+  @override
   Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) => _fail();
   @override
   Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {};

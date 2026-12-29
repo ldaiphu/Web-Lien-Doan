@@ -58,7 +58,7 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
       const ExportColumn('STT', width: 6, center: true),
       const ExportColumn('Họ và tên', width: 26),
       const ExportColumn('Chức vụ', width: 14),
-      const ExportColumn('Năm sinh', width: 10, center: true),
+      const ExportColumn('Năm sinh', width: 12, center: true),
       const ExportColumn('Giới tính', width: 10, center: true),
       const ExportColumn('Cấp đai', width: 20),
       const ExportColumn('Số chứng nhận', width: 16),
@@ -74,7 +74,7 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
           i + 1,
           a.fullName,
           a.positionLabel,
-          a.birthYear,
+          if (a.birthDate == null) a.birthYear else a.birthLabel,
           a.gender ?? '',
           a.beltRank ?? '',
           a.beltCertificateNo ?? '',
@@ -97,6 +97,7 @@ ExportTable memberImportTemplate(AppState s, String clubId) => ExportTable(
       title: 'Danh sách thành viên câu lạc bộ (mẫu nhập)',
       subtitle: 'Mỗi người một dòng, bắt đầu ngay dưới dòng tiêu đề. Giới tính: Nam hoặc Nữ. Chức vụ: để trống là Võ sinh, '
           'hoặc HLV, Trợ giảng, chức vụ khác ghi rõ (Trưởng CLB thêm trên web vì cần ảnh quyết định). '
+          'Năm sinh: ghi đủ ngày/tháng/năm (dd/mm/yyyy), không có thì ghi năm. '
           'Cấp đai: VD Đai vàng, Đai xanh lá, Huyền đai Nhất đẳng. Ngày: dd/mm/yyyy. '
           'Ảnh: chèn ảnh thật (không dán đường dẫn), mỗi dòng một ảnh, thu nhỏ cho vừa khít trong ô.',
       columns: [
