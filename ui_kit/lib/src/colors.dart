@@ -122,6 +122,9 @@ class UIColor {
   static const beltRed = Color(0xFFC8463D);
   static const beltGreen = Color(0xFF3E8C58);
   static const beltBlue = Color(0xFF2F69B0);
+  // the red (AKA) and blue (AO) sides of a bout
+  static const akaSoft = Color(0xFFFBE1E3);
+  static const aoSoft = Color(0xFFE1E8FA);
   static const beltPurple = Color(0xFF7550A0);
   static const beltBrown = Color(0xFF7A4A2B);
   static const beltBlack = Color(0xFF1D2224);

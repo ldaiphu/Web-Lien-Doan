@@ -1,0 +1,299 @@
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:presentation/state/app_state.dart';
+import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
+import 'package:ui_kit/ui_kit.dart';
+
+/// "Bốc thăm & sơ đồ": the tournament's categories with their draw, for those who manage it.
+Future<void> showBracketsDialog(BuildContext context, Tournament t) =>
+    showDialog(context: context, builder: (_) => BracketsDialog(tournament: t));
+
+/// The categories in the order they are fought: the schedule's mats and order when there is one,
+/// else the tournament's own order.
+List<String> bracketCategoryOrder(Tournament t, TournamentSchedule? schedule) {
+  final cats = [...t.categories];
+  final slots = schedule?.slots ?? const <ScheduleSlot>[];
+  if (slots.isEmpty) return cats;
+  final rank = {for (final s in slots) s.category: s.mat * 1000 + s.order};
+  return cats..sort((a, b) => (rank[a] ?? 1 << 30).compareTo(rank[b] ?? 1 << 30));
+}
+
+/// One PDF of draw sheets, like SET prints them.
+Future<void> printBrackets(BuildContext context, Tournament t, List<TournamentBracket> list, {String? title}) {
+  final state = AppScope.read(context);
+  final schedule = state.scheduleOf(t.id);
+  final order = bracketCategoryOrder(t, schedule);
+  final sorted = [...list]..sort((a, b) => order.indexOf(a.category).compareTo(order.indexOf(b.category)));
+  int? matOf(String c) => schedule?.slots.where((s) => s.category == c).firstOrNull?.mat;
+  return showPdfPreview(
+    context,
+    title: title ?? 'In sơ đồ thi đấu',
+    subtitle: '${t.name} · ${sorted.length} sơ đồ',
+    note: 'In khổ A4 ngang, 100 %. Mỗi nội dung một trang, theo thứ tự lịch thi đấu khi đã xếp lịch.',
+    fileName: 'so-do-${t.id}.pdf',
+    build: () async => bracketsPdf(sorted, eventTitle: t.name, fonts: await exportFonts(), printedAt: DateTime.now(), matOf: matOf),
+  );
+}
+
+class BracketsDialog extends StatefulWidget {
+  final Tournament tournament;
+
+  const BracketsDialog({super.key, required this.tournament});
+
+  @override
+  State<BracketsDialog> createState() => _BracketsDialogState();
+}
+
+class _BracketsDialogState extends State<BracketsDialog> {
+  var _loading = true;
+  String? _busy;
+
+  Tournament get t => widget.tournament;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final state = AppScope.read(context);
+    try {
+      await state.loadBrackets(t.id!);
+      if (state.scheduleOf(t.id) == null) await state.loadSchedule(t.id!).catchError((_) => null);
+    } catch (_) {}
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _run(String key, Future<void> Function() job, {String? done}) async {
+    setState(() => _busy = key);
+    try {
+      await job();
+      if (mounted && done != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<void> _draw(String category, {bool again = false}) async {
+    final state = AppScope.read(context);
+    if (again) {
+      final ok = await confirmDialog(
+        context,
+        title: 'Bốc thăm lại "$category"?',
+        message: 'Sơ đồ cũ của nội dung này sẽ được thay bằng lần bốc mới. Nếu đã in sơ đồ cũ, hãy in lại.',
+        confirmLabel: 'Bốc lại',
+      );
+      if (!ok || !mounted) return;
+    }
+    await _run('draw:$category', () => state.drawBracket(t, category, state.bracketOf(t.id, category)?.mode ?? BracketMode.bronzePair),
+        done: 'Đã bốc thăm "$category".');
+  }
+
+  Future<void> _drawAll(List<String> cats) async {
+    final state = AppScope.read(context);
+    await _run('draw-all', () async {
+      for (final c in cats) {
+        await state.drawBracket(t, c, BracketMode.bronzePair);
+      }
+    }, done: 'Đã bốc thăm ${cats.length} nội dung.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    if (_loading) {
+      return const AppDialog(
+        key: ValueKey('brackets-dialog'),
+        title: 'Bốc thăm & sơ đồ thi đấu',
+        maxWidth: 980,
+        body: SizedBox(height: 220, child: Center(child: CircularProgressIndicator())),
+      );
+    }
+    final order = bracketCategoryOrder(t, state.scheduleOf(t.id));
+    final drawn = [for (final c in order) ?state.bracketOf(t.id, c)];
+    final undrawn = [for (final c in order) if (state.bracketOf(t.id, c) == null && state.bracketCandidates(t, c).length >= 2) c];
+    final published = state.bracketsPublished(t.id);
+    final busy = _busy != null;
+    return AppDialog(
+      key: const ValueKey('brackets-dialog'),
+      title: 'Bốc thăm & sơ đồ thi đấu',
+      subtitle: '${t.name} · ${drawn.length}/${order.length} nội dung đã bốc · ${published ? 'đã công bố cho đơn vị' : 'chỉ ban tổ chức thấy'}',
+      maxWidth: 980,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AppNotice(
+          'Bốc thăm tách VĐV cùng đơn vị ra xa nhau; ô trống (đi thẳng vòng sau) chia ngẫu nhiên. '
+              'Mặc định hai VĐV thua bán kết cùng hạng ba, không đấu vớt. '
+              'Sau khi công bố, các đơn vị có VĐV trong giải xem và in được sơ đồ; khách không thấy.',
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (undrawn.isNotEmpty)
+            AppButton(
+              key: const ValueKey('brackets-draw-all'),
+              label: 'Bốc thăm ${undrawn.length} nội dung chưa bốc',
+              icon: Icons.shuffle_rounded,
+              loading: _busy == 'draw-all',
+              onPressed: busy ? null : () => _drawAll(undrawn),
+            ),
+          AppOutlineButton(
+            key: const ValueKey('brackets-print-all'),
+            label: 'In tất cả sơ đồ (${drawn.length})',
+            icon: Icons.print_outlined,
+            onPressed: busy || drawn.isEmpty ? null : () => printBrackets(context, t, drawn, title: 'In tất cả sơ đồ'),
+          ),
+          AppOutlineButton(
+            key: const ValueKey('brackets-publish'),
+            label: published ? 'Ẩn sơ đồ với đơn vị' : 'Công bố sơ đồ cho đơn vị',
+            icon: published ? Icons.visibility_off_outlined : Icons.campaign_outlined,
+            onPressed: busy || drawn.isEmpty
+                ? null
+                : () => _run('publish', () => state.setBracketsPublished(t.id!, !published),
+                    done: published ? 'Đã ẩn sơ đồ: chỉ ban tổ chức thấy.' : 'Đã công bố: các đơn vị dự giải xem được sơ đồ.'),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        for (final c in order) _row(state, c),
+      ]),
+      actions: [AppOutlineButton(label: 'Đóng', onPressed: busy ? null : () => Navigator.of(context).pop())],
+    );
+  }
+
+  Widget _row(AppState state, String category) {
+    final b = state.bracketOf(t.id, category);
+    final now = state.bracketCandidates(t, category).length;
+    final outdated = b != null && state.bracketOutdated(t, b);
+    final busy = _busy != null;
+    final play = b?.play;
+    final status = switch (b) {
+      null when now < 2 => now == 0 ? 'Chưa có VĐV đăng ký' : 'Chỉ 1 VĐV, không cần bốc thăm',
+      null => 'Chưa bốc thăm · $now VĐV',
+      _ => '${b.entrants.length} VĐV · sơ đồ ${b.size} ô · bốc lần ${b.drawNo}'
+          '${play!.boutsDone > 0 ? ' · đã nhập ${play.boutsDone}/${play.bouts.length} trận' : ''}',
+    };
+    return Container(
+      key: ValueKey('bracket-row:$category'),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: UIColor.white, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(8)),
+      child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 260, maxWidth: 420),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t.categoryLabel(category), style: AppTextStyle.bodyStrong),
+            Text(status, style: AppTextStyle.small),
+            if (outdated)
+              Text('Đăng ký đã thay đổi sau lần bốc này: bốc lại để có đủ VĐV.',
+                  key: ValueKey('bracket-outdated:$category'), style: AppTextStyle.small.copyWith(color: UIColor.redText)),
+          ]),
+        ),
+        if (b == null && now >= 2)
+          AppOutlineButton(
+            key: ValueKey('bracket-draw:$category'),
+            label: 'Bốc thăm',
+            icon: Icons.shuffle_rounded,
+            compact: true,
+            onPressed: busy ? null : () => _draw(category),
+          ),
+        if (b != null) ...[
+          AppOutlineButton(
+            key: ValueKey('bracket-print:$category'),
+            label: 'Xem / in',
+            icon: Icons.print_outlined,
+            compact: true,
+            onPressed: busy ? null : () => printBrackets(context, t, [b], title: 'Sơ đồ ${t.categoryLabel(category)}'),
+          ),
+          AppOutlineButton(
+            key: ValueKey('bracket-bouts:$category'),
+            label: 'Nhập kết quả trận',
+            icon: Icons.sports_martial_arts_rounded,
+            compact: true,
+            onPressed: busy ? null : () => showDialog(context: context, builder: (_) => BracketBoutsDialog(tournament: t, category: category)),
+          ),
+          // like draw_bracket: others draw again only before any bout and once the entries changed
+          if (state.canArrangeBrackets || (play!.boutsDone == 0 && outdated))
+            AppOutlineButton(
+              key: ValueKey('bracket-redraw:$category'),
+              label: 'Bốc lại',
+              icon: Icons.restart_alt_rounded,
+              compact: true,
+              onPressed: busy ? null : () => _draw(category, again: true),
+            ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Bouts of one bracket in fighting order, with AKA / AO to record the winner.
+class BracketBoutsDialog extends StatefulWidget {
+  final Tournament tournament;
+  final String category;
+
+  const BracketBoutsDialog({super.key, required this.tournament, required this.category});
+
+  @override
+  State<BracketBoutsDialog> createState() => _BracketBoutsDialogState();
+}
+
+class _BracketBoutsDialogState extends State<BracketBoutsDialog> {
+  String? _busy;
+
+  Future<void> _set(TournamentBracket b, BracketBout bout, BoutResult? r) async {
+    final state = AppScope.read(context);
+    setState(() => _busy = bout.key);
+    try {
+      await state.setBracketBout(b, bout.key, r);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = widget.tournament;
+    final b = state.bracketOf(t.id, widget.category);
+    if (b == null) return const AppDialog(title: 'Nhập kết quả trận', body: Text('Nội dung này chưa bốc thăm.'));
+    final play = b.play;
+    String name(int i) => i >= 0 && i < b.entrants.length ? bracketLabel(b.entrants[i]) : '…';
+    return AppDialog(
+      key: const ValueKey('bracket-bouts-dialog'),
+      title: 'Nhập kết quả trận',
+      subtitle: '${t.categoryLabel(b.category)} · ${play.boutsDone}/${play.bouts.length} trận',
+      maxWidth: 760,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final bout in play.bouts)
+          Container(
+            key: ValueKey('bracket-bout:${bout.key}'),
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: UIColor.white, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(8)),
+            child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              SizedBox(width: 150, child: Text('Trận ${bout.number} · ${bout.repechage ? 'Đấu vớt' : play.roundName(bout.round)}', style: AppTextStyle.bodyStrong)),
+              for (final (side, aka) in [(bout.a, true), (bout.b, false)])
+                ChoiceChip(
+                  key: ValueKey('bracket-win:${bout.key}:${aka ? 'aka' : 'ao'}'),
+                  label: Text('${aka ? 'AKA' : 'AO'} · ${name(side)}'),
+                  selected: bout.result?.winner == side,
+                  selectedColor: aka ? UIColor.akaSoft : UIColor.aoSoft,
+                  onSelected: _busy != null || side < 0
+                      ? null
+                      : (on) => _set(b, bout, on ? BoutResult(winner: side, loser: aka ? bout.b : bout.a) : null),
+                ),
+            ]),
+          ),
+      ]),
+      actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop())],
+    );
+  }
+}

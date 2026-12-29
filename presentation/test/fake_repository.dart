@@ -996,6 +996,7 @@ class FakeRepository implements LienDoanRepository {
       drawNo: (old?.drawNo ?? 0) + 1,
       drawnAt: DateTime.now(),
       updatedAt: DateTime.now(),
+      publishedAt: old?.publishedAt,
     );
     _putBracket(b);
     return b.id;

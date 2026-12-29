@@ -1149,6 +1149,9 @@ class AppState extends ChangeNotifier {
     // SET seeds are for masters only
     _seeds.clear();
     _schedules.clear();
+    // draws are read by the tournament's staff and its units only
+    bracketInfos = [];
+    brackets.clear();
     imageUrls.clear();
     _failedUrls.clear();
     adminClubId = null;

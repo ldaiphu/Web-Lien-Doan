@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
+import 'package:presentation/screen/admin/brackets_dialog.dart';
 import 'package:presentation/screen/admin/category_import_dialog.dart';
 import 'package:presentation/screen/admin/quick_categories_dialog.dart';
 import 'package:presentation/screen/admin/guest_files_dialog.dart';
@@ -1711,6 +1712,14 @@ class _TournamentRow extends StatelessWidget {
                 icon: Icons.summarize_outlined,
                 compact: true,
                 onPressed: () => showTournamentReportDialog(context, t),
+              ),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-brackets:${t.id}'),
+                label: state.hasBrackets(t.id) ? 'Bốc thăm & sơ đồ' : 'Bốc thăm',
+                icon: Icons.account_tree_outlined,
+                compact: true,
+                onPressed: () => showBracketsDialog(context, t),
               ),
             if (manage)
               AppOutlineButton(

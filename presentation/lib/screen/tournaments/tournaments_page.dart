@@ -10,6 +10,7 @@ import 'package:presentation/screen/tournaments/club_reminders.dart';
 import 'package:presentation/screen/tournaments/guest_profiles_dialog.dart';
 import 'package:presentation/screen/tournaments/registration_grid.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/tournaments/brackets_section.dart';
 import 'package:presentation/screen/tournaments/schedule_section.dart';
 import 'package:presentation/screen/tournaments/tournament_requests.dart';
 import 'package:presentation/screen/tournaments/tournament_unit_dialog.dart';
@@ -539,6 +540,8 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       const SizedBox(height: 26),
       // the schedule by mat, once published (its staff see it before)
       ScheduleSection(preferred: selected),
+      // the draws, for the tournament's staff and, once published, the units with entries
+      BracketsSection(tournament: selected),
       // medal standings by unit, for everyone once a tournament has results
       if (!tallyLast) MedalTallySection(preferredId: selected?.id),
       if (state.isStaff && selected != null) ...[
