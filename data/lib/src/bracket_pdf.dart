@@ -153,8 +153,8 @@ pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime prin
       slot(k, m, winner, j.isEven);
       next.add(m);
     }
-    if (k == rounds - 1 && next.length == 2) {
-      // like SET: "Chung kết" just above the upper finalist
+    if (k == rounds && next.length == 1) {
+      // above the final's box, where the two finalists meet
       at(colX[k], next[0] - boxH / 2 - 13, pw.Text(composeVi('Chung kết'), style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: _ink)));
     }
     level = next;
