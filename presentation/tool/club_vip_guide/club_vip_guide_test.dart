@@ -223,7 +223,7 @@ Future<void> _tuition(Guide<FakeRepository> g) async {
   await g.shot(
     'Tài khoản nhận học phí',
     'Nhập **ngân hàng**, **số tài khoản** và **tên chủ tài khoản** một lần. Trang dùng tài khoản này để tạo **mã QR chuyển khoản** '
-        'đúng số tiền và nội dung. Chỉ Trưởng CLB và admin Liên đoàn thấy tài khoản này.',
+        'đúng số tiền và nội dung. Tài khoản không hiện công khai trên web.',
     boxes: [g.rect(guideButton(find.text('Lưu tài khoản')))],
   );
   await g.closeDialogs();

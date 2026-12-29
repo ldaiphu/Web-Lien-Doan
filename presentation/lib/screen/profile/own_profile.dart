@@ -108,7 +108,7 @@ class _OwnProfileViewState extends State<OwnProfileView> {
       ProfileState.approved when state.isClubless && !state.headClubs.any((h) => h.pending) =>
         'Hồ sơ đã được liên đoàn xác thực. Việc tiếp theo: thêm câu lạc bộ của bạn ở khung phía trên.',
       ProfileState.approved => 'Hồ sơ đã được liên đoàn xác thực.',
-      ProfileState.filled => 'Hồ sơ cá nhân đã lưu. Trưởng CLB và liên đoàn xem được hồ sơ này.',
+      ProfileState.filled => 'Hồ sơ cá nhân đã lưu. Khách vào web không xem được hồ sơ này.',
     };
   }
 
@@ -716,7 +716,7 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
         _head
             ? 'Sau khi gửi, admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực${_withClub ? ' hồ sơ và câu lạc bộ cùng lúc' : ' hồ sơ'}. Sửa họ tên, năm sinh hay giấy tờ sau này thì hồ sơ '
                 'được xác thực lại.'
-            : 'Hồ sơ dùng được ngay sau khi lưu; Trưởng CLB và liên đoàn xem được.',
+            : 'Hồ sơ dùng được ngay sau khi lưu; khách vào web không xem được.',
         style: AppTextStyle.small,
       ),
     ];

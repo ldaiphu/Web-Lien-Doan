@@ -421,7 +421,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           Text('Thông tin cán bộ CLB', style: AppTextStyle.h3),
           const SizedBox(height: 4),
           Text(
-            'Như hồ sơ Ban chấp hành, để liên đoàn quản lý cán bộ CLB. Không bắt buộc; ai xem được hồ sơ thành viên thì xem được phần này.',
+            'Như hồ sơ Ban chấp hành, để liên đoàn quản lý cán bộ CLB. Không bắt buộc.',
             style: AppTextStyle.muted,
           ),
           const SizedBox(height: 14),
@@ -641,7 +641,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
               for (var i = 0; i < _certificates.length + 1 && i < 3; i++) _certificateSlot(i),
             ]),
             const SizedBox(height: 6),
-            Text('Ảnh được lưu trên máy chủ, chỉ câu lạc bộ của bạn và liên đoàn xem được.', style: AppTextStyle.small),
+            Text('Ảnh được lưu trên máy chủ, khách vào web không xem được.', style: AppTextStyle.small),
             const SizedBox(height: 18),
             _federationCertSection(),
               ],

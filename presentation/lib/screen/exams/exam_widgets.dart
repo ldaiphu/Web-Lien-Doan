@@ -408,7 +408,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
               onChanged: () => setState(() {}),
             ),
             const SizedBox(height: 6),
-            Text('Không bắt buộc, chỉ câu lạc bộ của bạn và liên đoàn thấy. Liên đoàn xem đề xuất rồi ra quyết định thành lập Ban giám khảo.', style: AppTextStyle.small),
+            Text('Không bắt buộc. Liên đoàn xem đề xuất rồi ra quyết định thành lập Ban giám khảo.', style: AppTextStyle.small),
             const SizedBox(height: 16),
           ],
           AppTextField(key: const ValueKey('exam-note'), label: 'Ghi chú (lệ phí, trang phục…)', controller: _note, maxLength: 2000),

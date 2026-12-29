@@ -14,6 +14,7 @@ Last updated 2026-12-29. These notes travel with the repo, so they hold what the
 - At 97% of the 5-hour session usage, pause and wait for the user to say whether to go on ("luôn ghi nhớ chạy session tới 97% là tạm ngưng chờ tôi ra lệnh tiếp tục hay không", 2026-12-13). Overage is off for the account, so at 100% the work just stops.
   - In the VS Code extension Claude can't see the percentage. A test status line never ran there, the transcript records the limit only once a request is refused, and hooks get no usage data. So stop at once on any usage warning, and on long tasks report after each step so the user can stop the work.
   - The terminal CLI gives its status line `rate_limits.five_hour.used_percentage`. There, a status line that saves it and a PreToolUse hook that asks before tools at ≥ 97% could enforce the stop, if the user wants it.
+- Texts for clubs and members don't say that the admin can see, edit or step in (the user, 2026-12-29: "không cần ghi admin liên đoàn có thể xem, sửa hoặc can thiệp"; the admin is the founder, not the executive board). Say what is true for others instead ("khách vào web không xem được"), and never claim that only the club can see something. Steps the federation does (verifying, approving, fees) and texts for staff stay as they are.
 - Product decisions:
   - visitors land on Trang chủ; login is asked only where profiles or data are viewed;
   - member portraits can be taken with the camera.

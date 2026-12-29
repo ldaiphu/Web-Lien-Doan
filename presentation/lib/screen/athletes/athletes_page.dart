@@ -109,7 +109,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
         AppPageHeader(eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng', title: 'Hồ sơ thành viên'),
         SizedBox(height: 24),
         AccessGate(
-          message: 'Tài khoản câu lạc bộ đăng nhập để xem và cập nhật hồ sơ thành viên; cán bộ liên đoàn đăng nhập để xem toàn bộ.',
+          message: 'Tài khoản câu lạc bộ đăng nhập để xem và cập nhật hồ sơ thành viên.',
         ),
       ]);
     }
