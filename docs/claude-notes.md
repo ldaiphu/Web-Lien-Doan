@@ -89,12 +89,10 @@ Details are in `docs/claude-history.md`.
     - single elimination for kata and kumite alike;
     - two modes, two shared bronzes or WKF repechage;
     - moving entrants in the bracket ("sơ đồ") by hand, for masters only.
-  - Paused for the certificate form, on branch `brackets-wip` (commit 5d86f54, pushed, not merged). It has:
-    - the model and draw (`data/lib/src/bracket.dart`, 13 tests);
-    - migration `20261214090000_tournament_brackets.sql`, **not applied: ask first**;
-    - the repository and `AppState` methods.
-  - Still to do: the bracket screen, the local preview, and the user's answer on whether visitors may see the brackets. When resuming, rebase on main and add `export 'src/bracket.dart';` to `data/lib/data.dart` next to `certificate_print.dart`.
-  - The scoreboard is on branch `scoreboard` (local preview on port 5604). It waits for the user's "ok" before it is rebased and merged.
+  - **Now on branch `brackets-set`** (pushed, not merged; it holds `brackets` with the scoreboard merged in). Migration `20261229100000_tournament_brackets.sql` is **not applied: ask first**.
+  - 2026-12-29 the user chose to draw in SET ("cách Y"): SET draws every category at once, `xuat-so-do-SET.bat` exports `so-do-SET.csv`, "Nhập sơ đồ từ SET" takes it over (`SetDrawImport`, RPC `import_set_bracket`), the second screen plays every draw in turn on a sheet like SET's (`set_sheet.dart`), then loops with a QR code. Units see all published brackets; only the tournament staff print per unit ("In sơ đồ theo đơn vị", QR to `/giai-dau?giai=<id>&so-do=1`).
+    - SET stores only the order (`auslosungeinzel.pos`); the byes go beside seed 1, 2, 3… (`seedLine`), above the entrant. Checked on SET 13 sheets for 7, 9, 12, 17 entrants. Pools (several per category) are refused.
+  - Preview `test/preview_set_draws.dart` (port 5602; its file chooser gives a made-up SET file). Waiting for the user's "ok", then: rebase on main, the migration, merge.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (`docs/claude-history.md`) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9–15 of item 1 are live (12 since 2026-12-14); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
