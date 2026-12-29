@@ -53,13 +53,16 @@ String shortUnitName(String unit) {
 }
 
 /// One page per bracket, in the order given. [matOf] gives the mat ("Thảm") of a category when the
-/// schedule has one; [printedAt] goes into the footer.
+/// schedule has one; [printedAt] goes into the footer. [qrLink] puts a QR code to the brackets on
+/// the site under the medals; [forUnit] names the unit a copy is printed for.
 Future<Uint8List> bracketsPdf(
   List<TournamentBracket> brackets, {
   required String eventTitle,
   required ExportFonts fonts,
   required DateTime printedAt,
   int? Function(String category)? matOf,
+  String? qrLink,
+  String? forUnit,
 }) async {
   final base = pw.Font.ttf(fonts.regular);
   final bold = pw.Font.ttf(fonts.bold);
@@ -68,13 +71,13 @@ Future<Uint8List> bracketsPdf(
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4.landscape,
       margin: const pw.EdgeInsets.all(20),
-      build: (ctx) => _sheet(b, eventTitle, matOf?.call(b.category), printedAt),
+      build: (ctx) => _sheet(b, eventTitle, matOf?.call(b.category), printedAt, qrLink: qrLink, forUnit: forUnit),
     ));
   }
   return doc.save();
 }
 
-pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime printedAt) {
+pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime printedAt, {String? qrLink, String? forUnit}) {
   const w = 802.0, h = 555.0;
   final play = t.play;
   final size = math.max(2, t.size);
@@ -89,7 +92,7 @@ pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime prin
   // header
   at(0, 0, pw.Container(color: _grey), width: w, height: 30);
   at(6, 2, pw.Text(composeVi(t.category), style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _ink)), width: 640);
-  at(6, 18, pw.Text(composeVi(eventTitle), style: const pw.TextStyle(fontSize: 7.5, color: _ink)), width: 640);
+  at(6, 18, pw.Text(composeVi(forUnit == null ? eventTitle : "$eventTitle · Bản in cho đơn vị: $forUnit"), style: const pw.TextStyle(fontSize: 7.5, color: _ink)), width: 640);
   for (final (i, label, value) in [(0, 'Thảm', mat == null ? '' : '$mat'), (1, 'Bảng', '1/1')]) {
     final x = w - 120 + i * 60.0;
     vLine(x, 0, 30, PdfColors.white);
@@ -184,6 +187,13 @@ pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime prin
   }
   if (t.mode == BracketMode.bronzePair) {
     at(mx, my + 4 * 18 + 3, pw.Text(composeVi('Hai VĐV thua bán kết cùng hạng ba.'), style: const pw.TextStyle(fontSize: 6.5, color: _faint)), width: 182);
+  }
+
+  if (qrLink != null) {
+    final qy = my + 4 * 18 + 26;
+    at(mx, qy, pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: qrLink, width: 64, height: 64, drawText: false));
+    at(mx + 72, qy + 14, pw.Text(composeVi('Quét mã để xem sơ đồ trên web (đăng nhập tài khoản CLB).'), style: const pw.TextStyle(fontSize: 7, color: _ink)),
+        width: 110);
   }
 
   // referees

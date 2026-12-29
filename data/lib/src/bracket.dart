@@ -140,6 +140,9 @@ class TournamentBracket {
   /// When the tournament's brackets were shown to its units ("Công bố sơ đồ"); null = staff only.
   final DateTime? publishedAt;
 
+  /// The first round was taken over from SET's draw ("Nhập sơ đồ từ SET"), not drawn on the site.
+  final bool fromSet;
+
   const TournamentBracket({
     required this.id,
     required this.tournamentId,
@@ -154,6 +157,7 @@ class TournamentBracket {
     this.arrangedAt,
     this.updatedAt,
     this.publishedAt,
+    this.fromSet = false,
   });
 
   factory TournamentBracket.fromJson(Map<String, dynamic> j) => TournamentBracket(
@@ -173,6 +177,7 @@ class TournamentBracket {
         arrangedAt: _date(j['arranged_at']),
         updatedAt: _date(j['updated_at']),
         publishedAt: _date(j['published_at']),
+        fromSet: j['drawn_in'] == 'set',
       );
 
   TournamentBracket copyWith(
@@ -191,6 +196,7 @@ class TournamentBracket {
         arrangedAt: arrangedAt,
         updatedAt: updatedAt ?? this.updatedAt,
         publishedAt: unpublish ? null : publishedAt ?? this.publishedAt,
+        fromSet: fromSet,
       );
 
   int get size => bracketSize(entrants.length);

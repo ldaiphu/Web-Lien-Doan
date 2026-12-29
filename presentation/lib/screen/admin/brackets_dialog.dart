@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/entry_seeds_dialog.dart';
+import 'package:presentation/screen/admin/set_draws_import.dart';
 import 'package:presentation/screen/scoreboard/scoreboard_control.dart' show openScoreboard;
 import 'package:presentation/screen/tournaments/draw_screen.dart';
 import 'package:presentation/state/app_state.dart';
@@ -29,8 +30,22 @@ void showBracketOnScreen(BuildContext context, Tournament t, TournamentBracket b
       event: t.name, category: t.categoryLabel(b.category), mat: schedule?.slots.where((s) => s.category == b.category).firstOrNull?.mat));
 }
 
-/// One PDF of draw sheets, like SET prints them.
-Future<void> printBrackets(BuildContext context, Tournament t, List<TournamentBracket> list, {String? title}) {
+/// Plays every draw of [list] on the draw screen, in the order they are fought, then keeps
+/// showing the brackets in turn ("bốc một lượt tất cả").
+void showAllBracketsOnScreen(BuildContext context, Tournament t, List<TournamentBracket> list) {
+  final schedule = AppScope.read(context).scheduleOf(t.id);
+  final order = bracketCategoryOrder(t, schedule);
+  final sorted = [...list]..sort((a, b) => order.indexOf(a.category).compareTo(order.indexOf(b.category)));
+  showDrawsOnScreen([
+    for (final b in sorted)
+      DrawShow.of(b,
+          event: t.name, category: t.categoryLabel(b.category), mat: schedule?.slots.where((s) => s.category == b.category).firstOrNull?.mat),
+  ]);
+}
+
+/// One PDF of draw sheets, like SET prints them, with a QR code to the brackets on the site.
+/// [forUnit] prints a unit's copy: the title says whose it is.
+Future<void> printBrackets(BuildContext context, Tournament t, List<TournamentBracket> list, {String? title, String? forUnit}) {
   final state = AppScope.read(context);
   final schedule = state.scheduleOf(t.id);
   final order = bracketCategoryOrder(t, schedule);
@@ -41,9 +56,52 @@ Future<void> printBrackets(BuildContext context, Tournament t, List<TournamentBr
     title: title ?? 'In sơ đồ thi đấu',
     subtitle: '${t.name} · ${sorted.length} sơ đồ',
     note: 'In khổ A4 ngang, 100 %. Mỗi nội dung một trang, theo thứ tự lịch thi đấu khi đã xếp lịch.',
-    fileName: 'so-do-${t.id}.pdf',
-    build: () async => bracketsPdf(sorted, eventTitle: t.name, fonts: await exportFonts(), printedAt: DateTime.now(), matOf: matOf),
+    fileName: forUnit == null ? 'so-do-${t.id}.pdf' : 'so-do-${t.id}-don-vi.pdf',
+    build: () async => bracketsPdf(sorted,
+        eventTitle: t.name,
+        fonts: await exportFonts(),
+        printedAt: DateTime.now(),
+        matOf: matOf,
+        qrLink: t.id == null ? null : bracketsLink(t.id!),
+        forUnit: forUnit),
   );
+}
+
+/// "In sơ đồ theo đơn vị" (tournament staff): pick a unit, then print the brackets it has entrants
+/// in, to hand to it.
+Future<void> printBracketsForUnit(BuildContext context, Tournament t, List<TournamentBracket> drawn) async {
+  final state = AppScope.read(context);
+  final units = <String, String>{};
+  for (final b in drawn) {
+    for (final e in b.entrants) {
+      if (e.clubId != null) units[e.clubId!] = state.unitName(t.id, e.clubId!);
+    }
+  }
+  final sorted = units.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+  final picked = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AppDialog(
+      key: const ValueKey('brackets-unit-picker'),
+      title: 'In sơ đồ theo đơn vị',
+      subtitle: 'Mỗi đơn vị nhận các sơ đồ có VĐV của mình, kèm mã QR để xem trên web.',
+      maxWidth: 560,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final u in sorted)
+          ListTile(
+            key: ValueKey('brackets-unit:${u.key}'),
+            dense: true,
+            title: Text(u.value, style: AppTextStyle.body),
+            subtitle: Text('${drawn.where((b) => b.entrants.any((e) => e.clubId == u.key)).length} sơ đồ', style: AppTextStyle.small),
+            trailing: const Icon(Icons.print_outlined),
+            onTap: () => Navigator.of(ctx).pop(u.key),
+          ),
+      ]),
+      actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(ctx).pop())],
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  final mine = [for (final b in drawn) if (b.entrants.any((e) => e.clubId == picked)) b];
+  await printBrackets(context, t, mine, title: 'Sơ đồ của ${units[picked]}', forUnit: units[picked]);
 }
 
 class BracketsDialog extends StatefulWidget {
@@ -141,7 +199,10 @@ class _BracketsDialogState extends State<BracketsDialog> {
       maxWidth: 980,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppNotice(
-          'Bấm "Mở màn hình 2" và kéo cửa sổ đó sang máy chiếu: mỗi lần bốc thăm (hoặc "Chiếu lên màn hình 2") tên VĐV lần lượt vào sơ đồ. '
+          'Bốc thăm bằng SET: bốc một lượt tất cả nội dung trong SET, rồi "Nhập sơ đồ từ SET" (vị trí giữ đúng như SET). '
+          'Mở màn hình 2, kéo sang máy chiếu và bấm "Chiếu tất cả lên màn hình 2": từng nội dung lần lượt hiện hoạt ảnh bốc thăm, '
+          'rồi các sơ đồ được chiếu xoay vòng, kèm mã QR để đơn vị xem trên web. '
+          'Bốc thăm trên web: mỗi lần bốc (hoặc "Chiếu lên màn hình 2") tên VĐV lần lượt vào sơ đồ. '
           'VĐV có số seed (Master gắn) vào ô cố định như SET và in "(*n)" trên sơ đồ; ô đi thẳng dành cho seed 1, 2, 3…; '
           'gắn hoặc đổi seed xong thì bốc lại nội dung đó. Những VĐV còn lại được bốc ngẫu nhiên, tách VĐV cùng đơn vị ra xa nhau. '
               'Mặc định hai VĐV thua bán kết cùng hạng ba, không đấu vớt. '
@@ -149,8 +210,20 @@ class _BracketsDialogState extends State<BracketsDialog> {
         ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
+          AppButton(
+            key: const ValueKey('brackets-set-import'),
+            label: 'Nhập sơ đồ từ SET',
+            icon: Icons.upload_file_rounded,
+            onPressed: busy ? null : () => showSetDrawsImportDialog(context, t.id!),
+          ),
+          AppButton(
+            key: const ValueKey('brackets-show-all'),
+            label: 'Chiếu tất cả lên màn hình 2 (${drawn.length})',
+            icon: Icons.slideshow_rounded,
+            onPressed: busy || drawn.isEmpty ? null : () => showAllBracketsOnScreen(context, t, drawn),
+          ),
           if (undrawn.isNotEmpty)
-            AppButton(
+            AppOutlineButton(
               key: const ValueKey('brackets-draw-all'),
               label: 'Bốc thăm ${undrawn.length} nội dung chưa bốc',
               icon: Icons.shuffle_rounded,
@@ -175,6 +248,12 @@ class _BracketsDialogState extends State<BracketsDialog> {
             label: 'In tất cả sơ đồ (${drawn.length})',
             icon: Icons.print_outlined,
             onPressed: busy || drawn.isEmpty ? null : () => printBrackets(context, t, drawn, title: 'In tất cả sơ đồ'),
+          ),
+          AppOutlineButton(
+            key: const ValueKey('brackets-print-units'),
+            label: 'In sơ đồ theo đơn vị',
+            icon: Icons.groups_outlined,
+            onPressed: busy || drawn.isEmpty ? null : () => printBracketsForUnit(context, t, drawn),
           ),
           AppOutlineButton(
             key: const ValueKey('brackets-publish'),

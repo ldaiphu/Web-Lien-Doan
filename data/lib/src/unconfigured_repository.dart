@@ -185,6 +185,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> arrangeBracket(String bracketId, List<int?>? slots) => _fail();
   @override
+  Future<String> importSetBracket(String tournamentId, String category, List<String?> registrationIds) => _fail();
+  @override
   Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) => _fail();
   @override
   Future<void> setBracketMode(String bracketId, BracketMode mode) => _fail();

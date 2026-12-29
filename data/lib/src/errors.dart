@@ -357,6 +357,9 @@ String? _bracketMessage(String m) {
   if (m.contains('bracket_unchanged')) {
     return 'Danh sách VĐV không đổi từ lần bốc thăm trước: chỉ Master mới bốc thăm lại được.';
   }
+  if (m.contains('set_draw_mismatch')) {
+    return 'Sơ đồ của SET không khớp với danh sách đăng ký trên web: sửa cho khớp, xuất lại từ SET rồi nhập lại.';
+  }
   if (m.contains('bracket_not_found')) return 'Sơ đồ không còn tồn tại. Hãy tải lại trang.';
   if (m.contains('invalid_bracket_mode')) return 'Cách trao huy chương đồng không hợp lệ.';
   if (m.contains('invalid_bracket_slots')) {

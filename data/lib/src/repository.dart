@@ -282,6 +282,10 @@ abstract class LienDoanRepository {
   /// A master's own first-round positions; null goes back to the draw.
   Future<void> arrangeBracket(String bracketId, List<int?>? slots);
 
+  /// Takes over [category] as SET drew it: per first-round line, a registration of its entrant
+  /// (any member's for a team), null for a bye. Returns the bracket's id.
+  Future<String> importSetBracket(String tournamentId, String category, List<String?> registrationIds);
+
   /// Records bout [bout]; null clears it.
   Future<void> setBracketBout(String bracketId, String bout, BoutResult? result);
   Future<void> setBracketMode(String bracketId, BracketMode mode);
@@ -1413,7 +1417,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   /// The public columns of tournament_brackets (the *_by columns are not granted).
   static const _bracketColumns =
-      'id,tournament_id,category,mode,entrants,seed,slots,results,draw_no,drawn_at,arranged_at,updated_at,published_at';
+      'id,tournament_id,category,mode,entrants,seed,slots,results,draw_no,drawn_at,arranged_at,updated_at,published_at,drawn_in';
 
   @override
   Future<List<BracketInfo>> bracketInfos() => _guard(() async {
@@ -1434,6 +1438,11 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> arrangeBracket(String bracketId, List<int?>? slots) =>
       _guard(() => _db.rpc('arrange_bracket', params: {'p_bracket': bracketId, 'p_slots': slots}));
+
+  @override
+  Future<String> importSetBracket(String tournamentId, String category, List<String?> registrationIds) => _guard(() async =>
+      await _db.rpc('import_set_bracket', params: {'p_tournament': tournamentId, 'p_category': category, 'p_regs': registrationIds})
+          as String);
 
   @override
   Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) => _guard(() => _db.rpc('set_bracket_bout', params: {

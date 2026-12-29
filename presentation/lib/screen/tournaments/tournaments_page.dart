@@ -73,6 +73,36 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
   String? _tab;
   static const _tabForm = 'form', _tabList = 'list', _tabSigned = 'signed', _tabLoans = 'loans';
 
+  /// The brackets, where the QR code of the draw screen and printed sheets leads
+  /// (`/giai-dau?giai=<id>&so-do=1`).
+  final _bracketsAnchor = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    final q = Uri.base.queryParameters;
+    if (_tournamentId == null && (q['giai'] ?? '').isNotEmpty) _tournamentId = q['giai'];
+    if (q['so-do'] == '1' && _tournamentId != null) {
+      _showBrackets(8);
+      // the brackets are for the units' accounts: ask to sign in once the session had time to come back
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted && !AppScope.read(context).hasDataAccess) showAccessDialog(context);
+      });
+    }
+  }
+
+  /// Scrolls to the brackets once they are loaded (tries a few times while the page fills).
+  void _showBrackets(int tries) => Future.delayed(const Duration(milliseconds: 700), () {
+        if (!mounted) return;
+        final loaded = AppScope.read(context).brackets.containsKey(_tournamentId);
+        final at = _bracketsAnchor.currentContext;
+        if (loaded && at != null && at.mounted) {
+          Scrollable.ensureVisible(at, duration: const Duration(milliseconds: 400));
+        } else if (tries > 0) {
+          _showBrackets(tries - 1);
+        }
+      });
+
   @override
   Map<String, Object?> keepOnBack() => {'tournaments-picked': _tournamentId, 'tournaments-tab': _tab};
 
@@ -542,7 +572,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       // the schedule by mat, once published (its staff see it before)
       ScheduleSection(preferred: selected),
       // the draws, for the tournament's staff and, once published, the units with entries
-      BracketsSection(tournament: selected),
+      BracketsSection(key: _bracketsAnchor, tournament: selected),
       // medal standings by unit, for everyone once a tournament has results
       if (!tallyLast) MedalTallySection(preferredId: selected?.id),
       if (selected != null && state.canManageTournament(selected.id)) ...[

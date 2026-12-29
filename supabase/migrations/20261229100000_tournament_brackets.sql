@@ -30,6 +30,8 @@ create table public.tournament_brackets (
   updated_by uuid references auth.users (id) on delete set null,
   updated_at timestamptz not null default now(),
   published_at timestamptz,
+  -- 'set': the first round was taken over from SET's draw (slots), not drawn here
+  drawn_in text not null default 'web' check (drawn_in in ('web', 'set')),
   unique (tournament_id, category)
 );
 alter table public.tournament_brackets enable row level security;
@@ -44,7 +46,7 @@ create policy tournament_brackets_read on public.tournament_brackets
 
 revoke all on table public.tournament_brackets from anon, authenticated;
 -- the *_by columns (staff accounts) stay out of the public columns
-grant select (id, tournament_id, category, mode, entrants, seed, slots, results, draw_no, drawn_at, arranged_at, updated_at, published_at)
+grant select (id, tournament_id, category, mode, entrants, seed, slots, results, draw_no, drawn_at, arranged_at, updated_at, published_at, drawn_in)
   on table public.tournament_brackets to authenticated;
 grant all on table public.tournament_brackets to service_role;
 
@@ -141,7 +143,7 @@ begin
     update public.tournament_brackets
        set mode = p_mode, entrants = v_entrants, seed = v_seed, slots = null, results = '{}'::jsonb,
            draw_no = v_old.draw_no + 1, drawn_by = auth.uid(), drawn_at = now(),
-           arranged_by = null, arranged_at = null, updated_by = auth.uid(), updated_at = now()
+           arranged_by = null, arranged_at = null, updated_by = auth.uid(), updated_at = now(), drawn_in = 'web'
      where id = v_old.id;
     return v_old.id;
   end if;
@@ -310,6 +312,90 @@ begin
 end;
 $$;
 
+-- Takes over a category drawn in SET (the user, 2026-12-29: SET draws, the site shows it): p_regs
+-- holds, per first-round line, a registration of the entrant on it (any member's for a team) or
+-- null for a bye, as long as the bracket. Every entrant of the site must be on it once: SET's draw
+-- and the site's registrations must match. Those who draw here may take it over, under the
+-- same rule as drawing again (no recorded bout unless a master). The bracket is reset to it.
+create or replace function public.import_set_bracket(p_tournament uuid, p_category text, p_regs jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_entrants jsonb;
+  v_old public.tournament_brackets;
+  v_id uuid;
+  n int;
+  v_size int := 1;
+  v_slots jsonb := '[]'::jsonb;
+  v_seen int[] := '{}';
+  v_i int;
+  v_reg text;
+  v_at int;
+begin
+  if not coalesce(public.can_manage_tournament(p_tournament), false) then
+    raise exception 'not_allowed' using errcode = 'P0001';
+  end if;
+  if not exists (select 1 from public.tournaments t where t.id = p_tournament and p_category = any (t.categories)) then
+    raise exception 'category_not_in_tournament' using errcode = 'P0001';
+  end if;
+  v_entrants := public.bracket_entrants(p_tournament, p_category);
+  n := jsonb_array_length(v_entrants);
+  if n = 0 then
+    raise exception 'bracket_no_entrants' using errcode = 'P0001';
+  end if;
+  if n > 512 then
+    raise exception 'bracket_too_large' using errcode = 'P0001';
+  end if;
+  while v_size < n loop
+    v_size := v_size * 2;
+  end loop;
+  if p_regs is null or jsonb_typeof(p_regs) <> 'array' or jsonb_array_length(p_regs) <> v_size then
+    raise exception 'set_draw_mismatch' using errcode = 'P0001';
+  end if;
+  for v_i in 0 .. v_size - 1 loop
+    if jsonb_typeof(p_regs -> v_i) = 'null' then
+      v_slots := v_slots || 'null'::jsonb;
+      continue;
+    end if;
+    v_reg := p_regs ->> v_i;
+    select (x.o - 1)::int into v_at
+      from jsonb_array_elements(v_entrants) with ordinality x (e, o)
+     where coalesce(x.e -> 'regs', jsonb_build_array(x.e -> 'reg')) ? v_reg
+     limit 1;
+    if v_at is null or v_at = any (v_seen) then
+      raise exception 'set_draw_mismatch' using errcode = 'P0001';
+    end if;
+    v_seen := v_seen || v_at;
+    v_slots := v_slots || to_jsonb(v_at);
+  end loop;
+  if cardinality(v_seen) <> n then
+    raise exception 'set_draw_mismatch' using errcode = 'P0001';
+  end if;
+  for v_i in 0 .. v_size / 2 - 1 loop
+    if jsonb_typeof(v_slots -> (2 * v_i)) = 'null' and jsonb_typeof(v_slots -> (2 * v_i + 1)) = 'null' then
+      raise exception 'set_draw_mismatch' using errcode = 'P0001';
+    end if;
+  end loop;
+  select * into v_old from public.tournament_brackets
+   where tournament_id = p_tournament and category = p_category for update;
+  if found then
+    if v_old.results <> '{}'::jsonb and not coalesce(public.is_master(), false) then
+      raise exception 'bracket_has_results' using errcode = 'P0001';
+    end if;
+    update public.tournament_brackets
+       set entrants = v_entrants, seed = 1 + floor(random() * 2147483646)::int, slots = v_slots, results = '{}'::jsonb,
+           draw_no = v_old.draw_no + 1, drawn_by = auth.uid(), drawn_at = now(),
+           arranged_by = null, arranged_at = null, updated_by = auth.uid(), updated_at = now(), drawn_in = 'set'
+     where id = v_old.id;
+    return v_old.id;
+  end if;
+  insert into public.tournament_brackets (tournament_id, category, entrants, seed, slots, drawn_by, updated_by, drawn_in)
+  values (p_tournament, p_category, v_entrants, 1 + floor(random() * 2147483646)::int, v_slots, auth.uid(), auth.uid(), 'set')
+  returning id into v_id;
+  return v_id;
+end $$;
+
+revoke all on function public.import_set_bracket(uuid, text, jsonb) from public, anon;
+grant execute on function public.import_set_bracket(uuid, text, jsonb) to authenticated;
 revoke all on function public.bracket_entrants(uuid, text) from public, anon, authenticated;
 revoke all on function public.bracket_signature(jsonb) from public, anon, authenticated;
 revoke all on function public.draw_bracket(uuid, text, text) from public, anon;

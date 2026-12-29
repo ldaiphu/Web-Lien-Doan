@@ -1785,6 +1785,30 @@ class AppState extends ChangeNotifier {
     await _afterBracketChange(t.id!, category, before);
   }
 
+  /// Takes over the categories of SET's draw, one by one; an error stops it, the ones before stay.
+  Future<int> importSetDraws(Tournament t, List<SetDrawCategory> categories) async {
+    final before = {for (final c in categories) c.category: bracketOf(t.id, c.category)};
+    var done = 0;
+    try {
+      for (final c in categories) {
+        await repo.importSetBracket(t.id!, c.category, c.registrationIds);
+        done++;
+      }
+    } finally {
+      await loadBrackets(t.id!);
+      bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+      try {
+        // medals a reset bracket had written come out again
+        for (final c in categories.take(done)) {
+          await _syncPodium(t.id!, c.category, before[c.category], bracketOf(t.id, c.category));
+        }
+      } finally {
+        notifyListeners();
+      }
+    }
+    return done;
+  }
+
   Future<void> setBracketBout(TournamentBracket b, String bout, BoutResult? result) async {
     await repo.setBracketBout(b.id, bout, result);
     await _afterBracketChange(b.tournamentId, b.category, b);

@@ -45,6 +45,7 @@ export 'src/backup.dart';
 export 'src/referees.dart';
 export 'src/tournament_report.dart';
 export 'src/tournament_request.dart';
+export 'src/set_draws.dart';
 export 'src/set_results.dart';
 export 'src/signature_image.dart';
 export 'src/form_samples.dart';

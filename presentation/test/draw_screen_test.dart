@@ -27,8 +27,37 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('draw-screen-done')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('draw-line:0')), matching: find.text('Mẫu Một (A)')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('draw-line:1')), matching: find.text('đi thẳng')), findsOneWidget);
+    // a bye: the entrant goes straight into the second round, as on SET's sheets
+    expect(find.descendant(of: find.byKey(const ValueKey('sheet-slot:1:0')), matching: find.text('Mẫu Một (A)')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('sheet-slot:0:2')), matching: find.text('Mẫu Hai (B)')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('sheet-slot:0:3')), matching: find.text('Mẫu Ba (C)')), findsOneWidget);
+  });
+
+  testWidgets('a list plays each draw in turn, then shows the brackets in turn with the QR code', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const a = DrawShow(id: 'a', event: 'Giải mẫu', category: 'Kata nam', tournamentId: 't1', lines: ['Mẫu Một (A)', 'Mẫu Hai (B)']);
+    const b = DrawShow(id: 'b', event: 'Giải mẫu', category: 'Kata nữ', tournamentId: 't1', lines: ['Mẫu Ba (C)', null, 'Mẫu Bốn (D)', 'Mẫu Năm (E)']);
+    await tester.pumpWidget(const MaterialApp(home: DrawScreen(stepMs: 100, holdSeconds: 1, initialList: [a, b])));
+    await tester.pump();
+    expect(find.text('BỐC THĂM · Kata nam'), findsOneWidget);
+    expect(find.textContaining('Nội dung 1/2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sheet-qr')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('BỐC THĂM · Kata nữ'), findsOneWidget);
+    expect(find.textContaining('Nội dung 2/2'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 500));
+    // every draw played: the brackets go on, complete
+    expect(find.text('SƠ ĐỒ · Kata nam'), findsOneWidget);
+    expect(find.text('Mẫu Hai (B)'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('draw-next')));
+    await tester.pumpAndSettle();
+    expect(find.text('SƠ ĐỒ · Kata nữ'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a bout picked from the draw fills the scoreboard, and its winner goes into the draw', (tester) async {
