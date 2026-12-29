@@ -6,6 +6,7 @@ import 'package:data/src/belts.dart';
 import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
+import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
@@ -658,6 +659,19 @@ abstract class LienDoanRepository {
   /// Masters: adds [months] months to a Trưởng CLB's VIP (from now or from its end); 0 ends it.
   Future<DateTime?> setClubVip(String userId, int months);
 
+  /// "Kho ảnh" of a club: its photos and the space its VIP account uses.
+  Future<ClubPhotoBox> clubPhotos(String clubId);
+
+  /// Adds a photo with its small copy. Refused once VIP ended or the space is used up.
+  Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb});
+
+  /// Deletes photos and their small copies; returns how many photos are gone.
+  Future<int> deleteClubPhotos(List<String> paths);
+
+  /// Links to files of "Kho ảnh" (photos or small copies), by path.
+  Future<Map<String, String>> clubPhotoUrls(List<String> paths);
+  Future<Uint8List> clubPhotoBytes(String path);
+
   /// Attendance rows of a club, oldest first.
   Future<List<AttendanceEntry>> attendance(String clubId);
 
@@ -1019,7 +1033,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       () => _db.from('clubs').update({'tournament_code': null, 'tournament_code_expires_at': null}).eq('id', id));
 
   @override
-  Future<void> deleteClub(String id) => _guard(() => _db.from('clubs').delete().eq('id', id));
+  Future<void> deleteClub(String id) => _guard(() async {
+        // its photos go with it; read first, deleted only once the club is really gone
+        final photos = await clubPhotos(id).then((b) => b.photos, onError: (_) => const <ClubPhoto>[]);
+        await _db.from('clubs').delete().eq('id', id);
+        if (photos.isNotEmpty) await deleteClubPhotos([for (final p in photos) p.path]).catchError((_) => 0);
+      });
 
   // ------------------------------------------------------------ athletes
 
@@ -2531,6 +2550,60 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         final v = await _db.rpc('set_club_vip', params: {'p_user': userId, 'p_months': months});
         return v == null ? null : DateTime.parse(v as String);
       });
+
+  static const clubPhotoBucket = 'club-photos';
+
+  @override
+  Future<ClubPhotoBox> clubPhotos(String clubId) => _guard(() async =>
+      ClubPhotoBox.fromJson((await _db.rpc('club_photos', params: {'p_club': clubId}) as Map).cast<String, dynamic>()));
+
+  @override
+  Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb}) => _guard(() async {
+        final id = List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+        final path = '$clubId/$id.${photo.mimeType == 'image/png' ? 'png' : photo.mimeType == 'image/webp' ? 'webp' : 'jpg'}';
+        final files = _db.storage.from(clubPhotoBucket);
+        try {
+          await files.uploadBinary(clubPhotoThumb(path), thumb.bytes, fileOptions: FileOptions(contentType: thumb.mimeType));
+          try {
+            await files.uploadBinary(path, photo.bytes, fileOptions: FileOptions(contentType: photo.mimeType));
+          } catch (_) {
+            await files.remove([clubPhotoThumb(path)]).catchError((_) => <FileObject>[]);
+            rethrow;
+          }
+        } on StorageException catch (e) {
+          if (e.message.contains('row-level security')) {
+            throw const AppException('Kho ảnh đã đầy hoặc VIP của câu lạc bộ đã hết hạn.');
+          }
+          rethrow;
+        }
+      });
+
+  @override
+  Future<int> deleteClubPhotos(List<String> paths) => _guard(() async {
+        var gone = 0;
+        for (var i = 0; i < paths.length; i += 100) {
+          final part = paths.skip(i).take(100).toList();
+          final removed = await _db.storage.from(clubPhotoBucket).remove([...part, ...part.map(clubPhotoThumb)]);
+          gone += removed.where((f) => part.contains(f.name)).length;
+        }
+        return gone;
+      });
+
+  @override
+  Future<Map<String, String>> clubPhotoUrls(List<String> paths) => _guard(() async {
+        final urls = <String, String>{};
+        for (var i = 0; i < paths.length; i += 500) {
+          final signed =
+              await _db.storage.from(clubPhotoBucket).createSignedUrlsResult(paths.skip(i).take(500).toList(), _urlTtl.inSeconds);
+          for (final s in signed) {
+            if (s case SignedUrlSuccess(:final path, :final signedUrl)) urls[path] = signedUrl;
+          }
+        }
+        return urls;
+      });
+
+  @override
+  Future<Uint8List> clubPhotoBytes(String path) => _guard(() => _db.storage.from(clubPhotoBucket).download(path));
 
   /// Every row of [table] for [clubId], 1000 at a time (the API's row limit).
   Future<List<Map<String, dynamic>>> _allRows(String table, String clubId, String columns, String order) async {

@@ -19,6 +19,9 @@ enum PictureKind {
   /// A background, a cover, a news photo.
   background(2400, 2400),
 
+  /// The small copy of a photo in a club's "Kho ảnh".
+  thumbnail(480, 480),
+
   /// A paper (certificate, decision): kept readable.
   document(1600, 2264);
 
@@ -66,6 +69,7 @@ int _lightBytes(PictureKind kind) => switch (kind) {
       PictureKind.portrait => 300 * 1024,
       PictureKind.logo => 150 * 1024,
       PictureKind.background => 600 * 1024,
+      PictureKind.thumbnail => 60 * 1024,
       PictureKind.document => 900 * 1024,
     };
 

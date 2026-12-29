@@ -10,6 +10,7 @@ export 'src/certificate_print.dart';
 export 'src/club_logo.dart';
 export 'src/club_management.dart';
 export 'src/club_people.dart';
+export 'src/club_photos.dart';
 export 'src/config.dart';
 export 'src/contact_models.dart';
 export 'src/errors.dart';

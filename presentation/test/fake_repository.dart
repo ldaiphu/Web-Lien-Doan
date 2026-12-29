@@ -2165,6 +2165,59 @@ class FakeRepository implements LienDoanRepository {
     if (!ok) throw _noVip;
   }
 
+  /// "Kho ảnh": path → (bytes, time, sender), like the bucket club-photos.
+  final clubPhotoFiles = <String, (Uint8List, DateTime, String?)>{};
+  int clubPhotoQuota = 200 * 1024 * 1024;
+
+  int _photosUsed(String clubId) {
+    final heads = {for (final h in headLinks) if (h.clubId == clubId && h.approved) h.userId};
+    final clubs = {clubId, for (final h in headLinks) if (h.approved && heads.contains(h.userId)) h.clubId};
+    return [for (final MapEntry(:key, :value) in clubPhotoFiles.entries) if (clubs.contains(key.split('/').first)) value.$1.length]
+        .fold(0, (a, b) => a + b);
+  }
+
+  bool _seesPhotos(String clubId) => _admin || (session.club?.fullAccess == true && session.club!.clubId == clubId);
+
+  @override
+  Future<ClubPhotoBox> clubPhotos(String clubId) async {
+    if (!_seesPhotos(clubId)) throw const AppException('Không có quyền xem kho ảnh.');
+    return ClubPhotoBox(quota: clubPhotoQuota, used: _photosUsed(clubId), photos: [
+      for (final MapEntry(:key, :value) in clubPhotoFiles.entries)
+        if (key.startsWith('$clubId/') && !key.contains('/thumb/'))
+          ClubPhoto(path: key, size: value.$1.length, at: value.$2, mine: value.$3 == session.email),
+    ]..sort((a, b) => b.at.compareTo(a.at)));
+  }
+
+  @override
+  Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb}) async {
+    if (!_attends(clubId) || _photosUsed(clubId) >= clubPhotoQuota) {
+      throw const AppException('Kho ảnh đã đầy hoặc VIP của câu lạc bộ đã hết hạn.');
+    }
+    final path = '$clubId/new${clubPhotoFiles.length}.jpg';
+    clubPhotoFiles[path] = (photo.bytes, DateTime.now(), session.email);
+    clubPhotoFiles[clubPhotoThumb(path)] = (thumb.bytes, DateTime.now(), session.email);
+  }
+
+  @override
+  Future<int> deleteClubPhotos(List<String> paths) async {
+    var gone = 0;
+    for (final p in paths) {
+      final f = clubPhotoFiles[p];
+      if (f == null || !(_admin || _isHead || f.$3 == session.email)) continue;
+      clubPhotoFiles.remove(p);
+      clubPhotoFiles.remove(clubPhotoThumb(p));
+      gone++;
+    }
+    return gone;
+  }
+
+  @override
+  Future<Map<String, String>> clubPhotoUrls(List<String> paths) async =>
+      {for (final p in paths) if (clubPhotoFiles[p] case final f?) p: Uri.dataFromBytes(f.$1, mimeType: 'image/jpeg').toString()};
+
+  @override
+  Future<Uint8List> clubPhotoBytes(String path) async => clubPhotoFiles[path]!.$1;
+
   @override
   Future<DateTime?> clubVipUntil(String clubId) async => _vipOf(clubId);
 

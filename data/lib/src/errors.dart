@@ -177,6 +177,9 @@ class AppException implements Exception {
       }
       if (m.contains('invalid_access_level')) return const AppException('Mức quyền không hợp lệ.');
       if (m.contains('staff_not_found')) return const AppException('Không tìm thấy tài khoản quản trị.');
+      if (m.contains('club_photos_denied')) {
+        return const AppException('Kho ảnh chỉ dành cho Trưởng CLB, HLV, trợ giảng của câu lạc bộ và admin Liên đoàn.');
+      }
       if (error.code == '42501' && RegExp('attendance_|tuition_|student_terms').hasMatch(m)) {
         return const AppException(
           'Câu lạc bộ chưa được kích hoạt VIP hoặc đã hết hạn VIP, hoặc tài khoản không có quyền với mục này.',

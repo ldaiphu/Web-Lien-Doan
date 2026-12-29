@@ -158,6 +158,9 @@ class AppState extends ChangeNotifier {
   /// End of the VIP period of the club a club account works on (null: not VIP).
   DateTime? clubVipUntil;
 
+  /// The club has photos left in "Kho ảnh" (only looked up while its VIP is not running).
+  bool clubHasPhotos = false;
+
   /// VIP periods of Trưởng CLB accounts by user id (masters).
   Map<String, DateTime> clubVips = {};
 
@@ -464,6 +467,10 @@ class AppState extends ChangeNotifier {
   /// "Quản lý" on the member page: masters, and the accounts (Trưởng CLB, HLV, trợ giảng) of a
   /// VIP club. No other staff role (SQL can_take_attendance).
   bool get canOpenManagement => isMaster || (isCoach && clubFullAccess && clubIsVip);
+
+  /// "Kho ảnh": as [canOpenManagement], and a club whose VIP ended still reaches the photos it has,
+  /// to see, download or delete them (SQL club_photos).
+  bool get canOpenPhotos => canOpenManagement || (isCoach && clubFullAccess && clubHasPhotos);
 
   /// Tuition: masters and the VIP Trưởng CLB (SQL can_manage_tuition).
   bool get canManageTuition => isMaster || (isClubHead && clubIsVip);
@@ -993,8 +1000,8 @@ class AppState extends ChangeNotifier {
           canViewHeadClubs ? repo.headClubRequests().catchError((_) => <HeadClub>[]) : Future.value(<HeadClub>[]),
           // VIP: the own club's end date, or every head's for masters (absent before the migration)
           isCoach && clubFullAccess && session.club != null
-              ? repo.clubVipUntil(session.club!.clubId).catchError((_) => null)
-              : Future<DateTime?>.value(),
+              ? _loadVip(session.club!.clubId)
+              : Future.value((null, false)),
           isMaster ? repo.clubVips().catchError((_) => <ClubVip>[]) : Future.value(<ClubVip>[]),
           canViewClubPeople ? repo.clubPeople().catchError((_) => <ClubPerson>[]) : Future.value(<ClubPerson>[]),
           repo.athleteLoans().catchError((_) => <AthleteLoan>[]),
@@ -1039,7 +1046,9 @@ class AppState extends ChangeNotifier {
         feeConfirmations = data[10] as List<FeeConfirmation>;
         headClubs = data[11] as List<HeadClub>;
         headClubRequests = data[12] as List<HeadClub>;
-        clubVipUntil = data[13] as DateTime?;
+        final vip = data[13] as (DateTime?, bool);
+        clubVipUntil = vip.$1;
+        clubHasPhotos = vip.$2;
         clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v.expiresAt};
         clubPeople = (data[15] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
         athleteLoans = data[16] as List<AthleteLoan>;
@@ -1088,6 +1097,14 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// End of the club's VIP and, without VIP, whether photos are left in its "Kho ảnh".
+  Future<(DateTime?, bool)> _loadVip(String clubId) async {
+    final until = await repo.clubVipUntil(clubId).catchError((_) => null);
+    if (until != null) return (until, false);
+    // absent before migration 20270103090000
+    return (null, await repo.clubPhotos(clubId).then((b) => b.photos.isNotEmpty, onError: (_) => false));
+  }
+
   /// The own profile of a full club account, whether it could be read, and its "Lưu tạm" when
   /// that is newer than the profile sent (a draft that cannot be read is left out).
   Future<(AccountProfile?, bool, ProfileDraft?)> _loadMyProfile() async {
@@ -1132,6 +1149,7 @@ class AppState extends ChangeNotifier {
     myClubStaff = [];
     headPaperCopies = {};
     clubVipUntil = null;
+    clubHasPhotos = false;
     clubVips = {};
     tournamentGrants = {};
     directory = [for (final c in directory) if (c.listed) c];

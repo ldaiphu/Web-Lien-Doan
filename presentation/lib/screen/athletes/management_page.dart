@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:presentation/screen/athletes/club_photos_sheet.dart';
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/tuition_sheet.dart';
 import 'package:presentation/screen/contact/contact_dialogs.dart';
@@ -26,7 +27,7 @@ Future<void> showVipInfoDialog(BuildContext context) {
       maxWidth: 480,
       body: Text(
         'Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
-        '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ). '
+        '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ), có kho lưu ảnh riêng của câu lạc bộ. '
         'Trang dành cho câu lạc bộ VIP: liên hệ admin Liên đoàn để được kích hoạt, mỗi lần 1 tháng.'
         '${until == null ? '' : '\n\nVIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.'}',
         style: AppTextStyle.body,
@@ -37,7 +38,8 @@ Future<void> showVipInfoDialog(BuildContext context) {
 }
 
 /// "Quản lý" of a VIP club, opened from the member page: attendance of the students by the
-/// training schedule ("Điểm danh") and their tuition ("Học phí", Trưởng CLB and masters).
+/// training schedule ("Điểm danh"), their tuition ("Học phí", Trưởng CLB and masters) and the club's
+/// photos ("Kho ảnh", the only tab left once VIP ended).
 class ClubManagementView extends StatefulWidget {
   final VoidCallback onBack;
 
@@ -47,8 +49,19 @@ class ClubManagementView extends StatefulWidget {
   State<ClubManagementView> createState() => _ClubManagementViewState();
 }
 
+enum _Tab {
+  attendance(Icons.fact_check_outlined, 'Điểm danh'),
+  tuition(Icons.payments_outlined, 'Học phí'),
+  photos(Icons.photo_library_outlined, 'Kho ảnh');
+
+  final IconData icon;
+  final String label;
+
+  const _Tab(this.icon, this.label);
+}
+
 class _ClubManagementViewState extends State<ClubManagementView> {
-  bool _tuition = false;
+  _Tab _tab = _Tab.attendance;
   String? _loadedFor;
   ClubBook? _book;
   String? _error;
@@ -77,7 +90,15 @@ class _ClubManagementViewState extends State<ClubManagementView> {
     final state = AppScope.of(context);
     final clubId = state.activeClubId;
     final schedule = state.contactFor(clubId)?.scheduleSlots;
-    if (clubId != _loadedFor) {
+    final tabs = [
+      if (state.canOpenManagement) _Tab.attendance,
+      if (state.canManageTuition) _Tab.tuition,
+      _Tab.photos,
+    ];
+    final tab = tabs.contains(_tab) ? _tab : tabs.first;
+    if (!state.canOpenManagement) {
+      _loadedFor = null;
+    } else if (clubId != _loadedFor) {
       _loadedFor = clubId;
       _book = null;
       _error = null;
@@ -86,14 +107,15 @@ class _ClubManagementViewState extends State<ClubManagementView> {
       // the schedule changed on the contact page meanwhile
       _book = _book!.copyWith(slots: schedule);
     }
-    final tuition = _tuition && state.canManageTuition;
     final until = state.clubVipUntil;
 
     return PageBody(children: [
       AppPageHeader(
         eyebrow: 'Hồ sơ thành viên',
         title: 'Quản lý câu lạc bộ',
-        subtitle: state.canManageTuition
+        subtitle: !state.canOpenManagement
+            ? 'Xem, tải về và xóa ảnh câu lạc bộ đã lưu.'
+            : state.canManageTuition
             ? 'Điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí.'
             : 'Điểm danh võ sinh theo lịch tập và tải bảng tổng hợp hằng tháng.',
         trailing: AppOutlineButton(label: 'Về hồ sơ thành viên', icon: Icons.arrow_back_rounded, onPressed: widget.onBack),
@@ -104,11 +126,19 @@ class _ClubManagementViewState extends State<ClubManagementView> {
         const SizedBox(height: 12),
         AppNotice('Câu lạc bộ VIP đến ${formatDateTime(until.toLocal())}. Gia hạn: liên hệ admin Liên đoàn.'),
       ],
+      if (!state.canOpenManagement) ...[
+        const SizedBox(height: 12),
+        const AppNotice(
+          key: ValueKey('club-photos-expired'),
+          'VIP của câu lạc bộ đã hết hạn: ảnh vẫn được giữ để xem, tải về hoặc xóa, chưa thể tải thêm ảnh mới. '
+          'Gia hạn: liên hệ admin Liên đoàn.',
+        ),
+      ],
       const SizedBox(height: 20),
-      if (state.canManageTuition) ...[
+      if (tabs.length > 1) ...[
         Align(
           alignment: Alignment.centerLeft,
-          child: _TabSwitch(tuition: tuition, onChanged: (v) => setState(() => _tuition = v)),
+          child: _TabSwitch(tabs: tabs, selected: tab, onChanged: (v) => setState(() => _tab = v)),
         ),
         const SizedBox(height: 16),
       ],
@@ -117,9 +147,11 @@ class _ClubManagementViewState extends State<ClubManagementView> {
           child: AppEmptyState(
             icon: Icons.apartment_outlined,
             title: 'Chọn câu lạc bộ',
-            message: 'Chọn một câu lạc bộ ở ô phía trên để điểm danh và theo dõi học phí.',
+            message: 'Chọn một câu lạc bộ ở ô phía trên để điểm danh, theo dõi học phí và xem kho ảnh.',
           ),
         )
+      else if (tab == _Tab.photos)
+        ClubPhotosSheet(key: ValueKey('club-photos:$clubId'), clubId: clubId)
       else if (_error != null)
         AppPanel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -137,7 +169,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
         )
       else if (_book == null)
         const AppPanel(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())))
-      else if (tuition)
+      else if (tab == _Tab.tuition)
         TuitionSheet(book: _book!, onReload: _reload)
       else
         AttendanceSheet(book: _book!, onChanged: (b) => setState(() => _book = b)),
@@ -148,17 +180,19 @@ class _ClubManagementViewState extends State<ClubManagementView> {
 bool _sameSlots(List<TrainingSlot> a, List<TrainingSlot> b) =>
     a.length == b.length && Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
 
-/// "Điểm danh | Học phí".
+/// "Điểm danh | Học phí | Kho ảnh".
 class _TabSwitch extends StatelessWidget {
-  final bool tuition;
-  final ValueChanged<bool> onChanged;
+  final List<_Tab> tabs;
+  final _Tab selected;
+  final ValueChanged<_Tab> onChanged;
 
-  const _TabSwitch({required this.tuition, required this.onChanged});
+  const _TabSwitch({required this.tabs, required this.selected, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
-    Widget option(bool value, IconData icon, String label) {
-      final selected = tuition == value;
+    final phone = isPhone(context);
+    Widget option(_Tab value) {
+      final selected = this.selected == value;
       return Material(
         color: selected ? UIColor.white : UIColor.transparent,
         borderRadius: BorderRadius.circular(8),
@@ -168,11 +202,11 @@ class _TabSwitch extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           onTap: () => onChanged(value),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            padding: EdgeInsets.symmetric(horizontal: phone ? 9 : 14, vertical: 9),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 17, color: selected ? UIColor.red : UIColor.iconMuted),
-              const SizedBox(width: 7),
-              Text(label, style: AppTextStyle.label.copyWith(color: selected ? UIColor.ink : UIColor.textMuted)),
+              Icon(value.icon, size: 17, color: selected ? UIColor.red : UIColor.iconMuted),
+              SizedBox(width: phone ? 5 : 7),
+              Text(value.label, style: AppTextStyle.label.copyWith(color: selected ? UIColor.ink : UIColor.textMuted)),
             ]),
           ),
         ),
@@ -182,10 +216,7 @@ class _TabSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(10)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        option(false, Icons.fact_check_outlined, 'Điểm danh'),
-        option(true, Icons.payments_outlined, 'Học phí'),
-      ]),
+      child: Wrap(children: [for (final t in tabs) option(t)]),
     );
   }
 }

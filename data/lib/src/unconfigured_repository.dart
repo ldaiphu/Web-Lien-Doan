@@ -5,6 +5,7 @@ import 'package:data/src/belts.dart';
 import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
+import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
@@ -523,6 +524,16 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<List<ClubVip>> clubVips() async => const [];
   @override
   Future<DateTime?> setClubVip(String userId, int months) => _fail();
+  @override
+  Future<ClubPhotoBox> clubPhotos(String clubId) => _fail();
+  @override
+  Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb}) => _fail();
+  @override
+  Future<int> deleteClubPhotos(List<String> paths) => _fail();
+  @override
+  Future<Map<String, String>> clubPhotoUrls(List<String> paths) => _fail();
+  @override
+  Future<Uint8List> clubPhotoBytes(String path) => _fail();
   @override
   Future<List<AttendanceEntry>> attendance(String clubId) => _fail();
   @override

@@ -114,7 +114,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
       ]);
     }
 
-    if (_manageFor != null && _manageFor == (state.session.email ?? '') && state.canOpenManagement) {
+    if (_manageFor != null && _manageFor == (state.session.email ?? '') && state.canOpenPhotos) {
       return ClubManagementView(onBack: () => setState(() => _manageFor = null));
     }
 
@@ -166,6 +166,14 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                   AppOutlineButton(label: 'Quản lý', icon: Icons.fact_check_outlined, onPressed: () => setState(() => _manageFor = state.session.email ?? ''))
                 else if (canEdit && state.isClubHead)
                   AppOutlineButton(label: 'Quản lý · VIP', icon: Icons.lock_outline_rounded, onPressed: () => showVipInfoDialog(context)),
+                // VIP ended, photos left
+                if (!state.canOpenManagement && state.canOpenPhotos)
+                  AppOutlineButton(
+                    key: const ValueKey('club-photos-open'),
+                    label: 'Kho ảnh',
+                    icon: Icons.photo_library_outlined,
+                    onPressed: () => setState(() => _manageFor = state.session.email ?? ''),
+                  ),
                 if (canExportOfficials)
                   AppOutlineButton(
                     key: const ValueKey('officials-export'),
