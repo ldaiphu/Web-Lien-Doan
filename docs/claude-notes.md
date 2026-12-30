@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-29. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-30. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -83,16 +83,7 @@ Details are in `docs/claude-history.md`.
     - Kata 2026: one-on-one AKA / AO; each judge scores both 5.0–10.0 in 0.1 and votes for the higher; majority of 5 (elimination) or 7 judges wins; points are not totalled or shown; flags (5 judges) when no electronic system; 35 s from the call to the first move; team medal bouts add Bunkai, 5 min in all; elimination with repechage; Kiken gives the opponent 4 votes.
   - Proposed, in order: (1) the medal standings, done (`docs/claude-history.md`); (2) a kumite scoreboard and flag-judged kata on one computer (control window + big-screen window synced like the podium screen, so it works without internet); (3) draws and brackets with results filling "Kết quả & trao huy chương" by themselves; (4) kata judges scoring on their phones (needs Wi-Fi or 4G, Supabase Realtime). Saving bouts needs a migration: ask first.
   - Before step 2, ask the user: plain WKF rules or the federation's own adaptations (bout length per age group, kata by flags or by points), and how many computers and screens each mat has.
-- Draws and brackets ("tạo phần bốc thăm trước cho tôi, kata đánh loại trực tiếp như kumite, tạo 2 chế độ đồng hạng 3, và đánh repechage. tạo thêm cơ chế sắp xếp trận đấu trong sigma chỉ có Master mới có quyền này, thư ký giải sẽ không có", 2026-12-14).
-  - Read as:
-    - a draw per category;
-    - single elimination for kata and kumite alike;
-    - two modes, two shared bronzes or WKF repechage;
-    - moving entrants in the bracket ("sơ đồ") by hand, for masters only.
-  - **Now on branch `brackets-set`** (pushed, not merged; it holds `brackets` with the scoreboard merged in). Migration `20261229100000_tournament_brackets.sql` is **not applied: ask first**.
-  - 2026-12-29 the user chose to draw in SET ("cách Y"): SET draws every category at once, `xuat-so-do-SET.bat` exports `so-do-SET.csv`, "Nhập sơ đồ từ SET" takes it over (`SetDrawImport`, RPC `import_set_bracket`), the second screen plays every draw in turn on a sheet like SET's (`set_sheet.dart`), then loops with a QR code. Units see all published brackets; only the tournament staff print per unit ("In sơ đồ theo đơn vị", QR to `/giai-dau?giai=<id>&so-do=1`).
-    - SET stores only the order (`auslosungeinzel.pos`); the byes go beside seed 1, 2, 3… (`seedLine`), above the entrant. Checked on SET 13 sheets for 7, 9, 12, 17 entrants. Pools (several per category) are refused.
-  - Preview `test/preview_set_draws.dart` (port 5602; its file chooser gives a made-up SET file). Waiting for the user's "ok", then: rebase on main, the migration, merge.
+- Draws and brackets and the scoreboard: **live since 2026-12-30** (migration `20261229100000_tournament_brackets.sql` applied by Claude with `execute_sql` at the user's "làm thay tôi"). Details in `docs/claude-history.md`. Each tournament chooses "Bốc thăm bằng SET" (default; SET's sheets are the official ones, the animation on screen 2 is only for show) or drawing on the site.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (`docs/claude-history.md`) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9–15 of item 1 are live (12 since 2026-12-14); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.
