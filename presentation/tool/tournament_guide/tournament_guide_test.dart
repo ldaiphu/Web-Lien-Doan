@@ -206,18 +206,18 @@ Future<void> _partGuestEntries(Guide<_DemoRepository> g) async {
   );
   await g.tap(add);
   _picker.next = _art['khoa'];
-  final portrait = find.widgetWithText(ImagePickField, 'Ảnh chân dung');
+  final portrait = find.widgetWithText(ImagePickField, 'Ảnh chân dung (nên có: dùng cho thẻ thi đấu và giấy chứng nhận)');
   await g.tap(find.descendant(of: portrait, matching: guideButton(find.text('Chọn từ máy'))));
   await g.type('Họ và tên *', 'Đặng Minh Khoa');
   await g.type('Năm sinh *', '2013');
-  await g.pick('Giới tính', 'Nam');
+  await g.pick('Giới tính *', 'Nam');
   await g.pick('Cấp đai hiện tại', 'Đai xanh lá');
-  await g.reveal(portrait, alignment: 0);
+  await g.reveal(guideField('Họ và tên *'), alignment: 0.15);
   await g.shot(
     'Hồ sơ gọn cho thi đấu',
-    'Hồ sơ của đơn vị ngoài liên đoàn chỉ cần: **ảnh chân dung**, **họ tên**, **năm sinh**, **chức vụ** (võ sinh, HLV, trợ giảng, khác), '
-        'số điện thoại, **giới tính** và **cấp đai**. Ảnh in lên thẻ thi đấu. Bấm **“Lưu hồ sơ”**.',
-    boxes: [g.union([portrait, guideField('Năm sinh *')])],
+    'Bắt buộc có **họ tên**, **năm sinh** (hoặc đủ ngày/tháng/năm sinh) và **giới tính**: khung vàng nhắc phần còn thiếu, đủ thì chuyển xanh. '
+        'Thêm **cấp đai**, **ảnh chân dung** để in lên thẻ thi đấu, **chức vụ** nếu là cán bộ. Bấm **“Lưu hồ sơ”**.',
+    boxes: [g.rect(guidePanel('RequiredBox').last)],
   );
   final save = find.descendant(of: find.byType(AppDialog).last, matching: find.byType(AppButton)).last;
   await g.reveal(save);
@@ -313,7 +313,7 @@ Future<void> _partClub(Guide<_DemoRepository> g) async {
       ('Võ Đức Minh', _kumite1315m),
       ('Hoàng Bảo Ngọc', _kata1112f),
     ],
-    listed: 'Nguyễn Gia Huy',
+    listed: 'Hoàng Bảo Ngọc',
     team: ['Nguyễn Gia Huy', 'Lê Minh Khang', 'Võ Đức Minh'],
     official: (_coach, 'Huấn luyện viên'),
     reminders: true,
@@ -409,6 +409,8 @@ Future<void> _registerFromProfiles(
   final register = guideButton(find.text('Đăng ký')).first;
   await g.reveal(register, alignment: 0.4);
   await g.tap(register);
+  // the form may still be on its officials' side
+  await g.tap(find.descendant(of: find.byType(SegmentedButton<bool>), matching: find.text('Vận động viên')));
   final gridButton = find.byKey(const ValueKey('registration-grid'));
   await g.reveal(gridButton, alignment: 0.2);
   await g.shot(

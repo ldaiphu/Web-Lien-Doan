@@ -7,7 +7,9 @@ import 'package:presentation/screen/scoreboard/scoreboard_display.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/verify/certificate_page.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/download.dart';
 import 'package:presentation/widgets/idle_guard.dart';
+import 'package:presentation/widgets/phone_download.dart';
 import 'package:presentation/widgets/text_focus_guard.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -56,6 +58,11 @@ class LienDoanApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final home = location == null ? const AppShell() : homeFor(location!);
+    // every download on a phone, from any page, says where the file went
+    onPhoneDownload = (bytes, filename, mimeType) {
+      final nav = state.history.navigatorKey.currentContext;
+      if (nav != null) showPhoneDownloadDialog(nav, bytes, filename, mimeType);
+    };
     return AppScope(
       state: state,
       child: _BrowserMoves(
