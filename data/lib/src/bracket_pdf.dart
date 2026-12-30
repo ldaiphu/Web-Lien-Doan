@@ -53,8 +53,8 @@ String shortUnitName(String unit) {
 }
 
 /// One page per bracket, in the order given. [matOf] gives the mat ("Thảm") of a category when the
-/// schedule has one; [printedAt] goes into the footer. [qrLink] puts a QR code to the brackets on
-/// the site under the medals; [forUnit] names the unit a copy is printed for.
+/// schedule has one; [printedAt] goes into the footer. [qrLink] adds one first page with a QR code
+/// to all the brackets on the site; [forUnit] names the unit a copy is printed for.
 Future<Uint8List> bracketsPdf(
   List<TournamentBracket> brackets, {
   required String eventTitle,
@@ -67,17 +67,40 @@ Future<Uint8List> bracketsPdf(
   final base = pw.Font.ttf(fonts.regular);
   final bold = pw.Font.ttf(fonts.bold);
   final doc = pw.Document(theme: pw.ThemeData.withFont(base: base, bold: bold));
+  if (qrLink != null) {
+    doc.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4.landscape,
+      margin: const pw.EdgeInsets.all(20),
+      build: (ctx) => pw.Center(
+        child: pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
+          pw.Text(composeVi('SƠ ĐỒ THI ĐẤU'), style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold, color: _ink)),
+          pw.SizedBox(height: 6),
+          pw.Text(composeVi(eventTitle), style: const pw.TextStyle(fontSize: 13, color: _ink), textAlign: pw.TextAlign.center),
+          if (forUnit != null) pw.Text(composeVi('Bản in cho đơn vị: $forUnit'), style: const pw.TextStyle(fontSize: 11, color: _ink)),
+          pw.SizedBox(height: 18),
+          pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: qrLink, width: 240, height: 240, drawText: false),
+          pw.SizedBox(height: 14),
+          pw.Text(composeVi('Quét mã để xem toàn bộ sơ đồ trên web (đăng nhập tài khoản CLB).'),
+              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: _ink)),
+          pw.SizedBox(height: 4),
+          pw.Text(qrLink, style: const pw.TextStyle(fontSize: 9, color: _faint)),
+          pw.SizedBox(height: 4),
+          pw.Text(composeVi('${brackets.length} sơ đồ'), style: const pw.TextStyle(fontSize: 10, color: _ink)),
+        ]),
+      ),
+    ));
+  }
   for (final b in brackets) {
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4.landscape,
       margin: const pw.EdgeInsets.all(20),
-      build: (ctx) => _sheet(b, eventTitle, matOf?.call(b.category), printedAt, qrLink: qrLink, forUnit: forUnit),
+      build: (ctx) => _sheet(b, eventTitle, matOf?.call(b.category), printedAt, forUnit: forUnit),
     ));
   }
   return doc.save();
 }
 
-pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime printedAt, {String? qrLink, String? forUnit}) {
+pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime printedAt, {String? forUnit}) {
   const w = 802.0, h = 555.0;
   final play = t.play;
   final size = math.max(2, t.size);
@@ -187,13 +210,6 @@ pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime prin
   }
   if (t.mode == BracketMode.bronzePair) {
     at(mx, my + 4 * 18 + 3, pw.Text(composeVi('Hai VĐV thua bán kết cùng hạng ba.'), style: const pw.TextStyle(fontSize: 6.5, color: _faint)), width: 182);
-  }
-
-  if (qrLink != null) {
-    final qy = my + 4 * 18 + 26;
-    at(mx, qy, pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: qrLink, width: 64, height: 64, drawText: false));
-    at(mx + 72, qy + 14, pw.Text(composeVi('Quét mã để xem sơ đồ trên web (đăng nhập tài khoản CLB).'), style: const pw.TextStyle(fontSize: 7, color: _ink)),
-        width: 110);
   }
 
   // referees

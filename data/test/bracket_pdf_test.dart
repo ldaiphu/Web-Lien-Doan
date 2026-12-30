@@ -30,5 +30,13 @@ void main() {
         printedAt: DateTime(2026, 12, 29));
     expect(String.fromCharCodes(pdf.sublist(0, 5)), '%PDF-');
     expect(RegExp(r'/Type\s*/Page[^s]').allMatches(String.fromCharCodes(pdf)).length, 4);
+    // A QR link adds one first page, not a code on every bracket.
+    final withQr = await bracketsPdf([b(2), b(7)],
+        eventTitle: 'Giải mẫu',
+        fonts: ExportFonts(regular: _font('be_vietnam_pro_regular.ttf'), bold: _font('be_vietnam_pro_bold.ttf')),
+        printedAt: DateTime(2026, 12, 29),
+        qrLink: 'https://karatelamdong.com/giai-dau?giai=t1&so-do=1',
+        forUnit: 'CLB Mẫu');
+    expect(RegExp(r'/Type\s*/Page[^s]').allMatches(String.fromCharCodes(withQr)).length, 3);
   });
 }
