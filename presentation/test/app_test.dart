@@ -1719,7 +1719,7 @@ void main() {
     expect(find.text('Đã đủ để tạo giải'), findsOneWidget);
     expect(find.textContaining('15/03/2099'), findsOneWidget);
     expect(find.textContaining('đến hết 01/03/2099'), findsOneWidget);
-    expect(find.text('1 cá nhân, 0 đồng đội · cho vượt 1 nhóm tuổi'), findsOneWidget);
+    expect(find.text('1 cá nhân, 0 đồng đội · cho vượt 1 nhóm tuổi · bốc thăm bằng SET'), findsOneWidget);
     expect(find.textContaining('cá nhân ND 1: 150.000 đ'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tournament-summary:categories:Nội dung')));
     await tester.pumpAndSettle();

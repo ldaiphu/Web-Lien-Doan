@@ -191,6 +191,7 @@ class _BracketsDialogState extends State<BracketsDialog> {
     final drawn = [for (final c in order) ?state.bracketOf(t.id, c)];
     final undrawn = [for (final c in order) if (state.bracketOf(t.id, c) == null && state.bracketCandidates(t, c).length >= 2) c];
     final published = state.bracketsPublished(t.id);
+    final webDraw = !t.drawsInSet;
     final busy = _busy != null;
     return AppDialog(
       key: const ValueKey('brackets-dialog'),
@@ -199,30 +200,32 @@ class _BracketsDialogState extends State<BracketsDialog> {
       maxWidth: 980,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         AppNotice(
-          'Bốc thăm bằng SET: bốc một lượt tất cả nội dung trong SET, rồi "Nhập sơ đồ từ SET" (vị trí giữ đúng như SET). '
-          'Mở màn hình 2, kéo sang máy chiếu và bấm "Chiếu tất cả lên màn hình 2": từng nội dung lần lượt hiện hoạt ảnh bốc thăm, '
-          'rồi các sơ đồ được chiếu xoay vòng, kèm mã QR để đơn vị xem trên web. '
-          'Bốc thăm trên web: mỗi lần bốc (hoặc "Chiếu lên màn hình 2") tên VĐV lần lượt vào sơ đồ. '
-          'VĐV có số seed (Master gắn) vào ô cố định như SET và in "(*n)" trên sơ đồ; ô đi thẳng dành cho seed 1, 2, 3…; '
-          'gắn hoặc đổi seed xong thì bốc lại nội dung đó. Những VĐV còn lại được bốc ngẫu nhiên, tách VĐV cùng đơn vị ra xa nhau. '
-              'Mặc định hai VĐV thua bán kết cùng hạng ba, không đấu vớt. '
-              'Sau khi công bố, các đơn vị có VĐV trong giải xem và in được sơ đồ; khách không thấy.',
+          webDraw
+              ? 'Giải này bốc thăm trên web (không dùng SET; đổi trong "Sửa giải"). Mỗi lần bốc (hoặc "Chiếu lên màn hình 2") tên VĐV lần lượt vào sơ đồ. '
+                  'VĐV có số seed (Master gắn) vào ô cố định như SET; ô đi thẳng dành cho seed 1, 2, 3…; gắn hoặc đổi seed xong thì bốc lại nội dung đó. '
+                  'Những VĐV còn lại được bốc ngẫu nhiên, tách VĐV cùng đơn vị ra xa nhau. Mặc định hai VĐV thua bán kết cùng hạng ba, không đấu vớt. '
+                  'Sau khi công bố, các đơn vị có VĐV trong giải xem được toàn bộ sơ đồ; khách không thấy.'
+              : 'Giải này bốc thăm bằng SET: sơ đồ chính thức là sơ đồ của SET. Bốc một lượt tất cả nội dung trong SET, rồi "Nhập sơ đồ từ SET" '
+                  '(vị trí giữ đúng như SET). Mở màn hình 2, kéo sang máy chiếu và bấm "Chiếu tất cả lên màn hình 2": từng nội dung lần lượt hiện '
+                  'hoạt ảnh bốc thăm cho mọi người xem (vị trí vẫn đúng như SET), rồi các sơ đồ được chiếu xoay vòng, kèm mã QR để đơn vị xem trên web. '
+                  'Sau khi công bố, các đơn vị có VĐV trong giải xem được toàn bộ sơ đồ; khách không thấy.',
         ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          AppButton(
-            key: const ValueKey('brackets-set-import'),
-            label: 'Nhập sơ đồ từ SET',
-            icon: Icons.upload_file_rounded,
-            onPressed: busy ? null : () => showSetDrawsImportDialog(context, t.id!),
-          ),
+          if (!webDraw)
+            AppButton(
+              key: const ValueKey('brackets-set-import'),
+              label: 'Nhập sơ đồ từ SET',
+              icon: Icons.upload_file_rounded,
+              onPressed: busy ? null : () => showSetDrawsImportDialog(context, t.id!),
+            ),
           AppButton(
             key: const ValueKey('brackets-show-all'),
             label: 'Chiếu tất cả lên màn hình 2 (${drawn.length})',
             icon: Icons.slideshow_rounded,
             onPressed: busy || drawn.isEmpty ? null : () => showAllBracketsOnScreen(context, t, drawn),
           ),
-          if (undrawn.isNotEmpty)
+          if (webDraw && undrawn.isNotEmpty)
             AppOutlineButton(
               key: const ValueKey('brackets-draw-all'),
               label: 'Bốc thăm ${undrawn.length} nội dung chưa bốc',
@@ -230,7 +233,7 @@ class _BracketsDialogState extends State<BracketsDialog> {
               loading: _busy == 'draw-all',
               onPressed: busy ? null : () => _drawAll(undrawn),
             ),
-          if (state.canSetSeeds)
+          if (webDraw && state.canSetSeeds)
             AppOutlineButton(
               key: const ValueKey('brackets-seeds'),
               label: 'Gắn số seed',
@@ -266,13 +269,13 @@ class _BracketsDialogState extends State<BracketsDialog> {
           ),
         ]),
         const SizedBox(height: 12),
-        for (final c in order) _row(state, c),
+        for (final c in order) _row(state, c, webDraw),
       ]),
       actions: [AppOutlineButton(label: 'Đóng', onPressed: busy ? null : () => Navigator.of(context).pop())],
     );
   }
 
-  Widget _row(AppState state, String category) {
+  Widget _row(AppState state, String category, bool webDraw) {
     final b = state.bracketOf(t.id, category);
     final now = state.bracketCandidates(t, category).length;
     final outdated = b != null && state.bracketOutdated(t, b);
@@ -281,7 +284,7 @@ class _BracketsDialogState extends State<BracketsDialog> {
     final status = switch (b) {
       null when now < 2 => now == 0 ? 'Chưa có VĐV đăng ký' : 'Chỉ 1 VĐV, không cần bốc thăm',
       null => 'Chưa bốc thăm · $now VĐV',
-      _ => '${b.entrants.length} VĐV · sơ đồ ${b.size} ô · bốc lần ${b.drawNo}'
+      _ => '${b.entrants.length} VĐV · sơ đồ ${b.size} ô · ${b.fromSet ? 'từ SET' : 'bốc trên web lần ${b.drawNo}'}'
           '${play!.boutsDone > 0 ? ' · đã nhập ${play.boutsDone}/${play.bouts.length} trận' : ''}',
     };
     return Container(
@@ -300,7 +303,7 @@ class _BracketsDialogState extends State<BracketsDialog> {
                   key: ValueKey('bracket-outdated:$category'), style: AppTextStyle.small.copyWith(color: UIColor.redText)),
           ]),
         ),
-        if (b == null && now >= 2)
+        if (webDraw && b == null && now >= 2)
           AppOutlineButton(
             key: ValueKey('bracket-draw:$category'),
             label: 'Bốc thăm',
@@ -331,7 +334,7 @@ class _BracketsDialogState extends State<BracketsDialog> {
             onPressed: busy ? null : () => showDialog(context: context, builder: (_) => BracketBoutsDialog(tournament: t, category: category)),
           ),
           // like draw_bracket: others draw again only before any bout and once the entries changed
-          if (state.canArrangeBrackets || (play!.boutsDone == 0 && outdated))
+          if (webDraw && (state.canArrangeBrackets || (play!.boutsDone == 0 && outdated)))
             AppOutlineButton(
               key: ValueKey('bracket-redraw:$category'),
               label: 'Bốc lại',

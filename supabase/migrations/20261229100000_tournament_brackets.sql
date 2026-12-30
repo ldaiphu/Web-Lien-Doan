@@ -13,6 +13,12 @@
 -- tournament (masters, its thư ký giải, grantees) always; a club account of a unit with entries in
 -- the tournament once the brackets are published (published_at). Visitors never.
 
+-- Whether a tournament draws in SET (licensed) and takes SET's file over, or draws on the site
+-- (the user, 2026-12-30: "khi tạo giải có thể chọn giải có SET bản quyền hoặc dùng của web").
+-- Chosen in the tournament form; the app shows the matching tools. On by default.
+alter table public.tournaments
+  add column if not exists draws_in_set boolean not null default true;
+
 create table public.tournament_brackets (
   id uuid primary key default gen_random_uuid(),
   tournament_id uuid not null references public.tournaments (id) on delete cascade,

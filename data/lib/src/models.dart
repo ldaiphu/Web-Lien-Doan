@@ -437,6 +437,10 @@ class Tournament {
   /// regulations forbid it).
   final bool allowAgeUp;
 
+  /// The draws are made in SET (licensed) and taken over from its file; off for a tournament
+  /// without SET, whose draws are made on the site.
+  final bool drawsInSet;
+
   /// Fees in VND: an athlete's first and further individual categories, one team of 4 / of 7.
   final int? feeIndividual1;
   final int? feeIndividual2;
@@ -511,6 +515,7 @@ class Tournament {
     this.categoryKinds = const {},
     this.categoryGenders = const {},
     this.allowAgeUp = true,
+    this.drawsInSet = true,
     this.feeIndividual1,
     this.feeIndividual2,
     this.feeTeam4,
@@ -564,6 +569,7 @@ class Tournament {
         categoryKinds: kinds,
         categoryGenders: genders,
         allowAgeUp: j['allow_age_up'] as bool? ?? true,
+        drawsInSet: j['draws_in_set'] as bool? ?? true,
         feeIndividual1: (j['fee_individual_1'] as num?)?.toInt(),
         feeIndividual2: (j['fee_individual_2'] as num?)?.toInt(),
         feeTeam4: (j['fee_team_4'] as num?)?.toInt(),
@@ -612,6 +618,7 @@ class Tournament {
             if (categories.contains(e.key) && kGenders.contains(e.value)) e.key: e.value,
         },
         'allow_age_up': allowAgeUp,
+        'draws_in_set': drawsInSet,
         'fee_individual_1': feeIndividual1,
         'fee_individual_2': feeIndividual2,
         'fee_team_4': feeTeam4,
@@ -643,6 +650,7 @@ class Tournament {
     DateTime? resultsPublishedAt,
     bool clearResultsPublished = false,
     bool? medalTallyHidden,
+    bool? drawsInSet,
     int? minCategoryEntries,
     int? minCategoryUnits,
     double? weighTolerance,
@@ -668,6 +676,7 @@ class Tournament {
         categoryKinds: categoryKinds,
         categoryGenders: categoryGenders,
         allowAgeUp: allowAgeUp,
+        drawsInSet: drawsInSet ?? this.drawsInSet,
         feeIndividual1: feeIndividual1,
         feeIndividual2: feeIndividual2,
         feeTeam4: feeTeam4,
