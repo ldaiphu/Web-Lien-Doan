@@ -5,6 +5,7 @@ import 'package:presentation/utils/club_progress.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/head_message.dart';
 import 'package:presentation/widgets/paged_table.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Tiến độ CLB" in "CLB & tài khoản": which clubs still have to sign up, send their papers or enter
@@ -43,6 +44,18 @@ class _ClubProgressSectionState extends State<ClubProgressSection> {
           title: 'Tiến độ CLB',
           note: '${all.where((p) => p.stage == ClubStage.done).length}/${all.length} đã nhập võ sinh. Nơi còn chậm nhất đứng trước; '
               'người chưa có câu lạc bộ được xác thực hiện theo tên Trưởng CLB.',
+          trailing: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            child: AppOutlineButton(
+              key: const ValueKey('progress-export'),
+              label: 'Xuất danh sách',
+              icon: Icons.download_outlined,
+              // the file holds what the filter and the search show
+              onPressed: () =>
+                  showExportPreview(context, table: clubProgressExport(shown, stage: _stage), fileName: clubProgressFileName(_stage)),
+            ),
+          ),
         ),
         const SizedBox(height: 14),
         AdminListTools<ClubStage?>(

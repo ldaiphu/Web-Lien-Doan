@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/club_people_export.dart';
+import 'package:presentation/utils/exports.dart' show exportFileName;
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/head_message.dart' show headMessage;
 
@@ -28,6 +29,9 @@ class ClubProgress {
   final String? headName;
   final String? phone;
 
+  /// The Trưởng CLB's own profile; null while there is no account.
+  final ProfileState? profile;
+
   /// Võ sinh with a profile; officials are not counted.
   final int students;
 
@@ -40,6 +44,7 @@ class ClubProgress {
     this.clubName,
     this.headName,
     this.phone,
+    this.profile,
     this.students = 0,
     this.message,
   });
@@ -82,6 +87,7 @@ List<ClubProgress> clubProgress(AppState state) {
         stage: own ?? ClubStage.noClub,
         headName: head.name,
         phone: head.phone,
+        profile: head.profileState,
         message: own == ClubStage.waiting ? null : headMessage(head, clubs),
       ));
     }
@@ -97,6 +103,7 @@ List<ClubProgress> clubProgress(AppState state) {
         clubName: state.clubName(h.clubId),
         headName: head.name,
         phone: head.phone,
+        profile: head.profileState,
         students: n,
         message: switch (stage) {
           ClubStage.noProfile => headMessage(head, clubs),
@@ -128,3 +135,34 @@ List<ClubProgress> clubProgress(AppState state) {
       return s != 0 ? s : compareVi(a.title, b.title);
     });
 }
+
+/// "Tiến độ CLB" as a file: the lines given, those of the filter and search on screen.
+ExportTable clubProgressExport(List<ClubProgress> lines, {ClubStage? stage}) => ExportTable(
+      issuer: const [kFederationName],
+      title: 'Tiến độ câu lạc bộ',
+      subtitle: '${stage == null ? '' : '${stage.label} · '}${lines.length} dòng · Cập nhật ngày ${formatDate(DateTime.now())}',
+      columns: const [
+        ExportColumn('STT', width: 6, center: true),
+        ExportColumn('Câu lạc bộ', width: 30),
+        ExportColumn('Trưởng CLB', width: 24),
+        ExportColumn('Điện thoại', width: 14),
+        ExportColumn('Hồ sơ Trưởng CLB', width: 22),
+        ExportColumn('Hồ sơ võ sinh', width: 22),
+        ExportColumn('Tiến độ', width: 22),
+      ],
+      rows: [
+        for (final (i, p) in lines.indexed)
+          [
+            i + 1,
+            p.clubName ?? 'Chưa có câu lạc bộ',
+            p.headName ?? '',
+            p.phone ?? '',
+            p.profile?.label ?? 'Chưa có tài khoản',
+            p.students > 0 ? 'Đã có hồ sơ võ sinh' : 'Chưa có hồ sơ võ sinh',
+            p.stage.label,
+          ],
+      ],
+      signers: const ['Người lập biểu', 'Liên đoàn Karate tỉnh Lâm Đồng'],
+    );
+
+String clubProgressFileName(ClubStage? stage) => exportFileName(['tien do clb', ?stage?.label]);
