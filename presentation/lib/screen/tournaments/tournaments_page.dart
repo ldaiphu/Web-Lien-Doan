@@ -17,12 +17,12 @@ import 'package:presentation/screen/tournaments/unit_name.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
-import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/fee_payment.dart';
+import 'package:presentation/widgets/phone_download.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/tab_strip.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -1287,7 +1287,7 @@ class TournamentCard extends StatelessWidget {
                   icon: Icons.menu_book_outlined,
                   onPressed: () async {
                     final url = await AppScope.read(context).regulationUrl(t);
-                    if (url != null) openUrl(url);
+                    if (url != null) await openOrDownload(url, t.regulationName ?? 'dieu-le-giai.pdf');
                   },
                 ),
               if (state.resultsOf(t.id).isNotEmpty || (!state.canSeeMedalTally(t) && !state.resultsArchived(t)))

@@ -4,6 +4,7 @@ import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/phone_download.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -67,7 +68,7 @@ class DocumentTile extends StatelessWidget {
       messenger.showSnackBar(const SnackBar(content: Text('Không mở được tệp. Vui lòng thử lại.')));
       return;
     }
-    openUrl(url);
+    await openOrDownload(url, doc.fileName);
   }
 
   Future<void> _delete(BuildContext context) async {
