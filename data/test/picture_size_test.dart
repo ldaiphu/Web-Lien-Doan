@@ -20,13 +20,22 @@ img.Image _photo(int w, int h, {bool alpha = false}) {
 }
 
 void main() {
-  test('a large PNG portrait becomes a 900 × 1200 JPEG', () {
-    final png = Uint8List.fromList(img.encodePng(_photo(1500, 2000)));
+  test('a large PNG portrait becomes a 1200 × 1600 JPEG', () {
+    final png = Uint8List.fromList(img.encodePng(_photo(2000, 2667)));
     final fitted = fitPicture(png, PictureKind.portrait)!;
     expect(fitted.mimeType, 'image/jpeg');
     final back = img.decodeImage(fitted.bytes)!;
-    expect((back.width, back.height), (900, 1200));
+    expect((back.width, back.height), (1200, 1600));
     expect(fitted.bytes.length, lessThan(png.length ~/ 5));
+  });
+
+  test('an A4 paper keeps 300 dpi, upright or lying', () {
+    for (final (w, h) in [(2600, 3677), (3677, 2600)]) {
+      final fitted = fitPicture(Uint8List.fromList(img.encodeJpg(_photo(w, h), quality: 90)), PictureKind.document)!;
+      final back = img.decodeImage(fitted.bytes)!;
+      expect(back.width > back.height ? back.width : back.height, 3508);
+      expect(back.width > back.height ? back.height : back.width, closeTo(2480, 2));
+    }
   });
 
   test('a logo keeps its transparency as a PNG of at most 512 px', () {

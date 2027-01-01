@@ -67,6 +67,9 @@ Details are in `docs/claude-history.md`.
 - **Results:** hidden from everyone but masters 7 days after a tournament ended; any clean-up of guest units must keep every figure of the tournament.
 
 ## In progress
+- Sharper pictures and club downloads (the user, 2027-01-01: "tôi thường in 600dpi", "ảnh thẻ và chứng nhận đều tăng chất lượng, trưởng clb có thể tải ảnh thẻ thành viên của mình", "giấy chứng nhận điện tử clb có thể xem, tải sẽ không có con dấu và chữ ký"), on branch `card-600dpi` (pushed, not merged), waiting for the user's look at the preview `presentation/test/preview_picture_quality.dart` (port 5606). No migration.
+  - A6 cards at 600 dpi (`kCardDpi`), at most 100 cards a file (`kCardsPerFile`); portraits kept at 1200 × 1600, papers at 3508 px (the picker used to cut them to 1400 × 1800); downloaded e-certificates at 600 dpi (300 on phones), clubs' view copies at 300.
+  - `AppState.canDownloadPortraitsOf`: the Trưởng CLB only, its current club. Clubs download the view copy, "BẢN XEM" kept across it; this replaces the rule of 2026-12-25 that they only view it.
 - "Kho ảnh" for VIP clubs (the user, 2026-12-29: "thêm phần lưu hình ảnh cho tài khoản VIP giới hạn 2GB"), on branch `vip-photos` (pushed, not merged), waiting for the user's look at the preview.
   - Answers: Supabase stays on the free plan (1 GB in all, 230 MB used), so 200 MB per VIP account now and 2 GB after an upgrade (`club_photo_quota()` only); the Trưởng CLB, HLV, trợ giảng and masters see the photos; once VIP ends they can still be seen, downloaded and deleted, and "Xóa toàn bộ ảnh" is for a club that will not renew.
   - Show it locally ("báo máy kia bật local tôi xem"): `git fetch && git switch vip-photos`, then `cd presentation && flutter run --release -d web-server --web-port 5604 -t test/preview_vip_photos.dart`. The logins are at the bottom of the page. Wait for "is being served": before that the port may show an older build.

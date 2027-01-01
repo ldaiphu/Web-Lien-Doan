@@ -1167,6 +1167,9 @@ class FakeRepository implements LienDoanRepository {
   /// Pictures the tests put in the athletes' bucket, by path.
   final athleteImages = <String, Uint8List>{};
 
+  /// Paths of pictures that have an address ([imageUrls]).
+  final viewCopies = <String>{};
+
   @override
   Future<Uint8List?> athleteImageBytes(String path) async => athleteImages[path];
 
@@ -1206,7 +1209,8 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) async => athleteFiles[path] = bytes;
   @override
-  Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {};
+  Future<Map<String, String>> imageUrls(Iterable<String> paths) async =>
+      {for (final p in paths) if (viewCopies.contains(p)) p: 'https://example.com/$p'};
 
   // ---------------------------------------------------------------- staff & coaches
 

@@ -30,7 +30,7 @@ void main() {
     final repo = FakeRepository();
     final heavy = repo.athleteList.firstWhere((a) => a.clubId == 'c1');
     final light = repo.athleteList.firstWhere((a) => a.id != heavy.id);
-    final heavyBytes = _photo(1200, 1600);
+    final heavyBytes = _photo(1500, 2000);
     final lightBytes = _photo(150, 200);
     repo
       ..athleteImages['c1/heavy.jpg'] = heavyBytes
@@ -71,7 +71,7 @@ void main() {
     final newPath = repo.athleteList.firstWhere((a) => a.id == heavy.id).portraitPath!;
     expect(newPath, isNot('c1/heavy.jpg'));
     final fitted = img.decodeImage(repo.athleteImages[newPath]!)!;
-    expect((fitted.width, fitted.height), (900, 1200));
+    expect((fitted.width, fitted.height), (1200, 1600));
     expect(repo.athleteImages[newPath]!.length, lessThan(heavyBytes.length));
     expect(repo.athleteList.firstWhere((a) => a.id == light.id).portraitPath, 'c1/light.jpg');
     expect(repo.athleteImages['c1/heavy.jpg'], heavyBytes, reason: 'the old file stays for cards made from it');

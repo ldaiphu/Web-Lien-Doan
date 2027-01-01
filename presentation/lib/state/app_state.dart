@@ -417,6 +417,9 @@ class AppState extends ChangeNotifier {
   /// May add / edit / delete club member data.
   bool get canEdit => clubFullAccess || isMaster;
 
+  /// A Trưởng CLB downloads the portraits of its own club's members (2027-01-01).
+  bool canDownloadPortraitsOf(String? clubId) => isClubHead && clubId != null && session.club?.clubId == clubId;
+
   /// A unit outside the federation (guest unit, "ngoài LĐ").
   bool isGuestClub(String? id) => clubById(id)?.guest ?? false;
 
@@ -1500,7 +1503,7 @@ class AppState extends ChangeNotifier {
       ];
 
   /// Masters' "Thu nhỏ ảnh chân dung" (2026-12-25): each member portrait heavier than a portrait needs
-  /// is fitted to 900 × 1200 and saved as a new file, and the profile points at it. The old file stays:
+  /// is fitted to [PictureKind.portrait] and saved as a new file, and the profile points at it. The old file stays:
   /// registrations, cards and certificates made from it may still show it. Reloads once at the end.
   Future<PortraitShrink> shrinkPortraits({void Function(PortraitShrink progress)? onProgress, bool Function()? stop}) async {
     final targets = shrinkablePortraits;

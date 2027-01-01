@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/e_certificate.dart';
+import 'package:presentation/screen/athletes/portrait_export.dart';
 import 'package:presentation/screen/exams/exams_page.dart' show ResultPill;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/belt.dart';
@@ -861,6 +862,13 @@ class _AthleteDetailDialog extends StatelessWidget {
       ]),
       actions: [
         AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop()),
+        if (a.portraitPath != null && state.canDownloadPortraitsOf(a.clubId))
+          AppOutlineButton(
+            key: const ValueKey('portrait-download'),
+            label: 'Tải ảnh thẻ',
+            icon: Icons.download_rounded,
+            onPressed: () => downloadPortraits(context, [a]),
+          ),
         if (state.canEditAthletesOf(a.clubId))
           AppButton(
             label: 'Chỉnh sửa',
@@ -1279,8 +1287,8 @@ class _IssuedCertificate extends StatelessWidget {
               ),
             ]),
           ),
-          // the electronic copy: kế toán and above download it; the others (clubs) only view the copy
-          // with "BẢN XEM" across it that the federation made, so they get no ready-made picture to alter
+          // the electronic copy: kế toán and above download it; the others view the copy
+          // with "BẢN XEM" across it that the federation made, and a club may download that copy
           if (state.canDownloadECertificates)
             AppIconButton(
               key: ValueKey('ecert:${c.code}'),

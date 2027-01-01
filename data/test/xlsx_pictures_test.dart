@@ -166,6 +166,6 @@ void main() {
     expect(sheet.rows.first.notes.single, contains('không đọc được'));
     final fitted = sheet.rows.last.picture!.portrait()!;
     final im = img.decodeImage(fitted.bytes)!;
-    expect((im.width, im.height, fitted.mimeType), (900, 1200, 'image/jpeg'));
+    expect((im.width, im.height, fitted.mimeType), (1200, 1600, 'image/jpeg'));
   });
 }

@@ -36,8 +36,8 @@ class CameraSession {
       'audio': false,
       'video': {
         'facingMode': front ? 'user' : 'environment',
-        'width': {'ideal': 1280},
-        'height': {'ideal': 960},
+        'width': {'ideal': 2560},
+        'height': {'ideal': 1920},
       },
     }.jsify()! as web.MediaStreamConstraints;
     final stream = await web.window.navigator.mediaDevices.getUserMedia(constraints).toDart;

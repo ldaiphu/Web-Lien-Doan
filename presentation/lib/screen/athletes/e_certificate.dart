@@ -20,7 +20,7 @@ import 'package:ui_kit/ui_kit.dart';
 /// printer puts them ([CertificateFormSetting.layout]). Drawn from the data on the site when it is
 /// opened, so it always matches it, and nothing is stored. The QR code checks it; the signed and
 /// stamped paper stays the legal one. Only kế toán and above download it
-/// ([AppState.canDownloadECertificates]).
+/// ([AppState.canDownloadECertificates]); a club downloads its view copy, with "BẢN XEM" across it.
 
 /// The exam entry behind a belt certificate, when this account can read it.
 BeltExamEntry? certificateEntryOf(AppState state, Certificate c) => state.examEntries.where((e) => e.id == c.sourceId).firstOrNull;
@@ -229,6 +229,10 @@ void _stamp(Canvas canvas, Rect page, double scale, {required bool revoked}) {
 
 // ------------------------------------------------------------------ files
 
+/// Resolution of a downloaded certificate: 600 dpi for printing, 300 dpi on a phone, whose browser
+/// cannot draw a picture of 4961 × 7016 px.
+double eCertificateDpi(BuildContext context) => isPhone(context) ? 300 : 600;
+
 /// Pixel size of [kind]'s page at [dpi].
 Size eCertificatePixels(CertificateFormKind kind, double dpi) {
   final (w, h) = kind.landscape ? (297.0, 210.0) : (210.0, 297.0);
@@ -278,9 +282,9 @@ List<Certificate> examECertificates(AppState state, BeltExam exam) {
   return [for (final c in state.certificates) if (c.forBelt && !c.revoked && entries.contains(c.sourceId)) c];
 }
 
-/// "Tạo bản xem cho CLB" (2026-12-25): draws each copy of [exam]'s certificates at 110 dpi with
+/// "Tạo bản xem cho CLB" (2026-12-25): draws each copy of [exam]'s certificates at 300 dpi with
 /// [kECertificateWatermark] across it, and saves it where the club reads it. The club sees it in the
-/// member's profile ("Xem bản điện tử") and has no button to download it. Done again after a change of
+/// member's profile ("Xem bản điện tử") and may download it (2027-01-01). Done again after a change of
 /// layout or of the form picture; "ĐÃ THU HỒI" and "CHƯA CÓ HIỆU LỰC" are shown live, not drawn in.
 /// Returns how many pictures were saved; throws a [StateError] naming a form without its picture.
 Future<int> saveECertificateViews(AppState state, BeltExam exam, {void Function(int done, int total)? onProgress}) async {
@@ -310,7 +314,7 @@ Future<int> saveECertificateViews(AppState state, BeltExam exam, {void Function(
         code: c.code,
         name: c.fullName.trim(),
       );
-      await state.repo.putAthleteFile(eCertificateViewPath(c, k), await eCertificateJpeg(d, dpi: 110, watermark: true, quality: 80), 'image/jpeg');
+      await state.repo.putAthleteFile(eCertificateViewPath(c, k), await eCertificateJpeg(d, dpi: 300, watermark: true, quality: 80), 'image/jpeg');
       onProgress?.call(++done, jobs.length);
     }
     return done;
@@ -328,7 +332,7 @@ Future<void> makeECertificateViews(BuildContext context, BeltExam exam) async {
     final n = await saveECertificateViews(state, exam);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Đã tạo $n bản xem: CLB xem được trong hồ sơ thành viên, không tải về được.')));
+      ..showSnackBar(SnackBar(content: Text('Đã tạo $n bản xem: CLB xem và tải được trong hồ sơ thành viên (không có chữ ký, con dấu).')));
   } on StateError catch (e) {
     messenger
       ..hideCurrentSnackBar()
@@ -340,7 +344,8 @@ Future<void> makeECertificateViews(BuildContext context, BeltExam exam) async {
   }
 }
 
-/// "Xem bản điện tử": the view copy the federation made for the club, without any download button.
+/// "Xem bản điện tử": the view copy the federation made for the club. The club downloads this same copy:
+/// no signature, no stamp, "BẢN XEM" across it.
 Future<void> showECertificateView(BuildContext context, Certificate certificate) =>
     showDialog(context: context, builder: (_) => _ECertificateViewDialog(certificate: certificate));
 
@@ -356,6 +361,18 @@ class _ECertificateViewDialog extends StatefulWidget {
 class _ECertificateViewDialogState extends State<_ECertificateViewDialog> {
   var _kind = CertificateFormKind.belt;
   final Map<CertificateFormKind, Future<String?>> _urls = {};
+
+  Future<void> _download(CertificateFormKind kind) async {
+    final c = widget.certificate;
+    final messenger = ScaffoldMessenger.of(context);
+    final bytes = await AppScope.read(context).repo.athleteImageBytes(eCertificateViewPath(c, kind));
+    if (bytes == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('Không tải được bản xem. Vui lòng thử lại.')));
+      return;
+    }
+    final name = kind == CertificateFormKind.beltHonor ? 'giay khen thu khoa' : 'giay chung nhan';
+    downloadBytes(bytes, '${exportFileName([name, 'ban xem', c.fullName, c.code])}.jpg', 'image/jpeg');
+  }
 
   Future<String?> _url(CertificateFormKind kind) => _urls.putIfAbsent(kind, () async {
         final path = eCertificateViewPath(widget.certificate, kind);
@@ -438,12 +455,24 @@ class _ECertificateViewDialogState extends State<_ECertificateViewDialog> {
                     ),
                   );
                 }),
+                // the file cannot show a later change, so none is given while the fee is pending
+                if (state.canEditAthletesOf(c.clubId) && !c.feePending) ...[
+                  const SizedBox(height: 14),
+                  Center(
+                    child: AppOutlineButton(
+                      key: const ValueKey('ecert-view-download'),
+                      label: 'Tải bản không dấu, không chữ ký',
+                      icon: Icons.download_rounded,
+                      onPressed: () => _download(kind),
+                    ),
+                  ),
+                ],
               ]);
             },
           ),
         const SizedBox(height: 14),
         Text(
-          'Bản xem có chữ chìm, không dùng thay giấy chứng nhận. Người nhận quét mã QR để kiểm tra; bản giấy có chữ ký, '
+          'Bản xem và bản tải về có chữ chìm, không có chữ ký và con dấu, không dùng thay giấy chứng nhận. Người nhận quét mã QR để kiểm tra; bản giấy có chữ ký, '
           'con dấu của Liên đoàn là bản chính thức.',
           style: AppTextStyle.small,
           textAlign: TextAlign.center,
@@ -497,12 +526,13 @@ class _ECertificateDialogState extends State<_ECertificateDialog> {
       });
 
   Future<void> _save(ECertificate d, String format) async {
+    final dpi = eCertificateDpi(context);
     setState(() => _busy = format);
     try {
       if (format == 'jpg') {
-        downloadBytes(await eCertificateJpeg(d), '${d.fileName}.jpg', 'image/jpeg');
+        downloadBytes(await eCertificateJpeg(d, dpi: dpi), '${d.fileName}.jpg', 'image/jpeg');
       } else {
-        downloadBytes(await eCertificatePdf(d), '${d.fileName}.pdf', kPdfMime);
+        downloadBytes(await eCertificatePdf(d, dpi: dpi), '${d.fileName}.pdf', kPdfMime);
       }
     } catch (_) {
       if (mounted) {

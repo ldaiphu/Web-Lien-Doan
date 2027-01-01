@@ -95,7 +95,7 @@ void main() {
   });
 
   for (final (who, login) in [('the club', FakeRepository.coachEmail), ('BCH', 'bch')]) {
-    testWidgets('$who sees the certificate and its QR page, but cannot download it', (tester) async {
+    testWidgets('$who sees the certificate and its QR page, but not the clean download', (tester) async {
       final (state, _) = await _published(tester);
       await state.signIn(login, FakeRepository.password);
       await tester.pumpAndSettle();
@@ -103,7 +103,7 @@ void main() {
       await _openProfile(tester, state, 'a1');
       expect(find.byKey(const ValueKey('issued-cert:MAU0000000G1')), findsOneWidget);
       expect(find.byKey(const ValueKey('ecert:MAU0000000G1')), findsNothing);
-      // they view the copy the office made, without any download button
+      // they view the copy the office made; nothing to download before it is there
       await tester.tap(find.byKey(const ValueKey('ecert-view:MAU0000000G1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ecert-view-dialog')), findsOneWidget);
@@ -111,6 +111,21 @@ void main() {
       expect(find.text('Văn phòng Liên đoàn chưa tạo bản xem của giấy này.'), findsOneWidget);
       expect(find.byKey(const ValueKey('ecert-jpg')), findsNothing);
       expect(find.byKey(const ValueKey('ecert-pdf')), findsNothing);
+      expect(find.byKey(const ValueKey('ecert-view-download')), findsNothing);
+    });
+
+    testWidgets('$who ${login == 'bch' ? 'cannot download' : 'downloads'} the unsigned view copy once it is made', (tester) async {
+      final (state, repo) = await _published(tester);
+      repo.viewCopies.add('c1/ecert/MAU0000000G1-belt.jpg');
+      await state.signIn(login, FakeRepository.password);
+      await tester.pumpAndSettle();
+      await _openProfile(tester, state, 'a1');
+      await tester.tap(find.byKey(const ValueKey('ecert-view:MAU0000000G1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ecert-view-image')), findsOneWidget);
+      final pending = state.certificates.firstWhere((c) => c.code == 'MAU0000000G1').feePending;
+      expect(find.byKey(const ValueKey('ecert-view-download')), login == 'bch' || pending ? findsNothing : findsOneWidget);
+      expect(pending, isFalse);
     });
   }
 

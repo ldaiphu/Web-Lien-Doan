@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/screen/athletes/management_page.dart';
 import 'package:presentation/screen/athletes/member_import_dialog.dart';
+import 'package:presentation/screen/athletes/portrait_export.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
@@ -150,6 +151,8 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     final guest = state.isGuestUnitAccount;
     // the club's own accounts and staff who read the profiles (brief "điều chỉnh lần 5")
     final canExportOfficials = state.clubFullAccess || state.canViewProfiles;
+    // the profiles on screen (after search and filters) that have a portrait
+    final portraits = [for (final a in items) if (a.portraitPath != null && state.canDownloadPortraitsOf(a.clubId)) a];
     final phone = isPhone(context);
 
     return PageBody(children: [
@@ -172,6 +175,13 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                     label: 'Xuất danh sách cán bộ',
                     icon: Icons.badge_outlined,
                     onPressed: () => showOfficialsExportDialog(context, clubId: state.isStaff ? state.adminClubId : null),
+                  ),
+                if (portraits.isNotEmpty)
+                  AppOutlineButton(
+                    key: const ValueKey('portraits-download'),
+                    label: 'Tải ảnh thẻ (${portraits.length})',
+                    icon: Icons.photo_library_outlined,
+                    onPressed: () => downloadPortraits(context, portraits),
                   ),
                 // many profiles at once from a club's own list: masters only, once they picked the club
                 if (state.isMaster && canEdit && state.activeClubId != null)

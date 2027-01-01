@@ -38,8 +38,8 @@ Future<PickedImage?> takePhoto(BuildContext context, CameraGuide guide) async {
   return photo == null || kind == null ? photo : photo.fitted(kind);
 }
 
-/// How large a picture taken or picked for [guide] is kept: a portrait at 900 × 1200, a paper at
-/// 1600 px; a signature is cut by `signatureFromPicture` itself.
+/// How large a picture taken or picked for [guide] is kept: a portrait at 1200 × 1600, a paper at
+/// 3508 px (A4 at 300 dpi); a signature is cut by `signatureFromPicture` itself.
 PictureKind? pictureKindOf(CameraGuide guide) => switch (guide) {
       CameraGuide.portrait => PictureKind.portrait,
       CameraGuide.signature => null,
@@ -51,8 +51,8 @@ Future<PickedImage?> pickFromDeviceCamera(CameraGuide guide) async {
   final file = await ImagePicker().pickImage(
     source: ImageSource.camera,
     preferredCameraDevice: guide == CameraGuide.portrait ? CameraDevice.front : CameraDevice.rear,
-    maxWidth: 1400,
-    maxHeight: 1800,
+    maxWidth: pictureKindOf(guide)?.maxWidth.toDouble() ?? 1400,
+    maxHeight: pictureKindOf(guide)?.maxHeight.toDouble() ?? 1800,
     imageQuality: 85,
   );
   if (file == null) return null;
@@ -122,7 +122,7 @@ class _CameraDialogState extends State<CameraDialog> {
   }
 
   void _capture() {
-    final bytes = _session?.capture(aspect: widget.guide.aspect);
+    final bytes = _session?.capture(aspect: widget.guide.aspect, maxWidth: pictureKindOf(widget.guide)?.maxWidth ?? 900);
     if (bytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Camera chưa sẵn sàng, vui lòng thử lại.')));
       return;

@@ -1398,10 +1398,15 @@ ImageProvider shownSize(BuildContext context, ImageProvider image, double width,
   return ResizeImage(image, width: side, height: side, policy: ResizeImagePolicy.fit);
 }
 
-/// Picks an image from the device (max 5 MB, resized to at most [maxWidth] × [maxHeight]), then
-/// fitted to [kind] when given (a portrait is kept at 900 × 1200, a background at 2400 px).
-Future<PickedImage?> pickImageFile(BuildContext context, {double maxWidth = 1400, double maxHeight = 1800, PictureKind? kind}) async {
-  final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: maxWidth, maxHeight: maxHeight, imageQuality: 85);
+/// Picks an image from the device (max 5 MB, resized to at most [maxWidth] × [maxHeight], by default
+/// the size [kind] keeps), then fitted to [kind] when given.
+Future<PickedImage?> pickImageFile(BuildContext context, {double? maxWidth, double? maxHeight, PictureKind? kind}) async {
+  final file = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    maxWidth: maxWidth ?? kind?.maxWidth.toDouble() ?? 1400,
+    maxHeight: maxHeight ?? kind?.maxHeight.toDouble() ?? 1800,
+    imageQuality: 85,
+  );
   if (file == null) return null;
   final bytes = await file.readAsBytes();
   if (!context.mounted) return null;

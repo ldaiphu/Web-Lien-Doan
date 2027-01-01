@@ -1,5 +1,5 @@
-/// Pictures made no larger than they are shown: a portrait at about 900 × 1200 is sharp on the screen
-/// and on an A6 card (30 × 40 mm at 300 dpi needs 354 × 472) and prints up to 10 × 15 cm, a logo at 512 px, a background at
+/// Pictures made no larger than they are shown: a portrait at 1200 × 1600 is sharp on the screen
+/// and prints at 600 dpi up to 4 × 6 cm (945 × 1417; 30 × 40 mm on an A6 card needs 709 × 945), an A4 paper at 300 dpi, a logo at 512 px, a background at
 /// 2400 px. A phone photo picked as it is (often a PNG screenshot or a 4000 px JPEG) weighed up to
 /// 2–3 MB on the live site; the same picture fitted here is a JPEG of a tenth of that.
 library;
@@ -11,7 +11,7 @@ import 'package:image/image.dart' as img;
 /// The longest sides a picture of each kind keeps.
 enum PictureKind {
   /// A member's or an entry's portrait (3 × 4).
-  portrait(900, 1200),
+  portrait(1200, 1600),
 
   /// A logo (the federation's, a tournament's): keeps its transparency.
   logo(512, 512),
@@ -19,8 +19,8 @@ enum PictureKind {
   /// A background, a cover, a news photo.
   background(2400, 2400),
 
-  /// A paper (certificate, decision): kept readable.
-  document(1600, 2264);
+  /// A paper (certificate, decision), upright or lying: A4 at 300 dpi.
+  document(3508, 3508);
 
   final int maxWidth;
   final int maxHeight;
@@ -63,10 +63,10 @@ FittedPicture? fitPicture(Uint8List bytes, PictureKind kind, {int quality = 85})
 
 /// Bytes under which a picture that already fits is left alone.
 int _lightBytes(PictureKind kind) => switch (kind) {
-      PictureKind.portrait => 300 * 1024,
+      PictureKind.portrait => 500 * 1024,
       PictureKind.logo => 150 * 1024,
       PictureKind.background => 600 * 1024,
-      PictureKind.document => 900 * 1024,
+      PictureKind.document => 2 * 1024 * 1024,
     };
 
 /// True when some pixel is not fully opaque (a PNG may carry an alpha channel it never uses).
