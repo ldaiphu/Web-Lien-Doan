@@ -51,7 +51,7 @@ class _CardDialogState extends State<_CardDialog> {
       if (kind == 'png') {
         downloadBytes(await renderCardPng(data), '$name.png', 'image/png');
       } else {
-        final pdf = await cardsPdf([await renderCardJpeg(data, dpi: 300)], title: 'Thẻ ${widget.group.first.fullName}');
+        final pdf = await cardsPdf([await renderCardJpeg(data)], title: 'Thẻ ${widget.group.first.fullName}');
         downloadBytes(pdf, '$name.pdf', kPdfMime);
       }
     } catch (_) {
@@ -92,7 +92,7 @@ class _CardDialogState extends State<_CardDialog> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Khổ in A6 (10,5 × 14,8 cm). Tải PDF để in đúng kích thước, hoặc tải ảnh PNG (300 dpi).',
+          'Khổ in A6 (10,5 × 14,8 cm). Tải PDF để in đúng kích thước, hoặc tải ảnh PNG (600 dpi).',
           style: AppTextStyle.small,
           textAlign: TextAlign.center,
         ),
@@ -180,17 +180,6 @@ class _BulkCardsDialogState extends State<_BulkCardsDialog> {
       _progress = 'Đang tạo thẻ 0/${groups.length}';
     });
     try {
-      final files = <Uint8List>[];
-      final names = <String>[];
-      for (final (i, g) in groups.indexed) {
-        if (_cancel || !mounted) return;
-        final d = await _card(s, g);
-        files.add(await renderCardJpeg(d, dpi: pdf ? 220 : 300));
-        names.add(cardFileName(g));
-        if (mounted) setState(() => _progress = 'Đang tạo thẻ ${i + 1}/${groups.length}');
-        // let the page repaint between cards
-        await Future<void>.delayed(Duration.zero);
-      }
       final base = exportFileName([
         'the',
         widget.tournament.name,
@@ -198,18 +187,27 @@ class _BulkCardsDialogState extends State<_BulkCardsDialog> {
         if (_who == _Who.athletes) 'vdv',
         if (_who == _Who.officials) 'can bo',
       ]);
-      if (pdf) {
-        downloadBytes(await cardsPdf(files, title: 'Thẻ ${widget.tournament.name}'), '$base.pdf', kPdfMime);
-      } else {
-        final used = <String, int>{};
-        downloadBytes(
-          buildZip({
-            for (final (i, f) in files.indexed)
-              '${_unique(names[i], used)}.jpg': f,
-          }),
-          '$base.zip',
-          'application/zip',
-        );
+      var files = <Uint8List>[];
+      var names = <String>[];
+      final used = <String, int>{};
+      for (final (i, g) in groups.indexed) {
+        if (_cancel || !mounted) return;
+        final d = await _card(s, g);
+        files.add(await renderCardJpeg(d));
+        names.add(_unique(cardFileName(g), used));
+        if (mounted) setState(() => _progress = 'Đang tạo thẻ ${i + 1}/${groups.length}');
+        // let the page repaint between cards
+        await Future<void>.delayed(Duration.zero);
+        if (files.length < kCardsPerFile && i + 1 < groups.length) continue;
+        if (_cancel || !mounted) return;
+        final name = cardBatchName(base, i, groups.length);
+        if (pdf) {
+          downloadBytes(await cardsPdf(files, title: 'Thẻ ${widget.tournament.name}'), '$name.pdf', kPdfMime);
+        } else {
+          downloadBytes(buildZip({for (final (j, f) in files.indexed) '${names[j]}.jpg': f}), '$name.zip', 'application/zip');
+        }
+        files = [];
+        names = [];
       }
     } catch (_) {
       if (mounted) {
@@ -307,7 +305,8 @@ class _BulkCardsDialogState extends State<_BulkCardsDialog> {
         ],
         const SizedBox(height: 14),
         Text(
-          'PDF: mỗi thẻ một trang A6, in đúng khổ. Ảnh: tệp ZIP chứa ảnh JPG 300 dpi của từng thẻ. '
+          'PDF: mỗi thẻ một trang A6, in đúng khổ. Ảnh: tệp ZIP chứa ảnh JPG 600 dpi của từng thẻ. '
+          'Nhiều hơn $kCardsPerFile thẻ thì chia thành nhiều tệp: nếu trình duyệt hỏi, hãy cho phép tải nhiều tệp. '
           'Mã QR trên thẻ chỉ báo hợp lệ khi lệ phí của đơn vị đã được xác nhận.',
           style: AppTextStyle.small,
         ),

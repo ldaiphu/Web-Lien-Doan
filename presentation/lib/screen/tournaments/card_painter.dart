@@ -535,13 +535,24 @@ Future<ui.Image?> cardLogo(AppState state, CardImages images) async {
   return (url == null ? null : await images.network(url)) ?? await images.asset(_logoAsset);
 }
 
+/// Resolution of every card the site exports: the federation prints at 600 dpi.
+const double kCardDpi = 600;
+
+/// Most cards in one exported file: a card weighs about 1.6 MB at 600 dpi, so a whole tournament in
+/// one file could run the browser out of memory.
+const int kCardsPerFile = 100;
+
+/// Name (without extension) of the file holding card number [index] out of [total].
+String cardBatchName(String base, int index, int total) =>
+    total <= kCardsPerFile ? base : '${base}_phan_${index ~/ kCardsPerFile + 1}';
+
 /// Pixel size of a card rendered at [dpi].
 Size cardPixels(double dpi) => Size(
       (kCardWidthMm / 25.4 * dpi).roundToDouble(),
       (kCardHeightMm / 25.4 * dpi).roundToDouble(),
     );
 
-Future<ui.Image> renderCard(CardData d, {double dpi = 300}) {
+Future<ui.Image> renderCard(CardData d, {double dpi = kCardDpi}) {
   final size = cardPixels(dpi);
   final recorder = ui.PictureRecorder();
   paintCard(Canvas(recorder), size, d);
@@ -549,7 +560,7 @@ Future<ui.Image> renderCard(CardData d, {double dpi = 300}) {
   return picture.toImage(size.width.toInt(), size.height.toInt()).whenComplete(picture.dispose);
 }
 
-Future<Uint8List> renderCardPng(CardData d, {double dpi = 300}) async {
+Future<Uint8List> renderCardPng(CardData d, {double dpi = kCardDpi}) async {
   final image = await renderCard(d, dpi: dpi);
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -559,7 +570,7 @@ Future<Uint8List> renderCardPng(CardData d, {double dpi = 300}) async {
   }
 }
 
-Future<Uint8List> renderCardJpeg(CardData d, {double dpi = 250}) async {
+Future<Uint8List> renderCardJpeg(CardData d, {double dpi = kCardDpi}) async {
   final image = await renderCard(d, dpi: dpi);
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
