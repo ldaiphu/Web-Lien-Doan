@@ -17,7 +17,7 @@ typedef CertificatePrintEntry = ({String key, String printKey, TournamentResult 
 
 /// What to print on [t]'s certificate forms: one per certificate issued (every member of a team),
 /// or one per result while the results are not written into profiles yet (then without a QR code).
-/// Categories come in the order their results were entered, as on the results sheet.
+/// Categories come in the tournament's order, as on the results sheet.
 List<CertificatePrintEntry> certificatePrintEntries(AppState s, Tournament t) {
   final order = resultCategoryOrder(s, t);
   final results = s.resultsOf(t.id)

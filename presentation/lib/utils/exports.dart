@@ -791,46 +791,16 @@ ExportTable tournamentReportExport(AppState s, Tournament t) {
 /// Medal label of a place as the organisers' results sheet writes it: 3 and 4 are both bronze.
 String _placeMedal(int place) => switch (place) { 1 => 'Huy chương vàng', 2 => 'Huy chương bạc', _ => 'Huy chương đồng' };
 
-/// [t]'s categories in the order their results came in: a category takes the time its first result
-/// was entered, so fixing a place later does not move it. Categories with entries but no results yet
-/// follow, in the tournament's own order. The results sheet and the certificate print run use it.
-List<String> resultCategoryOrder(AppState s, Tournament t) {
-  final results = s.resultsOf(t.id);
-  final own = t.inCategoryOrder(t.categories);
-  final first = <String, DateTime>{};
-  for (final r in results) {
-    final at = r.enteredAt;
-    if (at == null) continue;
-    final was = first[r.category];
-    if (was == null || at.isBefore(was)) first[r.category] = at;
-  }
-  int rank(String c) {
-    final i = own.indexOf(c);
-    return i < 0 ? own.length : i;
-  }
+/// [t]'s categories that have a result, in the tournament's own order (age group, then weight
+/// class): the sheet read out at a medal ceremony lists what was decided so far (the user,
+/// 2027-01-01, instead of the order results came in). The results sheet and the certificate
+/// print run use it.
+List<String> resultCategoryOrder(AppState s, Tournament t) => t.inCategoryOrder({for (final r in s.resultsOf(t.id)) r.category});
 
-  final withResults = {for (final r in results) r.category}.toList()
-    ..sort((a, b) {
-      final ta = first[a], tb = first[b];
-      final byTime = ta == null || tb == null ? (ta == null ? (tb == null ? 0 : 1) : -1) : ta.compareTo(tb);
-      return byTime != 0 ? byTime : rank(a).compareTo(rank(b));
-    });
-  final entered = {
-    for (final r in s.registrations)
-      if (r.tournamentId == t.id && !r.isCoach) r.category,
-  };
-  return [
-    ...withResults,
-    for (final c in own)
-      if (entered.contains(c) && !withResults.contains(c)) c,
-  ];
-}
-
-/// Results of [t] as the organisers' sheet lays them out: a numbered heading per category, in the
-/// order results came in ([resultCategoryOrder]), then the four places (vàng, bạc, đồng, đồng),
-/// left empty while not entered. A team lists each member on a row of their own, as each gets a
-/// certificate, with the medal and the unit printed once over them. Categories nobody entered are
-/// left out.
+/// Results of [t] as the organisers' sheet lays them out: a numbered heading per category with a
+/// result ([resultCategoryOrder]), then the four places (vàng, bạc, đồng, đồng), left empty while
+/// not entered. A team lists each member on a row of their own, as each gets a certificate, with
+/// the medal and the unit printed once over them.
 /// The results sheet; with [clubId] only that unit's medals, in the categories it won one.
 ExportTable tournamentResultsExport(AppState s, Tournament t, {String? clubId}) {
   final results = s.resultsOf(t.id).where((r) => clubId == null || r.clubId == clubId).toList();
