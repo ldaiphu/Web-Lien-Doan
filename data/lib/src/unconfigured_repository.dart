@@ -127,6 +127,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<int?> decisionSeriesNext(int year) async => null;
   @override
+  Future<int?> storageUsedBytes() async => null;
+  @override
   Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) => _fail();
   @override
   Future<void> setDecisionSeries(int year, int next) => _fail();

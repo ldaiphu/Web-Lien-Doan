@@ -40,6 +40,8 @@ jobs:
           flutter build web --release --base-href /
           --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
           --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ vars.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY }}
+          --dart-define=APP_COMMIT=${{ github.sha }}
+          --dart-define=APP_BUILT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
         working-directory: presentation
       # karatelamdong.com serves the scripts with max-age=14400 (the zone's Browser Cache TTL), while
       # index.html is revalidated on every visit. Naming this build in the script URLs lets a browser
