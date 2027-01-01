@@ -7,8 +7,8 @@ import 'package:ui_kit/ui_kit.dart';
 const kBuildTime = String.fromEnvironment('APP_BUILT');
 const kBuildCommit = String.fromEnvironment('APP_COMMIT');
 
-/// File storage of the Supabase free plan.
-const kStorageQuotaBytes = 1024 * 1024 * 1024;
+/// File storage included in the Supabase Pro plan (the project is on Pro since 2027-01-01).
+const kStorageQuotaBytes = 100 * 1024 * 1024 * 1024;
 
 /// "Tình trạng web", for masters: which build runs and how much file storage is used, so a phone
 /// shows both without a computer.
@@ -65,7 +65,7 @@ class _SiteStatusPanelState extends State<SiteStatusPanel> {
                 Text.rich(TextSpan(children: [
                   TextSpan(text: 'Ảnh và file đã lưu: ', style: AppTextStyle.body),
                   TextSpan(
-                    text: '${formatBytes(used)} / 1 GB (${(share * 100).round()} %)',
+                    text: '${formatBytes(used)} / 100 GB (${(share * 100).round()} %)',
                     style: AppTextStyle.bodyStrong.copyWith(color: high ? UIColor.redText : null),
                   ),
                 ])),
@@ -81,7 +81,7 @@ class _SiteStatusPanelState extends State<SiteStatusPanel> {
                 ),
                 if (high) ...[
                   const SizedBox(height: 6),
-                  Text('Sắp hết dung lượng của gói miễn phí: nâng gói Supabase hoặc dọn bớt ảnh cũ.', style: AppTextStyle.small),
+                  Text('Sắp hết dung lượng của gói Supabase: dọn bớt ảnh cũ hoặc mua thêm dung lượng.', style: AppTextStyle.small),
                 ],
               ]),
             );

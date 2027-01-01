@@ -37,6 +37,7 @@ The user asked for this on every machine (2026-12-29). This file is loaded into 
   - The CI token can edit Pages and read the zone, but not DNS: DNS changes are made by the user in the dashboard.
   - Deploy only through CI; there is no local wrangler login.
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
+  - On the **Pro plan** since 2027-01-01 (100 GB storage, 8 GB database, daily backups). "Tình trạng web" counts against 100 GB.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
   - Edge Functions `register-coach` (v8), `manage-staff` (v6) and `club-staff` (v1), all with `verify_jwt` false.
   - `deploy_edge_function` through the MCP works; send the whole `index.ts`.
@@ -67,7 +68,7 @@ Details are in `docs/claude-history.md`.
 - **Results:** hidden from everyone but masters 7 days after a tournament ended; any clean-up of guest units must keep every figure of the tournament.
 
 ## In progress
-- Working from the phone (the user, 2027-01-01: "cách kết hợp, làm pdf hướng dẫn"): branch `tinh-trang-web` (pushed, not merged) adds `.github/workflows/preview.yml` (every branch but main: checks + `test/preview_branch.dart` on demo data at `https://<branch>.karatelamdong.pages.dev`, first run passed), the cloud-session rule in `CLAUDE.md`, and "Tình trạng web" for masters on the admin page (build time from `APP_BUILT`/`APP_COMMIT` in deploy.yml; storage used from `storage_usage()`, migration `20270101090000_storage_usage.sql` **not applied: ask first**). Guide PDF for the user: "Huong dan quan ly web tren dien thoai.pdf" (outside the repo). Next: the user's ok on the preview, the migration, then merge into main.
+- Working from the phone: live since 2027-01-01 (details in `docs/claude-history.md`). Branch previews at `https://<branch>.karatelamdong.pages.dev` on demo data; a cloud session works on a branch and merges only on the user's "ok".
 - "Kho ảnh" for VIP clubs (the user, 2026-12-29: "thêm phần lưu hình ảnh cho tài khoản VIP giới hạn 2GB"), on branch `vip-photos` (pushed, not merged), waiting for the user's look at the preview.
   - Answers: Supabase stays on the free plan (1 GB in all, 230 MB used), so 200 MB per VIP account now and 2 GB after an upgrade (`club_photo_quota()` only); the Trưởng CLB, HLV, trợ giảng and masters see the photos; once VIP ends they can still be seen, downloaded and deleted, and "Xóa toàn bộ ảnh" is for a club that will not renew.
   - Show it locally ("báo máy kia bật local tôi xem"): `git fetch && git switch vip-photos`, then `cd presentation && flutter run --release -d web-server --web-port 5604 -t test/preview_vip_photos.dart`. The logins are at the bottom of the page. Wait for "is being served": before that the port may show an older build.

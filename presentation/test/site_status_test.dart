@@ -21,12 +21,12 @@ Future<AppState> _admin(WidgetTester tester, FakeRepository repo, String email, 
 
 void main() {
   testWidgets('"Tình trạng web" shows masters the build and the storage used, on a phone too', (tester) async {
-    final repo = FakeRepository()..storageBytes = 900 * 1024 * 1024;
+    final repo = FakeRepository()..storageBytes = 90 * 1024 * 1024 * 1024;
     await _admin(tester, repo, FakeRepository.masterEmail, size: const Size(390, 2400));
     expect(find.byKey(const ValueKey('site-status')), findsOneWidget);
     expect(find.textContaining('bản chạy thử trên máy'), findsOneWidget);
-    expect(find.textContaining('900,0 MB / 1 GB (88 %)'), findsOneWidget);
-    // near the free plan's limit it says what to do
+    expect(find.textContaining('90,0 GB / 100 GB (90 %)'), findsOneWidget);
+    // near the plan's limit it says what to do
     expect(find.textContaining('Sắp hết dung lượng'), findsOneWidget);
   });
 
