@@ -26,6 +26,7 @@ Workspace packages:
 ## Working across machines
 The user works from several machines, so nothing may live only on one of them:
 - **Commit and push every verified change to `main` right away.**
+- **Cloud sessions (the user on the phone, Claude Code on the web):** never push to `main`. Work on the session's own branch and push it: `.github/workflows/preview.yml` checks it and serves `presentation/test/preview_branch.dart` (made-up data) at `https://<branch>.karatelamdong.pages.dev`; make that entry open the changed screen, then give the user the link from the run's summary (`gh run view`). Merge into `main` only after the user's "ok". There is no Supabase MCP there: migrations wait for a computer.
 - Project status, open items, gotchas and how to save tokens live in @docs/claude-notes.md (loaded every session, keep it short). Finished work goes in `docs/claude-history.md`, migration logs in `docs/claude-migrations.md`: search those two, never read them whole. Commit the notes with the change; per-machine memory is not shared.
 - **New machine setup:**
   - copy `env.example.json` to `env.json` and fill it from GitHub → Settings → Secrets and variables → Actions → Variables;

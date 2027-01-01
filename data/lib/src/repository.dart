@@ -224,6 +224,10 @@ abstract class LienDoanRepository {
   Future<int?> decisionSeriesNext(int year);
   Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year);
   Future<void> setDecisionSeries(int year, int next);
+
+  /// Bytes of every file in storage (pictures, papers, guides); masters only, null for others or
+  /// while the backend has no `storage_usage()`.
+  Future<int?> storageUsedBytes();
   Future<DecisionNumber> renumberDecision(String id, int number);
 
   /// Clubs' requests to hold a tournament: a club writes its own while they wait; the office decides.
@@ -1375,6 +1379,16 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> deleteTournamentResult(String id) => _guard(() => _db.from('tournament_results').delete().eq('id', id));
+
+  @override
+  Future<int?> storageUsedBytes() async {
+    try {
+      final n = await _db.rpc('storage_usage');
+      return (n as num?)?.toInt();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<int> publishTournamentResults(String tournamentId) => _guard(() async {

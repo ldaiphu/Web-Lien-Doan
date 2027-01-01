@@ -683,6 +683,11 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<int?> certificateSeriesNext(int year) async => _viewsExams ? certificateSeries[year] : null;
 
+  /// Made-up storage use, shown to masters only.
+  int? storageBytes = 241 * 1024 * 1024;
+  @override
+  Future<int?> storageUsedBytes() async => session.staffRole == StaffRole.master ? storageBytes : null;
+
   @override
   Future<void> setCertificateSeries(int year, int next) async {
     if (!_managesExams) throw _notAllowed;
