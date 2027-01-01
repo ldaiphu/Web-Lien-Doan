@@ -11,6 +11,7 @@ import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/officials_export_dialog.dart';
 import 'package:presentation/widgets/paged_table.dart';
+import 'package:presentation/widgets/vip_plans.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "CLB & tài khoản": the Trưởng CLB with their clubs, how far each club has come, the club accounts
@@ -161,13 +162,6 @@ class _CoachesSectionState extends State<_CoachesSection> {
     await runWithFeedback(context, () => AppScope.read(context).removeCoach(c.userId), success: 'Đã gỡ tài khoản.');
   }
 
-  /// VIP of a Trưởng CLB ("Quản lý": attendance and tuition of their clubs), a month at a time.
-  Future<void> _addVipMonth(Coach c, bool renew) => runWithFeedback(
-        context,
-        () => AppScope.read(context).setClubVip(c.userId, 1),
-        success: renew ? 'Đã gia hạn VIP thêm 1 tháng cho ${c.fullName}.' : 'Đã kích hoạt VIP 1 tháng cho ${c.fullName}.',
-      );
-
   Future<void> _endVip(Coach c) async {
     final ok = await confirmDialog(
       context,
@@ -248,7 +242,7 @@ class _CoachesSectionState extends State<_CoachesSection> {
   }
 
   Widget _accountRow(AppState state, Coach c) {
-    final until = state.vipOf(c.userId);
+    final vip = state.vipOf(c.userId);
     final head = c.position == MemberPosition.clubHead;
     final person = state.personById(c.userId);
     return AdminListRow(
@@ -270,7 +264,7 @@ class _CoachesSectionState extends State<_CoachesSection> {
       ]),
       actions: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         c.active ? const AppPill('Đang hoạt động') : const AppPill('Đã khóa', red: true),
-        if (until != null) AppPill('VIP đến ${formatDate(until.toLocal())}'),
+        if (vip != null) AppPill('VIP ${vip.plan.label} đến ${formatDate(vip.expiresAt.toLocal())}'),
         if (state.isMaster) ...[
           AppOutlineButton(
             label: 'Sửa',
@@ -290,12 +284,12 @@ class _CoachesSectionState extends State<_CoachesSection> {
               ),
               if (head)
                 (
-                  until == null ? 'Kích hoạt VIP 1 tháng' : 'Gia hạn VIP 1 tháng',
+                  vip == null ? 'Kích hoạt VIP' : 'Gia hạn VIP',
                   Icons.workspace_premium_outlined,
-                  () => _addVipMonth(c, until != null),
+                  () => showVipGrantDialog(context, c),
                   false,
                 ),
-              if (head && until != null) ('Hủy VIP', Icons.remove_circle_outline_rounded, () => _endVip(c), true),
+              if (head && vip != null) ('Hủy VIP', Icons.remove_circle_outline_rounded, () => _endVip(c), true),
               (
                 c.active ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
                 c.active ? Icons.lock_outline_rounded : Icons.lock_open_rounded,

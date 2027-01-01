@@ -15,6 +15,7 @@ import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
+import 'package:presentation/widgets/vip_plans.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Quản lý · VIP" for a Trưởng CLB whose club is not VIP: what the page does and how to get it.
@@ -25,13 +26,17 @@ Future<void> showVipInfoDialog(BuildContext context) {
     builder: (ctx) => AppDialog(
       title: 'Quản lý câu lạc bộ (VIP)',
       maxWidth: 480,
-      body: Text(
-        'Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
-        '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ), có kho lưu ảnh riêng của câu lạc bộ. '
-        'Trang dành cho câu lạc bộ VIP: liên hệ admin Liên đoàn để được kích hoạt, mỗi lần 1 tháng.'
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
+        '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ). Gói 2 có thêm kho lưu ảnh riêng của câu lạc bộ.'
         '${until == null ? '' : '\n\nVIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.'}',
-        style: AppTextStyle.body,
-      ),
+          style: AppTextStyle.body,
+        ),
+        const SizedBox(height: 16),
+        const VipPriceTable(),
+        const SizedBox(height: 12),
+        Text('Đăng ký hoặc gia hạn: liên hệ admin Liên đoàn.', style: AppTextStyle.body),
+      ]),
       actions: [AppButton(label: 'Đã hiểu', onPressed: () => Navigator.of(ctx).pop())],
     ),
   );
@@ -39,7 +44,7 @@ Future<void> showVipInfoDialog(BuildContext context) {
 
 /// "Quản lý" of a VIP club, opened from the member page: attendance of the students by the
 /// training schedule ("Điểm danh"), their tuition ("Học phí", Trưởng CLB and masters) and the club's
-/// photos ("Kho ảnh", the only tab left once VIP ended).
+/// photos ("Kho ảnh": the plan with the album, or photos left from it; the only tab once VIP ended).
 class ClubManagementView extends StatefulWidget {
   final VoidCallback onBack;
 
@@ -93,7 +98,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
     final tabs = [
       if (state.canOpenManagement) _Tab.attendance,
       if (state.canManageTuition) _Tab.tuition,
-      _Tab.photos,
+      if (state.canOpenPhotos) _Tab.photos,
     ];
     final tab = tabs.contains(_tab) ? _tab : tabs.first;
     if (!state.canOpenManagement) {
@@ -124,7 +129,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
       const ClubBar(allowAllForAdmin: false),
       if (!state.isStaff && until != null) ...[
         const SizedBox(height: 12),
-        AppNotice('Câu lạc bộ VIP đến ${formatDateTime(until.toLocal())}. Gia hạn: liên hệ admin Liên đoàn.'),
+        AppNotice('Câu lạc bộ VIP ${(state.clubVipPlan ?? VipPlan.basic).label} đến ${formatDateTime(until.toLocal())}. Gia hạn: liên hệ admin Liên đoàn.'),
       ],
       if (!state.canOpenManagement) ...[
         const SizedBox(height: 12),

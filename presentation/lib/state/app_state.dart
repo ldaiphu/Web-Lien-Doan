@@ -75,6 +75,12 @@ class AppState extends ChangeNotifier {
   List<Post> posts = [];
   List<BeltExam> beltExams = [];
   List<TournamentResult> results = [];
+
+  /// Drawn categories of every tournament, without entrants and bouts (public).
+  List<BracketInfo> bracketInfos = [];
+
+  /// Brackets read so far, by tournament id ([loadBrackets]).
+  Map<String, List<TournamentBracket>> brackets = {};
   List<BoardMember> board = [];
 
   /// "Hồ sơ pháp lý" on the overview page (public).
@@ -158,11 +164,14 @@ class AppState extends ChangeNotifier {
   /// End of the VIP period of the club a club account works on (null: not VIP).
   DateTime? clubVipUntil;
 
-  /// The club has photos left in "Kho ảnh" (only looked up while its VIP is not running).
+  /// Plan of that VIP (null: not VIP).
+  VipPlan? clubVipPlan;
+
+  /// The club has photos left in "Kho ảnh" (only looked up when its plan has no album).
   bool clubHasPhotos = false;
 
-  /// VIP periods of Trưởng CLB accounts by user id (masters).
-  Map<String, DateTime> clubVips = {};
+  /// VIP of Trưởng CLB accounts by user id (masters).
+  Map<String, ClubVip> clubVips = {};
 
   /// Public contact page: club directory (hidden clubs only for staff / the club itself)
   /// and the federation office.
@@ -468,17 +477,20 @@ class AppState extends ChangeNotifier {
   /// VIP club. No other staff role (SQL can_take_attendance).
   bool get canOpenManagement => isMaster || (isCoach && clubFullAccess && clubIsVip);
 
-  /// "Kho ảnh": as [canOpenManagement], and a club whose VIP ended still reaches the photos it has,
-  /// to see, download or delete them (SQL club_photos).
-  bool get canOpenPhotos => canOpenManagement || (isCoach && clubFullAccess && clubHasPhotos);
+  /// Adding to "Kho ảnh": masters and clubs on the plan with the album (SQL can_add_club_photo).
+  bool get canAddPhotos => isMaster || (canOpenManagement && clubVipPlan == VipPlan.album);
+
+  /// "Kho ảnh": as [canAddPhotos], and a club whose VIP or album ended still reaches the photos it
+  /// has, to see, download or delete them (SQL club_photos).
+  bool get canOpenPhotos => canAddPhotos || (isCoach && clubFullAccess && clubHasPhotos);
 
   /// Tuition: masters and the VIP Trưởng CLB (SQL can_manage_tuition).
   bool get canManageTuition => isMaster || (isClubHead && clubIsVip);
 
   /// VIP of one Trưởng CLB account, for masters (null: none or expired).
-  DateTime? vipOf(String userId) {
-    final until = clubVips[userId];
-    return until != null && until.isAfter(DateTime.now()) ? until : null;
+  ClubVip? vipOf(String userId) {
+    final vip = clubVips[userId];
+    return vip != null && vip.active ? vip : null;
   }
 
   /// Whether the session may open [p] (others are hidden from the sidebar).
@@ -968,6 +980,8 @@ class AppState extends ChangeNotifier {
         repo.guideVideos().catchError((_) => <GuideVideo>[]),
         // absent before migration 20261229090000
         repo.sponsors().catchError((_) => <Sponsor>[]),
+        // absent before migration 20261214090000
+        repo.bracketInfos().catchError((_) => <BracketInfo>[]),
       ]);
       if (overtaken()) return;
       tournaments = public[0] as List<Tournament>;
@@ -982,6 +996,7 @@ class AppState extends ChangeNotifier {
       legalDocuments = public[7] as List<LegalDocument>;
       guideVideos = public[8] as List<GuideVideo>;
       sponsors = public[9] as List<Sponsor>;
+      bracketInfos = public[10] as List<BracketInfo>;
       if (hasDataAccess) {
         final seesCertificates = canViewProfiles || hasTournamentAccess || canViewExams || clubFullAccess;
         final data = await Future.wait([
@@ -1001,7 +1016,7 @@ class AppState extends ChangeNotifier {
           // VIP: the own club's end date, or every head's for masters (absent before the migration)
           isCoach && clubFullAccess && session.club != null
               ? _loadVip(session.club!.clubId)
-              : Future.value((null, false)),
+              : Future.value((null, null, false)),
           isMaster ? repo.clubVips().catchError((_) => <ClubVip>[]) : Future.value(<ClubVip>[]),
           canViewClubPeople ? repo.clubPeople().catchError((_) => <ClubPerson>[]) : Future.value(<ClubPerson>[]),
           repo.athleteLoans().catchError((_) => <AthleteLoan>[]),
@@ -1046,10 +1061,11 @@ class AppState extends ChangeNotifier {
         feeConfirmations = data[10] as List<FeeConfirmation>;
         headClubs = data[11] as List<HeadClub>;
         headClubRequests = data[12] as List<HeadClub>;
-        final vip = data[13] as (DateTime?, bool);
+        final vip = data[13] as (DateTime?, VipPlan?, bool);
         clubVipUntil = vip.$1;
-        clubHasPhotos = vip.$2;
-        clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v.expiresAt};
+        clubVipPlan = vip.$2;
+        clubHasPhotos = vip.$3;
+        clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v};
         clubPeople = (data[15] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
         athleteLoans = data[16] as List<AthleteLoan>;
         tournamentUnits = {for (final u in data[17] as List<TournamentUnit>) u.key: u.unitName};
@@ -1097,12 +1113,13 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// End of the club's VIP and, without VIP, whether photos are left in its "Kho ảnh".
-  Future<(DateTime?, bool)> _loadVip(String clubId) async {
+  /// End and plan of the club's VIP and, without the album, whether photos are left in its "Kho ảnh".
+  Future<(DateTime?, VipPlan?, bool)> _loadVip(String clubId) async {
     final until = await repo.clubVipUntil(clubId).catchError((_) => null);
-    if (until != null) return (until, false);
+    final plan = until == null ? null : await repo.clubVipPlan(clubId).catchError((_) => null) ?? VipPlan.basic;
+    if (plan == VipPlan.album) return (until, plan, false);
     // absent before migration 20270103090000
-    return (null, await repo.clubPhotos(clubId).then((b) => b.photos.isNotEmpty, onError: (_) => false));
+    return (until, plan, await repo.clubPhotos(clubId).then((b) => b.photos.isNotEmpty, onError: (_) => false));
   }
 
   /// The own profile of a full club account, whether it could be read, and its "Lưu tạm" when
@@ -1149,6 +1166,7 @@ class AppState extends ChangeNotifier {
     myClubStaff = [];
     headPaperCopies = {};
     clubVipUntil = null;
+    clubVipPlan = null;
     clubHasPhotos = false;
     clubVips = {};
     tournamentGrants = {};
@@ -1158,6 +1176,9 @@ class AppState extends ChangeNotifier {
     // SET seeds are for masters only
     _seeds.clear();
     _schedules.clear();
+    // draws are read by the tournament's staff and its units only
+    bracketInfos = [];
+    brackets.clear();
     imageUrls.clear();
     _failedUrls.clear();
     adminClubId = null;
@@ -1745,6 +1766,161 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveResult(TournamentResult r, {String? id}) => _run(() => repo.saveTournamentResult(r, id: id));
   Future<void> deleteResult(String id) => _run(() => repo.deleteTournamentResult(id));
+
+  // ------------------------------------------------------------ draws and brackets
+
+  /// Whether [tournamentId] has a drawn category.
+  bool hasBrackets(String? tournamentId) => bracketInfos.any((b) => b.tournamentId == tournamentId);
+
+  /// Only masters arrange a bracket by hand, draw again once bouts are recorded, and delete
+  /// brackets; the thư ký giải and edit grantees draw and record bouts (SQL draw_bracket).
+  bool get canArrangeBrackets => isMaster;
+
+  /// The brackets of [tournamentId], read again from the server.
+  Future<List<TournamentBracket>> loadBrackets(String tournamentId) async {
+    final list = await repo.tournamentBrackets(tournamentId);
+    brackets[tournamentId] = list;
+    notifyListeners();
+    return list;
+  }
+
+  TournamentBracket? bracketOf(String? tournamentId, String category) =>
+      brackets[tournamentId]?.where((b) => b.category == category).firstOrNull;
+
+  /// Registrations that enter [category] of [t] now: one per athlete, or per team of a club.
+  List<List<Registration>> bracketCandidates(Tournament t, String category) {
+    final byEntrant = <String, List<Registration>>{};
+    for (final r in registrations) {
+      if (r.tournamentId != t.id || r.category != category || r.isCoach) continue;
+      byEntrant.putIfAbsent(t.isTeam(category) ? r.teamKey : r.id ?? r.personKey, () => []).add(r);
+    }
+    return byEntrant.values.toList();
+  }
+
+  /// Someone entered or left [category] since [b] was drawn (only for those who read the
+  /// tournament's registrations).
+  bool bracketOutdated(Tournament t, TournamentBracket b) {
+    if (!canViewTournament(t.id)) return false;
+    final now = {for (final e in bracketCandidates(t, b.category)) for (final r in e) ?r.id};
+    final drawn = {for (final e in b.entrants) ...e.registrationIds};
+    return now.length != drawn.length || !now.containsAll(drawn);
+  }
+
+  Future<void> drawBracket(Tournament t, String category, BracketMode mode) async {
+    final before = bracketOf(t.id, category);
+    await repo.drawBracket(t.id!, category, mode);
+    await _afterBracketChange(t.id!, category, before);
+  }
+
+  /// Takes over the categories of SET's draw, one by one; an error stops it, the ones before stay.
+  Future<int> importSetDraws(Tournament t, List<SetDrawCategory> categories) async {
+    final before = {for (final c in categories) c.category: bracketOf(t.id, c.category)};
+    var done = 0;
+    try {
+      for (final c in categories) {
+        await repo.importSetBracket(t.id!, c.category, c.registrationIds);
+        done++;
+      }
+    } finally {
+      await loadBrackets(t.id!);
+      bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+      try {
+        // medals a reset bracket had written come out again
+        for (final c in categories.take(done)) {
+          await _syncPodium(t.id!, c.category, before[c.category], bracketOf(t.id, c.category));
+        }
+      } finally {
+        notifyListeners();
+      }
+    }
+    return done;
+  }
+
+  Future<void> setBracketBout(TournamentBracket b, String bout, BoutResult? result) async {
+    await repo.setBracketBout(b.id, bout, result);
+    await _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  /// A master's own first-round positions; null goes back to the draw.
+  Future<void> arrangeBracket(TournamentBracket b, List<int?>? slots) async {
+    await repo.arrangeBracket(b.id, slots);
+    await _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  Future<void> setBracketMode(TournamentBracket b, BracketMode mode) async {
+    await repo.setBracketMode(b.id, mode);
+    await _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  /// Whether [tournamentId]'s brackets are shown to its units.
+  bool bracketsPublished(String? tournamentId) =>
+      bracketInfos.any((b) => b.tournamentId == tournamentId && b.publishedAt != null);
+
+  /// "Công bố sơ đồ" / "Ẩn sơ đồ" for every bracket of [tournamentId].
+  Future<void> setBracketsPublished(String tournamentId, bool published) async {
+    await repo.setBracketsPublished(tournamentId, published);
+    await loadBrackets(tournamentId);
+    bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+    notifyListeners();
+  }
+
+  Future<void> deleteBracket(TournamentBracket b) async {
+    await repo.deleteBracket(b.id);
+    await _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  Future<void> _afterBracketChange(String tournamentId, String category, TournamentBracket? before) async {
+    await loadBrackets(tournamentId);
+    bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+    try {
+      await _syncPodium(tournamentId, category, before, bracketOf(tournamentId, category));
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  /// Writes the medals of a bracket into its category's results once the final has a winner, and
+  /// takes them out when the final is undone or the bracket drawn again. Results of a category
+  /// whose final was never decided are left alone (entered by hand).
+  Future<void> _syncPodium(String tournamentId, String category, TournamentBracket? before, TournamentBracket? after) async {
+    final play = after?.play;
+    final decided = play?.finalDecided ?? false;
+    if (!decided && !(before?.play.finalDecided ?? false)) return;
+    final current = {
+      for (final r in results)
+        if (r.tournamentId == tournamentId && r.category == category) r.place: r,
+    };
+    final known = {for (final r in registrations) ?r.id};
+    var changed = false;
+    for (var place = 1; place <= 4; place++) {
+      final index = decided ? play!.podium[place] : null;
+      final cur = current[place];
+      if (index == null) {
+        if (cur?.id != null) {
+          await repo.deleteTournamentResult(cur!.id!);
+          changed = true;
+        }
+        continue;
+      }
+      final e = after!.entrants[index];
+      // a registration deleted since the draw cannot be linked: the name is kept instead
+      final reg = [?e.registrationId, ...e.registrationIds].where(known.contains).firstOrNull;
+      if (cur != null && reg != null && cur.registrationId == reg) continue;
+      await repo.saveTournamentResult(
+        TournamentResult(
+          tournamentId: tournamentId,
+          category: category,
+          place: place,
+          registrationId: reg,
+          clubId: e.clubId,
+          fullName: e.name,
+        ),
+        id: cur?.id,
+      );
+      changed = true;
+    }
+    if (changed) results = await repo.tournamentResults().catchError((_) => results);
+  }
 
   /// Writes medals into member profiles and issues QR certificates; returns how many.
   Future<int> publishTournamentResults(String tournamentId) async {
@@ -2544,11 +2720,11 @@ class AppState extends ChangeNotifier {
 
   // ------------------------------------------------------------ "Quản lý" of VIP clubs
 
-  /// Masters: adds [months] months of VIP to a Trưởng CLB account; 0 ends it.
-  Future<void> setClubVip(String userId, int months) async {
-    final until = await repo.setClubVip(userId, months);
+  /// Masters: adds [months] months of VIP on [plan] to a Trưởng CLB account; 0 ends it.
+  Future<void> setClubVip(String userId, int months, {VipPlan plan = VipPlan.basic}) async {
+    final until = await repo.setClubVip(userId, months, plan: plan);
     clubVips = {...clubVips}..remove(userId);
-    if (until != null) clubVips[userId] = until;
+    if (until != null) clubVips[userId] = ClubVip(userId: userId, expiresAt: until, plan: plan);
     notifyListeners();
   }
 

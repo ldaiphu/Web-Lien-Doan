@@ -29,6 +29,7 @@ FakeRepository clubPhotosDemo({int photos = 30}) {
   repo.users[loginToEmail(photosCoachLogin)] = (null, 'c1', 'Phạm Văn Huấn');
   repo.positions[loginToEmail(photosCoachLogin)] = MemberPosition.coach;
   repo.vips['u-${loginToEmail(photosHeadLogin)}'] = DateTime.now().add(const Duration(days: 30));
+  repo.vipPlans['u-${loginToEmail(photosHeadLogin)}'] = VipPlan.album;
   for (var i = 0; i < photos + 5; i++) {
     final photo = drawnPhoto(i);
     final at = DateTime.now().subtract(Duration(hours: 5 * i));

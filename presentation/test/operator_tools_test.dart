@@ -146,6 +146,10 @@ void main() {
     expect(got.keys.first, 'CLB Ba');
     expect(got.keys.last, 'CLB Một');
     expect(got['CLB Một']!.students, 1);
+    final file = clubProgressExport([got['CLB Một']!, got['CLB Ba']!, got['Trưởng cho']!]);
+    expect(file.rows[0], [1, 'CLB Một', 'Trưởng Một', '0900000000', 'Hồ sơ đã xác thực', 'Đã có hồ sơ võ sinh', 'Đã nhập võ sinh']);
+    expect(file.rows[1].sublist(4), ['Chưa có tài khoản', 'Chưa có hồ sơ võ sinh', 'Chưa đăng ký']);
+    expect(file.rows[2].sublist(1, 5), ['Chưa có câu lạc bộ', 'Trưởng cho', '0900000000', 'Hồ sơ chờ xác thực']);
     // nothing to ask those who wait for the federation, or who are done
     expect(got['Trưởng cho']!.message, isNull);
     expect(got['CLB Một']!.message, isNull);
@@ -160,6 +164,7 @@ void main() {
     expect(_key('clubs-notice'), findsNothing);
     expect(_key('admin-tab:Nhật ký'), findsNothing);
     await _tap(tester, _key('clubs-view:progress'));
+    expect(_key('progress-export'), findsOneWidget);
     await _tap(tester, _key('progress-message:club:c2'));
     expect(_key('head-message-dialog'), findsOneWidget);
   });

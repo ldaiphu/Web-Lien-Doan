@@ -1,0 +1,57 @@
+name: Preview a branch
+
+# Every branch but main gets the site on made-up demo data (presentation/test/preview_branch.dart),
+# checked like main, at https://<branch>.karatelamdong.pages.dev. It never touches Supabase or the
+# live site: Cloudflare Pages keeps non-production branches as preview deployments.
+on:
+  push:
+    branches-ignore: [main, club-rental-demo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PAGES_PROJECT: karatelamdong
+  WRANGLER: wrangler@4.171.0
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+        working-directory: data
+      - run: flutter test
+        working-directory: presentation
+      - run: flutter build web --release --base-href / -t test/preview_branch.dart --dart-define=APP_COMMIT=${{ github.sha }}
+        working-directory: presentation
+      # demo data only: keep search engines away
+      - run: sed -i 's#<head>#<head><meta name="robots" content="noindex">#' presentation/build/web/index.html
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Deploy the preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 1944b3fbb5db30e4c38f70ad43d85197
+        run: |
+          out=$(npx --yes "$WRANGLER" pages deploy presentation/build/web \
+            --project-name="$PAGES_PROJECT" --branch="$GITHUB_REF_NAME" --commit-dirty=true 2>&1) || { echo "$out"; exit 1; }
+          echo "$out"
+          # the branch alias Pages prints, else the address of this deployment
+          url=$(echo "$out" | grep -o 'https://[^ ]*pages\.dev' | grep -v '^https://[0-9a-f]\{8\}\.' | tail -1)
+          [ -n "$url" ] || url=$(echo "$out" | grep -o 'https://[^ ]*pages\.dev' | tail -1)
+          echo "### Bản xem trước: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "Dữ liệu mẫu, không phải web thật." >> "$GITHUB_STEP_SUMMARY"

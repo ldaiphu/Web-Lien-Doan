@@ -128,6 +128,10 @@ class AppTextStyle {
   static TextStyle sloganText(double size, Color color, {double height = 1.2}) =>
       _base(size, FontWeight.w800, color, height: height, spacing: size * 0.01);
 
+  /// Scoreboard figures (scores, the clock): heavy, with digits of equal width so the clock does not jump.
+  static TextStyle scoreDigits(double size, Color color) =>
+      _base(size, FontWeight.w800, color, height: 1.0, spacing: 0).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
   /// Federation name centred at the top of the home page.
   static TextStyle get heroTitle => display(40, UIColor.white, height: 1.25, spacing: 2.4).copyWith(
         shadows: const [Shadow(color: UIColor.homeShade, blurRadius: 14, offset: Offset(0, 2))],
