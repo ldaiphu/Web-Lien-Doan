@@ -34,7 +34,7 @@ Future<void> main() async {
         child: IgnorePointer(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(color: UIColor.overlay, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(color: UIColor.ink, borderRadius: BorderRadius.circular(8)),
             child: Text(_note, style: AppTextStyle.small.copyWith(color: UIColor.onDark)),
           ),
         ),
