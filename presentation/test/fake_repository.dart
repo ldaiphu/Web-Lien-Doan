@@ -2946,6 +2946,74 @@ class FakeRepository implements LienDoanRepository {
         tournamentId: c.tournamentId, clubId: c.clubId, signerName: c.signerName, signature: c.signature, confirmedAt: DateTime.now()));
 
   @override
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId) async =>
+      {for (final c in weighConfirmationList) if (c.tournamentId == tournamentId) c.clubId: c.confirmedAt!};
+
+  final weighLinkList = <WeighLink>[];
+
+  /// Set by a test to make the scales' tablets lose the connection.
+  bool stationOffline = false;
+
+  @override
+  Future<WeighLink?> weighLink(String tournamentId) async => weighLinkList.where((w) => w.tournamentId == tournamentId).firstOrNull;
+
+  @override
+  Future<WeighLink> openWeighLink(String tournamentId, int days) async {
+    await closeWeighLink(tournamentId);
+    final today = DateTime.now();
+    final w = WeighLink(
+        tournamentId: tournamentId, token: _next('scales'), expiresAt: DateTime(today.year, today.month, today.day + days));
+    weighLinkList.add(w);
+    return w;
+  }
+
+  @override
+  Future<void> closeWeighLink(String tournamentId) async => weighLinkList.removeWhere((w) => w.tournamentId == tournamentId);
+
+  WeighLink _station(String token) {
+    if (stationOffline) throw const AppException('Không kết nối được máy chủ.');
+    return weighLinkList.where((w) => w.token == token && w.active).firstOrNull ??
+        (throw const AppException('Link cân đã đóng hoặc hết hạn. Xin thư ký giải link mới.'));
+  }
+
+  @override
+  Future<WeighStation?> weighStation(String token) async {
+    if (stationOffline) _station(token);
+    final link = weighLinkList.where((w) => w.token == token && w.active).firstOrNull;
+    if (link == null) return null;
+    final t = tournamentList.firstWhere((t) => t.id == link.tournamentId);
+    final all = [for (final r in registrationList) if (r.tournamentId == t.id) r];
+    return WeighStation(
+      tournament: t,
+      expiresAt: link.expiresAt,
+      entries: [for (final r in all) if (!r.isCoach && isWeightCategory(t, r.category)) r],
+      units: {for (final r in all) r.clubId: clubList.firstWhere((c) => c.id == r.clubId).name},
+      officials: [for (final r in all) if (r.isCoach) StationOfficial(clubId: r.clubId, name: r.fullName, role: r.category, cardCodes: {?r.cardCode}, portraitPath: r.portraitPath)],
+      cardCodes: {for (final r in all) if (!r.isCoach) r.id!: {?r.cardCode}},
+      weighIns: {for (final w in weighInList) if (w.tournamentId == t.id) w.registrationId: w},
+      confirmed: {for (final c in weighConfirmationList) if (c.tournamentId == t.id) c.clubId: (c.signerName, c.signerRole)},
+    );
+  }
+
+  @override
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result) async {
+    final t = _station(token).tournamentId;
+    if (weighConfirmationList.any((c) => c.tournamentId == t && c.clubId == r.clubId)) {
+      throw const AppException('Đơn vị đã ký xác nhận. Cần sửa: báo thư ký giải.');
+    }
+    if (result == null) return clearWeighIn(r.id!);
+    await setWeighIn(WeighIn(registrationId: r.id!, tournamentId: t, category: r.category, result: result, weightKg: kg));
+  }
+
+  @override
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card}) async {
+    final t = _station(token).tournamentId;
+    final o = card == null ? null : registrationList.where((r) => r.tournamentId == t && r.clubId == clubId && r.isCoach && r.cardCode == card).first;
+    weighConfirmationList.add(WeighInConfirmation(
+        tournamentId: t, clubId: clubId, signerName: o?.fullName ?? signerName, signerRole: o?.category, signature: signature, confirmedAt: DateTime.now()));
+  }
+
+  @override
   Future<void> deleteWeighInConfirmation(String tournamentId, String clubId) async =>
       weighConfirmationList.removeWhere((x) => x.tournamentId == tournamentId && x.clubId == clubId);
 

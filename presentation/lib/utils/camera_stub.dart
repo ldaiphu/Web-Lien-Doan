@@ -21,5 +21,7 @@ class CameraSession {
 
   Uint8List? capture({double aspect = 3 / 4, int maxWidth = 900}) => null;
 
+  ({Uint8List rgba, int width, int height})? frame({int size = 640}) => null;
+
   void dispose() {}
 }

@@ -69,6 +69,10 @@ Details are in `docs/claude-history.md`.
 - **Results:** hidden from everyone but masters 7 days after a tournament ended; any clean-up of guest units must keep every figure of the tournament.
 
 ## In progress
+- "Màn hình tổ cân" (the user, 2027-01-02: 1–2 scales per tournament, "nhớ có quét QR check đúng trưởng đoàn, HLV hay không"): branch `weigh-station`, waiting for the user's OK. Not live, `20270107090000_weigh_links.sql` not applied.
+  - The thư ký giải opens "Link cho tổ cân" (1–3 days); tablets open `/can-ky/<token>` without an account, weigh with a large keypad and take the unit's signature. Moving or cancelling an entry stays in "Cân ký trên web".
+  - Scanning the signer's card (`QrScanDialog`, `readQr` with zxing2) passes only that unit's trưởng đoàn or HLV, checked again in `weigh_station_confirm` (`signer_role`; null = name typed, shown as "chưa quét thẻ"). Camera needs https or localhost; nothing is saved while offline.
+  - Preview: `preview_branch.dart` with `?can-ky=mau`.
 - Working from the phone: live since 2027-01-01 (details in `docs/claude-history.md`). Branch previews at `https://<branch>.karatelamdong.pages.dev` on demo data; a cloud session works on a branch and merges only on the user's "ok".
 - "Kho ảnh" for VIP clubs: live since 2027-01-01, 2 GB per VIP account (`club_photo_quota()`); details in `docs/claude-history.md`. VIP price plans (gói 1 without photos, gói 2 with) are on branch `vip-tiers` in the other session.
   - The privacy policy, live with it (the user: "khi tạo tài khoản là đồng ý với các chính sách này"), `widgets/privacy_policy.dart`: opened from the sign-up, the profile of HLV and trợ giảng, and the foot of the menu. It must stay true: change it with the access rules, the storage provider or how long data is kept.

@@ -13,6 +13,7 @@ class CameraSession {
   final web.MediaStream _stream;
   final bool front;
   web.HTMLVideoElement? _video;
+  web.HTMLCanvasElement? _canvas;
   final _attached = Completer<void>();
 
   CameraSession._(this._stream, this.front);
@@ -102,6 +103,22 @@ class CameraSession {
     ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, outW, outH);
     final url = canvas.toDataURL('image/jpeg', 0.9.toJS);
     return base64Decode(url.substring(url.indexOf(',') + 1));
+  }
+
+  /// The middle square of the current frame as RGBA pixels, to look for a QR code in.
+  ({Uint8List rgba, int width, int height})? frame({int size = 640}) {
+    final video = _video;
+    if (video == null || video.videoWidth == 0 || video.videoHeight == 0) return null;
+    final side = math.min(video.videoWidth, video.videoHeight);
+    final out = math.min(size, side);
+    final canvas = _canvas ??= web.HTMLCanvasElement();
+    canvas
+      ..width = out
+      ..height = out;
+    final ctx = canvas.getContext('2d', {'willReadFrequently': true}.jsify())! as web.CanvasRenderingContext2D;
+    ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, out, out);
+    final data = ctx.getImageData(0, 0, out, out).data.toDart;
+    return (rgba: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), width: out, height: out);
   }
 
   /// Stops the camera (turns the camera light off).

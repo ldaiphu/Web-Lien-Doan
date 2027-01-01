@@ -115,7 +115,7 @@ class _CameraDialogState extends State<CameraDialog> {
       if (mounted) {
         setState(() {
           _opening = false;
-          _error = _cameraErrorMessage(e);
+          _error = cameraErrorMessage(e);
         });
       }
     }
@@ -219,7 +219,7 @@ class _CameraDialogState extends State<CameraDialog> {
   }
 }
 
-String _cameraErrorMessage(Object e) {
+String cameraErrorMessage(Object e) {
   final s = e.toString();
   if (s.contains('NotAllowed') || s.contains('Permission') || s.contains('Security')) {
     return 'Trình duyệt chưa được phép dùng camera. Hãy bấm biểu tượng camera trên thanh địa chỉ, chọn “Cho phép”, rồi bấm “Thử lại”.';

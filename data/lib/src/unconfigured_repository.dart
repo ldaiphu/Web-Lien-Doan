@@ -24,6 +24,7 @@ import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
 import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
+import 'package:data/src/weigh_station.dart';
 
 /// Used when the build has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY: the static pages
 /// still render, every server call fails with a clear message.
@@ -596,6 +597,20 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<SetExportSnapshot?> setExport(String tournamentId) => _fail();
   @override
   Future<void> saveSetExport(String tournamentId, List<List<String>> lines) => _fail();
+  @override
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId) => _fail();
+  @override
+  Future<WeighLink?> weighLink(String tournamentId) => _fail();
+  @override
+  Future<WeighLink> openWeighLink(String tournamentId, int days) => _fail();
+  @override
+  Future<void> closeWeighLink(String tournamentId) => _fail();
+  @override
+  Future<WeighStation?> weighStation(String token) => _fail();
+  @override
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result) => _fail();
+  @override
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card}) => _fail();
   @override
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) => _fail();
   @override

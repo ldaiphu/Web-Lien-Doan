@@ -3153,6 +3153,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _weighWrites = 0;
+
+  /// What the scales' tablets wrote since. An answer older than a mark made here is dropped; the
+  /// signatures are read again only when a unit signed.
+  Future<void> syncWeighIns(String tournamentId) async {
+    final writes = _weighWrites;
+    final weighed = await repo.weighIns(tournamentId);
+    final signed = await repo.weighInConfirmedAt(tournamentId);
+    final held = _weighConfirmations[tournamentId] ?? const {};
+    final same = signed.length == held.length && signed.keys.every(held.containsKey);
+    final confirmed = same ? null : await repo.weighInConfirmations(tournamentId);
+    if (writes != _weighWrites) return;
+    _weighIns[tournamentId] = {for (final w in weighed) w.registrationId: w};
+    if (confirmed != null) _weighConfirmations[tournamentId] = {for (final c in confirmed) c.clubId: c};
+    notifyListeners();
+  }
+
   final Map<String, Map<String, WeighInConfirmation>> _weighConfirmations = {};
 
   /// The unit's confirmation of its weigh-in in that tournament, if its trưởng đoàn signed.
@@ -3162,6 +3179,7 @@ class AppState extends ChangeNotifier {
   Future<void> confirmWeighIn(Tournament t, String clubId, String signerName, Uint8List signature) async {
     final c = WeighInConfirmation(tournamentId: t.id!, clubId: clubId, signerName: signerName.trim(), signature: signature);
     await repo.saveWeighInConfirmation(c);
+    _weighWrites++;
     (_weighConfirmations[t.id!] ??= {})[clubId] = WeighInConfirmation(
         tournamentId: c.tournamentId, clubId: clubId, signerName: c.signerName, signature: signature, confirmedAt: DateTime.now());
     notifyListeners();
@@ -3170,6 +3188,7 @@ class AppState extends ChangeNotifier {
   /// Takes a unit's confirmation back, so its results can change (it must sign again).
   Future<void> unconfirmWeighIn(Tournament t, String clubId) async {
     await repo.deleteWeighInConfirmation(t.id!, clubId);
+    _weighWrites++;
     _weighConfirmations[t.id]?.remove(clubId);
     notifyListeners();
   }
@@ -3197,6 +3216,7 @@ class AppState extends ChangeNotifier {
   /// Marks [r]'s weigh-in ([result] null clears it, weight included), with the weight typed at
   /// the scales. Shown at once, put back if the save fails.
   Future<void> setWeighIn(Registration r, WeighResult? result, {double? weightKg}) async {
+    _weighWrites++;
     final map = _weighIns[r.tournamentId!] ??= {};
     final before = map[r.id!];
     if (result == null) {
@@ -3207,6 +3227,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       result == null ? await repo.clearWeighIn(r.id!) : await repo.setWeighIn(map[r.id]!);
+      _weighWrites++;
     } catch (_) {
       before == null ? map.remove(r.id) : map[r.id!] = before;
       notifyListeners();

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/entry_seeds_dialog.dart';
 import 'package:presentation/screen/admin/set_changes_dialog.dart';
 import 'package:presentation/screen/admin/weigh_in_dialog.dart';
+import 'package:presentation/screen/tournaments/weigh_station.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
@@ -62,7 +63,7 @@ class TournamentOverviewPanel extends StatelessWidget {
       if (state.canManageTournament(t.id) && (t.categories.any((c) => isWeightCategory(t, c)) || thin.isNotEmpty)) ...[
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (t.categories.any((c) => isWeightCategory(t, c)))
+          if (t.categories.any((c) => isWeightCategory(t, c))) ...[
             AppOutlineButton(
               key: const ValueKey('tournament-weigh-in'),
               label: 'Cân ký trên web',
@@ -70,6 +71,14 @@ class TournamentOverviewPanel extends StatelessWidget {
               compact: true,
               onPressed: () => showWeighInDialog(context, t),
             ),
+            AppOutlineButton(
+              key: const ValueKey('tournament-weigh-link'),
+              label: 'Link cho tổ cân',
+              icon: Icons.tablet_mac_rounded,
+              compact: true,
+              onPressed: () => showWeighLinkDialog(context, t),
+            ),
+          ],
           if (thin.isNotEmpty)
             AppOutlineButton(
               key: const ValueKey('tournament-thin'),
