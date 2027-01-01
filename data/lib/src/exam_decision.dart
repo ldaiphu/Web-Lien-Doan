@@ -15,6 +15,7 @@ import 'federation_models.dart';
 import 'form_wording.dart';
 import 'signature_image.dart';
 import 'tournament_report.dart';
+import 'tournament_request.dart' show kTournamentWebFee;
 import 'vi_text.dart';
 
 part 'exam_board.dart';

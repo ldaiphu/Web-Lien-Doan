@@ -40,6 +40,10 @@ void main() {
     await tester.enterText(_field('treq-location'), 'Nhà thi đấu Mẫu');
     await tester.enterText(_field('treq-athletes'), '150');
     await _tap(tester, 'treq-save');
+    expect(find.text('Chọn có hoặc không.'), findsOneWidget, reason: 'the website costs money: the club must choose');
+    await _tap(tester, 'treq-web:true');
+    await _tap(tester, 'treq-save');
+    expect(find.textContaining('phí 200.000 đ/giải'), findsWidgets);
     expect(find.byKey(const ValueKey('treq-dialog')), findsNothing);
     final sent = repo.tournamentRequestList.single;
     expect((sent.clubId, sent.name, sent.days, sent.expectedAthletes, sent.pending), ('c1', 'Giải Karate mở rộng mẫu', 2, 150, true));

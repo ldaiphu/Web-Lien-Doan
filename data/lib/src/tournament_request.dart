@@ -99,6 +99,10 @@ enum TournamentRequestStatus {
   static TournamentRequestStatus of(String? v) => values.firstWhere((s) => s.name == v, orElse: () => pending);
 }
 
+/// What a club pays for running its tournament on the federation's website, per tournament
+/// (the user, 2027-01-01).
+const kTournamentWebFee = 200000;
+
 /// A club's request to hold a tournament.
 class TournamentRequest {
   final String? id;
@@ -113,6 +117,10 @@ class TournamentRequest {
   /// The categories the club plans, one per line.
   final String categories;
   final String note;
+
+  /// Runs the tournament on the federation's website, for [kTournamentWebFee]; null on requests sent
+  /// before the question was asked.
+  final bool? useWeb;
   final TournamentRequestStatus status;
   final String? rejectReason;
   final String? decisionId;
@@ -134,6 +142,7 @@ class TournamentRequest {
     this.expectedAthletes,
     this.categories = '',
     this.note = '',
+    this.useWeb,
     this.status = TournamentRequestStatus.pending,
     this.rejectReason,
     this.decisionId,
@@ -156,6 +165,7 @@ class TournamentRequest {
         expectedAthletes: (j['expected_athletes'] as num?)?.toInt(),
         categories: j['categories'] as String? ?? '',
         note: j['note'] as String? ?? '',
+        useWeb: j['use_web'] as bool?,
         status: TournamentRequestStatus.of(j['status'] as String?),
         rejectReason: j['reject_reason'] as String?,
         decisionId: j['decision_id'] as String?,
@@ -179,6 +189,7 @@ class TournamentRequest {
       'expected_athletes': expectedAthletes,
       'categories': text(categories),
       'note': text(note),
+      'use_web': useWeb,
     };
   }
 
@@ -203,6 +214,7 @@ class TournamentRequest {
         expectedAthletes: expectedAthletes,
         categories: categories,
         note: note,
+        useWeb: useWeb,
         status: status ?? this.status,
         rejectReason: rejectReason ?? this.rejectReason,
         decisionId: decisionId ?? this.decisionId,
@@ -217,4 +229,7 @@ class TournamentRequest {
 
   bool get pending => status == TournamentRequestStatus.pending;
   bool get approved => status == TournamentRequestStatus.approved;
+
+  /// Approved, and its tournament still has to be made on the website.
+  bool get needsTournament => approved && tournamentId == null && useWeb != false;
 }

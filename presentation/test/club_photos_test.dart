@@ -42,7 +42,7 @@ void main() {
       final (repo, _, tap) = await open(tester, width, photosHeadLogin);
       await tap(find.widgetWithText(AppOutlineButton, 'Quản lý'));
       await tap(find.text('Kho ảnh'));
-      expect(find.textContaining('/ 200,0 MB · 30 ảnh'), findsOneWidget);
+      expect(find.textContaining('/ 2,0 GB · 30 ảnh'), findsOneWidget);
       expect(find.text('1–24 trong 30 ảnh'), findsOneWidget);
 
       debugPickPhotos = () async => [drawnPhoto(1), drawnPhoto(2), PickedImage(drawnPhoto(3).bytes, 'image/gif')];

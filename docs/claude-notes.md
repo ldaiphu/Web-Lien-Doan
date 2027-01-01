@@ -69,6 +69,10 @@ Details are in `docs/claude-history.md`.
 - **Results:** hidden from everyone but masters 7 days after a tournament ended; any clean-up of guest units must keep every figure of the tournament.
 
 ## In progress
+- VIP plans and the website fee for clubs' tournaments (the user, 2027-01-01), on branch `vip-tiers` (pushed, not merged; it contains `vip-photos`), waiting for the user's look.
+  - `VipPlan` (`club_management.dart`): Gói 1 (attendance, tuition) 119,000 / 109,000 / 99,000 VND a month for 1 / 6 / 12 months, Gói 2 (adds "Kho ảnh") 139,000 / 129,000 / 119,000. Masters pick plan and months in `showVipGrantDialog`; clubs see `VipPriceTable` under "Quản lý · VIP". A new plan holds at once for the time left too. Photos left from Gói 2 can still be seen and deleted on Gói 1.
+  - "Tờ trình xin tổ chức giải" asks whether the club uses the federation's website: 200,000 VND a tournament (`kTournamentWebFee`, `use_web`). "Không" = no tournament to create on the site. Payment of this fee is not tracked.
+  - Preview: `test/preview_vip_plans.dart` (port 5607). Next: the user's "ok", then migrations **in this order, none applied, ask first**: `20270103090000_vip_photos.sql`, `20270104090000_vip_plans.sql`, `20270105090000_tournament_request_web.sql`; then merge into main. The migrations go first: the new app sends `use_web` and `p_plan`.
 - Working from the phone: live since 2027-01-01 (details in `docs/claude-history.md`). Branch previews at `https://<branch>.karatelamdong.pages.dev` on demo data; a cloud session works on a branch and merges only on the user's "ok".
 - "Kho ảnh" for VIP clubs (the user, 2026-12-29: "thêm phần lưu hình ảnh cho tài khoản VIP giới hạn 2GB"), on branch `vip-photos` (pushed, not merged), waiting for the user's look at the preview.
   - Answers: Supabase stays on the free plan (1 GB in all, 230 MB used), so 200 MB per VIP account now and 2 GB after an upgrade (`club_photo_quota()` only); the Trưởng CLB, HLV, trợ giảng and masters see the photos; once VIP ends they can still be seen, downloaded and deleted, and "Xóa toàn bộ ảnh" is for a club that will not renew.

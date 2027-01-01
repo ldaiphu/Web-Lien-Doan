@@ -28,6 +28,7 @@ OfficialLetter requestLetterOf(AppState state, TournamentRequest r) => tournamen
       expectedAthletes: r.expectedAthletes,
       categories: r.categories,
       note: r.note,
+      useWeb: r.useWeb,
       headName: clubHeadName(state, r.clubId),
       wording: state.formWording,
       createdAt: r.createdAt,
@@ -85,6 +86,10 @@ String _when(TournamentRequest r) {
   return [range, if (r.location.trim().isNotEmpty) r.location.trim(), if (r.commune.trim().isNotEmpty) r.commune.trim()].join(' · ');
 }
 
+/// Whether the tournament runs on the federation's website, and the fee.
+String _webLine(bool useWeb) =>
+    useWeb ? 'Dùng web Liên đoàn · phí ${formatVnd(kTournamentWebFee)}/giải' : 'Không dùng web Liên đoàn';
+
 Widget _statusPill(TournamentRequest r) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
@@ -129,7 +134,7 @@ class ClubTournamentRequests extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'Câu lạc bộ muốn tổ chức một giải: gửi tờ trình cho liên đoàn. Khi được duyệt, liên đoàn ra quyết định cho phép '
-          '(có số) và tạo giải trên web để các đơn vị đăng ký.',
+          '(có số). Nếu dùng web Liên đoàn (phí ${formatVnd(kTournamentWebFee)}/giải), giải được tạo trên web để các đơn vị đăng ký.',
           style: AppTextStyle.muted,
         ),
         const SizedBox(height: 12),
@@ -172,6 +177,7 @@ class _ClubRequestRow extends StatelessWidget {
         ]),
         const SizedBox(height: 4),
         Text(_when(r), style: AppTextStyle.small),
+        if (r.useWeb case final web?) Text(_webLine(web), style: AppTextStyle.small),
         if (r.approved)
           Text(
             'Quyết định ${r.decisionLabel == null ? '' : 'số ${r.decisionLabel} '}ngày ${formatDate(r.decisionDate)}'
@@ -249,6 +255,7 @@ class _RequestDialogState extends State<_RequestDialog> {
   final _categories = TextEditingController();
   final _note = TextEditingController();
   String? _commune;
+  bool? _useWeb;
   bool _saving = false;
 
   @override
@@ -263,6 +270,7 @@ class _RequestDialogState extends State<_RequestDialog> {
       _athletes.text = r.expectedAthletes?.toString() ?? '';
       _categories.text = r.categories;
       _note.text = r.note;
+      _useWeb = r.useWeb;
       _commune = r.commune.isEmpty ? null : r.commune;
     }
   }
@@ -289,6 +297,7 @@ class _RequestDialogState extends State<_RequestDialog> {
       expectedAthletes: int.tryParse(_athletes.text.trim()),
       categories: _categories.text,
       note: _note.text,
+      useWeb: _useWeb,
     );
     setState(() => _saving = true);
     final ok = await runWithFeedback(context, () => state.saveTournamentRequest(r),
@@ -381,6 +390,33 @@ class _RequestDialogState extends State<_RequestDialog> {
             hint: 'VD: Kata cá nhân nam, nữ các lứa tuổi',
           ),
           const SizedBox(height: 12),
+          FormField<bool>(
+            initialValue: _useWeb,
+            validator: (v) => v == null ? 'Chọn có hoặc không.' : null,
+            builder: (field) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Sử dụng web Liên đoàn để tổ chức giải *', style: AppTextStyle.label),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final (value, label) in [(true, 'Có, phí ${formatVnd(kTournamentWebFee)}/giải'), (false, 'Không sử dụng')])
+                  ChoiceChip(
+                    key: ValueKey('treq-web:$value'),
+                    label: Text(label, style: AppTextStyle.small),
+                    selected: _useWeb == value,
+                    onSelected: (_) {
+                      setState(() => _useWeb = value);
+                      field.didChange(value);
+                    },
+                  ),
+              ]),
+              const SizedBox(height: 4),
+              Text(
+                'Gồm đăng ký VĐV, thẻ, bốc thăm, kết quả và trao huy chương trên web. Không sử dụng thì giải không được tạo trên web.',
+                style: AppTextStyle.small,
+              ),
+              if (field.hasError) Text(field.errorText!, style: AppTextStyle.small.copyWith(color: UIColor.redText)),
+            ]),
+          ),
+          const SizedBox(height: 12),
           AppTextField(
             key: const ValueKey('treq-note'),
             label: 'Đề xuất khác',
@@ -439,7 +475,7 @@ class _TournamentRequestsAdminState extends State<TournamentRequestsAdmin> {
     final all = state.tournamentRequests;
     final waiting = all.where((r) => r.pending).toList();
     // still to act on: waiting ones, and approved ones whose tournament is not made yet
-    final open = all.where((r) => r.pending || (r.approved && r.tournamentId == null)).toList();
+    final open = all.where((r) => r.pending || r.needsTournament).toList();
     final shown = _showDone ? all : open;
     if (all.isEmpty && !state.canViewDecisionBook) return const SizedBox.shrink();
     return AppPanel(
@@ -495,6 +531,7 @@ class _TournamentRequestsAdminState extends State<TournamentRequestsAdmin> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(r.name, style: AppTextStyle.bodyStrong),
               Text('${state.clubName(r.clubId)} · ${_when(r)}', style: AppTextStyle.small),
+              if (r.useWeb case final web?) Text(_webLine(web), key: ValueKey('treq-web-line:${r.id}'), style: AppTextStyle.small),
               if (r.expectedAthletes != null) Text('Dự kiến ${r.expectedAthletes} VĐV', style: AppTextStyle.small),
               if (r.approved)
                 Text('Quyết định ${r.decisionLabel == null ? '' : 'số ${r.decisionLabel} '}ngày ${formatDate(r.decisionDate)}',
@@ -538,7 +575,7 @@ class _TournamentRequestsAdminState extends State<TournamentRequestsAdmin> {
               compact: true,
               onPressed: () => _showDecision(context, state, r, canSend: state.canDecideTournamentRequests),
             ),
-            if (r.tournamentId == null && state.canCreateTournaments)
+            if (r.needsTournament && state.canCreateTournaments)
               AppOutlineButton(
                 key: ValueKey('treq-create:${r.id}'),
                 label: 'Tạo giải từ quyết định',
