@@ -27,6 +27,10 @@ enum WebPaymentStatus {
 
 /// The price list of VIP plans and of running a tournament on the website; masters change it.
 class WebPrices {
+  /// Whether clubs may buy a VIP plan, and choose the website for their tournament, by themselves.
+  final bool vipOpen;
+  final bool tournamentOpen;
+
   /// Price in VND by plan and months paid at once.
   final Map<VipPlan, Map<int, int>> vip;
 
@@ -35,7 +39,7 @@ class WebPrices {
   final List<int> athleteLimits;
   final List<int> tournamentFees;
 
-  const WebPrices({required this.vip, required this.athleteLimits, required this.tournamentFees});
+  const WebPrices({this.vipOpen = false, this.tournamentOpen = false, required this.vip, required this.athleteLimits, required this.tournamentFees});
 
   /// The prices to start from (the user, 2027-01-01), as the table `web_prices` is created.
   static const standard = WebPrices(
@@ -46,6 +50,14 @@ class WebPrices {
     athleteLimits: [100, 300],
     tournamentFees: [200000, 500000, 1000000],
   );
+
+  WebPrices copyWith({bool? vipOpen, bool? tournamentOpen}) => WebPrices(
+        vipOpen: vipOpen ?? this.vipOpen,
+        tournamentOpen: tournamentOpen ?? this.tournamentOpen,
+        vip: vip,
+        athleteLimits: athleteLimits,
+        tournamentFees: tournamentFees,
+      );
 
   int vipPrice(VipPlan plan, int months) => vip[plan]![months]!;
   int vipMonthly(VipPlan plan, int months) => (vipPrice(plan, months) / months).round();
@@ -58,6 +70,8 @@ class WebPrices {
       ['Đến ${athleteLimits[0]} VĐV', '${athleteLimits[0] + 1} đến ${athleteLimits[1]} VĐV', 'Trên ${athleteLimits[1]} VĐV'];
 
   factory WebPrices.fromJson(Map<String, dynamic> j) => WebPrices(
+        vipOpen: j['vip_open'] == true,
+        tournamentOpen: j['tournament_open'] == true,
         vip: {
           for (final p in VipPlan.values) p: {for (final m in kVipMonths) m: j['vip_${p.id}_$m'] as int},
         },
@@ -66,6 +80,8 @@ class WebPrices {
       );
 
   Map<String, dynamic> toJson() => {
+        'vip_open': vipOpen,
+        'tournament_open': tournamentOpen,
         for (final p in VipPlan.values)
           for (final m in kVipMonths) 'vip_${p.id}_$m': vipPrice(p, m),
         for (final (i, n) in athleteLimits.indexed) 'limit_${i + 1}': n,

@@ -114,7 +114,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
           'VIP của câu lạc bộ đã hết hạn: ảnh vẫn được giữ để xem, tải về hoặc xóa, chưa thể tải thêm ảnh mới.'
         ),
       ],
-      if (state.isClubHead) ...[
+      if (state.isClubHead && (state.webPrices.vipOpen || state.waitingVipPayment() != null)) ...[
         const SizedBox(height: 10),
         Align(
           alignment: Alignment.centerLeft,

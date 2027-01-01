@@ -84,6 +84,18 @@ class _WebFeesAdminState extends State<WebFeesAdmin> {
           ),
         ),
         const SizedBox(height: 14),
+        _switch('web-open:vip', 'Câu lạc bộ mua VIP trên web', 'Hiện bảng giá, mã QR và nút gửi bill ở "Quản lý · VIP".',
+            'Câu lạc bộ không thấy giá; admin vẫn kích hoạt VIP trực tiếp được.', state.webPrices.vipOpen,
+            (v) => state.webPrices.copyWith(vipOpen: v)),
+        const SizedBox(height: 10),
+        _switch('web-open:tournament', 'Phí web của giải đấu', 'Tờ trình xin tổ chức giải hỏi có dùng web không, tính phí và hiện mã QR.',
+            'Tờ trình không hỏi dùng web và không nói đến phí.', state.webPrices.tournamentOpen,
+            (v) => state.webPrices.copyWith(tournamentOpen: v)),
+        if (state.webPaymentAccount == null && (state.webPrices.vipOpen || state.webPrices.tournamentOpen)) ...[
+          const SizedBox(height: 10),
+          const AppNotice('Đang bật nhưng chưa có số tài khoản: câu lạc bộ chưa chuyển khoản được.', error: true),
+        ],
+        const SizedBox(height: 14),
         _PriceList(state: state),
         const SizedBox(height: 14),
         if (isWide(context))
@@ -156,6 +168,29 @@ class _WebFeesAdminState extends State<WebFeesAdmin> {
       ]),
     );
   }
+
+  /// One feature clubs see, turned on or off at once; [prices] gives the list with the new value.
+  Widget _switch(String key, String label, String on, String off, bool value, WebPrices Function(bool) prices) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(10)),
+        child: MergeSemantics(
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('$label: ${value ? 'đang bật' : 'đang tắt'}', style: AppTextStyle.bodyStrong),
+                Text(value ? on : off, style: AppTextStyle.small),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            Switch(
+              key: ValueKey(key),
+              value: value,
+              onChanged: (v) => runWithFeedback(context, () => AppScope.read(context).saveWebPrices(prices(v)),
+                  success: v ? 'Đã bật: $label.' : 'Đã tắt: $label.'),
+            ),
+          ]),
+        ),
+      );
 
   Widget _row(WebPayment p) => Container(
         key: ValueKey('web-payment:${p.id}'),
@@ -266,7 +301,10 @@ class _PricesDialogState extends State<_PricesDialog> {
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _saving = true);
+    final now = AppScope.read(context).webPrices;
     final prices = WebPrices(
+      vipOpen: now.vipOpen,
+      tournamentOpen: now.tournamentOpen,
       vip: {for (final e in _vip.entries) e.key: {for (final m in e.value.entries) m.key: parseVnd(m.value.text)!}},
       athleteLimits: [_limit(0)!, _limit(1)!],
       tournamentFees: [for (final c in _fees) parseVnd(c.text)!],

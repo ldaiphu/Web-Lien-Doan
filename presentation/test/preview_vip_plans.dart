@@ -1,11 +1,12 @@
 // Local preview of the VIP plans with their prices and of the website fee in "Xin tổ chức giải", on
-// made-up data: no Supabase. It starts signed in as a Trưởng CLB without VIP on "Hồ sơ thành viên":
-// "Quản lý · VIP".
+// made-up data: no Supabase. It starts signed in as a master on "VIP & phí web", with both
+// features off as on the real site.
 //   cd presentation && flutter run -d web-server --web-port 5607 -t test/preview_vip_plans.dart
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:presentation/app.dart';
+import 'package:presentation/screen/admin/admin_todo.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -21,6 +22,7 @@ Future<void> main() async {
   final repo = clubPhotosDemo()..clubPhotoFiles.removeWhere((path, _) => path.startsWith('c2/'));
   // a made-up account: the QR code pays nobody
   repo.webAccount = const PaymentAccount(bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU');
+  repo.webPriceList = WebPrices.standard;
   final state = AppState(repo);
   runApp(Directionality(
     textDirection: TextDirection.ltr,
@@ -40,6 +42,6 @@ Future<void> main() async {
     ]),
   ));
   await state.init();
-  await state.signIn(photosExpiredLogin, FakeRepository.password);
-  state.go(AppPage.athletes);
+  await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+  state.openAdminTab(kAdminTabWebFees);
 }

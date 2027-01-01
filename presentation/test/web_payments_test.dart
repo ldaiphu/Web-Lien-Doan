@@ -157,6 +157,45 @@ void main() {
     });
   }
 
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('a master turns buying VIP and the tournament fee on and off (${width.toInt()} px)', (tester) async {
+      final (repo, state) = await open(tester, photosExpiredLogin, width: width, setUp: (r) => r.webPriceList = WebPrices.standard);
+      Future<void> as(String login, AppPage page) async {
+        await state.signOut();
+        await state.signIn(login, FakeRepository.password);
+        page == AppPage.admin ? state.openAdminTab(kAdminTabWebFees) : state.go(page);
+        await tester.pumpAndSettle();
+      }
+
+      // off: no price, no plan to pick, no question about the website
+      await tap(tester, find.text('Quản lý · VIP'));
+      expect(key('vip-closed'), findsOneWidget);
+      expect(key('vip-prices'), findsNothing);
+      await tap(tester, find.text('Đóng').last);
+      state.go(AppPage.tournaments);
+      await tester.pumpAndSettle();
+      await tap(tester, key('treq-new'));
+      expect(key('treq-web:true'), findsNothing);
+      expect(find.textContaining('200.000 đ'), findsNothing);
+      await tap(tester, find.text('Hủy').last);
+
+      await as(FakeRepository.masterEmail, AppPage.admin);
+      await tap(tester, key('web-open:vip'));
+      expect((repo.webPriceList.vipOpen, repo.webPriceList.tournamentOpen), (true, false));
+      await tap(tester, key('web-open:tournament'));
+      expect((repo.webPriceList.vipOpen, repo.webPriceList.tournamentOpen), (true, true));
+
+      await as(photosExpiredLogin, AppPage.athletes);
+      await tap(tester, find.text('Quản lý · VIP'));
+      expect(key('vip-plan:1'), findsOneWidget);
+      await tap(tester, find.text('Đóng').last);
+      state.go(AppPage.tournaments);
+      await tester.pumpAndSettle();
+      await tap(tester, key('treq-new'));
+      expect(key('treq-web:true'), findsOneWidget);
+    });
+  }
+
   testWidgets("a tournament's website fee: bill from the request, seen by the master", (tester) async {
     final (repo, state) = await open(tester, photosHeadLogin);
     await state.saveTournamentRequest(TournamentRequest(

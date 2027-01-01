@@ -169,6 +169,9 @@ class AppException implements Exception {
       }
       if (m.contains('invalid_vip_months')) return const AppException('Số tháng VIP phải từ 0 đến 12.');
       if (m.contains('invalid_vip_plan')) return const AppException('Chọn Gói 1 hoặc Gói 2.');
+      if (m.contains('web_sales_off')) {
+        return const AppException('Chức năng này đang tắt. Nếu đã chuyển khoản, gửi ảnh bill cho admin Liên đoàn qua Zalo.');
+      }
       if (m.contains('web_fee_athletes')) return const AppException('Nhập số VĐV dự kiến để tính phí web.');
       if (m.contains('web_bill_missing')) return const AppException('Chưa nhận được ảnh bill. Vui lòng chọn lại ảnh.');
       if (m.contains('web_plan_change')) return const AppException('Muốn đổi gói khi VIP còn hạn: liên hệ admin Liên đoàn.');

@@ -3562,7 +3562,7 @@ void main() {
     await _openNav(tester, 'Hồ sơ thành viên');
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý · VIP'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('vip-prices')), findsOneWidget);
+    expect(find.byKey(const ValueKey('vip-closed')), findsOneWidget);
     await tester.tap(_button('Đóng'));
     await tester.pumpAndSettle();
     await state.signIn(FakeRepository.coachEmail, FakeRepository.password);

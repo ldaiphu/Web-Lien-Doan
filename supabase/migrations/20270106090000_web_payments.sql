@@ -65,6 +65,9 @@ grant all on public.web_payments to service_role;
 -- athletes (up to limit_1, up to limit_2, above). A change never touches a request or payment already sent.
 create table public.web_prices (
   id boolean primary key default true check (id),
+  -- what clubs may buy on the site by themselves: off until a master turns it on
+  vip_open boolean not null default false,
+  tournament_open boolean not null default false,
   vip_1_1 integer not null default 119000 check (vip_1_1 between 1000 and 100000000),
   vip_1_6 integer not null default 654000 check (vip_1_6 between 1000 and 100000000),
   vip_1_12 integer not null default 1188000 check (vip_1_12 between 1000 and 100000000),
@@ -93,7 +96,16 @@ returns trigger language plpgsql security definer set search_path = public as $$
 begin
   new.updated_by := auth.uid();
   new.updated_at := now();
-  perform public.write_audit(auth.uid(), 'Sửa bảng giá web', 'VIP & phí web', null);
+  if old.vip_open <> new.vip_open then
+    perform public.write_audit(auth.uid(), case when new.vip_open then 'Bật mua VIP trên web' else 'Tắt mua VIP trên web' end, 'VIP & phí web', null);
+  end if;
+  if old.tournament_open <> new.tournament_open then
+    perform public.write_audit(auth.uid(), case when new.tournament_open then 'Bật phí web giải đấu' else 'Tắt phí web giải đấu' end, 'VIP & phí web', null);
+  end if;
+  if (to_jsonb(old) - array['vip_open', 'tournament_open', 'updated_by', 'updated_at'])
+     is distinct from (to_jsonb(new) - array['vip_open', 'tournament_open', 'updated_by', 'updated_at']) then
+    perform public.write_audit(auth.uid(), 'Sửa bảng giá web', 'VIP & phí web', null);
+  end if;
   return new;
 end $$;
 revoke execute on function public.stamp_web_prices() from public, anon, authenticated;
@@ -119,6 +131,9 @@ begin
   if new.use_web is not true then
     new.web_fee := null;
   elsif tg_op = 'INSERT' or old.use_web is not true or old.expected_athletes is distinct from new.expected_athletes then
+    if (tg_op = 'INSERT' or old.use_web is not true) and not (select w.tournament_open from public.web_prices w) then
+      raise exception 'web_sales_off' using errcode = 'P0001';
+    end if;
     if new.expected_athletes is null then
       raise exception 'web_fee_athletes' using errcode = '22023';
     end if;
@@ -164,6 +179,9 @@ declare
 begin
   if not public.can_request_tournament(v_club) then
     raise exception 'not_allowed' using errcode = '42501';
+  end if;
+  if not (select case p_kind when 'vip' then w.vip_open else w.tournament_open end from public.web_prices w) then
+    raise exception 'web_sales_off' using errcode = 'P0001';
   end if;
   if p_kind = 'tournament' then
     select r.web_fee into v_price from public.tournament_requests r where r.id = p_request and r.club_id = v_club;

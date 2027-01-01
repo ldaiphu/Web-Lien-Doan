@@ -21,7 +21,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final repo = FakeRepository();
+    final repo = FakeRepository()..webPriceList = WebPrices.standard.copyWith(tournamentOpen: true);
     repo.users[loginToEmail('tk.giai')] = (StaffRole.tournamentSecretary, null, null);
     repo.users[loginToEmail('ketoan')] = (StaffRole.accountant, null, null);
     final state = AppState(repo);

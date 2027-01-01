@@ -35,6 +35,7 @@ class _VipOrderDialogState extends State<_VipOrderDialog> {
     final months = _months;
     final waiting = state.waitingVipPayment();
     final refused = state.webPayments.where((p) => p.kind == WebPaymentKind.vip && p.clubId == state.activeClubId).firstOrNull;
+    final open = state.webPrices.vipOpen;
     return AppDialog(
       title: widget.renew ? 'Gia hạn VIP' : 'Quản lý câu lạc bộ (VIP)',
       maxWidth: 640,
@@ -48,8 +49,7 @@ class _VipOrderDialogState extends State<_VipOrderDialog> {
           style: AppTextStyle.body,
         ),
         const SizedBox(height: 16),
-        const VipPriceTable(),
-        const SizedBox(height: 16),
+        if (open) ...[const VipPriceTable(), const SizedBox(height: 16)],
         if (!state.isClubHead)
           Text('Trưởng CLB đăng ký và gửi bill chuyển khoản tại đây.', style: AppTextStyle.body)
         else if (waiting != null)
@@ -58,6 +58,8 @@ class _VipOrderDialogState extends State<_VipOrderDialog> {
             'Đã gửi bill ${waiting.label} (${formatVnd(waiting.amount)}) ngày ${formatDate(waiting.createdAt.toLocal())}. '
             'VIP mở khi admin Liên đoàn xác nhận đã nhận tiền.',
           )
+        else if (!open)
+          Text('Trang dành cho câu lạc bộ VIP: liên hệ admin Liên đoàn để được kích hoạt.', key: const ValueKey('vip-closed'), style: AppTextStyle.body)
         else ...[
           if (refused?.status == WebPaymentStatus.rejected) ...[
             AppNotice('Bill ${refused!.label} chưa được chấp nhận. Lý do: ${refused.rejectReason ?? ''}', error: true),

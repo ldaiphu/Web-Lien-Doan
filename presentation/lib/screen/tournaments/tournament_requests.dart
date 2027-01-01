@@ -139,7 +139,7 @@ class ClubTournamentRequests extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'Câu lạc bộ muốn tổ chức một giải: gửi tờ trình cho liên đoàn. Khi được duyệt, liên đoàn ra quyết định cho phép '
-          '(có số). Nếu dùng web Liên đoàn (phí mỗi giải: ${_feeTiers(state.webPrices)}), giải được tạo trên web để các đơn vị đăng ký.',
+          '(có số)${state.webPrices.tournamentOpen ? '. Nếu dùng web Liên đoàn (phí mỗi giải: ${_feeTiers(state.webPrices)}), giải' : ' và giải'} được tạo trên web để các đơn vị đăng ký.',
           style: AppTextStyle.muted,
         ),
         const SizedBox(height: 12),
@@ -201,7 +201,7 @@ class _ClubRequestRow extends StatelessWidget {
             compact: true,
             onPressed: () => _showRequestLetter(context, state, r),
           ),
-          if (r.useWeb == true && r.status != TournamentRequestStatus.rejected && state.webPaymentOfRequest(r.id) == null)
+          if (r.useWeb == true && state.webPrices.tournamentOpen && r.status != TournamentRequestStatus.rejected && state.webPaymentOfRequest(r.id) == null)
             AppButton(
               key: ValueKey('treq-pay:${r.id}'),
               label: 'Đóng phí web',
@@ -325,7 +325,7 @@ class _RequestDialogState extends State<_RequestDialog> {
     final sent = state.tournamentRequests
         .where((x) => x.useWeb == true && (r.id == null ? x.clubId == r.clubId && x.name == r.name.trim() && x.pending : x.id == r.id))
         .firstOrNull;
-    if (sent != null && state.webPaymentOfRequest(sent.id) == null) await showWebFeeDialog(navigator.context, sent);
+    if (sent != null && state.webPrices.tournamentOpen && state.webPaymentOfRequest(sent.id) == null) await showWebFeeDialog(navigator.context, sent);
   }
 
   @override
@@ -417,8 +417,8 @@ class _RequestDialogState extends State<_RequestDialog> {
             maxLength: 4000,
             hint: 'VD: Kata cá nhân nam, nữ các lứa tuổi',
           ),
-          const SizedBox(height: 12),
-          FormField<bool>(
+          // asked while masters keep the fee on, and on a request that answered it
+          if (prices.tournamentOpen || old?.useWeb != null) ...[const SizedBox(height: 12), FormField<bool>(
             initialValue: _useWeb,
             validator: (v) => v == null ? 'Chọn có hoặc không.' : null,
             builder: (field) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -445,7 +445,7 @@ class _RequestDialogState extends State<_RequestDialog> {
               ),
               if (field.hasError) Text(field.errorText!, style: AppTextStyle.small.copyWith(color: UIColor.redText)),
             ]),
-          ),
+          )],
           const SizedBox(height: 12),
           AppTextField(
             key: const ValueKey('treq-note'),
