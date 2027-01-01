@@ -104,7 +104,7 @@ void main() {
 
   testWidgets('a refused bill says why and can be sent again', (tester) async {
     final (repo, state) = await open(tester, photosExpiredLogin);
-    await state.sendWebPayment(WebPaymentKind.vip, bill: PickedFile(drawnPhoto(1).bytes, 'b.jpg', 'image/jpeg'), plan: VipPlan.basic, months: 1);
+    await state.sendWebPayment(WebPaymentKind.vip, bill: PickedFile(drawnPhoto(1).bytes, 'b.jpg', 'image/jpeg'), amount: 119000, plan: VipPlan.basic, months: 1);
     await state.signOut();
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     state.openAdminTab(kAdminTabWebFees);
@@ -121,10 +121,46 @@ void main() {
     expect(key('vip-plan:1'), findsOneWidget);
   });
 
+  test('a tournament pays by its expected athletes; the prices survive the trip to the database', () {
+    const p = WebPrices.standard;
+    expect([for (final n in [1, 100, 101, 300, 301]) p.tournamentFee(n)], [200000, 200000, 500000, 500000, 1000000]);
+    expect(WebPrices.fromJson(p.toJson()).toJson(), p.toJson());
+  });
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('a master changes the prices: new requests follow, those sent keep their fee (${width.toInt()} px)', (tester) async {
+      final (repo, state) = await open(tester, photosHeadLogin, width: width);
+      TournamentRequest request(String name, int n) => TournamentRequest(
+          clubId: 'c1', name: name, startDate: DateTime(2099, 3, 5), location: 'x', expectedAthletes: n, useWeb: true);
+      await state.saveTournamentRequest(request('Giải trước', 150));
+      await state.signOut();
+      await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+      state.openAdminTab(kAdminTabWebFees);
+      await tester.pumpAndSettle();
+      await tap(tester, key('web-prices-edit'));
+      Future<void> type(String k, String text) =>
+          tester.enterText(find.descendant(of: key(k), matching: find.byType(EditableText)), text);
+      await type('price-limit:1', '300');
+      await tap(tester, key('web-prices-save'));
+      expect(find.text('Phải lớn hơn mức 1.'), findsOneWidget);
+      await type('price-limit:1', '120');
+      await type('price-fee:2', '600.000');
+      await type('price-vip:2:12', '1.500.000');
+      await tap(tester, key('web-prices-save'));
+      expect(key('web-prices-dialog'), findsNothing);
+      expect(repo.webPriceList.vipPrice(VipPlan.album, 12), 1500000);
+      await state.signOut();
+      await state.signIn(photosHeadLogin, FakeRepository.password);
+      await state.saveTournamentRequest(request('Giải sau', 150));
+      await state.saveTournamentRequest(request('Giải nhỏ', 120));
+      expect({for (final r in state.tournamentRequests) r.name: r.webFee}, {'Giải trước': 500000, 'Giải sau': 600000, 'Giải nhỏ': 200000});
+    });
+  }
+
   testWidgets("a tournament's website fee: bill from the request, seen by the master", (tester) async {
     final (repo, state) = await open(tester, photosHeadLogin);
     await state.saveTournamentRequest(TournamentRequest(
-        clubId: 'c1', name: 'Giải mẫu', startDate: DateTime.now().add(const Duration(days: 60)), location: 'Nhà thi đấu', useWeb: true));
+        clubId: 'c1', name: 'Giải mẫu', startDate: DateTime.now().add(const Duration(days: 60)), location: 'Nhà thi đấu', expectedAthletes: 100, useWeb: true));
     state.go(AppPage.tournaments);
     await tester.pumpAndSettle();
     final id = state.tournamentRequests.single.id;

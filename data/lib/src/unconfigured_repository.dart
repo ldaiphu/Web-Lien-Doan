@@ -555,10 +555,16 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveWebPaymentAccount(PaymentAccount account) => _fail();
 
   @override
+  Future<WebPrices> webPrices() => _fail();
+
+  @override
+  Future<void> saveWebPrices(WebPrices prices) => _fail();
+
+  @override
   Future<List<WebPayment>> webPayments() => _fail();
 
   @override
-  Future<void> sendWebPayment(WebPaymentKind kind, {required String clubId, required PickedFile bill, VipPlan? plan, int? months, String? requestId}) => _fail();
+  Future<void> sendWebPayment(WebPaymentKind kind, {required String clubId, required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId}) => _fail();
 
   @override
   Future<void> recordWebPayment(WebPaymentKind kind, {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note}) => _fail();

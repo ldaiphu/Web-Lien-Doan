@@ -176,6 +176,9 @@ class AppState extends ChangeNotifier {
   /// Where clubs pay VIP plans and the website fee of tournaments; null while no master entered it.
   PaymentAccount? webPaymentAccount;
 
+  /// What VIP plans and tournaments on the website cost.
+  WebPrices webPrices = WebPrices.standard;
+
   /// Bills and sales of VIP plans and website fees, newest first: the own club's, or all for masters.
   List<WebPayment> webPayments = [];
 
@@ -1054,6 +1057,7 @@ class AppState extends ChangeNotifier {
           // absent before migration 20270106090000
           repo.webPaymentAccount().catchError((_) => null),
           repo.webPayments().catchError((_) => <WebPayment>[]),
+          repo.webPrices().catchError((_) => webPrices),
         ]);
         if (overtaken()) return;
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
@@ -1095,6 +1099,7 @@ class AppState extends ChangeNotifier {
         formWording = data[29] as FormWording;
         webPaymentAccount = data[30] as PaymentAccount?;
         webPayments = data[31] as List<WebPayment>;
+        webPrices = data[32] as WebPrices;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         if (!canSetSeeds) _seeds.clear();
         // schedules are read again for this account (an unpublished one is the staff's)
@@ -2747,6 +2752,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> saveWebPrices(WebPrices prices) async {
+    await repo.saveWebPrices(prices);
+    webPrices = prices;
+    notifyListeners();
+  }
+
   /// The payment of a tournament request's website fee that still counts (waiting or confirmed).
   WebPayment? webPaymentOfRequest(String? requestId) =>
       webPayments.where((p) => p.requestId == requestId && requestId != null && p.status != WebPaymentStatus.rejected).firstOrNull;
@@ -2762,8 +2773,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> sendWebPayment(WebPaymentKind kind, {required PickedFile bill, VipPlan? plan, int? months, String? requestId}) async {
-    await repo.sendWebPayment(kind, clubId: activeClubId!, bill: bill, plan: plan, months: months, requestId: requestId);
+  Future<void> sendWebPayment(WebPaymentKind kind, {required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId}) async {
+    await repo.sendWebPayment(kind, clubId: activeClubId!, bill: bill, amount: amount, plan: plan, months: months, requestId: requestId);
     await _afterWebPayment();
   }
 

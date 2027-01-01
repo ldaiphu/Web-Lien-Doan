@@ -540,13 +540,16 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<void> saveTournamentRequest(TournamentRequest r) async {
     if (!_requestsFor || r.clubId != _club) throw _notAllowed;
+    final fee = r.useWeb == true ? webPriceList.tournamentFee(r.expectedAthletes!) : null;
     if (r.id == null) {
-      tournamentRequestList.insert(0, r.copyWith(id: _next('treq'), createdAt: DateTime.now()));
+      tournamentRequestList.insert(0, r.copyWith(id: _next('treq'), webFee: fee, createdAt: DateTime.now()));
       return;
     }
     final i = tournamentRequestList.indexWhere((x) => x.id == r.id);
     if (!tournamentRequestList[i].pending) throw const AppException('Tờ trình này đã được liên đoàn xử lý, không sửa được nữa.');
-    tournamentRequestList[i] = r.copyWith(createdAt: tournamentRequestList[i].createdAt);
+    final old = tournamentRequestList[i];
+    tournamentRequestList[i] = r.copyWith(
+        webFee: old.webFee != null && old.expectedAthletes == r.expectedAthletes ? old.webFee : fee, createdAt: old.createdAt);
   }
 
   @override
@@ -2465,7 +2468,18 @@ class FakeRepository implements LienDoanRepository {
   }
 
   PaymentAccount? webAccount;
+  WebPrices webPriceList = WebPrices.standard;
   final webPaymentList = <WebPayment>[];
+
+  @override
+  Future<WebPrices> webPrices() async => webPriceList;
+
+  @override
+  Future<void> saveWebPrices(WebPrices prices) async {
+    if (!_admin) throw _denied;
+    webPriceList = prices;
+  }
+
   final webBills = <String, Uint8List>{};
 
   @override
@@ -2507,10 +2521,9 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<void> sendWebPayment(WebPaymentKind kind,
-      {required String clubId, required PickedFile bill, VipPlan? plan, int? months, String? requestId}) async {
+      {required String clubId, required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId}) async {
     final path = '$clubId/${_next('bill')}.jpg';
     webBills[path] = bill.bytes;
-    final amount = kind == WebPaymentKind.vip ? plan!.prices[months]! : kTournamentWebFee;
     webPaymentList.insert(0, _webPayment(kind, amount, clubId, 'u-${session.email}', plan, months, requestId, bill: path));
   }
 

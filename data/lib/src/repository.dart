@@ -699,10 +699,14 @@ abstract class LienDoanRepository {
   /// The account receiving VIP and website fees, entered by a master.
   Future<PaymentAccount?> webPaymentAccount();
   Future<void> saveWebPaymentAccount(PaymentAccount account);
+
+  /// The price list of VIP plans and tournaments, changed by masters.
+  Future<WebPrices> webPrices();
+  Future<void> saveWebPrices(WebPrices prices);
   /// Payments of the own club, or all for masters, newest first.
   Future<List<WebPayment>> webPayments();
   /// The own club's bill: a VIP plan, or a tournament request's website fee.
-  Future<void> sendWebPayment(WebPaymentKind kind, {required String clubId, required PickedFile bill, VipPlan? plan, int? months, String? requestId});
+  Future<void> sendWebPayment(WebPaymentKind kind, {required String clubId, required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId});
   /// Masters: a direct sale, confirmed at once; a VIP starts with it.
   Future<void> recordWebPayment(WebPaymentKind kind, {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note});
   /// Masters: confirms a bill (a VIP starts) or refuses it, also one confirmed by mistake.
@@ -2681,6 +2685,13 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       _guard(() => _db.from('web_payment_account').upsert({...a.toJson()..remove('tournament_id'), 'id': true}));
 
   @override
+  Future<WebPrices> webPrices() => _guard(() async => WebPrices.fromJson(await _db.from('web_prices').select().single()));
+
+  // `select` makes a change that RLS let nothing through an error
+  @override
+  Future<void> saveWebPrices(WebPrices p) => _guard(() => _db.from('web_prices').update(p.toJson()).eq('id', true).select().single());
+
+  @override
   Future<List<WebPayment>> webPayments() => _guard(() async {
         final rows = await readAllRows(
             (from, to) => _db.from('web_payments').select().order('created_at', ascending: false).order('id').range(from, to));
@@ -2689,7 +2700,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> sendWebPayment(WebPaymentKind kind,
-          {required String clubId, required PickedFile bill, VipPlan? plan, int? months, String? requestId}) =>
+          {required String clubId, required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId}) =>
       _guard(() async {
         final id = List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
         final path = '$clubId/$id.${bill.mimeType == 'image/png' ? 'png' : bill.mimeType == 'image/webp' ? 'webp' : 'jpg'}';
@@ -2697,7 +2708,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         await files.uploadBinary(path, bill.bytes, fileOptions: FileOptions(contentType: bill.mimeType));
         try {
           await _db.rpc('send_web_payment',
-              params: {'p_kind': kind.name, 'p_bill': path, 'p_plan': plan?.id, 'p_months': months, 'p_request': requestId});
+              params: {'p_kind': kind.name, 'p_bill': path, 'p_amount': amount, 'p_plan': plan?.id, 'p_months': months, 'p_request': requestId});
         } catch (_) {
           // the server keeps the picture when the payment did get through
           await files.remove([path]).catchError((_) => <FileObject>[]);

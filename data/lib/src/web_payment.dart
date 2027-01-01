@@ -25,6 +25,54 @@ enum WebPaymentStatus {
   static WebPaymentStatus of(Object? v) => values.where((s) => s.name == v).firstOrNull ?? pending;
 }
 
+/// The price list of VIP plans and of running a tournament on the website; masters change it.
+class WebPrices {
+  /// Price in VND by plan and months paid at once.
+  final Map<VipPlan, Map<int, int>> vip;
+
+  /// A tournament pays the first fee up to the first limit of expected athletes, the second up to the
+  /// second limit, and the third above it.
+  final List<int> athleteLimits;
+  final List<int> tournamentFees;
+
+  const WebPrices({required this.vip, required this.athleteLimits, required this.tournamentFees});
+
+  /// The prices to start from (the user, 2027-01-01), as the table `web_prices` is created.
+  static const standard = WebPrices(
+    vip: {
+      VipPlan.basic: {1: 119000, 6: 654000, 12: 1188000},
+      VipPlan.album: {1: 139000, 6: 774000, 12: 1428000},
+    },
+    athleteLimits: [100, 300],
+    tournamentFees: [200000, 500000, 1000000],
+  );
+
+  int vipPrice(VipPlan plan, int months) => vip[plan]![months]!;
+  int vipMonthly(VipPlan plan, int months) => (vipPrice(plan, months) / months).round();
+
+  int tournamentFee(int athletes) =>
+      tournamentFees[athletes <= athleteLimits[0] ? 0 : athletes <= athleteLimits[1] ? 1 : 2];
+
+  /// "Đến 100 VĐV", "101 đến 300 VĐV", "Trên 300 VĐV".
+  List<String> get tierLabels =>
+      ['Đến ${athleteLimits[0]} VĐV', '${athleteLimits[0] + 1} đến ${athleteLimits[1]} VĐV', 'Trên ${athleteLimits[1]} VĐV'];
+
+  factory WebPrices.fromJson(Map<String, dynamic> j) => WebPrices(
+        vip: {
+          for (final p in VipPlan.values) p: {for (final m in kVipMonths) m: j['vip_${p.id}_$m'] as int},
+        },
+        athleteLimits: [for (var i = 1; i <= 2; i++) j['limit_$i'] as int],
+        tournamentFees: [for (var i = 1; i <= 3; i++) j['fee_$i'] as int],
+      );
+
+  Map<String, dynamic> toJson() => {
+        for (final p in VipPlan.values)
+          for (final m in kVipMonths) 'vip_${p.id}_$m': vipPrice(p, m),
+        for (final (i, n) in athleteLimits.indexed) 'limit_${i + 1}': n,
+        for (final (i, n) in tournamentFees.indexed) 'fee_${i + 1}': n,
+      };
+}
+
 /// One payment: a bill sent by a club, or a sale a master wrote down.
 class WebPayment {
   final String id;

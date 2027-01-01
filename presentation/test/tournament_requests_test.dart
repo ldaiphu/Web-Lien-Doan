@@ -47,7 +47,7 @@ void main() {
     expect(find.byKey(const ValueKey('web-fee-dialog')), findsOneWidget);
     await tester.tap(find.text('Để sau'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('phí 200.000 đ/giải'), findsWidgets);
+    expect(find.textContaining('phí 500.000 đ/giải'), findsWidgets);
     expect(find.byKey(const ValueKey('treq-dialog')), findsNothing);
     final sent = repo.tournamentRequestList.single;
     expect((sent.clubId, sent.name, sent.days, sent.expectedAthletes, sent.pending), ('c1', 'Giải Karate mở rộng mẫu', 2, 150, true));

@@ -13,6 +13,7 @@ void main() {
       expectedAthletes: 120,
       categories: 'Kata cá nhân\n\nKumite cá nhân',
       useWeb: true,
+      webFee: 500000,
       headName: 'Trần Văn Mẫu',
       createdAt: DateTime(2099, 3, 2),
     );
@@ -23,7 +24,7 @@ void main() {
     expect(request.texts, contains('+ Kumite cá nhân'));
     expect(request.texts.where((t) => t.startsWith('+ ')), hasLength(2), reason: 'blank lines are left out');
     expect(request.signerName, 'Trần Văn Mẫu');
-    expect(request.texts, contains('- Sử dụng website của Liên đoàn để tổ chức giải: có, phí 200.000 đồng/giải.'));
+    expect(request.texts, contains('- Sử dụng website của Liên đoàn để tổ chức giải: có, phí 500.000 đồng/giải.'));
 
     final decision = tournamentApprovalDecision(
       clubName: 'CLB Karate Mẫu Một',

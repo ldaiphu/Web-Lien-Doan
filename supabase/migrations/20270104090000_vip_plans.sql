@@ -1,5 +1,5 @@
 -- VIP plans (the user's prices, 2027-01-01): Gói 1 is "Quản lý" (attendance, tuition), Gói 2 adds the
--- photo store. Sold for 1, 6 or 12 months; the prices are in the app (VipPlan). Runs after
+-- photo store. Sold for 1, 6 or 12 months; the prices are in web_prices (20270106090000). Runs after
 -- 20270103090000_vip_photos.sql.
 
 alter table public.club_vip add column plan smallint not null default 1 check (plan in (1, 2));

@@ -30,6 +30,7 @@ OfficialLetter requestLetterOf(AppState state, TournamentRequest r) => tournamen
       categories: r.categories,
       note: r.note,
       useWeb: r.useWeb,
+      webFee: r.webFee,
       headName: clubHeadName(state, r.clubId),
       wording: state.formWording,
       createdAt: r.createdAt,
@@ -88,8 +89,11 @@ String _when(TournamentRequest r) {
 }
 
 /// Whether the tournament runs on the federation's website, and the fee.
-String _webLine(bool useWeb) =>
-    useWeb ? 'Dùng web Liên đoàn · phí ${formatVnd(kTournamentWebFee)}/giải' : 'Không dùng web Liên đoàn';
+String _webLine(TournamentRequest r) =>
+    r.useWeb! ? 'Dùng web Liên đoàn · phí ${formatVnd(r.webFee)}/giải' : 'Không dùng web Liên đoàn';
+
+/// "Đến 100 VĐV: 200.000 đ · 101 đến 300 VĐV: …".
+String _feeTiers(WebPrices p) => [for (final (i, l) in p.tierLabels.indexed) '$l: ${formatVnd(p.tournamentFees[i])}'].join(' · ');
 
 Widget _statusPill(TournamentRequest r) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -135,7 +139,7 @@ class ClubTournamentRequests extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'Câu lạc bộ muốn tổ chức một giải: gửi tờ trình cho liên đoàn. Khi được duyệt, liên đoàn ra quyết định cho phép '
-          '(có số). Nếu dùng web Liên đoàn (phí ${formatVnd(kTournamentWebFee)}/giải), giải được tạo trên web để các đơn vị đăng ký.',
+          '(có số). Nếu dùng web Liên đoàn (phí mỗi giải: ${_feeTiers(state.webPrices)}), giải được tạo trên web để các đơn vị đăng ký.',
           style: AppTextStyle.muted,
         ),
         const SizedBox(height: 12),
@@ -178,7 +182,7 @@ class _ClubRequestRow extends StatelessWidget {
         ]),
         const SizedBox(height: 4),
         Text(_when(r), style: AppTextStyle.small),
-        if (r.useWeb case final web?) Text(_webLine(web), style: AppTextStyle.small),
+        if (r.useWeb != null) Text(_webLine(r), style: AppTextStyle.small),
         if (webFeeStatus(state, r) case final fee?) Text(fee, key: ValueKey('treq-fee:${r.id}'), style: AppTextStyle.small),
         if (r.approved)
           Text(
@@ -282,6 +286,8 @@ class _RequestDialogState extends State<_RequestDialog> {
       _useWeb = r.useWeb;
       _commune = r.commune.isEmpty ? null : r.commune;
     }
+    // the website fee follows the number typed
+    _athletes.addListener(() => setState(() {}));
   }
 
   @override
@@ -325,6 +331,13 @@ class _RequestDialogState extends State<_RequestDialog> {
   @override
   Widget build(BuildContext context) {
     final today = DateTime.now();
+    final prices = AppScope.of(context).webPrices;
+    final athletes = int.tryParse(_athletes.text.trim());
+    final old = widget.request;
+    // a request already sent keeps its fee while its number of athletes stays
+    final fee = athletes == null
+        ? null
+        : old?.webFee != null && old!.expectedAthletes == athletes ? old.webFee : prices.tournamentFee(athletes);
     return AppDialog(
       key: const ValueKey('treq-dialog'),
       title: widget.request == null ? 'Tờ trình xin tổ chức giải' : 'Sửa tờ trình xin tổ chức giải',
@@ -389,7 +402,7 @@ class _RequestDialogState extends State<_RequestDialog> {
               keyboardType: TextInputType.number,
               validator: (v) {
                 final t = (v ?? '').trim();
-                if (t.isEmpty) return null;
+                if (t.isEmpty) return _useWeb == true ? 'Nhập số VĐV để tính phí web.' : null;
                 final n = int.tryParse(t);
                 return n == null || n < 1 || n > 5000 ? 'Từ 1 đến 5000.' : null;
               },
@@ -412,7 +425,7 @@ class _RequestDialogState extends State<_RequestDialog> {
               Text('Sử dụng web Liên đoàn để tổ chức giải *', style: AppTextStyle.label),
               const SizedBox(height: 6),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final (value, label) in [(true, 'Có, phí ${formatVnd(kTournamentWebFee)}/giải'), (false, 'Không sử dụng')])
+                for (final (value, label) in [(true, fee == null ? 'Có' : 'Có, phí ${formatVnd(fee)}/giải'), (false, 'Không sử dụng')])
                   ChoiceChip(
                     key: ValueKey('treq-web:$value'),
                     label: Text(label, style: AppTextStyle.small),
@@ -425,6 +438,7 @@ class _RequestDialogState extends State<_RequestDialog> {
               ]),
               const SizedBox(height: 4),
               Text(
+                'Phí mỗi giải theo số VĐV dự kiến: ${_feeTiers(prices)}.\n'
                 'Gồm đăng ký VĐV, thẻ, bốc thăm, kết quả và trao huy chương trên web. Không sử dụng thì giải không được tạo trên web. '
                 'Mã QR chuyển khoản hiện ngay sau khi gửi tờ trình.',
                 style: AppTextStyle.small,
@@ -547,7 +561,7 @@ class _TournamentRequestsAdminState extends State<TournamentRequestsAdmin> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(r.name, style: AppTextStyle.bodyStrong),
               Text('${state.clubName(r.clubId)} · ${_when(r)}', style: AppTextStyle.small),
-              if (r.useWeb case final web?) Text(_webLine(web), key: ValueKey('treq-web-line:${r.id}'), style: AppTextStyle.small),
+              if (r.useWeb != null) Text(_webLine(r), key: ValueKey('treq-web-line:${r.id}'), style: AppTextStyle.small),
               if (webFeeStatus(state, r) case final fee?) Text(fee, key: ValueKey('treq-admin-fee:${r.id}'), style: AppTextStyle.small),
               if (r.expectedAthletes != null) Text('Dự kiến ${r.expectedAthletes} VĐV', style: AppTextStyle.small),
               if (r.approved)
@@ -593,11 +607,11 @@ class _TournamentRequestsAdminState extends State<TournamentRequestsAdmin> {
               onPressed: () async {
                 final ok = await confirmDialog(context,
                     title: 'Đã thu phí web',
-                    message: 'Ghi nhận đã thu ${formatVnd(kTournamentWebFee)} của ${state.clubName(r.clubId)} cho giải "${r.name}"?',
+                    message: 'Ghi nhận đã thu ${formatVnd(r.webFee)} của ${state.clubName(r.clubId)} cho giải "${r.name}"?',
                     confirmLabel: 'Đã thu');
                 if (!ok || !mounted) return;
                 await runWithFeedback(
-                    context, () => state.recordWebPayment(WebPaymentKind.tournament, amount: kTournamentWebFee, requestId: r.id),
+                    context, () => state.recordWebPayment(WebPaymentKind.tournament, amount: r.webFee!, requestId: r.id),
                     success: 'Đã ghi vào sổ "VIP & phí web".');
               },
             ),

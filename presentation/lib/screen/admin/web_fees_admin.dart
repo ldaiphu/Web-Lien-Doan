@@ -84,6 +84,8 @@ class _WebFeesAdminState extends State<WebFeesAdmin> {
           ),
         ),
         const SizedBox(height: 14),
+        _PriceList(state: state),
+        const SizedBox(height: 14),
         if (isWide(context))
           AppStatRow(stats: stats)
         else ...[
@@ -196,6 +198,139 @@ class _WebFeesAdminState extends State<WebFeesAdmin> {
               ),
           ]),
         ]),
+      );
+}
+
+/// The price list, with the button to change it.
+class _PriceList extends StatelessWidget {
+  final AppState state;
+
+  const _PriceList({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = state.webPrices;
+    return Container(
+      key: const ValueKey('web-prices'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Bảng giá', style: AppTextStyle.bodyStrong),
+        const SizedBox(height: 4),
+        for (final plan in VipPlan.values)
+          Text('VIP ${plan.label}: ${[for (final m in kVipMonths) '$m tháng ${formatVnd(p.vipPrice(plan, m))}'].join(' · ')}',
+              style: AppTextStyle.body),
+        Text('Giải đấu: ${[for (final (i, l) in p.tierLabels.indexed) '$l ${formatVnd(p.tournamentFees[i])}'].join(' · ')}',
+            style: AppTextStyle.body),
+        const SizedBox(height: 8),
+        AppOutlineButton(
+          key: const ValueKey('web-prices-edit'),
+          label: 'Sửa bảng giá',
+          icon: Icons.edit_outlined,
+          compact: true,
+          onPressed: () => showDialog(context: context, barrierDismissible: false, builder: (_) => const _PricesDialog()),
+        ),
+      ]),
+    );
+  }
+}
+
+class _PricesDialog extends StatefulWidget {
+  const _PricesDialog();
+
+  @override
+  State<_PricesDialog> createState() => _PricesDialogState();
+}
+
+class _PricesDialogState extends State<_PricesDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _old = AppScope.read(context).webPrices;
+  late final _vip = {
+    for (final p in VipPlan.values)
+      p: {for (final m in kVipMonths) m: TextEditingController(text: groupThousands(_old.vipPrice(p, m)))},
+  };
+  late final _fees = [for (final n in _old.tournamentFees) TextEditingController(text: groupThousands(n))];
+  late final _limits = [for (final n in _old.athleteLimits) TextEditingController(text: '$n')];
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in [for (final m in _vip.values) ...m.values, ..._fees, ..._limits]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  int? _limit(int i) => int.tryParse(_limits[i].text.trim());
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _saving = true);
+    final prices = WebPrices(
+      vip: {for (final e in _vip.entries) e.key: {for (final m in e.value.entries) m.key: parseVnd(m.value.text)!}},
+      athleteLimits: [_limit(0)!, _limit(1)!],
+      tournamentFees: [for (final c in _fees) parseVnd(c.text)!],
+    );
+    final ok = await runWithFeedback(context, () => AppScope.read(context).saveWebPrices(prices), success: 'Đã lưu bảng giá.');
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _saving = false);
+    }
+  }
+
+  Widget _money(String key, String label, TextEditingController c) => AppTextField(
+        key: ValueKey(key),
+        label: label,
+        controller: c,
+        keyboardType: TextInputType.number,
+        maxLength: 12,
+        validator: (v) => switch (parseVnd(v ?? '')) { final n? when n >= 1000 && n <= 100000000 => null, _ => 'Từ 1.000 đ đến 100.000.000 đ.' },
+      );
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+        key: const ValueKey('web-prices-dialog'),
+        title: 'Sửa bảng giá',
+        subtitle: 'Áp dụng cho bill và tờ trình gửi từ lúc lưu. Khoản đã ghi sổ và tờ trình đã gửi giữ mức cũ.',
+        maxWidth: 680,
+        body: Form(
+          key: _form,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final p in VipPlan.values) ...[
+              Text('VIP ${p.label}: ${p.includes.toLowerCase()}', style: AppTextStyle.bodyStrong),
+              const SizedBox(height: 8),
+              FormRow(children: [for (final m in kVipMonths) _money('price-vip:${p.id}:$m', '$m tháng (đ) *', _vip[p]![m]!)]),
+              const SizedBox(height: 14),
+            ],
+            Text('Dùng web cho giải đấu, theo số VĐV dự kiến', style: AppTextStyle.bodyStrong),
+            const SizedBox(height: 8),
+            FormRow(children: [
+              for (var i = 0; i < 2; i++)
+                AppTextField(
+                  key: ValueKey('price-limit:${i + 1}'),
+                  label: 'Mức ${i + 1}: đến bao nhiêu VĐV *',
+                  controller: _limits[i],
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  validator: (_) {
+                    final n = _limit(i);
+                    if (n == null || n < 1 || n > 5000) return 'Từ 1 đến 5000.';
+                    return i == 1 && n <= (_limit(0) ?? 0) ? 'Phải lớn hơn mức 1.' : null;
+                  },
+                ),
+            ]),
+            const SizedBox(height: 8),
+            FormRow(children: [
+              for (var i = 0; i < 3; i++) _money('price-fee:${i + 1}', i < 2 ? 'Phí mức ${i + 1} (đ) *' : 'Phí khi đông hơn mức 2 (đ) *', _fees[i]),
+            ]),
+          ]),
+        ),
+        actions: [
+          AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
+          AppButton(key: const ValueKey('web-prices-save'), label: 'Lưu bảng giá', loading: _saving, onPressed: _saving ? null : _save),
+        ],
       );
 }
 

@@ -14,6 +14,7 @@ class VipPriceTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final prices = AppScope.of(context).webPrices;
     Widget cell(List<Widget> lines) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: lines),
@@ -33,8 +34,8 @@ class VipPriceTable extends StatelessWidget {
             cell([Text(_term(m), style: AppTextStyle.body)]),
             for (final p in VipPlan.values)
               cell([
-                Text('${formatVnd(p.monthly(m))}/tháng', style: AppTextStyle.bodyStrong),
-                if (m > 1) Text('đóng một lần ${formatVnd(p.prices[m])}', style: AppTextStyle.small),
+                Text('${formatVnd(prices.vipMonthly(p, m))}/tháng', style: AppTextStyle.bodyStrong),
+                if (m > 1) Text('đóng một lần ${formatVnd(prices.vipPrice(p, m))}', style: AppTextStyle.small),
               ]),
           ]),
       ],
@@ -98,11 +99,12 @@ class _VipGrantDialogState extends State<_VipGrantDialog> {
   late VipPlan _plan = _old?.plan ?? VipPlan.basic;
   int _months = 1;
   bool _saving = false;
+  late final _prices = AppScope.read(context).webPrices;
   final _form = GlobalKey<FormState>();
   final _note = TextEditingController();
-  late final _amount = TextEditingController(text: groupThousands(_plan.prices[_months]!));
+  late final _amount = TextEditingController(text: groupThousands(_prices.vipPrice(_plan, _months)));
 
-  void _fillAmount() => _amount.text = groupThousands(_plan.prices[_months]!);
+  void _fillAmount() => _amount.text = groupThousands(_prices.vipPrice(_plan, _months));
 
   @override
   void dispose() {
@@ -173,7 +175,7 @@ class _VipGrantDialogState extends State<_VipGrantDialog> {
           maxLength: 12,
           validator: (v) => switch (parseVnd(v ?? '')) { final n? when n <= 100000000 => null, _ => 'Nhập số tiền; tặng thì nhập 0.' },
         ),
-        Text('Điền sẵn theo bảng giá (${formatVnd(_plan.monthly(_months))}/tháng). Khoản này được ghi vào sổ "VIP & phí web".', style: AppTextStyle.small),
+        Text('Điền sẵn theo bảng giá (${formatVnd(_prices.vipMonthly(_plan, _months))}/tháng). Khoản này được ghi vào sổ "VIP & phí web".', style: AppTextStyle.small),
         const SizedBox(height: 12),
         AppTextField(key: const ValueKey('vip-note'), label: 'Ghi chú (tiền mặt, chuyển khoản, tặng…)', controller: _note, maxLength: 300),
         if (old != null && old.plan != _plan) ...[

@@ -76,9 +76,9 @@ class _VipOrderDialogState extends State<_VipOrderDialog> {
             const SizedBox(height: 18),
             WebPayView(
               key: ValueKey('vip-pay:${plan.id}:$months'),
-              amount: plan.prices[months]!,
+              amount: state.webPrices.vipPrice(plan, months),
               content: vipTransferContent(plan, months, state.clubName(state.activeClubId)),
-              onSend: (bill) => state.sendWebPayment(WebPaymentKind.vip, bill: bill, plan: plan, months: months),
+              onSend: (bill, amount) => state.sendWebPayment(WebPaymentKind.vip, bill: bill, amount: amount, plan: plan, months: months),
             ),
           ],
         ],
@@ -108,9 +108,9 @@ Future<void> showWebFeeDialog(BuildContext context, TournamentRequest request) =
                 const SizedBox(height: 16),
               ],
               WebPayView(
-                amount: kTournamentWebFee,
+                amount: request.webFee!,
                 content: webFeeTransferContent(request, state.clubName(request.clubId)),
-                onSend: (bill) => state.sendWebPayment(WebPaymentKind.tournament, bill: bill, requestId: request.id),
+                onSend: (bill, amount) => state.sendWebPayment(WebPaymentKind.tournament, bill: bill, amount: amount, requestId: request.id),
               ),
             ],
           ]),
@@ -120,19 +120,24 @@ Future<void> showWebFeeDialog(BuildContext context, TournamentRequest request) =
     );
 
 /// State of a tournament request's website fee, for the club and the staff; null without one.
-String? webFeeStatus(AppState state, TournamentRequest r) => r.useWeb != true
-    ? null
-    : switch (state.webPaymentOfRequest(r.id)?.status) {
+String? webFeeStatus(AppState state, TournamentRequest r) {
+  if (r.useWeb != true) return null;
+  final paid = state.webPaymentOfRequest(r.id);
+  // more athletes were announced after the payment
+  final short = paid == null ? 0 : (r.webFee ?? 0) - paid.amount;
+  return switch (paid?.status) {
         WebPaymentStatus.confirmed => 'Phí web: đã thu',
         WebPaymentStatus.pending => 'Phí web: đã gửi bill, chờ admin xác nhận',
         _ => 'Phí web: chưa đóng',
-      };
+      } +
+      (short > 0 ? ' · ${formatVnd(paid!.amount)}, thấp hơn mức phí ${formatVnd(short)}' : '');
+}
 
 /// The QR code of the account the masters gave, then the bill to send once the transfer is made.
 class WebPayView extends StatefulWidget {
   final int amount;
   final String content;
-  final Future<void> Function(PickedFile bill) onSend;
+  final Future<void> Function(PickedFile bill, int amount) onSend;
 
   /// Replaced in tests.
   static Future<PickedImage?> Function(BuildContext context) pickBill =
@@ -156,7 +161,7 @@ class _WebPayViewState extends State<WebPayView> {
   Future<void> _send() async {
     final bill = _bill!;
     setState(() => _sending = true);
-    await runWithFeedback(context, () => widget.onSend(PickedFile(bill.bytes, 'bill.jpg', bill.mimeType)),
+    await runWithFeedback(context, () => widget.onSend(PickedFile(bill.bytes, 'bill.jpg', bill.mimeType), widget.amount),
         success: 'Đã gửi bill cho admin Liên đoàn.');
     if (mounted) setState(() => _sending = false);
   }

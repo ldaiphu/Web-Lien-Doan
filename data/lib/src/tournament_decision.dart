@@ -428,6 +428,7 @@ OfficialLetter tournamentRequestLetter({
   String categories = '',
   String note = '',
   bool? useWeb,
+  int? webFee,
   String headName = '',
   FormWording wording = const FormWording(),
   DateTime? createdAt,
@@ -454,7 +455,7 @@ OfficialLetter tournamentRequestLetter({
       ],
       if (useWeb != null)
         LetterPart(
-          '- Sử dụng website của Liên đoàn để tổ chức giải: ${useWeb ? 'có, phí ${groupThousands(kTournamentWebFee)} đồng/giải' : 'không'}.',
+          '- Sử dụng website của Liên đoàn để tổ chức giải: ${useWeb ? 'có${webFee == null ? '' : ', phí ${groupThousands(webFee)} đồng/giải'}' : 'không'}.',
           line: true,
         ),
       if (note.trim().isNotEmpty) LetterPart('- Đề xuất khác: ${note.trim()}', line: true),

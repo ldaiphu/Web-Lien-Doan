@@ -30,25 +30,20 @@ int monthsBetween(DateTime a, DateTime b) => (b.year - a.year) * 12 + b.month - 
 /// "12/2026".
 String monthLabel(DateTime month) => '${month.month.toString().padLeft(2, '0')}/${month.year}';
 
-/// VIP plans and what they cost for 1, 6 or 12 months paid at once (the user's prices, 2027-01-01).
+/// VIP plans, sold for the months of [kVipMonths] at the prices of `WebPrices`.
 /// Only [album] may add photos to "Kho ảnh" (SQL can_add_club_photo).
 enum VipPlan {
-  basic(1, 'Gói 1', 'Điểm danh, học phí', {1: 119000, 6: 654000, 12: 1188000}),
-  album(2, 'Gói 2', 'Điểm danh, học phí và kho ảnh', {1: 139000, 6: 774000, 12: 1428000});
+  basic(1, 'Gói 1', 'Điểm danh, học phí'),
+  album(2, 'Gói 2', 'Điểm danh, học phí và kho ảnh');
 
   /// `club_vip.plan`.
   final int id;
   final String label;
   final String includes;
 
-  /// Months paid at once → price in VND.
-  final Map<int, int> prices;
-
-  const VipPlan(this.id, this.label, this.includes, this.prices);
+  const VipPlan(this.id, this.label, this.includes);
 
   static VipPlan of(Object? id) => id == album.id ? album : basic;
-
-  int monthly(int months) => prices[months]! ~/ months;
 }
 
 /// Months a VIP plan is sold for.

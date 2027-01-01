@@ -29,13 +29,14 @@ void main() {
   Finder key(String k) => find.byKey(ValueKey(k));
 
   test('the prices: 20,000 VND a month between the plans, whole months', () {
+    const prices = WebPrices.standard;
     for (final m in kVipMonths) {
-      expect(VipPlan.album.monthly(m) - VipPlan.basic.monthly(m), 20000);
+      expect(prices.vipMonthly(VipPlan.album, m) - prices.vipMonthly(VipPlan.basic, m), 20000);
       for (final p in VipPlan.values) {
-        expect(p.monthly(m) * m, p.prices[m]);
+        expect(prices.vipMonthly(p, m) * m, prices.vipPrice(p, m));
       }
     }
-    expect([for (final m in kVipMonths) VipPlan.basic.monthly(m)], [119000, 109000, 99000]);
+    expect([for (final m in kVipMonths) prices.vipMonthly(VipPlan.basic, m)], [119000, 109000, 99000]);
   });
 
   for (final width in [390.0, 1440.0]) {

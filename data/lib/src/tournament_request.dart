@@ -99,10 +99,6 @@ enum TournamentRequestStatus {
   static TournamentRequestStatus of(String? v) => values.firstWhere((s) => s.name == v, orElse: () => pending);
 }
 
-/// What a club pays for running its tournament on the federation's website, per tournament
-/// (the user, 2027-01-01).
-const kTournamentWebFee = 200000;
-
 /// A club's request to hold a tournament.
 class TournamentRequest {
   final String? id;
@@ -118,9 +114,12 @@ class TournamentRequest {
   final String categories;
   final String note;
 
-  /// Runs the tournament on the federation's website, for [kTournamentWebFee]; null on requests sent
+  /// Runs the tournament on the federation's website, for [webFee]; null on requests sent
   /// before the question was asked.
   final bool? useWeb;
+
+  /// The website fee, set by the server from the price list of the day the request was sent.
+  final int? webFee;
   final TournamentRequestStatus status;
   final String? rejectReason;
   final String? decisionId;
@@ -143,6 +142,7 @@ class TournamentRequest {
     this.categories = '',
     this.note = '',
     this.useWeb,
+    this.webFee,
     this.status = TournamentRequestStatus.pending,
     this.rejectReason,
     this.decisionId,
@@ -166,6 +166,7 @@ class TournamentRequest {
         categories: j['categories'] as String? ?? '',
         note: j['note'] as String? ?? '',
         useWeb: j['use_web'] as bool?,
+        webFee: (j['web_fee'] as num?)?.toInt(),
         status: TournamentRequestStatus.of(j['status'] as String?),
         rejectReason: j['reject_reason'] as String?,
         decisionId: j['decision_id'] as String?,
@@ -195,6 +196,7 @@ class TournamentRequest {
 
   TournamentRequest copyWith({
     String? id,
+    int? webFee,
     TournamentRequestStatus? status,
     String? rejectReason,
     String? decisionId,
@@ -215,6 +217,7 @@ class TournamentRequest {
         categories: categories,
         note: note,
         useWeb: useWeb,
+        webFee: webFee ?? this.webFee,
         status: status ?? this.status,
         rejectReason: rejectReason ?? this.rejectReason,
         decisionId: decisionId ?? this.decisionId,

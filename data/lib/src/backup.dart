@@ -51,6 +51,7 @@ const kBackupTables = [
   'fee_confirmations',
   'payment_accounts',
   'web_payment_account',
+  'web_prices',
   'web_payments',
   'finance_entries',
   'belt_exams',
