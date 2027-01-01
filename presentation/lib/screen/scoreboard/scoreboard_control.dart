@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:presentation/screen/admin/bracket_board.dart' show reportKeptPodium;
 import 'package:presentation/screen/scoreboard/scoreboard_display.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart' show siteOrigin;
@@ -184,7 +185,7 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   Future<void> _askBrackets() async {
     final state = _state;
     final id = _tournamentId;
-    if (state == null || id == null || _bracketsAsked || !state.canViewTournament(id)) return;
+    if (state == null || id == null || _bracketsAsked || !(state.canViewTournament(id) || state.canScoreBrackets(id))) return;
     _bracketsAsked = true;
     try {
       await state.loadBrackets(id);
@@ -281,7 +282,7 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
     final loser = side == Side.aka ? bout.b : bout.a;
     setState(() => _savingBracket = true);
     try {
-      await state.setBracketBout(b, bout.key, BoutResult(winner: winner, loser: loser, score: _score));
+      final kept = await state.setBracketBout(b, bout.key, BoutResult(winner: winner, loser: loser, score: _score));
       // the control bracket in the admin window reads it again
       broadcastBracketChange(b.tournamentId);
       if (!mounted) return;
@@ -293,6 +294,7 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã ghi vào sơ đồ: ${b.entrants[winner].name} thắng ($_score).')),
       );
+      await reportKeptPodium(context, b, kept);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));
@@ -860,7 +862,7 @@ class _SetupPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = control._f;
-    final tournaments = [for (final t in state.tournaments) if (t.id != null && state.canManageTournament(t.id)) t];
+    final tournaments = [for (final t in state.tournaments) if (t.id != null && state.canScoreBrackets(t.id)) t];
     final t = control._tournament;
     final entries = _entriesOf(state, t, control._category);
     return AppPanel(

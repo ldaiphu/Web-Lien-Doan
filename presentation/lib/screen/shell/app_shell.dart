@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/mat/mat_desk.dart';
 import 'package:presentation/screen/admin/admin_page.dart';
 import 'package:presentation/screen/athletes/athletes_page.dart';
 import 'package:presentation/screen/contact/contact_page.dart';
@@ -104,6 +105,8 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     _maybeAskPassword(state);
+    // a "Thư ký sàn" account sees its mat's brackets only
+    if (state.isMat) return const MatDesk();
     // A club account fills its own profile in first; a Trưởng CLB without a verified club stays there.
     final body = state.profileGate
         ? OwnProfilePage(key: _profileKey)

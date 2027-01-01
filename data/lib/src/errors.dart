@@ -317,6 +317,8 @@ String _functionMessage(FunctionException e) {
     'head_not_found' => _headNotFound,
     'head_already_registered' => _headAlreadyRegistered,
     'invalid_position' => 'Vui lòng chọn chức vụ: Huấn luyện viên hoặc Trợ giảng.',
+    'mat_taken' => 'Sàn này đã có tài khoản thư ký sàn.',
+    'invalid_mat' => 'Số sàn phải từ 1 đến 12.',
     'position_taken' => 'Câu lạc bộ đã có tài khoản cho chức vụ này (mỗi câu lạc bộ 1 HLV và 1 trợ giảng).',
     'club_not_yours' => 'Câu lạc bộ này chưa được liên đoàn xác thực cho tài khoản Trưởng CLB của bạn.',
     'not_club_staff' => 'Tài khoản này không phải HLV hoặc trợ giảng của câu lạc bộ bạn.',

@@ -114,6 +114,23 @@ class BoutResult {
 }
 
 /// The bracket of one tournament category.
+/// A "Thư ký sàn" account: one per mat of a tournament, signing in as [login].
+class MatAccount {
+  final String userId;
+  final String tournamentId;
+  final int mat;
+  final String login;
+
+  const MatAccount({required this.userId, required this.tournamentId, required this.mat, required this.login});
+
+  factory MatAccount.fromJson(Map<String, dynamic> j) => MatAccount(
+        userId: j['user_id'] as String,
+        tournamentId: j['tournament_id'] as String,
+        mat: (j['mat'] as num).toInt(),
+        login: j['login'] as String,
+      );
+}
+
 class TournamentBracket {
   final String id;
   final String tournamentId;

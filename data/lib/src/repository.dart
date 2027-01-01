@@ -30,7 +30,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Who the current browser session is.
 /// - club: a coach (HLV) account or an access-code session, acting for one club;
 /// - staff: a federation account with a [StaffRole].
-enum SessionRole { none, club, staff }
+/// [mat]: a "Thư ký sàn" account of one tournament's mat (20270102090000_mat_secretaries.sql).
+enum SessionRole { none, club, staff, mat }
 
 class SessionInfo {
   final SessionRole role;
@@ -51,6 +52,10 @@ class SessionInfo {
   /// Phone a club account gave at sign-up; its own profile starts with it.
   final String? memberPhone;
 
+  /// A [SessionRole.mat] account: its tournament and mat.
+  final String? matTournamentId;
+  final int? mat;
+
   const SessionInfo({
     required this.role,
     this.club,
@@ -60,6 +65,8 @@ class SessionInfo {
     this.clubless = false,
     this.memberName,
     this.memberPhone,
+    this.matTournamentId,
+    this.mat,
   });
 
   static const none = SessionInfo(role: SessionRole.none);
@@ -300,6 +307,19 @@ abstract class LienDoanRepository {
 
   /// "Công bố sơ đồ" / "Ẩn sơ đồ": shows every bracket of [tournamentId] to its units, or hides them.
   Future<void> setBracketsPublished(String tournamentId, bool published);
+
+  /// Writes the podium of a decided bracket (place → entrant index; empty clears what the
+  /// bracket wrote) into its category's results. Places entered by hand stay unless [force]
+  /// (managers only); returns those kept.
+  Future<List<int>> syncBracketPodium(String bracketId, Map<int, int> places, {bool force = false});
+
+  /// The "Thư ký sàn" accounts of [tournamentId] (its managers).
+  Future<List<MatAccount>> matAccounts(String tournamentId);
+
+  /// Makes the account of [mat]; returns its username.
+  Future<String> createMatAccount(String tournamentId, int mat, String password);
+  Future<void> resetMatAccountPassword(String userId, String password);
+  Future<void> removeMatAccount(String userId);
 
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
@@ -890,6 +910,19 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             position: full ? MemberPosition.parse(c['position']) : null,
             fullAccess: full,
           ),
+        );
+      }
+    }
+    if (!user.isAnonymous) {
+      // a "Thư ký sàn" account, while its tournament lasts
+      final mat = await _db.rpc('my_mat_account') as List;
+      if (mat.isNotEmpty) {
+        final m = (mat.first as Map).cast<String, dynamic>();
+        return SessionInfo(
+          role: SessionRole.mat,
+          email: user.email,
+          matTournamentId: m['tournament_id'] as String,
+          mat: (m['mat'] as num).toInt(),
         );
       }
     }
@@ -1489,6 +1522,38 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> setBracketMode(String bracketId, BracketMode mode) =>
       _guard(() => _db.rpc('set_bracket_mode', params: {'p_bracket': bracketId, 'p_mode': mode.value}));
+
+  @override
+  Future<List<int>> syncBracketPodium(String bracketId, Map<int, int> places, {bool force = false}) => _guard(() async {
+        final kept = await _db.rpc('sync_bracket_podium', params: {
+          'p_bracket': bracketId,
+          'p_places': {for (final e in places.entries) '${e.key}': e.value},
+          'p_force': force,
+        });
+        return [for (final p in (kept as List?) ?? const []) (p as num).toInt()];
+      });
+
+  @override
+  Future<List<MatAccount>> matAccounts(String tournamentId) => _guard(() async {
+        final rows = await _db.from('tournament_mat_accounts').select('user_id, tournament_id, mat, login').eq('tournament_id', tournamentId);
+        return [for (final r in rows) MatAccount.fromJson(r)]..sort((a, b) => a.mat.compareTo(b.mat));
+      });
+
+  Future<Map<String, dynamic>> _matAccounts(Map<String, dynamic> body) => _guard(() async {
+        final r = await _db.functions.invoke('mat-accounts', body: body);
+        return ((r.data as Map?) ?? const {}).cast<String, dynamic>();
+      });
+
+  @override
+  Future<String> createMatAccount(String tournamentId, int mat, String password) async =>
+      (await _matAccounts({'action': 'create', 'tournament_id': tournamentId, 'mat': mat, 'password': password}))['login'] as String;
+
+  @override
+  Future<void> resetMatAccountPassword(String userId, String password) =>
+      _matAccounts({'action': 'reset_password', 'user_id': userId, 'password': password});
+
+  @override
+  Future<void> removeMatAccount(String userId) => _matAccounts({'action': 'remove', 'user_id': userId});
 
   @override
   Future<void> deleteBracket(String bracketId) => _guard(() => _db.rpc('delete_bracket', params: {'p_bracket': bracketId}));

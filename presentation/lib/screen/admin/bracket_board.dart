@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/scoreboard/scoreboard_control.dart' show openScoreboard;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/web_frame.dart';
+import 'package:presentation/widgets/common.dart' show confirmDialog, runWithFeedback;
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Sơ đồ điều khiển": the secretary's bracket of one category. A tap on a bout opens its
@@ -57,8 +58,9 @@ class _BracketBoardState extends State<BracketBoard> {
     final state = AppScope.read(context);
     setState(() => _busy = bout.key);
     try {
-      await state.setBracketBout(b, bout.key, r);
+      final kept = await state.setBracketBout(b, bout.key, r);
       broadcastBracketChange(b.tournamentId);
+      if (mounted) await reportKeptPodium(context, b, kept);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));
@@ -315,4 +317,31 @@ class _Lines extends CustomPainter {
 
   @override
   bool shouldRepaint(_Lines old) => old.rounds.length != rounds.length;
+}
+
+/// After a bout: the medal places the bracket did not write, because "Kết quả & trao huy chương"
+/// had them entered by hand ([AppState.setBracketBout]). Those who manage the tournament are
+/// asked whether to replace them; a mat account is told they stay.
+Future<void> reportKeptPodium(BuildContext context, TournamentBracket b, List<int> kept) async {
+  if (kept.isEmpty || !context.mounted) return;
+  final state = AppScope.read(context);
+  final places = {for (final p in kept) p == 1 ? 'Vàng' : (p == 2 ? 'Bạc' : 'Đồng')}.join(', ');
+  final t = state.tournamentById(b.tournamentId);
+  final category = t?.categoryLabel(b.category) ?? b.category;
+  if (!state.canManageTournament(b.tournamentId)) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('$category đã có kết quả nhập tay ($places): web giữ nguyên, thư ký giải sẽ kiểm tra.'),
+    ));
+    return;
+  }
+  final replace = await confirmDialog(
+    context,
+    title: 'Thay kết quả nhập tay?',
+    message: '$category đã có kết quả nhập tay ở hạng $places, khác với sơ đồ. '
+        'Thay bằng kết quả từ sơ đồ? Chọn "Hủy" để giữ kết quả nhập tay.',
+    confirmLabel: 'Thay bằng kết quả sơ đồ',
+  );
+  if (replace && context.mounted) {
+    await runWithFeedback(context, () => state.forceBracketPodium(b), success: "Đã thay bằng kết quả từ sơ đồ.");
+  }
 }

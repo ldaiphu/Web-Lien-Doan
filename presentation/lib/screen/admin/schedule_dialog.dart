@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/admin/mat_accounts_dialog.dart';
 import 'package:presentation/screen/admin/set_draws_dialog.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
@@ -392,6 +393,12 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
             label: 'Sơ đồ SET theo thảm',
             icon: Icons.account_tree_outlined,
             onPressed: _busy ? null : () => showSetDrawsDialog(context, t, timeline),
+          ),
+          AppOutlineButton(
+            key: const ValueKey('schedule-mat-accounts'),
+            label: 'Tài khoản thư ký sàn',
+            icon: Icons.badge_outlined,
+            onPressed: _busy ? null : () => showMatAccountsDialog(context, t, mats: s.mats),
           ),
           AppOutlineButton(label: 'Đóng', onPressed: _busy ? null : _close),
           AppOutlineButton(
