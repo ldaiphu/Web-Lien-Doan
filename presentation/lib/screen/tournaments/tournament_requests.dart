@@ -9,6 +9,7 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
+import 'package:presentation/widgets/web_payments.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Clubs ask to hold a tournament ("Tờ trình xin tổ chức giải"); the office approves it with a
@@ -178,6 +179,7 @@ class _ClubRequestRow extends StatelessWidget {
         const SizedBox(height: 4),
         Text(_when(r), style: AppTextStyle.small),
         if (r.useWeb case final web?) Text(_webLine(web), style: AppTextStyle.small),
+        if (webFeeStatus(state, r) case final fee?) Text(fee, key: ValueKey('treq-fee:${r.id}'), style: AppTextStyle.small),
         if (r.approved)
           Text(
             'Quyết định ${r.decisionLabel == null ? '' : 'số ${r.decisionLabel} '}ngày ${formatDate(r.decisionDate)}'
@@ -195,6 +197,13 @@ class _ClubRequestRow extends StatelessWidget {
             compact: true,
             onPressed: () => _showRequestLetter(context, state, r),
           ),
+          if (r.useWeb == true && r.status != TournamentRequestStatus.rejected && state.webPaymentOfRequest(r.id) == null)
+            AppButton(
+              key: ValueKey('treq-pay:${r.id}'),
+              label: 'Đóng phí web',
+              icon: Icons.qr_code_2_rounded,
+              onPressed: () => showWebFeeDialog(context, r),
+            ),
           if (r.pending) ...[
             AppOutlineButton(
               key: ValueKey('treq-edit:${r.id}'),
@@ -304,7 +313,13 @@ class _RequestDialogState extends State<_RequestDialog> {
         success: widget.request == null ? 'Đã gửi tờ trình cho liên đoàn.' : 'Đã lưu tờ trình.');
     if (!mounted) return;
     setState(() => _saving = false);
-    if (ok) Navigator.of(context).pop();
+    if (!ok) return;
+    final navigator = Navigator.of(context)..pop();
+    // the fee's QR code comes right after the request that chose the website
+    final sent = state.tournamentRequests
+        .where((x) => x.useWeb == true && (r.id == null ? x.clubId == r.clubId && x.name == r.name.trim() && x.pending : x.id == r.id))
+        .firstOrNull;
+    if (sent != null && state.webPaymentOfRequest(sent.id) == null) await showWebFeeDialog(navigator.context, sent);
   }
 
   @override
@@ -410,7 +425,8 @@ class _RequestDialogState extends State<_RequestDialog> {
               ]),
               const SizedBox(height: 4),
               Text(
-                'Gồm đăng ký VĐV, thẻ, bốc thăm, kết quả và trao huy chương trên web. Không sử dụng thì giải không được tạo trên web.',
+                'Gồm đăng ký VĐV, thẻ, bốc thăm, kết quả và trao huy chương trên web. Không sử dụng thì giải không được tạo trên web. '
+                'Mã QR chuyển khoản hiện ngay sau khi gửi tờ trình.',
                 style: AppTextStyle.small,
               ),
               if (field.hasError) Text(field.errorText!, style: AppTextStyle.small.copyWith(color: UIColor.redText)),
@@ -532,6 +548,7 @@ class _TournamentRequestsAdminState extends State<TournamentRequestsAdmin> {
               Text(r.name, style: AppTextStyle.bodyStrong),
               Text('${state.clubName(r.clubId)} · ${_when(r)}', style: AppTextStyle.small),
               if (r.useWeb case final web?) Text(_webLine(web), key: ValueKey('treq-web-line:${r.id}'), style: AppTextStyle.small),
+              if (webFeeStatus(state, r) case final fee?) Text(fee, key: ValueKey('treq-admin-fee:${r.id}'), style: AppTextStyle.small),
               if (r.expectedAthletes != null) Text('Dự kiến ${r.expectedAthletes} VĐV', style: AppTextStyle.small),
               if (r.approved)
                 Text('Quyết định ${r.decisionLabel == null ? '' : 'số ${r.decisionLabel} '}ngày ${formatDate(r.decisionDate)}',
@@ -567,6 +584,23 @@ class _TournamentRequestsAdminState extends State<TournamentRequestsAdmin> {
               onPressed: () => _reject(state, r),
             ),
           ],
+          if (r.useWeb == true && state.isMaster && r.status != TournamentRequestStatus.rejected && state.webPaymentOfRequest(r.id) == null)
+            AppOutlineButton(
+              key: ValueKey('treq-fee-paid:${r.id}'),
+              label: 'Đã thu phí web',
+              icon: Icons.payments_outlined,
+              compact: true,
+              onPressed: () async {
+                final ok = await confirmDialog(context,
+                    title: 'Đã thu phí web',
+                    message: 'Ghi nhận đã thu ${formatVnd(kTournamentWebFee)} của ${state.clubName(r.clubId)} cho giải "${r.name}"?',
+                    confirmLabel: 'Đã thu');
+                if (!ok || !mounted) return;
+                await runWithFeedback(
+                    context, () => state.recordWebPayment(WebPaymentKind.tournament, amount: kTournamentWebFee, requestId: r.id),
+                    success: 'Đã ghi vào sổ "VIP & phí web".');
+              },
+            ),
           if (r.approved) ...[
             AppOutlineButton(
               key: ValueKey('treq-decision:${r.id}'),

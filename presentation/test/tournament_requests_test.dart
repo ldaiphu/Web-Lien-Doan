@@ -43,6 +43,10 @@ void main() {
     expect(find.text('Chọn có hoặc không.'), findsOneWidget, reason: 'the website costs money: the club must choose');
     await _tap(tester, 'treq-web:true');
     await _tap(tester, 'treq-save');
+    // the fee's QR code follows at once; the club may pay later
+    expect(find.byKey(const ValueKey('web-fee-dialog')), findsOneWidget);
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('phí 200.000 đ/giải'), findsWidgets);
     expect(find.byKey(const ValueKey('treq-dialog')), findsNothing);
     final sent = repo.tournamentRequestList.single;

@@ -2075,7 +2075,7 @@ void main() {
     state.go(AppPage.admin); // phones keep the menu in a drawer
     await tester.pumpAndSettle();
     final tabs = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('admin-tab:'));
-    expect(tabs, findsNWidgets(12)); // a master has every tab
+    expect(tabs, findsNWidgets(13)); // a master has every tab
     final rows = <double>{};
     for (final rect in tabs.evaluate().map((e) => tester.getRect(find.byWidget(e.widget)))) {
       expect(rect.left, greaterThanOrEqualTo(0));
@@ -3562,8 +3562,8 @@ void main() {
     await _openNav(tester, 'Hồ sơ thành viên');
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý · VIP'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('liên hệ admin Liên đoàn'), findsOneWidget);
-    await tester.tap(_button('Đã hiểu'));
+    expect(find.byKey(const ValueKey('vip-prices')), findsOneWidget);
+    await tester.tap(_button('Đóng'));
     await tester.pumpAndSettle();
     await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
     await tester.pumpAndSettle();

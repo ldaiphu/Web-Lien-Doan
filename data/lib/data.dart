@@ -51,6 +51,7 @@ export 'src/set_results.dart';
 export 'src/signature_image.dart';
 export 'src/form_samples.dart';
 export 'src/form_wording.dart';
+export 'src/web_payment.dart';
 export 'src/sponsors.dart';
 export 'src/scoreboard.dart';
 export 'src/wkf_kata.dart';

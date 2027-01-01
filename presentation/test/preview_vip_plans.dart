@@ -2,6 +2,7 @@
 // made-up data: no Supabase. It starts signed in as a Trưởng CLB without VIP on "Hồ sơ thành viên":
 // "Quản lý · VIP".
 //   cd presentation && flutter run -d web-server --web-port 5607 -t test/preview_vip_plans.dart
+import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:presentation/app.dart';
@@ -17,7 +18,10 @@ const _note = 'BẢN XEM TRƯỚC · dữ liệu mẫu · mật khẩu ${FakeRep
 Future<void> main() async {
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
-  final state = AppState(clubPhotosDemo()..clubPhotoFiles.removeWhere((path, _) => path.startsWith('c2/')));
+  final repo = clubPhotosDemo()..clubPhotoFiles.removeWhere((path, _) => path.startsWith('c2/'));
+  // a made-up account: the QR code pays nobody
+  repo.webAccount = const PaymentAccount(bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU');
+  final state = AppState(repo);
   runApp(Directionality(
     textDirection: TextDirection.ltr,
     child: Stack(children: [

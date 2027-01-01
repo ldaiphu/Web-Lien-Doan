@@ -15,32 +15,8 @@ import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
-import 'package:presentation/widgets/vip_plans.dart';
+import 'package:presentation/widgets/web_payments.dart';
 import 'package:ui_kit/ui_kit.dart';
-
-/// "Quản lý · VIP" for a Trưởng CLB whose club is not VIP: what the page does and how to get it.
-Future<void> showVipInfoDialog(BuildContext context) {
-  final until = AppScope.read(context).clubVipUntil;
-  return showDialog(
-    context: context,
-    builder: (ctx) => AppDialog(
-      title: 'Quản lý câu lạc bộ (VIP)',
-      maxWidth: 480,
-      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
-        '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ). Gói 2 có thêm kho lưu ảnh riêng của câu lạc bộ.'
-        '${until == null ? '' : '\n\nVIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.'}',
-          style: AppTextStyle.body,
-        ),
-        const SizedBox(height: 16),
-        const VipPriceTable(),
-        const SizedBox(height: 12),
-        Text('Đăng ký hoặc gia hạn: liên hệ admin Liên đoàn.', style: AppTextStyle.body),
-      ]),
-      actions: [AppButton(label: 'Đã hiểu', onPressed: () => Navigator.of(ctx).pop())],
-    ),
-  );
-}
 
 /// "Quản lý" of a VIP club, opened from the member page: attendance of the students by the
 /// training schedule ("Điểm danh"), their tuition ("Học phí", Trưởng CLB and masters) and the club's
@@ -129,14 +105,25 @@ class _ClubManagementViewState extends State<ClubManagementView> {
       const ClubBar(allowAllForAdmin: false),
       if (!state.isStaff && until != null) ...[
         const SizedBox(height: 12),
-        AppNotice('Câu lạc bộ VIP ${(state.clubVipPlan ?? VipPlan.basic).label} đến ${formatDateTime(until.toLocal())}. Gia hạn: liên hệ admin Liên đoàn.'),
+        AppNotice('Câu lạc bộ VIP ${(state.clubVipPlan ?? VipPlan.basic).label} đến ${formatDateTime(until.toLocal())}.'),
       ],
       if (!state.canOpenManagement) ...[
         const SizedBox(height: 12),
         const AppNotice(
           key: ValueKey('club-photos-expired'),
-          'VIP của câu lạc bộ đã hết hạn: ảnh vẫn được giữ để xem, tải về hoặc xóa, chưa thể tải thêm ảnh mới. '
-          'Gia hạn: liên hệ admin Liên đoàn.',
+          'VIP của câu lạc bộ đã hết hạn: ảnh vẫn được giữ để xem, tải về hoặc xóa, chưa thể tải thêm ảnh mới.'
+        ),
+      ],
+      if (state.isClubHead) ...[
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppOutlineButton(
+            key: const ValueKey('vip-renew'),
+            label: state.waitingVipPayment() == null ? 'Gia hạn VIP' : 'Đã gửi bill gia hạn',
+            icon: Icons.qr_code_2_rounded,
+            onPressed: () => showVipOrderDialog(context, renew: true),
+          ),
         ),
       ],
       const SizedBox(height: 20),

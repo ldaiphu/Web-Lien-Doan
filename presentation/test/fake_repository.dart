@@ -2464,6 +2464,96 @@ class FakeRepository implements LienDoanRepository {
     return vips[userId] = DateTime(base.year, base.month + months, base.day, base.hour, base.minute);
   }
 
+  PaymentAccount? webAccount;
+  final webPaymentList = <WebPayment>[];
+  final webBills = <String, Uint8List>{};
+
+  @override
+  Future<PaymentAccount?> webPaymentAccount() async => webAccount;
+
+  @override
+  Future<void> saveWebPaymentAccount(PaymentAccount account) async {
+    if (!_admin) throw _denied;
+    webAccount = account;
+  }
+
+  @override
+  Future<List<WebPayment>> webPayments() async => [
+        for (final p in webPaymentList)
+          if (_admin || (session.club != null ? p.clubId == session.club!.clubId : p.kind == WebPaymentKind.tournament)) p,
+      ];
+
+  WebPayment _webPayment(WebPaymentKind kind, int amount, String? clubId, String? userId, VipPlan? plan, int? months, String? requestId,
+          {String? bill, String? note, bool confirmed = false}) =>
+      WebPayment(
+        id: _next('wp'),
+        kind: kind,
+        clubId: clubId,
+        clubName: clubList.firstWhere((c) => c.id == clubId).name,
+        userId: userId,
+        plan: plan,
+        months: months,
+        requestId: requestId,
+        label: kind == WebPaymentKind.vip
+            ? 'VIP ${plan!.label} · $months tháng'
+            : tournamentRequestList.firstWhere((r) => r.id == requestId).name,
+        amount: amount,
+        billPath: bill,
+        note: note,
+        status: confirmed ? WebPaymentStatus.confirmed : WebPaymentStatus.pending,
+        createdAt: DateTime.now(),
+        decidedAt: confirmed ? DateTime.now() : null,
+      );
+
+  @override
+  Future<void> sendWebPayment(WebPaymentKind kind,
+      {required String clubId, required PickedFile bill, VipPlan? plan, int? months, String? requestId}) async {
+    final path = '$clubId/${_next('bill')}.jpg';
+    webBills[path] = bill.bytes;
+    final amount = kind == WebPaymentKind.vip ? plan!.prices[months]! : kTournamentWebFee;
+    webPaymentList.insert(0, _webPayment(kind, amount, clubId, 'u-${session.email}', plan, months, requestId, bill: path));
+  }
+
+  @override
+  Future<void> recordWebPayment(WebPaymentKind kind,
+      {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note}) async {
+    if (!_admin) throw _denied;
+    if (kind == WebPaymentKind.vip) await setClubVip(userId!, months!, plan: plan!);
+    final club = kind == WebPaymentKind.vip
+        ? users[userId!.substring(2)]!.$2
+        : tournamentRequestList.firstWhere((r) => r.id == requestId).clubId;
+    webPaymentList.insert(0, _webPayment(kind, amount, club, userId, plan, months, requestId, note: note, confirmed: true));
+  }
+
+  @override
+  Future<void> decideWebPayment(String id, {required bool confirm, String? reason}) async {
+    if (!_admin) throw _denied;
+    final i = webPaymentList.indexWhere((p) => p.id == id);
+    final p = webPaymentList[i];
+    if (confirm && p.kind == WebPaymentKind.vip) await setClubVip(p.userId!, p.months!, plan: p.plan!);
+    webPaymentList[i] = WebPayment(
+      id: p.id,
+      kind: p.kind,
+      clubId: p.clubId,
+      clubName: p.clubName,
+      userId: p.userId,
+      plan: p.plan,
+      months: p.months,
+      requestId: p.requestId,
+      label: p.label,
+      amount: p.amount,
+      billPath: p.billPath,
+      note: p.note,
+      status: confirm ? WebPaymentStatus.confirmed : WebPaymentStatus.rejected,
+      rejectReason: reason,
+      createdAt: p.createdAt,
+      decidedAt: DateTime.now(),
+    );
+  }
+
+  @override
+  Future<Uint8List> webBillBytes(String path) async => webBills[path]!;
+
   @override
   Future<List<AttendanceEntry>> attendance(String clubId) async {
     _need(_attends(clubId));

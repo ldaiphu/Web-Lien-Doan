@@ -139,6 +139,12 @@ List<AdminTodo> adminTodos(AppState state, {DateTime? now}) {
         names: waiting.map((r) => r.name));
   }
 
+  if (state.isMaster) {
+    final bills = state.webPayments.where((p) => p.pending).toList();
+    add('web-bills', Icons.receipt_long_outlined, bills.length, 'bill VIP, phí web chờ xác nhận', kAdminTabWebFees,
+        names: bills.map((p) => '${p.clubName} · ${formatVnd(p.amount)}'));
+  }
+
   // masters: a backup downloaded on this computer within the last 7 days
   if (state.canBackup) {
     final last = state.lastBackup;

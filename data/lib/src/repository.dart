@@ -23,6 +23,7 @@ import 'package:data/src/paged_rows.dart';
 import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
+import 'package:data/src/web_payment.dart';
 import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -694,6 +695,19 @@ abstract class LienDoanRepository {
   /// Masters: adds [months] months to a Trưởng CLB's VIP (from now or from its end); 0 ends it.
   /// [plan] holds from now on, for the time left too.
   Future<DateTime?> setClubVip(String userId, int months, {VipPlan plan = VipPlan.basic});
+
+  /// The account receiving VIP and website fees, entered by a master.
+  Future<PaymentAccount?> webPaymentAccount();
+  Future<void> saveWebPaymentAccount(PaymentAccount account);
+  /// Payments of the own club, or all for masters, newest first.
+  Future<List<WebPayment>> webPayments();
+  /// The own club's bill: a VIP plan, or a tournament request's website fee.
+  Future<void> sendWebPayment(WebPaymentKind kind, {required String clubId, required PickedFile bill, VipPlan? plan, int? months, String? requestId});
+  /// Masters: a direct sale, confirmed at once; a VIP starts with it.
+  Future<void> recordWebPayment(WebPaymentKind kind, {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note});
+  /// Masters: confirms a bill (a VIP starts) or refuses it, also one confirmed by mistake.
+  Future<void> decideWebPayment(String id, {required bool confirm, String? reason});
+  Future<Uint8List> webBillBytes(String path);
 
   /// "Kho ảnh" of a club: its photos and the space its VIP account uses.
   Future<ClubPhotoBox> clubPhotos(String clubId);
@@ -2653,6 +2667,63 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         final v = await _db.rpc('set_club_vip', params: {'p_user': userId, 'p_months': months, 'p_plan': plan.id});
         return v == null ? null : DateTime.parse(v as String);
       });
+
+  static const webBillBucket = 'web-bills';
+
+  @override
+  Future<PaymentAccount?> webPaymentAccount() => _guard(() async {
+        final row = await _db.from('web_payment_account').select().maybeSingle();
+        return row == null ? null : PaymentAccount.fromJson(row);
+      });
+
+  @override
+  Future<void> saveWebPaymentAccount(PaymentAccount a) =>
+      _guard(() => _db.from('web_payment_account').upsert({...a.toJson()..remove('tournament_id'), 'id': true}));
+
+  @override
+  Future<List<WebPayment>> webPayments() => _guard(() async {
+        final rows = await readAllRows(
+            (from, to) => _db.from('web_payments').select().order('created_at', ascending: false).order('id').range(from, to));
+        return rows.map(WebPayment.fromJson).toList();
+      });
+
+  @override
+  Future<void> sendWebPayment(WebPaymentKind kind,
+          {required String clubId, required PickedFile bill, VipPlan? plan, int? months, String? requestId}) =>
+      _guard(() async {
+        final id = List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+        final path = '$clubId/$id.${bill.mimeType == 'image/png' ? 'png' : bill.mimeType == 'image/webp' ? 'webp' : 'jpg'}';
+        final files = _db.storage.from(webBillBucket);
+        await files.uploadBinary(path, bill.bytes, fileOptions: FileOptions(contentType: bill.mimeType));
+        try {
+          await _db.rpc('send_web_payment',
+              params: {'p_kind': kind.name, 'p_bill': path, 'p_plan': plan?.id, 'p_months': months, 'p_request': requestId});
+        } catch (_) {
+          // the server keeps the picture when the payment did get through
+          await files.remove([path]).catchError((_) => <FileObject>[]);
+          rethrow;
+        }
+      });
+
+  @override
+  Future<void> recordWebPayment(WebPaymentKind kind,
+          {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note}) =>
+      _guard(() => _db.rpc('record_web_payment', params: {
+            'p_kind': kind.name,
+            'p_amount': amount,
+            'p_user': userId,
+            'p_plan': plan?.id,
+            'p_months': months,
+            'p_request': requestId,
+            'p_note': note,
+          }));
+
+  @override
+  Future<void> decideWebPayment(String id, {required bool confirm, String? reason}) =>
+      _guard(() => _db.rpc('decide_web_payment', params: {'p_id': id, 'p_confirm': confirm, 'p_reason': reason}));
+
+  @override
+  Future<Uint8List> webBillBytes(String path) => _guard(() => _db.storage.from(webBillBucket).download(path));
 
   static const clubPhotoBucket = 'club-photos';
 

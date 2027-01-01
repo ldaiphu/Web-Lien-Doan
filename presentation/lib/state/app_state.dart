@@ -173,6 +173,12 @@ class AppState extends ChangeNotifier {
   /// VIP of Trưởng CLB accounts by user id (masters).
   Map<String, ClubVip> clubVips = {};
 
+  /// Where clubs pay VIP plans and the website fee of tournaments; null while no master entered it.
+  PaymentAccount? webPaymentAccount;
+
+  /// Bills and sales of VIP plans and website fees, newest first: the own club's, or all for masters.
+  List<WebPayment> webPayments = [];
+
   /// Public contact page: club directory (hidden clubs only for staff / the club itself)
   /// and the federation office.
   List<ClubContact> directory = [];
@@ -1045,6 +1051,9 @@ class AppState extends ChangeNotifier {
               : Future.value(<String, List<TournamentReferee>>{}),
           // absent before migration 20261230090000
           repo.formWording().catchError((_) => formWording),
+          // absent before migration 20270106090000
+          repo.webPaymentAccount().catchError((_) => null),
+          repo.webPayments().catchError((_) => <WebPayment>[]),
         ]);
         if (overtaken()) return;
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
@@ -1084,6 +1093,8 @@ class AppState extends ChangeNotifier {
         referees = (data[27] as List<Referee>)..sort((a, b) => compareVi(a.fullName, b.fullName));
         tournamentReferees = data[28] as Map<String, List<TournamentReferee>>;
         formWording = data[29] as FormWording;
+        webPaymentAccount = data[30] as PaymentAccount?;
+        webPayments = data[31] as List<WebPayment>;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         if (!canSetSeeds) _seeds.clear();
         // schedules are read again for this account (an unpublished one is the staff's)
@@ -1150,6 +1161,8 @@ class AppState extends ChangeNotifier {
     _lastNews = null;
     feeConfirmations = [];
     paymentAccounts = {};
+    webPaymentAccount = null;
+    webPayments = [];
     financeEntries = [];
     tournamentRequests = [];
     decisionNumbers = [];
@@ -2726,6 +2739,43 @@ class AppState extends ChangeNotifier {
     clubVips = {...clubVips}..remove(userId);
     if (until != null) clubVips[userId] = ClubVip(userId: userId, expiresAt: until, plan: plan);
     notifyListeners();
+  }
+
+  Future<void> saveWebPaymentAccount(PaymentAccount account) async {
+    await repo.saveWebPaymentAccount(account);
+    webPaymentAccount = await repo.webPaymentAccount();
+    notifyListeners();
+  }
+
+  /// The payment of a tournament request's website fee that still counts (waiting or confirmed).
+  WebPayment? webPaymentOfRequest(String? requestId) =>
+      webPayments.where((p) => p.requestId == requestId && requestId != null && p.status != WebPaymentStatus.rejected).firstOrNull;
+
+  /// The VIP bill of [userId] (null: the signed-in club) a master has not looked at yet.
+  WebPayment? waitingVipPayment([String? userId]) => webPayments
+      .where((p) => p.kind == WebPaymentKind.vip && p.pending && (userId == null ? p.clubId == activeClubId : p.userId == userId))
+      .firstOrNull;
+
+  Future<void> _afterWebPayment() async {
+    webPayments = await repo.webPayments();
+    if (isMaster) clubVips = {for (final v in await repo.clubVips()) v.userId: v};
+    notifyListeners();
+  }
+
+  Future<void> sendWebPayment(WebPaymentKind kind, {required PickedFile bill, VipPlan? plan, int? months, String? requestId}) async {
+    await repo.sendWebPayment(kind, clubId: activeClubId!, bill: bill, plan: plan, months: months, requestId: requestId);
+    await _afterWebPayment();
+  }
+
+  Future<void> recordWebPayment(WebPaymentKind kind,
+      {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note}) async {
+    await repo.recordWebPayment(kind, amount: amount, userId: userId, plan: plan, months: months, requestId: requestId, note: note);
+    await _afterWebPayment();
+  }
+
+  Future<void> decideWebPayment(String id, {required bool confirm, String? reason}) async {
+    await repo.decideWebPayment(id, confirm: confirm, reason: reason);
+    await _afterWebPayment();
   }
 
   /// Students (võ sinh) of [clubId] in list order: attendance and tuition are kept for them.

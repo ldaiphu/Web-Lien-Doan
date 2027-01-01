@@ -1380,6 +1380,37 @@ ExportTable financeExport(AppState s, FinanceReport r, {required bool summary}) 
   );
 }
 
+/// The confirmed VIP plans and website fees of [year], oldest first.
+ExportTable webFeesExport(AppState s, int year) {
+  final paid = [for (final p in s.webPayments) if (p.confirmed && p.day.year == year) p]..sort((a, b) => a.day.compareTo(b.day));
+  return ExportTable(
+    title: 'Sổ thu VIP và phí sử dụng web năm $year',
+    columns: const [
+      ExportColumn('STT', width: 6, center: true),
+      ExportColumn('Ngày', width: 14, center: true),
+      ExportColumn('Câu lạc bộ', width: 28),
+      ExportColumn('Nội dung', width: 30),
+      ExportColumn('Người nộp', width: 22),
+      ExportColumn('Số tiền (đ)', width: 16, money: true),
+      ExportColumn('Ghi chú', width: 20),
+    ],
+    rows: [
+      for (final (i, p) in paid.indexed)
+        [
+          i + 1,
+          formatDate(p.day),
+          p.clubName,
+          p.kind == WebPaymentKind.vip ? p.label : 'Phí web cho giải: ${p.label}',
+          p.payerName ?? '',
+          p.amount,
+          p.note ?? '',
+        ],
+    ],
+    totalRow: ['', '', 'Cộng', '', '', paid.fold<int>(0, (n, p) => n + p.amount), ''],
+    unit: 'khoản',
+  );
+}
+
 /// "Lịch thi đấu": one page (sheet) per mat with the expected start of each category, its entries and
 /// bouts, for the tables at the mats and the units; [timeline] is the live one for the staff, the
 /// saved one for everyone else.
