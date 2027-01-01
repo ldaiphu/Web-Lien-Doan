@@ -93,6 +93,20 @@ void main() {
     expect(table.toDocx(), isNotEmpty);
   });
 
+  test("one unit's results sheet: only its medals, only the categories it won one in", () async {
+    final state = await _signedIn();
+    final table = tournamentResultsExport(state, state.tournamentById('t1')!, clubId: 'c3');
+    final lines = [
+      for (final (i, r) in table.rows.indexed)
+        table.headingAt(i) ?? '${r[0]} | ${r[1]} | ${r[2]}',
+    ];
+    expect(table.title, 'Kết quả thi đấu – CLB Karate Mẫu Ba');
+    expect(lines.first, '1. $_kumite40');
+    expect(lines, isNot(contains('Huy chương đồng |  | ')));
+    expect(lines.where((l) => l.contains(' | ')).every((l) => l.endsWith('CLB Karate Mẫu Ba')), isTrue);
+    expect(lines.any((l) => l.contains(_kataGirls) || l.contains(_kumite45)), isFalse);
+  });
+
   test('a category keeps its place when a result is fixed or added later; the print run follows the sheet', () async {
     final state = await _signedIn();
     final t = state.tournamentById('t1')!;

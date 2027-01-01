@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/overview/guide_videos_section.dart';
+import 'package:presentation/screen/scoreboard/scoreboard_control.dart';
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/athlete_loans.dart';
 import 'package:presentation/screen/tournaments/card_painter.dart';
@@ -10,6 +11,7 @@ import 'package:presentation/screen/tournaments/club_reminders.dart';
 import 'package:presentation/screen/tournaments/guest_profiles_dialog.dart';
 import 'package:presentation/screen/tournaments/registration_grid.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/tournaments/brackets_section.dart';
 import 'package:presentation/screen/tournaments/schedule_section.dart';
 import 'package:presentation/screen/tournaments/tournament_requests.dart';
 import 'package:presentation/screen/tournaments/tournament_unit_dialog.dart';
@@ -17,12 +19,12 @@ import 'package:presentation/screen/tournaments/unit_name.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
-import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/fee_payment.dart';
+import 'package:presentation/widgets/phone_download.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/tab_strip.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -70,6 +72,36 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
   /// [_tabLoans]; null = the form while registrations may change, else the list.
   String? _tab;
   static const _tabForm = 'form', _tabList = 'list', _tabSigned = 'signed', _tabLoans = 'loans';
+
+  /// The brackets, where the QR code of the draw screen and printed sheets leads
+  /// (`/giai-dau?giai=<id>&so-do=1`).
+  final _bracketsAnchor = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    final q = Uri.base.queryParameters;
+    if (_tournamentId == null && (q['giai'] ?? '').isNotEmpty) _tournamentId = q['giai'];
+    if (q['so-do'] == '1' && _tournamentId != null) {
+      _showBrackets(8);
+      // the brackets are for the units' accounts: ask to sign in once the session had time to come back
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted && !AppScope.read(context).hasDataAccess) showAccessDialog(context);
+      });
+    }
+  }
+
+  /// Scrolls to the brackets once they are loaded (tries a few times while the page fills).
+  void _showBrackets(int tries) => Future.delayed(const Duration(milliseconds: 700), () {
+        if (!mounted) return;
+        final loaded = AppScope.read(context).brackets.containsKey(_tournamentId);
+        final at = _bracketsAnchor.currentContext;
+        if (loaded && at != null && at.mounted) {
+          Scrollable.ensureVisible(at, duration: const Duration(milliseconds: 400));
+        } else if (tries > 0) {
+          _showBrackets(tries - 1);
+        }
+      });
 
   @override
   Map<String, Object?> keepOnBack() => {'tournaments-picked': _tournamentId, 'tournaments-tab': _tab};
@@ -539,8 +571,14 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       const SizedBox(height: 26),
       // the schedule by mat, once published (its staff see it before)
       ScheduleSection(preferred: selected),
+      // the draws, for the tournament's staff and, once published, the units with entries
+      BracketsSection(key: _bracketsAnchor, tournament: selected),
       // medal standings by unit, for everyone once a tournament has results
       if (!tallyLast) MedalTallySection(preferredId: selected?.id),
+      if (selected != null && state.canManageTournament(selected.id)) ...[
+        ScoreboardLauncher(tournament: selected),
+        const SizedBox(height: 26),
+      ],
       if (state.isStaff && selected != null) ...[
         TournamentLiveStats(tournament: selected),
         const SizedBox(height: 26),
@@ -1287,7 +1325,7 @@ class TournamentCard extends StatelessWidget {
                   icon: Icons.menu_book_outlined,
                   onPressed: () async {
                     final url = await AppScope.read(context).regulationUrl(t);
-                    if (url != null) openUrl(url);
+                    if (url != null) await openOrDownload(url, t.regulationName ?? 'dieu-le-giai.pdf');
                   },
                 ),
               if (state.resultsOf(t.id).isNotEmpty || (!state.canSeeMedalTally(t) && !state.resultsArchived(t)))

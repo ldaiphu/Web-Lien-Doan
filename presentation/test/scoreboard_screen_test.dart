@@ -1,0 +1,252 @@
+import 'package:data/data.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:presentation/app.dart';
+import 'package:presentation/screen/scoreboard/scoreboard_control.dart';
+import 'package:presentation/screen/scoreboard/scoreboard_display.dart';
+import 'package:presentation/state/app_state.dart';
+
+import 'fake_repository.dart';
+
+String _text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+
+void main() {
+  test('the scoreboard has its own addresses: the control window and the big screens', () {
+    final control = homeFor(Uri.parse('https://x.dev/bang-diem?giai=t1'));
+    expect(control, isA<ScoreboardControl>());
+    expect((control as ScoreboardControl).tournamentId, 't1');
+    expect((homeFor(Uri.parse('https://x.dev/bang-diem/man-hinh')) as ScoreboardDisplay).swap, isFalse);
+    expect((homeFor(Uri.parse('https://x.dev/bang-diem/man-hinh?doi-ben=1')) as ScoreboardDisplay).swap, isTrue);
+  });
+
+  testWidgets('the control window picks the entries, scores a kumite bout, runs the clock and decides', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = FakeRepository();
+    repo.registrationList.addAll(const [
+      Registration(id: 'k1', tournamentId: 't1', clubId: 'c1', fullName: 'Trần Thị Mai', birthYear: 2010, gender: 'Nữ', category: 'Kumite cá nhân nữ'),
+      Registration(id: 'k2', tournamentId: 't1', clubId: 'c2', fullName: 'Lê Thu Hà', birthYear: 2010, gender: 'Nữ', category: 'Kumite cá nhân nữ'),
+    ]);
+    final state = AppState(repo);
+    await state.init();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    var now = DateTime(2026, 12, 20, 9);
+    await tester.pumpWidget(AppScope(
+      state: state,
+      child: MaterialApp(home: ScoreboardControl(tournamentId: 't1', clock: () => now)),
+    ));
+    await tester.pumpAndSettle();
+
+    // the category's entries fill the corners
+    await tester.tap(find.byKey(const ValueKey('sb-category')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kumite cá nhân nữ').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sb-pick:aka')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Trần Thị Mai').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sb-pick:ao')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Lê Thu Hà').last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Trần Thị Mai'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Karate Center'), findsOneWidget);
+
+    // the first score brings SENSHU; warnings light up
+    await tester.tap(find.byKey(const ValueKey('sb-score:aka:2')));
+    await tester.tap(find.byKey(const ValueKey('sb-score:ao:3')));
+    await tester.tap(find.byKey(const ValueKey('sb-pen:ao:1')));
+    await tester.pump();
+    expect((_text(tester, 'sb-points:aka'), _text(tester, 'sb-points:ao')), ('2', '3'));
+    expect(find.byKey(const ValueKey('sb-senshu-badge:aka')), findsOneWidget);
+
+    // the space bar starts the clock; it stops by itself at 0:00
+    expect(_text(tester, 'sb-time'), '2:00');
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    now = now.add(const Duration(seconds: 61));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(_text(tester, 'sb-time'), '0:59');
+    now = now.add(const Duration(seconds: 70));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(_text(tester, 'sb-time'), '0:00');
+    expect(find.text('Hết giờ'), findsOneWidget);
+
+    // time up: AO has more points; an undo takes the decision back
+    await tester.tap(find.byKey(const ValueKey('sb-timeup')));
+    await tester.pump();
+    expect(find.textContaining('AO · Lê Thu Hà thắng: Thắng điểm'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sb-undo')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('sb-outcome')), findsNothing);
+
+    // the next bout keeps the category and clears the rest
+    await tester.tap(find.byKey(const ValueKey('sb-new')));
+    await tester.pump();
+    expect((_text(tester, 'sb-points:aka'), _text(tester, 'sb-points:ao'), _text(tester, 'sb-time')), ('0', '0', '2:00'));
+    expect(find.widgetWithText(TextField, 'Trần Thị Mai'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('kata by flags: the majority wins once announced', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(FakeRepository());
+    await state.init();
+    await tester.pumpWidget(AppScope(state: state, child: const MaterialApp(home: ScoreboardControl())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kata (cờ)'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sb-flags:5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sb-flags:0')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sb-flags:2')));
+    await tester.pump();
+    expect(find.textContaining('AO thắng 3–2 · chưa công bố'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sb-announce')));
+    await tester.pump();
+    expect(find.textContaining('AO thắng 3–2 · đã công bố'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a team match records each bout and decides the winner by bouts, then points', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(FakeRepository());
+    await state.init();
+    await tester.pumpWidget(AppScope(state: state, child: MaterialApp(home: ScoreboardControl(clock: () => DateTime(2026, 12, 20)))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sb-team')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sb-team-bouts')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3 trận (đội nữ, WKF)').last);
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'sb-team-status'), 'Đang đánh trận 1/3.');
+
+    Future<void> bout(String member, List<String> scores) async {
+      await tester.enterText(find.byKey(const ValueKey('sb-member:aka')), member);
+      for (final s in scores) {
+        await tester.tap(find.byKey(ValueKey(s)));
+        await tester.pump();
+      }
+      await tester.tap(find.byKey(const ValueKey('sb-timeup')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('sb-team-record')));
+      await tester.pumpAndSettle();
+    }
+
+    await bout('Mai', ['sb-score:aka:3']);
+    await bout('Lan', ['sb-score:ao:2']);
+    expect(_text(tester, 'sb-team-total:aka'), 'AKA: thắng 1 · 3 điểm');
+    expect(find.widgetWithText(TextField, 'Lan'), findsNothing); // the next bout starts without a member
+    // a team bout without scores is a draw (HIKIWAKE); bouts 1–1, so the points decide
+    await bout('Hà', []);
+    expect(_text(tester, 'sb-team-status'), 'AKA thắng chung cuộc: Bằng 1–1 trận, hơn điểm 3–2.');
+    expect(find.byKey(const ValueKey('sb-score:aka:1')), findsNothing, reason: 'the match is over: no more scoring');
+
+    // the last bout taken back: the match is open again
+    await tester.tap(find.byKey(const ValueKey('sb-team-drop')));
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'sb-team-status'), 'Đang đánh trận 3/3.');
+    await tester.tap(find.byKey(const ValueKey('sb-new')));
+    await tester.pumpAndSettle();
+    expect(_text(tester, 'sb-team-status'), 'Đang đánh trận 1/3.');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('kata: the WKF list to pick from, and a warning when a kata breaks the repeat rule', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(FakeRepository());
+    await state.init();
+    await tester.pumpWidget(AppScope(state: state, child: MaterialApp(home: ScoreboardControl(clock: () => DateTime(2026, 12, 20)))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kata (cờ)'));
+    await tester.pumpAndSettle();
+    Future<void> perform(String round, String kata) async {
+      await tester.enterText(find.byKey(const ValueKey('sb-round')), round);
+      await tester.enterText(find.byKey(const ValueKey('sb-name:aka')), 'Đỗ Minh Trí');
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('sb-kata:aka')), matching: find.byType(TextField)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.descendant(of: find.byKey(const ValueKey('sb-kata:aka')), matching: find.byType(TextField)), kata);
+      await tester.pumpAndSettle();
+    }
+
+    await perform('Vòng loại', 'uns');
+    // the list filters as one types; a pick puts the WKF number with the name (DropdownMenu also
+    // lays out every entry unseen, to measure its width: only the menu's own can be tapped)
+    expect(find.text('099 Unsu'), findsWidgets);
+    await tester.tap(find.text('099 Unsu').hitTestable().first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sb-flags:3')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sb-announce')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sb-new')));
+    await tester.pumpAndSettle();
+
+    // the same athlete, the same kata in the next round: WKF wants a new kata for 5 rounds
+    await perform('Tứ kết', '099 Unsu');
+    expect(find.byKey(const ValueKey('sb-kata-done:aka:0')), findsOneWidget);
+    expect(find.textContaining('mỗi vòng phải diễn một bài khác'), findsOneWidget);
+
+    // this tournament allows repeats: no warning
+    await tester.tap(find.byKey(const ValueKey('sb-kata-rule')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sb-kata-repeat:free')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sb-kata-rule-save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sb-kata-problem:aka')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a big screen shows the corners, SENSHU, warnings, the clock and the winner', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final bout = const KumiteBout().score(Side.aka, 1).score(Side.ao, 2).penalize(Side.aka, 2).timeUp();
+    final frame = ScoreboardFrame(
+      title: 'Giải mẫu',
+      category: 'Kumite nữ -50kg',
+      round: 'Chung kết',
+      aka: const BoardCompetitor(name: 'Trần Thị Mai', unit: 'CLB A'),
+      ao: const BoardCompetitor(name: 'Lê Thu Hà', unit: 'CLB B'),
+      kumite: bout,
+      clock: const BoutClock(durationMs: 90000, remainingMs: 0),
+    );
+    await tester.pumpWidget(MaterialApp(home: ScoreboardDisplay(initialFrame: frame, swap: true)));
+    await tester.pump();
+    expect(find.text('TRẦN THỊ MAI'), findsOneWidget);
+    expect(find.text('Kumite nữ -50kg  ·  Chung kết'), findsOneWidget);
+    expect(find.text('SENSHU'), findsOneWidget);
+    expect(find.text('THẮNG'), findsOneWidget);
+    expect(find.text('Thắng điểm'), findsOneWidget);
+    expect(_text(tester, 'scoreboard-clock'), '0:00');
+    // the second screen puts AO on the left
+    expect(tester.getCenter(find.text('LÊ THU HÀ')).dx, lessThan(tester.getCenter(find.text('TRẦN THỊ MAI')).dx));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('"Bảng điểm thi đấu" on "Giải đấu" is for those who run the tournament', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(FakeRepository());
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    state.go(AppPage.tournaments);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('scoreboard-launcher')), findsNothing);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    state.go(AppPage.tournaments);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('scoreboard-launcher')), findsOneWidget);
+  });
+}

@@ -59,6 +59,7 @@ void main() {
       'category_kinds': <String, dynamic>{},
       'category_genders': <String, dynamic>{},
       'allow_age_up': true,
+      'draws_in_set': true,
       'fee_individual_1': null,
       'fee_individual_2': null,
       'fee_team_4': null,

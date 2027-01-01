@@ -1,6 +1,6 @@
 # Working notes for Claude (shared across machines)
 
-Last updated 2026-12-29. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
+Last updated 2026-12-30. These notes travel with the repo, so they hold what the per-machine memory used to keep. **Update this file whenever the project status changes, and commit it with the change.** The repo is public: never put passwords, tokens, personal emails or test-account logins here.
 
 ## How the user works
 - The user works from several machines. **Commit and push every verified change to `main` right away**; don't leave work uncommitted.
@@ -38,6 +38,7 @@ The user asked for this on every machine (2026-12-29). This file is loaded into 
   - The CI token can edit Pages and read the zone, but not DNS: DNS changes are made by the user in the dashboard.
   - Deploy only through CI; there is no local wrangler login.
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
+  - On the **Pro plan** since 2027-01-01 (100 GB storage, 8 GB database, daily backups). "Tình trạng web" counts against 100 GB.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
   - Edge Functions `register-coach` (v8), `manage-staff` (v6) and `club-staff` (v1), all with `verify_jwt` false.
   - `deploy_edge_function` through the MCP works; send the whole `index.ts`.
@@ -68,6 +69,7 @@ Details are in `docs/claude-history.md`.
 - **Results:** hidden from everyone but masters 7 days after a tournament ended; any clean-up of guest units must keep every figure of the tournament.
 
 ## In progress
+- Working from the phone: live since 2027-01-01 (details in `docs/claude-history.md`). Branch previews at `https://<branch>.karatelamdong.pages.dev` on demo data; a cloud session works on a branch and merges only on the user's "ok".
 - "Kho ảnh" for VIP clubs (the user, 2026-12-29: "thêm phần lưu hình ảnh cho tài khoản VIP giới hạn 2GB"), on branch `vip-photos` (pushed, not merged), waiting for the user's look at the preview.
   - Answers: Supabase stays on the free plan (1 GB in all, 230 MB used), so 200 MB per VIP account now and 2 GB after an upgrade (`club_photo_quota()` only); the Trưởng CLB, HLV, trợ giảng and masters see the photos; once VIP ends they can still be seen, downloaded and deleted, and "Xóa toàn bộ ảnh" is for a club that will not renew.
   - Show it locally ("báo máy kia bật local tôi xem"): `git fetch && git switch vip-photos`, then `cd presentation && flutter run --release -d web-server --web-port 5604 -t test/preview_vip_photos.dart`. The logins are at the bottom of the page. Wait for "is being served": before that the port may show an older build.
@@ -85,18 +87,7 @@ Details are in `docs/claude-history.md`.
     - Kata 2026: one-on-one AKA / AO; each judge scores both 5.0–10.0 in 0.1 and votes for the higher; majority of 5 (elimination) or 7 judges wins; points are not totalled or shown; flags (5 judges) when no electronic system; 35 s from the call to the first move; team medal bouts add Bunkai, 5 min in all; elimination with repechage; Kiken gives the opponent 4 votes.
   - Proposed, in order: (1) the medal standings, done (`docs/claude-history.md`); (2) a kumite scoreboard and flag-judged kata on one computer (control window + big-screen window synced like the podium screen, so it works without internet); (3) draws and brackets with results filling "Kết quả & trao huy chương" by themselves; (4) kata judges scoring on their phones (needs Wi-Fi or 4G, Supabase Realtime). Saving bouts needs a migration: ask first.
   - Before step 2, ask the user: plain WKF rules or the federation's own adaptations (bout length per age group, kata by flags or by points), and how many computers and screens each mat has.
-- Draws and brackets ("tạo phần bốc thăm trước cho tôi, kata đánh loại trực tiếp như kumite, tạo 2 chế độ đồng hạng 3, và đánh repechage. tạo thêm cơ chế sắp xếp trận đấu trong sigma chỉ có Master mới có quyền này, thư ký giải sẽ không có", 2026-12-14).
-  - Read as:
-    - a draw per category;
-    - single elimination for kata and kumite alike;
-    - two modes, two shared bronzes or WKF repechage;
-    - moving entrants in the bracket ("sơ đồ") by hand, for masters only.
-  - Paused for the certificate form, on branch `brackets-wip` (commit 5d86f54, pushed, not merged). It has:
-    - the model and draw (`data/lib/src/bracket.dart`, 13 tests);
-    - migration `20261214090000_tournament_brackets.sql`, **not applied: ask first**;
-    - the repository and `AppState` methods.
-  - Still to do: the bracket screen, the local preview, and the user's answer on whether visitors may see the brackets. When resuming, rebase on main and add `export 'src/bracket.dart';` to `data/lib/data.dart` next to `certificate_print.dart`.
-  - The scoreboard is on branch `scoreboard` (local preview on port 5604). It waits for the user's "ok" before it is rebased and merged.
+- Draws and brackets and the scoreboard: **live since 2026-12-30** (migration `20261229100000_tournament_brackets.sql` applied by Claude with `execute_sql` at the user's "làm thay tôi"). Details in `docs/claude-history.md`. Each tournament chooses "Bốc thăm bằng SET" (default; SET's sheets are the official ones, the animation on screen 2 is only for show) or drawing on the site.
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (`docs/claude-history.md`) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9–15 of item 1 are live (12 since 2026-12-14); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.

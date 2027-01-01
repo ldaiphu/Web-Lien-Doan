@@ -831,8 +831,9 @@ List<String> resultCategoryOrder(AppState s, Tournament t) {
 /// left empty while not entered. A team lists each member on a row of their own, as each gets a
 /// certificate, with the medal and the unit printed once over them. Categories nobody entered are
 /// left out.
-ExportTable tournamentResultsExport(AppState s, Tournament t) {
-  final results = s.resultsOf(t.id);
+/// The results sheet; with [clubId] only that unit's medals, in the categories it won one.
+ExportTable tournamentResultsExport(AppState s, Tournament t, {String? clubId}) {
+  final results = s.resultsOf(t.id).where((r) => clubId == null || r.clubId == clubId).toList();
   final categories = resultCategoryOrder(s, t);
   String unitOf(TournamentResult r) =>
       (r.clubName?.trim().isNotEmpty ?? false) ? r.clubName!.trim() : s.unitName(t.id, r.clubId);
@@ -849,14 +850,18 @@ ExportTable tournamentResultsExport(AppState s, Tournament t) {
   final groups = <String?>[];
   final headings = <int>{};
   var full = 0;
-  for (final (i, c) in categories.indexed) {
+  var n = 0;
+  for (final c in categories) {
+    // one unit's sheet leaves out the categories it won nothing in
+    if (clubId != null && !results.any((x) => x.category == c)) continue;
     headings.add(rows.length);
-    rows.add(['${i + 1}. ${t.categoryLabel(c)}']);
+    rows.add(['${++n}. ${t.categoryLabel(c)}']);
     groups.add(null);
     var filled = 0;
     for (final place in const [1, 2, 3, 4]) {
       final r = results.where((x) => x.category == c && x.place == place).firstOrNull;
       if (r == null) {
+        if (clubId != null) continue;
         rows.add([_placeMedal(place), '', '']);
         groups.add(null);
         continue;
@@ -873,7 +878,7 @@ ExportTable tournamentResultsExport(AppState s, Tournament t) {
 
   final where = t.location == null ? '' : ' · ${t.location}';
   return ExportTable(
-    title: 'Kết quả thi đấu',
+    title: clubId == null ? 'Kết quả thi đấu' : 'Kết quả thi đấu – ${s.unitName(t.id, clubId)}',
     subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where',
     columns: const [
       ExportColumn('Thành tích', width: 22),
@@ -885,7 +890,9 @@ ExportTable tournamentResultsExport(AppState s, Tournament t) {
     mergeColumns: const {0, 2},
     rowGroups: groups,
     portrait: true,
-    summary: '${categories.length} nội dung thi đấu, $full nội dung đã nhập đủ 4 thành tích.',
+    summary: clubId == null
+        ? '${categories.length} nội dung thi đấu, $full nội dung đã nhập đủ 4 thành tích.'
+        : '${results.length} thành tích trong $n nội dung thi đấu.',
     signers: _signers(null),
   );
 }

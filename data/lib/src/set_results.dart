@@ -56,7 +56,7 @@ class SetResultLine {
   /// Reads the file's text. Throws a [FormatException] with a Vietnamese message when it is not
   /// that file (another CSV, or SET's own exports).
   static List<SetResultLine> parse(String text) {
-    final records = _records(text.startsWith('\uFEFF') ? text.substring(1) : text);
+    final records = csvRecords(text.startsWith('\uFEFF') ? text.substring(1) : text);
     if (records.isEmpty) throw const FormatException('File trống.');
     final head = [for (final h in records.first) h.trim().toLowerCase()];
     final at = {for (final c in columns) c: head.indexOf(c)};
@@ -90,7 +90,7 @@ class SetResultLine {
 
   /// RFC 4180 records with ';' between fields: quotes double inside quoted fields, which may hold
   /// ';' and line breaks.
-  static List<List<String>> _records(String text) {
+  static List<List<String>> csvRecords(String text) {
     final records = <List<String>>[];
     var fields = <String>[];
     final field = StringBuffer();
@@ -172,36 +172,12 @@ class SetResultImport {
     Iterable<SetResultLine> lines, {
     required String Function(String clubId) unitName,
   }) {
-    final regs = [for (final r in registrations) if (r.tournamentId == t.id && !r.isCoach && r.id != null) r];
-    final categories = <String, String>{};
-    final setNames = SetEntryExport.spacedNames(t);
-    for (final c in t.categories) {
-      categories.putIfAbsent(_key(SetEntryExport.categoryName(c)), () => c);
-      categories.putIfAbsent(_key(c), () => c);
-      if (setNames[c] case final name?) categories.putIfAbsent(_key(name), () => c);
-    }
-    final units = <String, String>{for (final r in regs) r.clubId: _key(SetEntryExport.clubName(unitName(r.clubId)))};
-    final teamCategories = <String, Set<String>>{};
-    for (final r in regs) {
-      if (t.isTeam(r.category)) (teamCategories[r.clubId] ??= {}).add(r.category);
-    }
-    String setName(Registration r) {
-      final (first, last) = SetEntryExport.splitName(r.fullName);
-      return _key('$last $first');
-    }
-
-    String teamKeyName(Registration r) => _key(SetEntryExport.teamName(
-          SetEntryExport.clubName(unitName(r.clubId)),
-          r.teamNo,
-          SetEntryExport.categoryName(r.category),
-          manyCategories: (teamCategories[r.clubId]?.length ?? 0) > 1,
-        ));
-
+    final m = SetEntryMatcher(t, registrations, unitName: unitName);
     final matches = <SetResultMatch>[];
     final problems = <SetResultProblem>[];
     final byCategory = <String, List<SetResultLine>>{};
     for (final l in lines) {
-      final c = categories[_key(l.category)];
+      final c = m.category(l.category);
       if (c == null) {
         problems.add(SetResultProblem(l, 'Giải trên web không có nội dung "${l.category}".'));
       } else {
@@ -217,7 +193,6 @@ class SetResultImport {
           final br = b.placeReal > 0 ? b.placeReal : 99;
           return ar != br ? ar.compareTo(br) : a.place.compareTo(b.place);
         });
-      final entries = [for (final r in regs) if (r.category == category) r];
       final used = <String>{};
       var gold = 0, silver = 0, bronze = 0;
       for (final l in ordered) {
@@ -242,47 +217,13 @@ class SetResultImport {
           place = 3 + bronze++;
         }
 
-        Registration? found;
-        var otherClub = false;
-        String? why;
-        if (t.isTeam(category)) {
-          final teams = <String, Registration>{};
-          for (final r in entries) {
-            teams.putIfAbsent(r.teamKey, () => r);
-          }
-          final named = [for (final r in teams.values) if (teamKeyName(r) == _key(l.teamLabel)) r];
-          final ofClub = [for (final r in teams.values) if (units[r.clubId] == _key(l.clubName)) r];
-          if (named.length == 1) {
-            found = named.single;
-          } else if (named.isEmpty && ofClub.length == 1) {
-            found = ofClub.single;
-          } else {
-            why = ofClub.length > 1
-                ? 'Đơn vị có nhiều đội ở nội dung này và tên đội trong SET đã bị đổi: chọn đội bằng tay.'
-                : 'Không tìm thấy đội "${l.teamLabel}" trong danh sách đăng ký trên web.';
-          }
-        } else {
-          final named = [for (final r in entries) if (setName(r) == _key(l.personName)) r];
-          final ofClub = [for (final r in named) if (units[r.clubId] == _key(l.clubName)) r];
-          final pick = ofClub.length > 1 && l.birthYear != null ? [for (final r in ofClub) if (r.birthYear == l.birthYear) r] : ofClub;
-          final born = [for (final r in named) if (l.birthYear != null && r.birthYear == l.birthYear) r];
-          if (pick.length == 1) {
-            found = pick.single;
-          } else if (ofClub.isEmpty && born.length == 1) {
-            found = born.single;
-            otherClub = true;
-          } else {
-            why = named.isEmpty
-                ? 'Không tìm thấy VĐV "${l.personName}" trong danh sách đăng ký nội dung này trên web.'
-                : 'Có nhiều VĐV trùng tên "${l.personName}" ở nội dung này: chọn bằng tay.';
-          }
-        }
+        final (found, otherClub, why) =
+            m.find(category, person: l.personName, club: l.clubName, birthYear: l.birthYear, team: l.teamLabel);
         if (found == null) {
           problems.add(SetResultProblem(l, why!));
           continue;
         }
-        final key = t.isTeam(category) ? found.teamKey : found.id!;
-        if (!used.add(key)) {
+        if (!used.add(m.entrantKey(category, found))) {
           problems.add(SetResultProblem(l, 'Cùng một ${t.isTeam(category) ? 'đội' : 'VĐV'} có hai huy chương ở nội dung này.'));
           continue;
         }
@@ -296,7 +237,95 @@ class SetResultImport {
     });
     return SetResultImport._(matches, problems);
   }
+}
+
+/// Finds SET's categories, people and teams among a tournament's categories and registrations:
+/// categories by their name as [SetEntryExport] wrote it, people by name (then unit, then birth
+/// year), teams by the team name [SetEntryExport] gave them (else the unit's only team in that
+/// category). Shared by the results and the draws taken from SET.
+class SetEntryMatcher {
+  final Tournament t;
+  final List<Registration> regs;
+  final Map<String, String> _categories = {};
+  final Map<String, String> _units;
+  final Map<String, Set<String>> _teamCategories = {};
+  final String Function(String clubId) unitName;
+
+  SetEntryMatcher(this.t, Iterable<Registration> registrations, {required this.unitName})
+      : regs = [for (final r in registrations) if (r.tournamentId == t.id && !r.isCoach && r.id != null) r],
+        _units = {} {
+    final setNames = SetEntryExport.spacedNames(t);
+    for (final c in t.categories) {
+      _categories.putIfAbsent(key(SetEntryExport.categoryName(c)), () => c);
+      _categories.putIfAbsent(key(c), () => c);
+      if (setNames[c] case final name?) _categories.putIfAbsent(key(name), () => c);
+    }
+    for (final r in regs) {
+      _units[r.clubId] = key(SetEntryExport.clubName(unitName(r.clubId)));
+      if (t.isTeam(r.category)) (_teamCategories[r.clubId] ??= {}).add(r.category);
+    }
+  }
+
+  /// The tournament's category SET calls [setName], if any.
+  String? category(String setName) => _categories[key(setName)];
+
+  /// Registrations of [category].
+  List<Registration> entriesOf(String category) => [for (final r in regs) if (r.category == category) r];
+
+  /// One key per entrant: the registration, or the team for a team category.
+  String entrantKey(String category, Registration r) => t.isTeam(category) ? r.teamKey : r.id!;
+
+  /// How many entrants [category] has on the site (people, or teams).
+  int entrantCount(String category) => {for (final r in entriesOf(category)) entrantKey(category, r)}.length;
+
+  String _setName(Registration r) {
+    final (first, last) = SetEntryExport.splitName(r.fullName);
+    return key('$last $first');
+  }
+
+  String _teamName(Registration r) => key(SetEntryExport.teamName(
+        SetEntryExport.clubName(unitName(r.clubId)),
+        r.teamNo,
+        SetEntryExport.categoryName(r.category),
+        manyCategories: (_teamCategories[r.clubId]?.length ?? 0) > 1,
+      ));
+
+  /// The registration SET's line stands for (one member's for a team), whether only the name and
+  /// birth year matched (the unit differs), and why nothing was found.
+  (Registration?, bool, String?) find(String category, {String person = '', String club = '', int? birthYear, String team = ''}) {
+    final entries = entriesOf(category);
+    if (t.isTeam(category)) {
+      final teams = <String, Registration>{};
+      for (final r in entries) {
+        teams.putIfAbsent(r.teamKey, () => r);
+      }
+      final named = [for (final r in teams.values) if (_teamName(r) == key(team)) r];
+      final ofClub = [for (final r in teams.values) if (_units[r.clubId] == key(club)) r];
+      if (named.length == 1) return (named.single, false, null);
+      if (named.isEmpty && ofClub.length == 1) return (ofClub.single, false, null);
+      return (
+        null,
+        false,
+        ofClub.length > 1
+            ? 'Đơn vị có nhiều đội ở nội dung này và tên đội trong SET đã bị đổi: chọn đội bằng tay.'
+            : 'Không tìm thấy đội "$team" trong danh sách đăng ký trên web.',
+      );
+    }
+    final named = [for (final r in entries) if (_setName(r) == key(person)) r];
+    final ofClub = [for (final r in named) if (_units[r.clubId] == key(club)) r];
+    final pick = ofClub.length > 1 && birthYear != null ? [for (final r in ofClub) if (r.birthYear == birthYear) r] : ofClub;
+    final born = [for (final r in named) if (birthYear != null && r.birthYear == birthYear) r];
+    if (pick.length == 1) return (pick.single, false, null);
+    if (ofClub.isEmpty && born.length == 1) return (born.single, true, null);
+    return (
+      null,
+      false,
+      named.isEmpty
+          ? 'Không tìm thấy VĐV "$person" trong danh sách đăng ký nội dung này trên web.'
+          : 'Có nhiều VĐV trùng tên "$person" ở nội dung này: chọn bằng tay.',
+    );
+  }
 
   /// Lower case without diacritics, single spaces.
-  static String _key(String s) => categoryWords(s).join(' ');
+  static String key(String s) => categoryWords(s).join(' ');
 }

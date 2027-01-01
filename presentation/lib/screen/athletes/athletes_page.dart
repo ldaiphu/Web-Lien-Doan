@@ -4,11 +4,13 @@ import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/screen/athletes/management_page.dart';
 import 'package:presentation/screen/athletes/member_import_dialog.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/officials_export_dialog.dart';
 import 'package:presentation/widgets/paged_table.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Club member profiles ("Hồ sơ thành viên"): trưởng CLB, HLV, trợ giảng, võ sinh in that order
@@ -173,6 +175,21 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                     label: 'Kho ảnh',
                     icon: Icons.photo_library_outlined,
                     onPressed: () => setState(() => _manageFor = state.session.email ?? ''),
+                  ),
+                // the members of the club picked in the bar above (staff with none picked: every club)
+                if (canExportOfficials)
+                  AppOutlineButton(
+                    key: const ValueKey('members-export'),
+                    label: 'Xuất danh sách thành viên',
+                    icon: Icons.download_outlined,
+                    onPressed: () {
+                      final clubId = state.isStaff ? state.adminClubId : state.activeClubId;
+                      showExportPreview(
+                        context,
+                        table: athletesExport(state, clubId: clubId),
+                        fileName: exportFileName(['danh sach thanh vien', clubId == null ? 'tat ca clb' : state.clubName(clubId)]),
+                      );
+                    },
                   ),
                 if (canExportOfficials)
                   AppOutlineButton(

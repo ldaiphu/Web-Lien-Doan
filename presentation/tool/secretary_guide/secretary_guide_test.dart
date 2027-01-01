@@ -24,7 +24,11 @@ import 'package:pdf/pdf.dart' as pdf;
 // ignore: depend_on_referenced_packages
 import 'package:pdf/widgets.dart' as pw;
 import 'package:presentation/app.dart';
+import 'package:presentation/screen/admin/brackets_dialog.dart';
 import 'package:presentation/screen/admin/set_draws_dialog.dart';
+import 'package:presentation/screen/admin/set_draws_import.dart';
+import 'package:presentation/screen/scoreboard/scoreboard_control.dart';
+import 'package:presentation/screen/tournaments/draw_screen.dart';
 import 'package:presentation/screen/admin/set_changes_dialog.dart';
 import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
@@ -319,6 +323,120 @@ class _Cam {
   }
 }
 
+/// "Bốc thăm & sơ đồ": SET's draw taken over (a made-up so-do-SET.csv in a shuffled order), the second
+/// screen, then the same tournament switched to drawing on the site, a bout result and the scoreboard.
+/// Leaves t1 drawn on the site, with brackets, and no dialog open.
+Future<void> _captureBrackets(WidgetTester tester, _Cam cam, Map<String, _Shot> shots, FakeRepository repo) async {
+  final state = cam.state;
+  final t = state.tournamentById('t1')!;
+  Finder startsWith(String k) => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith(k));
+  List<(int, Rect)> numbered(List<Finder> fs, {double pad = 3}) =>
+      [for (final (i, f) in fs.where((f) => f.evaluate().isNotEmpty).indexed) (i + 1, cam.rect(f, pad: pad))];
+  BuildContext root() => tester.element(find.byType(Scaffold).first);
+
+  final csv = StringBuffer('"event";"category";"team";"pool";"pos";"person";"birth";"club";"team_name"\r\n');
+  for (final c in t.categories.where((c) => !t.isTeam(c))) {
+    final regs = repo.registrationList.where((r) => r.tournamentId == 't1' && r.category == c).toList();
+    if (regs.length < 2) continue;
+    // SET's order, not the list's
+    for (final (pos, r) in [...regs.skip(1), regs.first].indexed) {
+      final words = r.fullName.trim().split(RegExp(r'\s+'));
+      final person = words.length < 2 ? r.fullName : '${words.first}_${words.skip(1).join(' ')}';
+      final unit = SetEntryExport.clubName(state.unitName('t1', r.clubId));
+      final fields = [_tournamentName, SetEntryExport.categoryName(c), '', '1', '$pos', person, '${r.birthYear}-01-01', '$unit(X)', ''];
+      csv.write('${fields.map((f) => '"$f"').join(';')}\r\n');
+    }
+  }
+  // ignore: invalid_use_of_visible_for_testing_member
+  SetDrawsImportDialog.debugPick = () async => PickedFile(Uint8List.fromList(utf8.encode(csv.toString())), 'so-do-SET.csv', 'text/csv');
+  try {
+    // ignore: unawaited_futures
+    showBracketsDialog(root(), t);
+    await cam.settle();
+    await cam.tap(_key('brackets-set-import'));
+    await cam.tap(_key('set-draws-pick'));
+    shots['set-import'] = await cam.shot(
+        crop: cam.rect(_dialog(), pad: 16),
+        marks: numbered([_key('set-draws-tool'), _key('set-draws-pick'), _key('set-draws-summary'), _key('set-draws-save')]),
+        badgeAt: const {3: AxisDirection.left});
+    await cam.tap(_key('set-draws-save'));
+  } finally {
+    // ignore: invalid_use_of_visible_for_testing_member
+    SetDrawsImportDialog.debugPick = null;
+  }
+  shots['brackets-set'] = await cam.shot(
+      crop: cam.rect(_dialog(), pad: 16),
+      marks: numbered([
+        _key('brackets-set-import'),
+        _key('brackets-show-all'),
+        _key('brackets-screen'),
+        _key('brackets-print-all'),
+        _key('brackets-print-units'),
+        _key('brackets-publish'),
+        startsWith('bracket-row:'),
+      ]),
+      badgeAt: const {7: AxisDirection.left});
+  await cam.closeDialogs();
+
+  // the second screen opens in its own window: shown here on its own, after the names came in
+  final drawn = [for (final c in t.categories) if (state.bracketOf('t1', c) != null) c]
+    ..sort((a, b) => state.bracketOf('t1', b)!.entrants.length.compareTo(state.bracketOf('t1', a)!.entrants.length));
+  final category = drawn.first;
+  final b = state.bracketOf('t1', category)!;
+  final nav = Navigator.of(root());
+  // ignore: unawaited_futures
+  nav.push(MaterialPageRoute<void>(
+      builder: (_) => DrawScreen(stepMs: 20, holdSeconds: 600, initial: DrawShow.of(b, event: t.name, category: category, mat: 1))));
+  for (var i = 0; i < 4; i++) {
+    await cam.settle();
+  }
+  shots['draw-screen'] = await cam.shot();
+  nav.pop();
+  await cam.settle();
+
+  // the same tournament drawn on the site
+  await state.saveTournament(t.copyWith(drawsInSet: false));
+  final web = state.tournamentById('t1')!;
+  // ignore: unawaited_futures
+  showBracketsDialog(root(), web);
+  await cam.settle();
+  shots['brackets-web'] = await cam.shot(
+      crop: cam.rect(_dialog(), pad: 16),
+      marks: numbered([
+        _key('brackets-draw-all'),
+        startsWith('bracket-draw:'),
+        startsWith('bracket-print:'),
+        startsWith('bracket-bouts:'),
+      ]),
+      badgeAt: const {2: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.left});
+  final kumite = startsWith('bracket-bouts:Kumite');
+  final boutsOf = (tester.widget(kumite.first).key! as ValueKey<String>).value.substring('bracket-bouts:'.length);
+  await cam.tap(kumite);
+  final board = startsWith('bracket-scoreboard:');
+  final boutKey = (tester.widget(board.first).key! as ValueKey<String>).value.substring('bracket-scoreboard:'.length);
+  shots['bouts'] = await cam.shot(
+      crop: cam.rect(_dialog(), pad: 16),
+      marks: [(1, cam.rect(startsWith('bracket-win:').first, pad: 3)), (1, cam.rect(startsWith('bracket-win:').last, pad: 3)), (2, cam.rect(board, pad: 3))],
+      badgeAt: const {1: AxisDirection.right, 2: AxisDirection.up});
+  await cam.closeDialogs();
+
+  // the scoreboard opens in its own window too
+  final bouts = state.bracketOf('t1', boutsOf)!;
+  // ignore: unawaited_futures
+  nav.push(MaterialPageRoute<void>(
+      builder: (_) => ScaffoldMessenger(child: ScoreboardControl(tournamentId: 't1', bracketId: bouts.id, boutKey: boutKey))));
+  await cam.settle();
+  shots['scoreboard'] = await cam.shot(
+      marks: [
+        (1, cam.rect(_key('sb-open-screen'), pad: 4)),
+        (2, cam.union([startsWith('sb-score:aka:').first, startsWith('sb-score:aka:').last], pad: 4)),
+        (3, cam.rect(_key('sb-time'), pad: 4)),
+        (4, cam.rect(_key('sb-bracket-save'), pad: 4)),
+      ]);
+  nav.pop();
+  await cam.settle();
+}
+
 /// Drives the app through the thư ký giải's work and keeps every screen the pages need, by name.
 Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   final shots = <String, _Shot>{};
@@ -375,6 +493,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     _key('tournament-decisions:t1'),
     _key('tournament-referees:t1'),
     _key('tournament-report:t1'),
+    _key('tournament-brackets:t1'),
     _key('tournament-schedule:t1'),
     _btnIn(row, 'Kết quả & trao huy chương'),
     _btnIn(row, 'Khóa ngay'),
@@ -454,7 +573,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (1, stepRow()),
     (2, cam.union([_key('new-category-name'), _key('new-category-add')])),
     (3, cam.rect(find.ancestor(of: find.textContaining(RegExp(r'^Cá nhân \(\d+\)$')), matching: find.byType(Scrollbar)).first, pad: 2)),
-    (4, cam.rect(find.ancestor(of: _key('allow-age-up'), matching: find.byType(Row)).first)),
+    (4, cam.union([find.ancestor(of: _key('allow-age-up'), matching: find.byType(Row)).first, find.ancestor(of: _key('draws-in-set'), matching: find.byType(Row)).first])),
     (5, cam.rect(_key('category-quick-open'), pad: 3)),
     (6, cam.rect(_key('category-import-open'), pad: 3)),
   ], badgeAt: const {5: AxisDirection.left, 6: AxisDirection.right});
@@ -759,6 +878,7 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left});
   debugPickFile = null;
   await cam.closeDialogs();
+  await _captureBrackets(tester, cam, shots, repo);
 
   // ---- "Giải đấu": a unit that sent its list straight to the organisers
   state.go(AppPage.tournaments);
@@ -970,6 +1090,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**"Quyết định của giải"**: quyết định tổ chức giải và quyết định thành lập Ban tổ chức (trang sau).',
           '**"Trọng tài"**: chọn trọng tài của giải, chia đều các sàn, xuất danh sách.',
           '**"Báo cáo gửi Liên đoàn"**: báo cáo sau giải, trang điền sẵn số liệu.',
+          '**"Bốc thăm"**: nhập sơ đồ từ SET hoặc bốc thăm trên web, chiếu màn hình 2, in và công bố sơ đồ (Phần C).',
           '**"Lịch thi đấu"**: xếp nội dung theo thảm và giờ dự kiến (Phần C).',
           '**"Kết quả & trao huy chương"**: nhập kết quả, chiếu bục trao huy chương, cập nhật hồ sơ, in giấy chứng nhận.',
           '**"Khóa ngay"**: đóng đăng ký ngay bây giờ (hạn đăng ký thành hôm nay). Khi đã khóa, nút thành **"Mở lại 7 ngày"**.',
@@ -1018,7 +1139,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Đang ở bước **"Nội dung thi đấu"**.',
           'Thêm một nội dung: gõ **tên** (VD: Kata cá nhân nam), chọn **cá nhân / đồng đội**, **giới tính**, **lứa tuổi**, rồi bấm **"Thêm"**.',
           'Danh sách **tự sắp xếp**: Kata trước Kumite, lứa tuổi nhỏ trước, nam trước nữ, hạng cân nhẹ trước. Bấm vào một nội dung để sửa, dấu X để xóa.',
-          'Bật **"Cho phép đăng ký vượt lên 1 nhóm tuổi"** nếu điều lệ cho phép; tắt thì VĐV chỉ đăng ký đúng nhóm tuổi.',
+          'Bật **"Cho phép đăng ký vượt lên 1 nhóm tuổi"** nếu điều lệ cho phép. **"Bốc thăm bằng SET (có bản quyền)"**: bật (mặc định) khi giải bốc thăm bằng SET, tắt khi bốc thăm trên web.',
           '**"Tạo nhanh nội dung"**: tạo cả loạt nội dung theo lứa tuổi và hạng cân (trang sau).',
           '**"Lấy nội dung từ điều lệ"**: đọc file Word, PDF có chữ hoặc đoạn dán vào. Bản scan không đọc được.',
         ],
@@ -1343,6 +1464,90 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Bấm **"Tải PDF"** cho từng thảm, hoặc **"Tải tất cả các thảm (ZIP)"**. Mỗi trang có **số thảm** trong ô Tatami, cùng **thứ tự và giờ** dự kiến.',
         ],
         note: 'Nhập nội dung vào SET bằng **file CSV của web** thì tên trùng khớp, web xếp được hết. File chỉ đọc trên máy, **không tải lên** máy chủ; máy cần có mạng ở lần dùng đầu.',
+      ),
+      _Spec(
+        file: 'nhap-so-do-set',
+        kicker: _partC,
+        title: 'Giải dùng SET: nhập sơ đồ từ SET',
+        icon: Icons.upload_file_outlined,
+        shot: s['set-import'],
+        steps: const [
+          'Trong SET bốc thăm **một lượt tất cả** nội dung (Generate draws). Trên web bấm **"Bốc thăm"** trên khung giải, rồi **"Nhập sơ đồ từ SET"**, **"Tải công cụ xuất sơ đồ (.bat)"** một lần, chép vào thư mục SET cạnh Start-SET.exe, bấm đúp: công cụ tạo **so-do-SET.csv**.',
+          '**"Chọn file so-do-SET.csv"**.',
+          'Xem lại: số sơ đồ khớp với danh sách đăng ký; nội dung nào **không nhập được** có ghi lý do (VĐV trong SET khác web).',
+          'Bấm **"Nhập n sơ đồ"**. Vị trí từng VĐV giữ **đúng như SET** đã bốc.',
+        ],
+        note: 'Công cụ chỉ **đọc** dữ liệu SET. SET chạy một máy thì đóng SET trước khi bấm công cụ; dùng máy chủ MySQL thì không cần. Bốc lại trong SET thì xuất và nhập lại file mới.',
+      ),
+      _Spec(
+        file: 'boc-tham-set',
+        kicker: _partC,
+        title: 'Bốc thăm & sơ đồ: chiếu, in, công bố',
+        icon: Icons.account_tree_outlined,
+        shot: s['brackets-set'],
+        steps: const [
+          '**"Nhập sơ đồ từ SET"** (giải dùng SET, trang trước). Giải không dùng SET có nút bốc thăm thay chỗ này (trang sau).',
+          '**"Chiếu tất cả lên màn hình 2"** (sau khi đã mở màn hình 2): từng nội dung lần lượt hiện cảnh bốc thăm, rồi các sơ đồ chiếu xoay vòng.',
+          '**"Mở màn hình 2 (hoạt ảnh bốc thăm)"**: kéo cửa sổ mới sang máy chiếu, bấm F11. Mở trước khi chiếu.',
+          '**"In tất cả sơ đồ"**: một file PDF, trang đầu là **mã QR** xem toàn bộ sơ đồ trên web.',
+          '**"In sơ đồ theo đơn vị"**: chọn đơn vị, file chỉ có các sơ đồ có VĐV của đơn vị đó, để phát cho từng đơn vị.',
+          '**"Công bố sơ đồ cho đơn vị"**: các đơn vị đăng nhập tài khoản CLB xem toàn bộ sơ đồ ở trang Giải đấu. **"Ẩn sơ đồ với đơn vị"** để thu lại.',
+          'Mỗi dòng là một nội dung: **"Xem / in"**, **"Chiếu lên màn hình 2"** riêng nội dung đó.',
+        ],
+        note: 'Giải dùng SET: sơ đồ **chính thức là sơ đồ của SET**. Khách chưa đăng nhập không thấy sơ đồ.',
+      ),
+      _Spec(
+        file: 'man-hinh-2-boc-tham',
+        kicker: _partC,
+        title: 'Màn hình 2: chiếu cảnh bốc thăm',
+        icon: Icons.slideshow_outlined,
+        shot: s['draw-screen'],
+        steps: const [
+          'Tên VĐV của nội dung xáo trộn kèm tiếng xổ số, rồi **từng tên vào đúng ô** trên sơ đồ kiểu SET: ô đỏ AKA, ô xanh AO; VĐV được miễn đấu vào thẳng vòng 2.',
+          'Đầu màn hình: tên giải, **nội dung**, **thảm**. Hết nội dung cuối, các sơ đồ **chiếu xoay vòng** kèm **mã QR** để đơn vị xem trên điện thoại.',
+          'Góc dưới trái: nút **loa** (tắt tiếng) và nút **sang nội dung sau**.',
+        ],
+        note: 'Hoạt ảnh **chỉ để mọi người xem**: vị trí VĐV luôn đúng như sơ đồ đã bốc (giải dùng SET là đúng như SET). Sơ đồ để thi đấu là **bản in**.',
+      ),
+      _Spec(
+        file: 'boc-tham-web',
+        kicker: _partC,
+        title: 'Giải không dùng SET: bốc thăm trên web',
+        icon: Icons.shuffle_outlined,
+        shot: s['brackets-web'],
+        steps: const [
+          '**"Bốc thăm n nội dung chưa bốc"**: bốc tất cả một lần. Web đặt VĐV có seed vào ô cố định như SET, bốc ngẫu nhiên người còn lại và tách VĐV cùng đơn vị ra xa nhau.',
+          '**"Bốc thăm"** riêng một nội dung. Đã bốc thì nút thành **"Bốc lại"** (khi đổi seed, đổi đăng ký); web hỏi lại trước khi bốc.',
+          '**"Xem / in"** sơ đồ của nội dung.',
+          '**"Nhập kết quả trận"**: ghi người thắng từng trận (trang sau).',
+        ],
+        note: 'Giải là "không dùng SET" khi **tắt "Bốc thăm bằng SET"** ở bước 2 của biểu mẫu giải. Số seed do **admin Liên đoàn** gắn (nút "Gắn số seed" trong cửa sổ này); gắn xong thì bốc lại nội dung đó.',
+      ),
+      _Spec(
+        file: 'nhap-ket-qua-tran',
+        kicker: _partD,
+        title: 'Nhập kết quả trận vào sơ đồ',
+        icon: Icons.sports_martial_arts_outlined,
+        shot: s['bouts'],
+        steps: const [
+          'Mỗi trận một dòng: bấm **AKA** hoặc **AO** để ghi người thắng; người thắng vào vòng sau.',
+          '**"Mở bảng điểm"**: chấm trận đó trên bảng điểm của web (trang sau).',
+        ],
+        note: 'Khi trận chung kết có người thắng, web **tự điền Vàng, Bạc, 2 Đồng** vào "Kết quả & trao huy chương". Giải dùng SET thì ghi trận trong SET và nhập kết quả từ SET sau giải.',
+      ),
+      _Spec(
+        file: 'bang-diem',
+        kicker: _partD,
+        title: 'Bảng điểm trên web',
+        icon: Icons.scoreboard_outlined,
+        shot: s['scoreboard'],
+        steps: const [
+          '**"Mở màn hình lớn"**: kéo cửa sổ đó sang máy chiếu hoặc TV của thảm, bấm đúp để toàn màn hình.',
+          'Kumite theo luật WKF: **+1 Yuko, +2 Waza-ari, +3 Ippon**, Senshu, lỗi; Kata chấm cờ thì nhập số cờ rồi "Công bố".',
+          'Đồng hồ: **phím cách** để chạy, dừng (Yame). Hết giờ, web xử thắng theo luật WKF (điểm, Senshu, Ippon, Waza-ari, rồi Hantei).',
+          '**"Ghi kết quả vào sơ đồ"**: người thắng vào vòng sau.',
+        ],
+        note: 'Mỗi thảm **một máy tính có mạng**, thêm máy chiếu hoặc TV cho màn hình lớn.',
       ),
       _Spec(
         file: 'ket-qua',

@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
+import 'package:presentation/screen/admin/brackets_dialog.dart';
 import 'package:presentation/screen/admin/category_import_dialog.dart';
 import 'package:presentation/screen/admin/quick_categories_dialog.dart';
 import 'package:presentation/screen/admin/guest_files_dialog.dart';
@@ -310,6 +311,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
   Map<String, CategoryKind> _kinds = {};
   Map<String, String> _genders = {};
   bool _allowAgeUp = true;
+  bool _drawsInSet = true;
 
   /// Saved category name → its current name, for renames of existing categories.
   Map<String, String> _renames = {};
@@ -382,6 +384,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       _kinds = {...t.categoryKinds};
       _genders = {...t.categoryGenders};
       _allowAgeUp = t.allowAgeUp;
+      _drawsInSet = t.drawsInSet;
       _renames = {for (final c in t.categories) c: c};
     } else if (widget.request case final r?) {
       _name.text = r.name;
@@ -767,6 +770,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
                 if (_genders[c] != null) c: _genders[c]!,
             },
             allowAgeUp: _allowAgeUp,
+            drawsInSet: _drawsInSet,
             // a grantee who edits doesn't see the fee fields: they keep the values loaded
             feeIndividual1: fees[0].$2,
             feeIndividual2: fees[1].$2,
@@ -1176,6 +1180,26 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
             ]),
           ),
         ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Switch(
+            key: const ValueKey('draws-in-set'),
+            value: _drawsInSet,
+            activeTrackColor: UIColor.red,
+            onChanged: (v) => _change(() => _drawsInSet = v),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Bốc thăm bằng SET (có bản quyền)', style: AppTextStyle.label),
+              Text(
+                'Bật: bốc thăm trong SET rồi nhập sơ đồ của SET lên web, đó là sơ đồ chính thức. '
+                'Tắt nếu giải không dùng SET: bốc thăm ngay trên web.',
+                style: AppTextStyle.small,
+              ),
+            ]),
+          ),
+        ]),
       ];
 
   List<Widget> _feesStep(bool feesShown) => [
@@ -1387,7 +1411,8 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       ('Điều lệ', regulation ? 'đã có' : 'chưa có', _TStep.info),
       (
         'Nội dung',
-        '${_categories.length - team} cá nhân, $team đồng đội · ${_allowAgeUp ? 'cho' : 'không cho'} vượt 1 nhóm tuổi',
+        '${_categories.length - team} cá nhân, $team đồng đội · ${_allowAgeUp ? 'cho' : 'không cho'} vượt 1 nhóm tuổi'
+            ' · bốc thăm ${_drawsInSet ? 'bằng SET' : 'trên web'}',
         _TStep.categories,
       ),
       if (feesShown)
@@ -1711,6 +1736,14 @@ class _TournamentRow extends StatelessWidget {
                 icon: Icons.summarize_outlined,
                 compact: true,
                 onPressed: () => showTournamentReportDialog(context, t),
+              ),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-brackets:${t.id}'),
+                label: state.hasBrackets(t.id) ? 'Bốc thăm & sơ đồ' : 'Bốc thăm',
+                icon: Icons.account_tree_outlined,
+                compact: true,
+                onPressed: () => showBracketsDialog(context, t),
               ),
             if (manage)
               AppOutlineButton(
@@ -2306,12 +2339,8 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
           key: const ValueKey('results-export'),
           label: 'Xuất kết quả',
           icon: Icons.file_download_outlined,
-          onPressed: () => showExportPreview(
-            context,
-            table: tournamentResultsExport(AppScope.read(context), t),
-            fileName: exportFileName(['ket qua thi dau', t.name]),
-            initial: ExportFormat.excel,
-          ),
+          // all units or one, picked in the dialog
+          onPressed: () => showTournamentExportsDialog(context, t, resultsOnly: true),
         ),
         if (t.resultsPublishedAt != null) ...[
           AppOutlineButton(label: 'Giấy chứng nhận (QR)', icon: Icons.qr_code_2_rounded, onPressed: () => _certificates(t)),

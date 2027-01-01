@@ -1332,6 +1332,18 @@ void main() {
     final setOfficials = SetEntryExport.officialRows(t1, state.registrations, unitName: (id) => state.unitName('t1', id));
     expect(setOfficials.length, 3); // the overview counts 3 unit officials
     expect(setOfficials.every((r) => r.length == 10 && ['coach', 'official'].contains(r[7])), isTrue);
+    // one unit picked at the top: that unit's lists, without the one-copy-per-unit ones
+    final unit = state.unitName('t1', tournamentUnitOrder(state, t1).first);
+    expect(find.descendant(of: dialog, matching: find.byKey(const ValueKey('tournament-export:athletes-units'))), findsOneWidget);
+    final unitPicker = find.byKey(const ValueKey('tournament-exports-unit'));
+    await tester.ensureVisible(unitPicker);
+    await tester.tap(unitPicker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(unit).last);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: dialog, matching: find.text('Vận động viên ($unit)')), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.text('Kết quả thi đấu ($unit)')), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.byKey(const ValueKey('tournament-export:athletes-units'))), findsNothing);
     await tester.tap(find.descendant(of: dialog, matching: find.text('Đóng')));
     await tester.pumpAndSettle();
 
@@ -1474,6 +1486,14 @@ void main() {
     expect(find.byKey(const ValueKey('official-info')), findsOneWidget);
     expect(find.text('Dân tộc: Kinh', findRichText: true), findsOneWidget);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+
+    // "Xuất danh sách thành viên": the club's own members, previewed before the download
+    await tester.tap(find.byKey(const ValueKey('members-export')));
+    await tester.pumpAndSettle();
+    expect(find.text('Xem trước: Danh sách thành viên câu lạc bộ'), findsOneWidget);
+    expect(athletesExport(state, clubId: 'c1').rows.length, state.athletes.where((a) => a.clubId == 'c1').length);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng').last);
     await tester.pumpAndSettle();
 
     // "Xuất danh sách cán bộ": the personal columns start unpicked; "Chọn tất cả các cột" adds them
@@ -1727,7 +1747,7 @@ void main() {
     expect(find.text('Đã đủ để tạo giải'), findsOneWidget);
     expect(find.textContaining('15/03/2099'), findsOneWidget);
     expect(find.textContaining('đến hết 01/03/2099'), findsOneWidget);
-    expect(find.text('1 cá nhân, 0 đồng đội · cho vượt 1 nhóm tuổi'), findsOneWidget);
+    expect(find.text('1 cá nhân, 0 đồng đội · cho vượt 1 nhóm tuổi · bốc thăm bằng SET'), findsOneWidget);
     expect(find.textContaining('cá nhân ND 1: 150.000 đ'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tournament-summary:categories:Nội dung')));
     await tester.pumpAndSettle();

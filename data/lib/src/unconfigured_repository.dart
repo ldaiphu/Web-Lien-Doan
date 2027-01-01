@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
+import 'package:data/src/bracket.dart';
 import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
@@ -127,6 +128,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<int?> decisionSeriesNext(int year) async => null;
   @override
+  Future<int?> storageUsedBytes() async => null;
+  @override
   Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) => _fail();
   @override
   Future<void> setDecisionSeries(int year, int next) => _fail();
@@ -176,6 +179,24 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> markCertificatesPrinted(String tournamentId, Iterable<String> keys) => _fail();
   @override
   Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys) => _fail();
+  @override
+  Future<List<BracketInfo>> bracketInfos() async => const [];
+  @override
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId) async => const [];
+  @override
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode) => _fail();
+  @override
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots) => _fail();
+  @override
+  Future<String> importSetBracket(String tournamentId, String category, List<String?> registrationIds) => _fail();
+  @override
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) => _fail();
+  @override
+  Future<void> setBracketMode(String bracketId, BracketMode mode) => _fail();
+  @override
+  Future<void> deleteBracket(String bracketId) => _fail();
+  @override
+  Future<void> setBracketsPublished(String tournamentId, bool published) => _fail();
   @override
   Future<void> resetPassword(String userId, String password) => _fail();
   @override
