@@ -2389,7 +2389,7 @@ class FakeRepository implements LienDoanRepository {
 
   /// "Kho ảnh": path → (bytes, time, sender), like the bucket club-photos.
   final clubPhotoFiles = <String, (Uint8List, DateTime, String?)>{};
-  int clubPhotoQuota = 200 * 1024 * 1024;
+  int clubPhotoQuota = 2 * 1024 * 1024 * 1024;
 
   int _photosUsed(String clubId) {
     final heads = {for (final h in headLinks) if (h.clubId == clubId && h.approved) h.userId};

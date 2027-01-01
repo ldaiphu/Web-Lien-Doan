@@ -1,7 +1,7 @@
 -- "Kho ảnh" of VIP clubs (the user, 2026-12-29): the Trưởng CLB, HLV and trợ giảng of a VIP club keep
 -- the club's photos, private to them and the masters.
---   * the limit is per VIP account: all the clubs of one Trưởng CLB share it. 200 MB while the project is
---     on Supabase's free plan (1 GB in all); 2 GB later: change club_photo_quota() only;
+--   * the limit is per VIP account: all the clubs of one Trưởng CLB share it. 2 GB since the project moved to
+--     Supabase Pro (2027-01-01); change club_photo_quota() only;
 --   * once VIP ends: no more uploads, photos can still be seen, downloaded and deleted; nothing is
 --     deleted by itself.
 -- Files: club-photos/<club>/<id>.<ext>, with a small copy at club-photos/<club>/thumb/<id>.<ext>.
@@ -12,7 +12,7 @@ on conflict (id) do nothing;
 
 create or replace function public.club_photo_quota()
 returns bigint language sql immutable set search_path = public as $$
-  select 200::bigint * 1024 * 1024;
+  select 2::bigint * 1024 * 1024 * 1024;
 $$;
 
 -- Clubs whose photos the account may see, as folder names (masters are checked apart); [p_head]: only
