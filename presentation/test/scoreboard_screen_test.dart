@@ -91,6 +91,91 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('"Bảng này" puts AO on the left of the control window at $width px, and back', (tester) async {
+      tester.view.physicalSize = Size(width, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final state = AppState(FakeRepository());
+      await state.init();
+      await tester.pumpWidget(AppScope(state: state, child: const MaterialApp(home: ScoreboardControl())));
+      await tester.pumpAndSettle();
+      double x(String side) => tester.getCenter(find.byKey(ValueKey('sb-score:$side:1'))).dx;
+      expect(x('aka'), lessThan(x('ao')));
+      final flip = find.byKey(const ValueKey('sb-flip'));
+      expect(find.text('Bảng này: AKA bên trái'), findsOneWidget);
+      await tester.tap(flip);
+      await tester.pumpAndSettle();
+      expect(x('ao'), lessThan(x('aka')));
+      expect(find.text('Bảng này: AO bên trái'), findsOneWidget);
+      await tester.tap(flip);
+      await tester.pumpAndSettle();
+      expect(x('aka'), lessThan(x('ao')));
+      // screen 2 opens with AO on the left; the control turns it back, kept in the browser for the next bouts
+      expect(find.text('Màn hình 2: AO bên trái'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sb-screen2-side')));
+      await tester.tap(flip);
+      await tester.pumpAndSettle();
+      expect(find.text('Màn hình 2: AKA bên trái'), findsOneWidget);
+      expect(x('ao'), lessThan(x('aka')));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('the time is typed straight into the clock while it is stopped, with hundredths', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(FakeRepository());
+    await state.init();
+    await tester.pumpWidget(AppScope(state: state, child: const MaterialApp(home: ScoreboardControl())));
+    await tester.pumpAndSettle();
+    expect((_text(tester, 'sb-time'), _text(tester, 'sb-time-ms')), ('2:00', '.00'));
+    await tester.tap(find.byKey(const ValueKey('sb-time-tap')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('sb-time-edit')), '1:75');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Gõ dạng 1:23 hoặc 1:23.45'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('sb-time-edit')), '0:14,5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sb-time-edit')), findsNothing);
+    expect((_text(tester, 'sb-time'), _text(tester, 'sb-time-ms')), ('0:14', '.50'));
+    // running: the clock is not a field
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('sb-time-tap')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a kata bout goes on the big screens only once both kata are named', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = AppState(FakeRepository());
+    await state.init();
+    await tester.pumpWidget(AppScope(state: state, child: const MaterialApp(home: ScoreboardControl())));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sb-kata-waiting')), findsNothing, reason: 'kumite needs no kata');
+    await tester.tap(find.text('Kata (cờ)'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sb-kata-waiting')), findsOneWidget);
+    Finder field(String side) => find.descendant(of: find.byKey(ValueKey('sb-kata:$side')), matching: find.byType(TextField));
+    await tester.enterText(field('aka'), kWkfKataLabels.first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sb-kata-waiting')), findsOneWidget, reason: 'AO has no kata yet');
+    await tester.enterText(field('ao'), 'Bài tự chọn');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sb-kata-waiting')), findsOneWidget, reason: 'still typing a name not on the list');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sb-kata-waiting')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('kata by flags: the majority wins once announced', (tester) async {
     tester.view.physicalSize = const Size(1440, 2200);
     tester.view.devicePixelRatio = 1;

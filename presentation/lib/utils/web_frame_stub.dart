@@ -31,6 +31,9 @@ void Function() listenPodium(void Function(String message) onMessage) => () {};
 /// Opens [url] in a separate window (the second screen).
 void openWindow(String url, String name) {}
 
+/// Opens [url] in the tab called [name], reusing it when it is already open.
+void openTab(String url, String name) {}
+
 /// Sends a draw to the draw screen (another window of this browser).
 void broadcastDraw(String message) {}
 
@@ -42,6 +45,12 @@ void broadcastScoreboard(String message) {}
 
 /// Listens for scoreboard messages; returns a function that stops listening.
 void Function() listenScoreboard(void Function(String message) onMessage) => () {};
+
+/// Tells the other windows of this browser that a bout result of tournament [tournamentId] changed.
+void broadcastBracketChange(String tournamentId) {}
+
+/// Listens for [broadcastBracketChange]; returns a function that stops listening.
+void Function() listenBracketChange(void Function(String tournamentId) onChange) => () {};
 
 /// A buzzer: [count] short beeps (web only; the browser plays sound after a click on the page).
 void beep({int count = 1, int ms = 260}) {}

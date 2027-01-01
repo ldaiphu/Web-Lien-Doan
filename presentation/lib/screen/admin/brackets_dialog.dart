@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/admin/bracket_board.dart';
 import 'package:presentation/screen/admin/entry_seeds_dialog.dart';
 import 'package:presentation/screen/admin/set_draws_import.dart';
 import 'package:presentation/screen/scoreboard/scoreboard_control.dart' show openScoreboard;
@@ -325,6 +326,13 @@ class _BracketsDialogState extends State<BracketsDialog> {
             icon: Icons.connected_tv_rounded,
             compact: true,
             onPressed: busy ? null : () => showBracketOnScreen(context, t, b),
+          ),
+          AppOutlineButton(
+            key: ValueKey('bracket-board-open:$category'),
+            label: 'Sơ đồ điều khiển',
+            icon: Icons.account_tree_outlined,
+            compact: true,
+            onPressed: busy ? null : () => showBracketBoard(context, t, category),
           ),
           AppOutlineButton(
             key: ValueKey('bracket-bouts:$category'),

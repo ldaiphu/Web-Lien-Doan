@@ -135,6 +135,10 @@ void openWindow(String url, String name) {
   web.window.open(url, name, 'popup=yes,width=1280,height=760');
 }
 
+void openTab(String url, String name) {
+  web.window.open(url, name);
+}
+
 const _drawChannel = 'karate-lam-dong-draw';
 
 void broadcastDraw(String message) {
@@ -165,6 +169,23 @@ void Function() listenScoreboard(void Function(String message) onMessage) {
   channel.onmessage = ((web.MessageEvent e) {
     final data = e.data;
     if (data.isA<JSString>()) onMessage((data as JSString).toDart);
+  }).toJS;
+  return () => channel.close();
+}
+
+const _bracketChannel = 'karate-lam-dong-bracket';
+
+void broadcastBracketChange(String tournamentId) {
+  final channel = web.BroadcastChannel(_bracketChannel);
+  channel.postMessage(tournamentId.toJS);
+  channel.close();
+}
+
+void Function() listenBracketChange(void Function(String tournamentId) onChange) {
+  final channel = web.BroadcastChannel(_bracketChannel);
+  channel.onmessage = ((web.MessageEvent e) {
+    final data = e.data;
+    if (data.isA<JSString>()) onChange((data as JSString).toDart);
   }).toJS;
   return () => channel.close();
 }

@@ -33,18 +33,27 @@ class _ScoreboardDisplayState extends State<ScoreboardDisplay> {
   Timer? _hideTools;
   bool _tools = true;
 
+  /// Screen 2 turned back to AKA on the left from the control window.
+  bool _screen2Aka = false;
+
   @override
   void initState() {
     super.initState();
     _stop = listenScoreboard((m) {
       try {
         final j = jsonDecode(m) as Map<String, dynamic>;
-        if (j['v'] == 1 && mounted) setState(() => _frame = ScoreboardFrame.fromJson(j));
+        if (j['v'] == 1 && mounted) {
+          setState(() {
+            _frame = ScoreboardFrame.fromJson(j);
+            _screen2Aka = j['mh2Aka'] == true;
+          });
+        }
       } catch (_) {}
     });
     broadcastScoreboard(kScoreboardHello);
     // the clock runs here between messages
-    _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
+    // often enough for the hundredths to run smoothly
+    _tick = Timer.periodic(const Duration(milliseconds: 40), (_) {
       if (_frame?.clock.running == true && mounted) setState(() {});
     });
     _showTools();
@@ -79,7 +88,7 @@ class _ScoreboardDisplayState extends State<ScoreboardDisplay> {
             Positioned.fill(
               child: f == null
                   ? const _Waiting()
-                  : ScoreboardView(key: const ValueKey('scoreboard-view'), frame: f, now: DateTime.now(), swap: widget.swap, toolsRoom: true),
+                  : ScoreboardView(key: const ValueKey('scoreboard-view'), frame: f, now: DateTime.now(), swap: widget.swap && !_screen2Aka, toolsRoom: true),
             ),
             // in the corner of the title bar, gone a few seconds after the mouse stops
             Positioned(
@@ -400,7 +409,8 @@ class _Half extends StatelessWidget {
   }
 }
 
-/// The bout clock between the two corners: yellow in the last 15 seconds, red at the end.
+/// The bout clock between the two corners, with hundredths of a second: white while stopped,
+/// yellow while running, red in the last 15 seconds (the user, 2027-01-01).
 class _Clock extends StatelessWidget {
   final ScoreboardFrame frame;
   final DateTime now;
@@ -411,9 +421,10 @@ class _Clock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final left = frame.clock.left(now);
-    final colour = left <= 0 ? UIColor.scoreAlarm : (left <= 15000 ? UIColor.scoreWarn : UIColor.white);
+    final colour = left < 15000 ? UIColor.scoreAlarm : (frame.clock.running ? UIColor.scoreWarn : UIColor.white);
+    final (time, hundredths) = formatBoutTimeFine(left);
     return Container(
-      width: 380 * u,
+      width: 500 * u,
       margin: EdgeInsets.only(bottom: 20 * u),
       padding: EdgeInsets.symmetric(vertical: 10 * u),
       decoration: BoxDecoration(
@@ -422,7 +433,12 @@ class _Clock extends StatelessWidget {
         border: Border.all(color: colour, width: 3 * u),
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(formatBoutTime(left), key: const ValueKey('scoreboard-clock'), style: AppTextStyle.scoreDigits(120 * u, colour)),
+        FittedBox(
+          child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            Text(time, key: const ValueKey('scoreboard-clock'), style: AppTextStyle.scoreDigits(120 * u, colour)),
+            Text(hundredths, key: const ValueKey('scoreboard-clock-ms'), style: AppTextStyle.scoreDigits(64 * u, colour)),
+          ]),
+        ),
         Text(
           frame.clock.running ? 'ĐANG THI ĐẤU' : (left <= 0 ? 'HẾT GIỜ' : 'TẠM DỪNG'),
           style: AppTextStyle.h2.copyWith(color: UIColor.scoreDim, fontSize: 18 * u),

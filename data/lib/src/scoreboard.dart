@@ -318,6 +318,26 @@ String formatBoutTime(int ms) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+/// [ms] left as `m:ss` and its hundredths apart (`.cc`), for the clocks that show them.
+(String, String) formatBoutTimeFine(int ms) {
+  final left = ms < 0 ? 0 : ms;
+  final s = left ~/ 1000;
+  return ('${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}', '.${(left % 1000 ~/ 10).toString().padLeft(2, '0')}');
+}
+
+/// The time typed into the clock: `1:23`, `1:23.45`, `45` or `14,5` (seconds); null when it is
+/// not a time, or over 20 minutes.
+int? parseBoutTime(String text) {
+  final m = RegExp(r'^(?:(\d{1,2}):)?(\d{1,4})(?:[.,](\d{1,2}))?$').firstMatch(text.trim());
+  if (m == null) return null;
+  final min = int.parse(m[1] ?? '0');
+  final sec = int.parse(m[2]!);
+  if (m[1] != null && (sec > 59 || m[2]!.length > 2)) return null;
+  final frac = m[3] == null ? 0 : int.parse(m[3]!.padRight(2, '0')) * 10;
+  final ms = (min * 60 + sec) * 1000 + frac;
+  return ms > 20 * 60 * 1000 ? null : ms;
+}
+
 /// A competitor on the scoreboard: name, unit, and in kata the kata announced. In a team match
 /// [name] is the team and [member] who fights the current bout.
 class BoardCompetitor {
