@@ -2339,12 +2339,8 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
           key: const ValueKey('results-export'),
           label: 'Xuất kết quả',
           icon: Icons.file_download_outlined,
-          onPressed: () => showExportPreview(
-            context,
-            table: tournamentResultsExport(AppScope.read(context), t),
-            fileName: exportFileName(['ket qua thi dau', t.name]),
-            initial: ExportFormat.excel,
-          ),
+          // all units or one, picked in the dialog
+          onPressed: () => showTournamentExportsDialog(context, t, resultsOnly: true),
         ),
         if (t.resultsPublishedAt != null) ...[
           AppOutlineButton(label: 'Giấy chứng nhận (QR)', icon: Icons.qr_code_2_rounded, onPressed: () => _certificates(t)),
