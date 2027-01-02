@@ -545,6 +545,9 @@ class FederationInfo {
 
   /// Background colours masters chose, as `#RRGGBB` (a missing one = the default).
   final Map<FederationColor, String> colors;
+
+  /// Masters allow members' portraits on the result screen of belt exams; saved on its own.
+  final bool examPhotos;
   final DateTime? updatedAt;
 
   /// The "Liên hệ" page.
@@ -580,6 +583,7 @@ class FederationInfo {
     this.gateBackground,
     this.zaloBusiness,
     this.colors = const {},
+    this.examPhotos = false,
     this.updatedAt,
   });
 
@@ -610,6 +614,7 @@ class FederationInfo {
         colors: {
           for (final c in FederationColor.values) c: ?_blank(j[c.column]),
         },
+        examPhotos: j['exam_photos'] as bool? ?? false,
         updatedAt: _date(j['updated_at']),
       );
 
@@ -658,6 +663,7 @@ class FederationInfo {
     HomeSlogan? slogan,
     Map<FederationColor, String>? colors,
     String? Function()? gateBackground,
+    bool? examPhotos,
   }) {
     final photos = heroPaths ?? this.heroPaths;
     return FederationInfo(
@@ -684,6 +690,7 @@ class FederationInfo {
       gateBackground: gateBackground == null ? this.gateBackground : gateBackground(),
       zaloBusiness: zaloBusiness,
       colors: colors ?? this.colors,
+      examPhotos: examPhotos ?? this.examPhotos,
       updatedAt: updatedAt,
     );
   }

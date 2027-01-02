@@ -246,6 +246,28 @@ class _ExamsAdminState extends State<ExamsAdmin> {
                 )
               : null,
         ),
+        if (state.isMaster) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            Switch(
+              key: const ValueKey('exam-photos-allowed'),
+              value: state.federation.examPhotos,
+              activeTrackColor: UIColor.red,
+              onChanged: (v) => runWithFeedback(
+                context,
+                () => state.saveExamPhotos(v),
+                success: v ? 'Đã cho phép chiếu ảnh chân dung.' : 'Đã tắt ảnh chân dung khi chiếu kết quả.',
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Cho phép chiếu ảnh chân dung võ sinh', style: AppTextStyle.label),
+                Text('Bật thì cửa sổ "Chiếu kết quả" của các kỳ thi mới có nút hiện ảnh.', style: AppTextStyle.small),
+              ]),
+            ),
+          ]),
+        ],
         const SizedBox(height: 14),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,

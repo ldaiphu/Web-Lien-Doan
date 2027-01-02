@@ -3118,6 +3118,9 @@ class AppState extends ChangeNotifier {
   /// Picks the built-in picture behind the sign-in panel (null = the first); masters only.
   Future<void> saveGateBackground(String? key) => _run(() => repo.saveGateBackground(key));
 
+  /// Allows members' portraits on the result screen of belt exams; masters only.
+  Future<void> saveExamPhotos(bool allowed) => _run(() => repo.saveExamPhotos(allowed));
+
   /// A background colour chosen by a master; null restores the default.
   Future<void> saveFederationColor(FederationColor which, Color? color) =>
       _run(() => repo.saveFederationColor(which, color == null ? null : UIColor.toHex(color)));

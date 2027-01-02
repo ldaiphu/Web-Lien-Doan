@@ -249,6 +249,7 @@ class ExamScreenFrame {
               birthYear: p.birthYear,
               club: p.club,
               level: p.level,
+              photo: p.photo,
               result: p.result.passes ? ExamResult.passed : ExamResult.failed,
             ),
       ]);

@@ -281,6 +281,8 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveZaloBusiness(String? number) => _fail();
   @override
   Future<void> saveGateBackground(String? key) => _fail();
+  @override
+  Future<void> saveExamPhotos(bool allowed) => _fail();
 
   @override
   Future<void> saveFederationColor(FederationColor which, String? hex) => _fail();

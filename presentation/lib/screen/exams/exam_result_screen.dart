@@ -49,6 +49,52 @@ class ExamProjector extends ChangeNotifier {
   late ExamScreenFrame frame = _waiting;
   final Set<int> shown = {};
   bool showFailed = false;
+
+  /// What the group on show was sent with: [showFailed] counts from the next group on.
+  bool _sentFailed = false;
+
+  /// Portraits on the screen, for the groups and the honours, where a master allows them. While off,
+  /// none is sent.
+  bool _photos = false;
+  bool get photosAllowed => state.federation.examPhotos;
+  bool get showPhotos => _photos && photosAllowed;
+  set showPhotos(bool on) {
+    _photos = on;
+    _redraw();
+    if (on) _loadPhotos();
+    notifyListeners();
+  }
+
+  /// Portrait addresses by entry, for the members this account may see.
+  Map<String, String> _urls = const {};
+
+  Future<void> _loadPhotos() async {
+    if (!showPhotos) return;
+    final portraits = {for (final a in state.athletes) a.id: ?a.portraitPath};
+    final paths = {for (final e in entries()) e.id!: ?portraits[e.athleteId]};
+    if (paths.isEmpty) return;
+    try {
+      final urls = await state.repo.imageUrls(paths.values);
+      if (_gone) return;
+      _urls = {for (final MapEntry(:key, :value) in paths.entries) key: ?urls[value]};
+      _redraw();
+    } catch (_) {
+      // the results show without the photos
+    }
+  }
+
+  /// The honours on show, to draw them again when the portraits change.
+  List<BeltExamEntry> _honoured = const [];
+
+  void _redraw() {
+    final g = current == null ? null : groups().groups.where((g) => g.no == current).firstOrNull;
+    if (g != null) {
+      _send(_groupFrame(g));
+    } else if (_honoured.isNotEmpty) {
+      _send(_heldFrame(frame.kind));
+    }
+  }
+
   bool offline = false;
   bool _gone = false;
 
@@ -100,6 +146,7 @@ class ExamProjector extends ChangeNotifier {
         offline = true;
       }
     }
+    await _loadPhotos();
     if (_gone || !_auto) return;
     final known = {for (final e in entries()) e.id};
     final ready = [for (final g in groups().groups) if (_ready(g, known)) g];
@@ -108,6 +155,7 @@ class ExamProjector extends ChangeNotifier {
         ready.firstOrNull;
     if (next == null) {
       current = null;
+      _honoured = const [];
       _send(_waiting);
     } else {
       showGroup(next);
@@ -123,42 +171,54 @@ class ExamProjector extends ChangeNotifier {
     notifyListeners();
   }
 
-  ExamScreenPerson person(BeltExamEntry e, {String? photo}) => ExamScreenPerson(
+  ExamScreenPerson person(BeltExamEntry e) => ExamScreenPerson(
         number: groups().numberOf(e.id),
         name: e.fullName,
         birthYear: e.birthYear,
         club: state.clubName(e.clubId),
         level: examLevelName(e.targetBelt),
-        photo: photo,
+        photo: showPhotos ? _urls[e.id] : null,
         result: resultOf(e.id!),
       );
 
   void showGroup(ExamGroup g) {
+    shown.add(g.no);
+    current = g.no;
+    _honoured = const [];
+    _sentFailed = showFailed;
+    if (_auto) _plan();
+    _send(_groupFrame(g));
+    _loadPhotos();
+  }
+
+  ExamScreenFrame _groupFrame(ExamGroup g) {
     final grouping = groups();
     final byId = {for (final e in entries()) e.id: e};
     // who gets ready now: the next group of this mat still without results
     final next = grouping.groups
         .where((x) => x.no > g.no && x.mat == g.mat && _idsOf(x, byId.keys.toSet()).any((id) => resultOf(id) == ExamResult.pending))
         .firstOrNull;
-    shown.add(g.no);
-    current = g.no;
-    if (_auto) _plan();
-    _send(ExamScreenFrame.ofGroup(
+    return ExamScreenFrame.ofGroup(
       exam: exam.name,
       host: _host,
       heading: examGroupLabel(grouping, g),
       next: next == null ? '' : examGroupLabel(grouping, next),
       people: [for (final s in g.seats) if (byId[s.entryId] case final e?) person(e)],
-      showFailed: showFailed,
-    ));
+      showFailed: _sentFailed,
+    );
   }
 
   /// The waiting screen or the honours: both stay until something else is chosen.
-  void hold([ExamScreenKind kind = ExamScreenKind.waiting, List<ExamScreenPerson> people = const []]) {
+  void hold([ExamScreenKind kind = ExamScreenKind.waiting, List<BeltExamEntry> people = const []]) {
     auto = false;
     current = null;
-    _send(ExamScreenFrame(kind: kind, exam: exam.name, host: _host, people: people));
+    _honoured = people;
+    _send(_heldFrame(kind));
+    _loadPhotos();
   }
+
+  ExamScreenFrame _heldFrame(ExamScreenKind kind) =>
+      ExamScreenFrame(kind: kind, exam: exam.name, host: _host, people: [for (final e in _honoured) person(e)]);
 
   void changed() => notifyListeners();
 
@@ -205,26 +265,9 @@ class _ExamResultControlState extends State<ExamResultControl> {
   List<BeltExamEntry> _holders(ExamResult honor) => [for (final e in _p.entries()) if (_p.resultOf(e.id!) == honor) e];
 
   /// First the title alone, for the suspense; the names go to the screen on the second press.
-  Future<void> _announce(ExamResult honor) async {
+  void _announce(ExamResult honor) {
     final kind = honor == ExamResult.top ? ExamScreenKind.top : ExamScreenKind.runnerUp;
-    if (_frame.kind != kind || _frame.people.isNotEmpty) {
-      _p.hold(kind);
-      return;
-    }
-    final state = _p.state;
-    final holders = _holders(honor);
-    final paths = {
-      for (final e in holders) e.id: ?state.athletes.where((a) => a.id == e.athleteId && e.athleteId != null).firstOrNull?.portraitPath,
-    };
-    var urls = const <String, String>{};
-    if (paths.isNotEmpty) {
-      try {
-        urls = await state.repo.imageUrls(paths.values);
-      } catch (_) {
-        // the name shows without the photo
-      }
-    }
-    if (mounted) _p.hold(kind, [for (final e in holders) _p.person(e, photo: urls[paths[e.id]])]);
+    _p.hold(kind, _frame.kind != kind || _frame.people.isNotEmpty ? const [] : _holders(honor));
   }
 
   Future<void> _honor(String entryId, ExamResult? honor) async {
@@ -414,6 +457,24 @@ class _ExamResultControlState extends State<ExamResultControl> {
             ]),
           ),
         ]),
+        if (_p.photosAllowed) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Switch(
+              key: const ValueKey('result-show-photos'),
+              value: _p.showPhotos,
+              activeTrackColor: UIColor.red,
+              onChanged: (v) => _p.showPhotos = v,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Hiện ảnh chân dung võ sinh', style: AppTextStyle.label),
+                Text('Lấy từ hồ sơ thành viên, hiện cả khi công bố thủ khoa, á khoa. Bật, tắt là màn hình đổi ngay. Ai chưa có ảnh thì hiện hình người.', style: AppTextStyle.small),
+              ]),
+            ),
+          ]),
+        ],
         const SizedBox(height: 14),
         Text('Kết quả từng nhóm', style: AppTextStyle.h3),
         for (final g in _groups.groups)
@@ -538,10 +599,12 @@ class _GroupResults extends StatelessWidget {
   Widget build(BuildContext context) {
     final people = frame.people;
     final portrait = size.width < size.height;
-    final cols = portrait || people.length <= 5 ? 1 : (people.length <= 12 ? 2 : 3);
-    final rows = max((people.length / cols).ceil(), 5);
+    // with portraits the rows are taller, so a small group goes in two columns
+    final photos = people.any((p) => p.photo != null);
+    final cols = portrait || people.length <= (photos ? 3 : 5) ? 1 : (people.length <= 12 ? 2 : 3);
+    final rows = max((people.length / cols).ceil(), photos ? 3 : 5);
     final k = cols == 3 ? 0.66 : (cols == 2 ? 0.8 : 1.0);
-    Widget tile(ExamScreenPerson p) {
+    Widget tile(ExamScreenPerson p, double h) {
       final ok = p.result.passes;
       return Container(
         padding: EdgeInsets.symmetric(horizontal: 18 * s * k),
@@ -549,6 +612,10 @@ class _GroupResults extends StatelessWidget {
         child: Row(children: [
           if (p.number != null)
             SizedBox(width: 74 * s * k, child: Text('${p.number}', style: AppTextStyle.scoreDigits(38 * s * k, UIColor.scoreWarn))),
+          if (photos) ...[
+            _Portrait(url: p.photo, height: h - 12 * s, radius: 8 * s, color: UIColor.scoreDim),
+            SizedBox(width: 16 * s * k),
+          ],
           Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -592,9 +659,9 @@ class _GroupResults extends StatelessWidget {
               )
             : LayoutBuilder(builder: (context, c) {
                 final gap = 10 * s;
-                final h = min((c.maxHeight - gap * (rows - 1)) / rows, 96 * s);
+                final h = min((c.maxHeight - gap * (rows - 1)) / rows, (photos ? 170 : 96) * s);
                 return Wrap(spacing: gap, runSpacing: gap, children: [
-                  for (final p in people) SizedBox(width: (c.maxWidth - gap * (cols - 1)) / cols - 0.01, height: h - 0.01, child: tile(p)),
+                  for (final p in people) SizedBox(width: (c.maxWidth - gap * (cols - 1)) / cols - 0.01, height: h - 0.01, child: tile(p, h)),
                 ]);
               }),
       ),
@@ -622,6 +689,7 @@ class _Honours extends StatelessWidget {
     final color = top ? UIColor.medalGold : UIColor.medalSilver;
     final people = frame.people;
     final k = people.length > 2 ? 0.7 : 1.0;
+    final photos = people.any((p) => p.photo != null);
     return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
       Text(frame.exam, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyle.h2.copyWith(fontSize: 22 * s, color: UIColor.scoreDim)),
       SizedBox(height: 12 * s),
@@ -643,18 +711,10 @@ class _Honours extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 30 * s * k),
                     child: Column(children: [
-                      Container(
-                        width: 210 * s * k,
-                        height: 280 * s * k,
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          color: UIColor.scoreBar,
-                          border: Border.all(color: color, width: 5 * s),
-                          borderRadius: BorderRadius.circular(16 * s),
-                        ),
-                        child: p.photo == null ? _noPhoto(color, k) : Image.network(p.photo!, fit: BoxFit.cover, errorBuilder: (_, _, _) => _noPhoto(color, k)),
-                      ),
-                      SizedBox(height: 16 * s * k),
+                      if (photos) ...[
+                        _Portrait(url: p.photo, height: 280 * s * k, radius: 16 * s, color: color, border: 5 * s),
+                        SizedBox(height: 16 * s * k),
+                      ],
                       Text(p.name, style: AppTextStyle.h1.copyWith(fontSize: 46 * s * k, color: UIColor.white)),
                       Text(
                         [p.level, '${p.birthYear}', if (p.club.isNotEmpty) p.club].join(' · '),
@@ -668,8 +728,36 @@ class _Honours extends StatelessWidget {
         ),
     ]);
   }
+}
 
-  Widget _noPhoto(Color color, double k) => Center(child: Icon(Icons.person_rounded, size: 130 * s * k, color: color));
+/// A 3 × 4 portrait; a figure stands in for a missing one.
+class _Portrait extends StatelessWidget {
+  final String? url;
+  final double height;
+  final double radius;
+  final Color color;
+  final double border;
+
+  const _Portrait({required this.url, required this.height, required this.radius, required this.color, this.border = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    final width = height * 3 / 4;
+    final none = Center(child: Icon(Icons.person_rounded, size: width * 0.62, color: color));
+    return Container(
+      width: width,
+      height: height,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: UIColor.scoreBg,
+        border: border == 0 ? null : Border.all(color: color, width: border),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: url == null
+          ? none
+          : Image(image: shownSize(context, NetworkImage(url!), width, height), fit: BoxFit.cover, errorBuilder: (_, _, _) => none),
+    );
+  }
 }
 
 /// Three dots lighting up in turn while everybody waits for the name.

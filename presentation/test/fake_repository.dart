@@ -1313,7 +1313,10 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) async => athleteFiles[path] = bytes;
   @override
-  Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {};
+  Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {for (final p in paths) p: ?pictureUrls[p]};
+
+  /// Addresses of private pictures by storage path; none by default.
+  final pictureUrls = <String, String>{};
 
   // ---------------------------------------------------------------- staff & coaches
 
@@ -2358,6 +2361,13 @@ class FakeRepository implements LienDoanRepository {
     // federation_info_admin_update (is_admin) and federation_info_gate_bg_valid
     if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     federation = federation.copyWith(gateBackground: () => key);
+  }
+
+  @override
+  Future<void> saveExamPhotos(bool allowed) async {
+    // federation_info_admin_update (is_admin)
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    federation = federation.copyWith(examPhotos: allowed);
   }
 
   @override

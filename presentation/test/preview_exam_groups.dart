@@ -3,6 +3,9 @@
 //   cd presentation && flutter run -d web-server --web-port 5610 -t test/preview_exam_groups.dart
 // Each tab keeps its own demo data; the big screen (/ket-qua-thi) follows the control window of the same
 // browser. /cham-thi/gk1 is a judge's page, with the groups divided.
+import 'dart:convert';
+import 'dart:ui' as ui;
+
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/app.dart';
@@ -34,7 +37,16 @@ FakeRepository examGroupsDemo() {
   ));
   for (final (i, name) in _names.indexed) {
     final (current, target) = i < 11 ? ('Đai trắng', 'Đai vàng') : (i < 17 ? ('Đai vàng', 'Đai cam') : ('Đai xanh lá', 'Đai xanh dương'));
+    // one member in five has no portrait, and the guests' profiles are not the club's to see
+    repo.athleteList.add(Athlete(
+      id: 'g$i',
+      clubId: i % 4 == 3 ? 'c2' : 'c1',
+      fullName: name,
+      birthYear: 2010 + i * 7 % 8,
+      portraitPath: i % 5 == 4 ? null : 'demo/$i.png',
+    ));
     final entry = BeltExamEntry(
+      athleteId: 'g$i',
       id: 'm${i + 10}',
       examId: 'e2',
       clubId: i % 4 == 3 ? 'c2' : 'c1',
@@ -56,13 +68,32 @@ FakeRepository examGroupsDemo() {
   return repo;
 }
 
+/// A drawn figure as a picture address, in place of a portrait.
+Future<String> drawnPortrait(int i) async {
+  const suits = [UIColor.red, UIColor.success, UIColor.scoreWarn, UIColor.scoreDim];
+  final recorder = ui.PictureRecorder();
+  final skin = Paint()..color = UIColor.medalGold;
+  Canvas(recorder)
+    ..drawColor(suits[i % suits.length], BlendMode.src)
+    ..drawOval(Rect.fromCenter(center: const Offset(150, 400), width: 280, height: 260), Paint()..color = UIColor.white)
+    ..drawCircle(const Offset(150, 170), 82, Paint()..color = UIColor.scoreBg)
+    ..drawOval(Rect.fromCenter(center: const Offset(150, 190), width: 130, height: 160), skin);
+  final image = await recorder.endRecording().toImage(300, 400);
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  return 'data:image/png;base64,${base64Encode(png!.buffer.asUint8List())}';
+}
+
 /// Demo sign-in, shown at the bottom left of the preview.
 const _accounts = 'BẢN XEM TRƯỚC · dữ liệu mẫu · mật khẩu ${FakeRepository.password}\n'
-    'HLV CLB Quang Trung: ${FakeRepository.coachEmail}  ·  Trang giám khảo: /cham-thi/gk1';
+    'HLV CLB Quang Trung: ${FakeRepository.coachEmail}  ·  Admin: ${FakeRepository.masterEmail}  ·  Trang giám khảo: /cham-thi/gk1';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final repo = examGroupsDemo();
+  for (final a in repo.athleteList) {
+    if (a.portraitPath case final path?) repo.pictureUrls[path] = await drawnPortrait(int.parse(a.id!.substring(1)));
+  }
+  repo.federation = repo.federation.copyWith(examPhotos: true);
   final state = AppState(repo);
   final screen = Uri.base.path.contains('ket-qua-thi'), judge = Uri.base.path.contains('cham-thi');
   if (judge) repo.groupings['e2'] = ExamGrouping.divide(repo.entryList.where((e) => e.examId == 'e2').toList());

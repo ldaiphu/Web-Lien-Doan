@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
+import 'package:presentation/state/admin_tabs.dart';
 import 'package:presentation/screen/exams/exam_result_screen.dart';
 import 'package:presentation/state/app_state.dart';
 
@@ -141,6 +142,90 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the portrait switch of the control window shows once a master allowed it', (tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = examGroupsDemo();
+    repo.groupings['e2'] = ExamGrouping.divide(repo.entryList.where((e) => e.examId == 'e2').toList());
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    Future<void> control(Matcher shown) async {
+      await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+      await tester.pumpAndSettle();
+      state.openExam('e2');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(_k('exam-marks'), 300, scrollable: find.byType(Scrollable).first);
+      await _tap(tester, _k('exam-marks'));
+      await _tap(tester, _k('mark-project'));
+      expect(_k('result-control'), findsOneWidget);
+      expect(_k('result-show-photos'), shown);
+      if (_k('result-show-photos').evaluate().isNotEmpty) {
+        await _tap(tester, _k('result-show-photos'));
+        expect(tester.widget<Switch>(_k('result-show-photos')).value, isTrue);
+      }
+      await _tap(tester, find.text('Đóng').last);
+      await state.signOut();
+      tester.state<NavigatorState>(find.byType(Navigator).last).popUntil((r) => r.isFirst);
+      await tester.pumpAndSettle();
+    }
+
+    await control(findsNothing);
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    state.openAdminTab(kAdminTabExams);
+    await tester.pumpAndSettle();
+    await _tap(tester, _k('exam-photos-allowed'));
+    expect(repo.federation.examPhotos, isTrue);
+    await state.signOut();
+    await control(findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('portraits go to the screen only while the switch is on', (tester) async {
+    final repo = examGroupsDemo();
+    final state = AppState(repo);
+    await state.init();
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    repo.pictureUrls.addAll({for (final a in repo.athleteList) ?a.portraitPath: 'https://example.test/${a.id}'});
+    final entries = state.examEntries.where((e) => e.examId == 'e2').toList();
+    final groups = ExamGrouping.divide(entries);
+    final p = ExamProjector(
+      state: state,
+      exam: repo.examList.firstWhere((e) => e.id == 'e2'),
+      entries: () => entries,
+      groups: () => groups,
+      resultOf: (_) => ExamResult.passed,
+      readyOf: (_) => true,
+    );
+    addTearDown(p.dispose);
+    Iterable<String> photos() => p.frame.people.map((x) => x.photo).nonNulls;
+    p.showGroup(groups.groups.first);
+    await tester.pump();
+    expect((p.frame.people.length, photos().length), (6, 0));
+    // a master has to allow it first
+    p.showPhotos = true;
+    await tester.pump();
+    expect(photos(), isEmpty);
+    await expectLater(state.saveExamPhotos(true), throwsA(isA<AppException>()));
+    state.federation = state.federation.copyWith(examPhotos: true);
+    p.showPhotos = true;
+    await tester.pump();
+    final count = photos().length;
+    expect(count, inInclusiveRange(1, 5));
+    p.showPhotos = false;
+    expect(photos(), isEmpty);
+    p.showPhotos = true;
+    expect(photos(), hasLength(count));
+    final holder = entries.firstWhere((e) => e.athleteId == 'g0');
+    p.hold(ExamScreenKind.top);
+    expect(p.frame.people, isEmpty);
+    p.hold(ExamScreenKind.top, [holder]);
+    expect(photos(), ['https://example.test/g0']);
+    p.showPhotos = false;
+    expect((p.frame.kind, p.frame.people.single.name, photos().length), (ExamScreenKind.top, holder.fullName, 0));
+  });
+
   testWidgets('a judge sees the group being examined and goes on to the next', (tester) async {
     tester.view.physicalSize = const Size(390, 3000);
     tester.view.devicePixelRatio = 1;
@@ -161,14 +246,17 @@ void main() {
   testWidgets('the big screen shows a full group and the honours without overflow', (tester) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
-    ExamScreenPerson p(int i, ExamResult r) =>
-        ExamScreenPerson(number: i, name: 'Nguyễn Hoàng Bảo Trâm Anh $i', birthYear: 2014, club: 'CLB Karate mẫu', level: 'Đai vàng', result: r);
+    ExamScreenPerson p(int i, ExamResult r, {bool photo = false}) =>
+        ExamScreenPerson(photo: photo && i != 2 ? 'https://example.test/$i' : null, number: i, name: 'Nguyễn Hoàng Bảo Trâm Anh $i', birthYear: 2014, club: 'CLB Karate mẫu', level: 'Đai vàng', result: r);
     for (final size in const [Size(1920, 1080), Size(1024, 768), Size(390, 844)]) {
       tester.view.physicalSize = size;
       for (final f in [
         const ExamScreenFrame(exam: 'Kỳ thi mẫu'),
         for (final n in const [0, 4, 12, 20])
           ExamScreenFrame.ofGroup(exam: 'Kỳ thi mẫu', heading: 'Nhóm 1 · Đai vàng', next: 'Nhóm 2 · Đai cam', people: [for (var i = 1; i <= n; i++) p(i, ExamResult.passed)]),
+        for (final n in const [3, 6, 12, 20])
+          ExamScreenFrame.ofGroup(exam: 'Kỳ thi mẫu', heading: 'Nhóm 1 · Đai vàng', next: 'Nhóm 2 · Đai cam', people: [for (var i = 1; i <= n; i++) p(i, ExamResult.passed, photo: true)]),
+        ExamScreenFrame(kind: ExamScreenKind.top, exam: 'Kỳ thi mẫu', people: [for (var i = 1; i <= 3; i++) p(i, ExamResult.top, photo: true)]),
         const ExamScreenFrame(kind: ExamScreenKind.top, exam: 'Kỳ thi mẫu'),
         ExamScreenFrame(kind: ExamScreenKind.runnerUp, exam: 'Kỳ thi mẫu', people: [for (var i = 1; i <= 3; i++) p(i, ExamResult.runnerUp)]),
         ExamScreenFrame(kind: ExamScreenKind.top, exam: 'Kỳ thi mẫu', people: [p(1, ExamResult.top)]),

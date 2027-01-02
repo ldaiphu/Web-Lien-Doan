@@ -597,6 +597,9 @@ abstract class LienDoanRepository {
   /// Built-in picture behind the sign-in panel (key of the app's list, null = the first); masters only.
   Future<void> saveGateBackground(String? key);
 
+  /// Allows members' portraits on the result screen of belt exams; masters only.
+  Future<void> saveExamPhotos(bool allowed);
+
   /// A background colour of the site (`#RRGGBB`, null = default); masters only.
   Future<void> saveFederationColor(FederationColor which, String? hex);
 
@@ -2514,6 +2517,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> saveGateBackground(String? key) => _guard(() => _db.from('federation_info').update({
         'gate_bg': key,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', 1));
+
+  @override
+  Future<void> saveExamPhotos(bool allowed) => _guard(() => _db.from('federation_info').update({
+        'exam_photos': allowed,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', 1));
 
