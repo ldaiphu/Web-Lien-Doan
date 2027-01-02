@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PAGES_PROJECT: dojovn
+  PAGES_PROJECT: voduongso
   WRANGLER: wrangler@4.171.0
 
 jobs:

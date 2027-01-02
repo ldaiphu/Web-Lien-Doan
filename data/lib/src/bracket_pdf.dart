@@ -224,7 +224,7 @@ pw.Widget _sheet(TournamentBracket t, String eventTitle, int? mat, DateTime prin
   // footer
   String two(int v) => v.toString().padLeft(2, '0');
   final when = '${two(printedAt.day)}/${two(printedAt.month)}/${printedAt.year} ${two(printedAt.hour)}:${two(printedAt.minute)}';
-  at(0, h - 10, pw.Text(composeVi('dojovn.pages.dev · in lúc $when · ${t.entrants.length} VĐV · bốc thăm lần ${t.drawNo}'),
+  at(0, h - 10, pw.Text(composeVi('voduongso.pages.dev · in lúc $when · ${t.entrants.length} VĐV · bốc thăm lần ${t.drawNo}'),
       style: const pw.TextStyle(fontSize: 6.5, color: _faint)), width: 420);
 
   return pw.SizedBox(width: w, height: h, child: pw.Stack(children: kids));
