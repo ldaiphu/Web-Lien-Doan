@@ -67,13 +67,14 @@ void main() {
 
     // a hand-entered gold stays when the mat's final is decided; the master may replace it
     await asMaster();
-    await master.saveResult(const TournamentResult(tournamentId: 't1', category: _kata, place: 1, registrationId: 'k4', clubId: 'c1', fullName: 'Nam 4'));
+    // (a name off the bracket, so it never matches the drawn winner)
+    await master.saveResult(const TournamentResult(tournamentId: 't1', category: _kata, place: 1, clubId: 'c1', fullName: 'Nhập tay'));
     await asMat();
     final kept = await _playAll(mat, _kata);
     final gold = repo.resultList.firstWhere((r) => r.category == _kata && r.place == 1);
     final podium = mat.bracketOf('t1', _kata)!.play.podium;
     expect(kept, [1]);
-    expect(gold.fullName, 'Nam 4', reason: 'entered by hand');
+    expect(gold.fullName, 'Nhập tay', reason: 'entered by hand');
     expect(repo.resultList.where((r) => r.category == _kata).length, 4, reason: 'silver and both bronzes from the bracket');
     await asMaster();
     await master.loadBrackets('t1');

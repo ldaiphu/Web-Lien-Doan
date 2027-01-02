@@ -26,6 +26,10 @@ class ScoreboardDisplay extends StatefulWidget {
   State<ScoreboardDisplay> createState() => _ScoreboardDisplayState();
 }
 
+/// How far a big screen's text may shrink or grow.
+const kMinTextScale = 0.8;
+const kMaxTextScale = 1.3;
+
 class _ScoreboardDisplayState extends State<ScoreboardDisplay> {
   late ScoreboardFrame? _frame = widget.initialFrame;
   late final void Function() _stop;
@@ -35,6 +39,20 @@ class _ScoreboardDisplayState extends State<ScoreboardDisplay> {
 
   /// Screen 2 turned back to AKA on the left from the control window.
   bool _screen2Aka = false;
+
+  /// The text size of this screen, set on it with A− / A+ to suit the screen it is on, and
+  /// remembered for each of the two big screens.
+  late double _textScale = double.tryParse(readLocal(_scaleKey) ?? '')?.clamp(kMinTextScale, kMaxTextScale) ?? 1;
+
+  String get _scaleKey => widget.swap ? 'scoreboard-text-2' : 'scoreboard-text-1';
+
+  void _scaleText(double by) {
+    final next = ((_textScale + by) * 10).round() / 10;
+    if (next < kMinTextScale || next > kMaxTextScale) return;
+    setState(() => _textScale = next);
+    keepLocal(_scaleKey, '$next');
+    _showTools();
+  }
 
   @override
   void initState() {
@@ -82,13 +100,24 @@ class _ScoreboardDisplayState extends State<ScoreboardDisplay> {
       backgroundColor: UIColor.scoreBg,
       body: MouseRegion(
         onHover: (_) => _showTools(),
-        child: GestureDetector(
-          onDoubleTap: toggleFullscreen,
-          child: Stack(children: [
+        // the tools stay out of the double tap, which would hold their taps back
+        child: Stack(children: [
             Positioned.fill(
-              child: f == null
+              child: GestureDetector(
+                onDoubleTap: toggleFullscreen,
+                child: f == null
                   ? const _Waiting()
-                  : ScoreboardView(key: const ValueKey('scoreboard-view'), frame: f, now: DateTime.now(), swap: widget.swap && !_screen2Aka, toolsRoom: true),
+                  : MediaQuery(
+                      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_textScale)),
+                      child: ScoreboardView(
+                        key: const ValueKey('scoreboard-view'),
+                        frame: f,
+                        now: DateTime.now(),
+                        swap: widget.swap && !_screen2Aka,
+                        toolsRoom: true,
+                      ),
+                    ),
+              ),
             ),
             // in the corner of the title bar, gone a few seconds after the mouse stops
             Positioned(
@@ -97,16 +126,33 @@ class _ScoreboardDisplayState extends State<ScoreboardDisplay> {
               child: AnimatedOpacity(
                 opacity: _tools ? 1 : 0,
                 duration: const Duration(milliseconds: 300),
-                child: IconButton(
-                  key: const ValueKey('scoreboard-fullscreen'),
-                  onPressed: toggleFullscreen,
-                  tooltip: 'Toàn màn hình (hoặc bấm đúp vào màn hình)',
-                  icon: const Icon(Icons.fullscreen_rounded, color: UIColor.scoreDim),
+                child: IgnorePointer(
+                  ignoring: !_tools,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      key: const ValueKey('scoreboard-text-smaller'),
+                      onPressed: _textScale > kMinTextScale ? () => _scaleText(-0.1) : null,
+                      tooltip: 'Chữ nhỏ hơn',
+                      icon: const Icon(Icons.text_decrease_rounded, color: UIColor.scoreDim),
+                    ),
+                    Text('${(_textScale * 100).round()}%', key: const ValueKey('scoreboard-text-size'), style: AppTextStyle.small.copyWith(color: UIColor.scoreDim)),
+                    IconButton(
+                      key: const ValueKey('scoreboard-text-larger'),
+                      onPressed: _textScale < kMaxTextScale ? () => _scaleText(0.1) : null,
+                      tooltip: 'Chữ lớn hơn',
+                      icon: const Icon(Icons.text_increase_rounded, color: UIColor.scoreDim),
+                    ),
+                    IconButton(
+                      key: const ValueKey('scoreboard-fullscreen'),
+                      onPressed: toggleFullscreen,
+                      tooltip: 'Toàn màn hình (hoặc bấm đúp vào màn hình)',
+                      icon: const Icon(Icons.fullscreen_rounded, color: UIColor.scoreDim),
+                    ),
+                  ]),
                 ),
               ),
             ),
           ]),
-        ),
       ),
     );
   }
@@ -183,7 +229,7 @@ class ScoreboardView extends StatelessWidget {
                 ),
             ]),
           ),
-          _BottomStrip(frame: frame, now: now, u: u, toolsRoom: toolsRoom, clock: !matchOver),
+          _BottomStrip(frame: frame, now: now, u: u, clock: !matchOver),
         ]),
       );
 
@@ -194,7 +240,7 @@ class ScoreboardView extends StatelessWidget {
             Container(
               height: 86 * u,
               color: UIColor.scoreBar,
-              padding: EdgeInsets.only(left: 22 * u, right: 22 * u + (toolsRoom ? 40 : 0)),
+              padding: EdgeInsets.only(left: 22 * u, right: 22 * u + (toolsRoom ? 190 : 0)),
               child: Row(children: [
                 FederationLogo(size: 60 * u),
                 SizedBox(width: 16 * u),
@@ -306,7 +352,8 @@ class _Half extends StatelessWidget {
             // a narrow half (the control's small preview) shrinks the banner instead of cutting it
             FittedBox(fit: BoxFit.scaleDown, alignment: outerLeft ? Alignment.centerLeft : Alignment.centerRight, child: _winBanner()),
           ],
-          Expanded(child: Center(child: _flags())),
+          // the flags shrink into what the names leave (a large text size, a long name)
+          Expanded(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: _flags()))),
         ]),
       ),
     );
@@ -492,10 +539,9 @@ class _BottomStrip extends StatelessWidget {
   final ScoreboardFrame frame;
   final DateTime now;
   final double u;
-  final bool toolsRoom;
   final bool clock;
 
-  const _BottomStrip({required this.frame, required this.now, required this.u, required this.toolsRoom, required this.clock});
+  const _BottomStrip({required this.frame, required this.now, required this.u, required this.clock});
 
   @override
   Widget build(BuildContext context) {
@@ -505,20 +551,23 @@ class _BottomStrip extends StatelessWidget {
     return Container(
       height: 150 * u,
       color: UIColor.boardBlack,
-      padding: EdgeInsets.only(left: 24 * u, right: 24 * u + (toolsRoom ? 40 : 0)),
+      padding: EdgeInsets.symmetric(horizontal: 24 * u),
       child: Row(children: [
         if (frame.mat > 0) ...[
-          Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('THẢM', style: AppTextStyle.display(24 * u, UIColor.scoreWarn)),
-            Text('${frame.mat}', key: const ValueKey('scoreboard-mat'), style: AppTextStyle.scoreDigits(80 * u, UIColor.scoreWarn)),
-          ]),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('THẢM', style: AppTextStyle.display(24 * u, UIColor.scoreWarn)),
+              Text('${frame.mat}', key: const ValueKey('scoreboard-mat'), style: AppTextStyle.scoreDigits(80 * u, UIColor.scoreWarn)),
+            ]),
+          ),
           SizedBox(width: 24 * u),
         ],
         FederationLogo(size: 96 * u),
         SizedBox(width: 24 * u),
         Expanded(
           child: clock
-              ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              ? FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
                   FittedBox(
                     child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
                       Text(time, key: const ValueKey('scoreboard-clock'), style: AppTextStyle.scoreDigits(112 * u, colour)),
@@ -529,7 +578,7 @@ class _BottomStrip extends StatelessWidget {
                     frame.clock.running ? 'ĐANG THI ĐẤU' : (left <= 0 ? 'HẾT GIỜ' : 'TẠM DỪNG'),
                     style: AppTextStyle.h2.copyWith(color: UIColor.scoreDim, fontSize: 18 * u),
                   ),
-                ])
+                ]))
               : Center(child: Text('KẾT THÚC', style: AppTextStyle.display(56 * u, UIColor.scoreWarn))),
         ),
         SizedBox(width: 24 * u),

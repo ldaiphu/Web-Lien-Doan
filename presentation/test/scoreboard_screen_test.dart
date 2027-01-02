@@ -394,6 +394,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a big screen makes its text smaller or larger, within 80–130 %', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: ScoreboardDisplay(initialFrame: const ScoreboardFrame(aka: BoardCompetitor(name: 'An')))));
+    await tester.pump();
+    expect(_text(tester, 'scoreboard-text-size'), '100%');
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.byKey(const ValueKey('scoreboard-text-larger')));
+      await tester.pump();
+    }
+    expect(_text(tester, 'scoreboard-text-size'), '130%', reason: 'no larger than 130 %');
+    final view = find.byKey(const ValueKey('scoreboard-view'));
+    expect(MediaQuery.of(tester.element(view)).textScaler, const TextScaler.linear(1.3));
+    for (var i = 0; i < 8; i++) {
+      await tester.tap(find.byKey(const ValueKey('scoreboard-text-smaller')));
+      await tester.pump();
+    }
+    expect(_text(tester, 'scoreboard-text-size'), '80%', reason: 'no smaller than 80 %');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('"Bảng điểm thi đấu" on "Giải đấu" is for those who run the tournament', (tester) async {
     tester.view.physicalSize = const Size(1440, 2400);
     tester.view.devicePixelRatio = 1;
