@@ -66,6 +66,9 @@ class ExamJudgeSheet {
   final Map<String, Map<ExamPart, ExamMark>> marks;
   final ExamGrouping groups;
 
+  /// This judge's verdict, "Đạt" (true) or "Không đạt", by entry id.
+  final Map<String, bool> verdicts;
+
   const ExamJudgeSheet({
     required this.judge,
     this.judgeName = '',
@@ -80,6 +83,7 @@ class ExamJudgeSheet {
     this.clubs = const {},
     this.marks = const {},
     this.groups = const ExamGrouping(),
+    this.verdicts = const {},
   });
 
   String get judgeLabel => ['Giám khảo $judge', if (judgeName.trim().isNotEmpty) judgeName.trim()].join(' · ');
@@ -100,17 +104,25 @@ class ExamJudgeSheet {
       clubs: {for (final MapEntry(:key, :value) in ((j['clubs'] as Map?) ?? const {}).entries) '$key': '$value'},
       marks: {for (final MapEntry(:key, :value) in ((j['marks'] as Map?) ?? const {}).entries) '$key': examMarksFromJson(value)},
       groups: ExamGrouping.fromJson(j['groups']),
+      verdicts: {
+        for (final MapEntry(:key, :value) in ((j['verdicts'] as Map?) ?? const {}).entries)
+          if (value is bool) '$key': value,
+      },
     );
   }
 }
 
-/// The candidates every judge has finished: all the parts marked by judges 1 to [judges] (at least
-/// the judges who marked somebody, should the links be closed already).
-Set<String> examJudgesFinished(Map<String, Map<int, Map<ExamPart, ExamMark>>> marks, int judges) {
-  final all = {for (var j = 1; j <= judges; j++) j, for (final byJudge in marks.values) ...byJudge.keys};
+/// The candidates every judge has finished, with all the parts marked and a verdict: judges 1 to
+/// [judges], at least those who marked somebody, should the links be closed already.
+Set<String> examJudgesFinished(Map<String, Map<int, Map<ExamPart, ExamMark>>> marks, Map<String, Map<int, bool>> verdicts, int judges) {
+  final all = {
+    for (var j = 1; j <= judges; j++) j,
+    for (final m in marks.values) ...m.keys,
+    for (final m in verdicts.values) ...m.keys,
+  };
   return {
     for (final MapEntry(key: entry, value: byJudge) in marks.entries)
-      if (all.every((j) => ExamPart.values.every((p) => byJudge[j]?[p] != null))) entry,
+      if (all.every((j) => verdicts[entry]?[j] != null && ExamPart.values.every((p) => byJudge[j]?[p] != null))) entry,
   };
 }
 
@@ -118,6 +130,14 @@ Set<String> examJudgesFinished(Map<String, Map<int, Map<ExamPart, ExamMark>>> ma
 /// two decimals; a part marked only "Đạt" / "Không đạt" passes when more judges say "Đạt" than "Không
 /// đạt" (a tie does not pass). A part with both scores and verdicts takes the scores. Parts no judge
 /// marked stay blank.
+/// The judges' verdicts of a candidate: "Đạt" when more judges say so than not, "Không đạt" the other
+/// way; null on a tie or when no judge gave one (the result then follows the marks).
+ExamResult? judgesVerdict(Iterable<bool> verdicts) {
+  final yes = verdicts.where((v) => v).length;
+  final no = verdicts.length - yes;
+  return yes > no ? ExamResult.passed : (no > yes ? ExamResult.failed : null);
+}
+
 Map<ExamPart, ExamMark> averageJudgeMarks(Iterable<Map<ExamPart, ExamMark>> judges) {
   final out = <ExamPart, ExamMark>{};
   for (final p in ExamPart.values) {

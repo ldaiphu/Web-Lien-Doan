@@ -51,7 +51,7 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
   /// The results on the big screen; goes on while marks are typed here.
   ExamProjector? _projector;
 
-  /// Candidates all the judges finished, and those some of them are still marking.
+  /// Candidates all the judges finished and agree on, and those they still mark or are split on.
   Set<String> _finished = const {};
   Set<String> _judging = const {};
   bool _busy = false;
@@ -134,22 +134,25 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
   Future<void> _pullJudges() async {
     final state = AppScope.read(context);
     final Map<String, Map<int, Map<ExamPart, ExamMark>>> marks;
+    final Map<String, Map<int, bool>> verdicts;
     try {
       marks = await state.repo.examJudgeMarks(widget.exam.id!);
+      verdicts = await state.repo.examJudgeVerdicts(widget.exam.id!);
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
       return;
     }
     if (!mounted) return;
-    if (marks.isEmpty) {
+    final ids = {...marks.keys, ...verdicts.keys};
+    if (ids.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Giám khảo chưa chấm thí sinh nào.')));
       return;
     }
     final ok = await confirmDialog(
       context,
       title: 'Lấy điểm giám khảo',
-      message: 'Điểm của ${marks.length} thí sinh sẽ là trung bình các giám khảo đã chấm, thay điểm đang có trong bảng. '
-          'Kết quả tự tính lại theo điểm mới. Xem lại rồi bấm "Lưu tạm".',
+      message: 'Điểm của ${ids.length} thí sinh sẽ là trung bình các giám khảo đã chấm, thay điểm đang có trong bảng. '
+          'Kết quả là Đạt hoặc Không đạt theo số đông giám khảo; hòa hoặc chưa ai kết luận thì tính theo điểm. Xem lại rồi bấm "Lưu tạm".',
       confirmLabel: 'Lấy điểm',
     );
     if (!ok || !mounted) return;
@@ -163,9 +166,10 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
           _verdicts.remove(p);
         }
       }
-      for (final MapEntry(key: id, value: byJudge) in marks.entries) {
-        final avg = averageJudgeMarks(byJudge.values);
-        final row = ExamMarks(entryId: id, examId: widget.exam.id!, marks: avg, note: _row(id).note);
+      for (final id in ids) {
+        final avg = averageJudgeMarks(marks[id]?.values ?? const []);
+        final chosen = judgesVerdict(verdicts[id]?.values ?? const []);
+        final row = ExamMarks(entryId: id, examId: widget.exam.id!, marks: avg, chosen: chosen, note: _row(id).note);
         if (row.sameAs(_saved(id))) {
           _draft.remove(id);
         } else {
@@ -211,7 +215,11 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
         projector: projector,
         averageOf: (id) => _row(id).average,
         // kept with the other changes until "Lưu tạm"
-        onHonor: canEdit ? (id, honor) => _set(_row(id).withChosen(honor)) : null,
+        onHonor: canEdit ? (id, honor) {
+                final row = _row(id);
+                // without the honour it is "Đạt" again, also when only the verdicts said so
+                _set(row.withChosen(honor ?? (row.computed == ExamResult.passed ? null : ExamResult.passed)));
+              } : null,
       ),
     );
   }
@@ -220,26 +228,31 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
   /// full and saved.
   bool _ready(String id) {
     final row = _row(id);
-    if (!row.graded || _judging.contains(id)) return false;
+    if (!row.graded) return false;
     if (_finished.contains(id)) return true;
-    return !_draft.containsKey(id) && (row.chosen != null || ExamPart.values.every((p) => row.marks[p] != null));
+    if (_draft.containsKey(id)) return false;
+    return row.chosen != null || (!_judging.contains(id) && ExamPart.values.every((p) => row.marks[p] != null));
   }
 
   /// Fills the rows still blank with the average of the judges, for candidates all of them finished.
   /// Rows with marks or a result stay as the club left them.
   Future<void> _pullFinished() async {
     final repo = AppScope.read(context).repo, id = widget.exam.id!;
-    final (marks, links) = await (repo.examJudgeMarks(id), repo.examJudgeLinks(id)).wait;
+    final (marks, verdicts, links) = await (repo.examJudgeMarks(id), repo.examJudgeVerdicts(id), repo.examJudgeLinks(id)).wait;
     if (!mounted) return;
-    final finished = examJudgesFinished(marks, links.length);
+    // judges who disagree evenly leave the result to the board
+    final finished = {
+      for (final entry in examJudgesFinished(marks, verdicts, links.length))
+        if (judgesVerdict(verdicts[entry]!.values) != null) entry,
+    };
     setState(() {
       _finished = finished;
-      _judging = {for (final entry in marks.keys) if (!finished.contains(entry)) entry};
+      _judging = {for (final entry in {...marks.keys, ...verdicts.keys}) if (!finished.contains(entry)) entry};
       for (final entry in finished) {
         final row = _row(entry);
         if (row.marks.isNotEmpty || row.chosen != null) continue;
         final avg = averageJudgeMarks(marks[entry]!.values);
-        _draft[entry] = ExamMarks(entryId: entry, examId: id, marks: avg, note: row.note);
+        _draft[entry] = ExamMarks(entryId: entry, examId: id, marks: avg, chosen: judgesVerdict(verdicts[entry]!.values), note: row.note);
         for (final p in ExamPart.values) {
           final s = avg[p]?.score;
           _texts['$entry|${p.name}']?.text = s == null ? '' : ExamMark.scoreText(s);

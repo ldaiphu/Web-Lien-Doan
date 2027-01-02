@@ -375,7 +375,7 @@ class _ExamResultControlState extends State<ExamResultControl> {
               Text('Tự động chiếu', style: AppTextStyle.label),
               Text(
                 'Lần lượt chiếu các nhóm đã có đủ kết quả. Nhóm vừa chấm xong tự lên màn hình, không cần bấm: nhóm chấm bằng link khi mọi '
-                'giám khảo đã chấm đủ, nhóm nhập tay khi đã lưu điểm.',
+                'giám khảo đã chấm đủ và kết luận, nhóm nhập tay khi đã lưu điểm. Giám khảo chia đều Đạt và Không đạt thì ban giám khảo quyết định.',
                 style: AppTextStyle.small,
               ),
             ]),

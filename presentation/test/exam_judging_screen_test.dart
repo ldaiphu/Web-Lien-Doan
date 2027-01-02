@@ -73,7 +73,10 @@ void main() {
       // the two judges mark on their phones
       final [one, two] = repo.judgeLinkList;
       await repo.saveExamJudgeMarks(one.token, 'm0', {ExamPart.kata: const ExamMark.score(7), ExamPart.kumite: const ExamMark.verdict(true)});
-      await repo.saveExamJudgeMarks(two.token, 'm0', {ExamPart.kata: const ExamMark.score(8), ExamPart.kumite: const ExamMark.verdict(true)});
+      await repo.saveExamJudgeMarks(two.token, 'm0', {ExamPart.kata: const ExamMark.score(8), ExamPart.kumite: const ExamMark.verdict(true)},
+          verdict: true);
+      await repo.saveExamJudgeMarks(one.token, 'm1', const {}, verdict: false);
+      await repo.saveExamJudgeMarks(two.token, 'm1', const {}, verdict: false);
       await _tap(tester, find.text('Đóng').last);
 
       await _tap(tester, _k('mark-judge-pull'));
@@ -81,7 +84,8 @@ void main() {
       expect(tester.widget<TextField>(_k('mark:m0|kata')).controller!.text, '7,5');
       await _tap(tester, _k('mark-save'));
       expect(repo.markRows['m0']!.marks, {ExamPart.kata: const ExamMark.score(7.5), ExamPart.kumite: const ExamMark.verdict(true)});
-      expect(repo.markRows.containsKey('m1'), isFalse);
+      expect(repo.markRows['m0']!.chosen, ExamResult.passed, reason: 'one judge said Đạt, none Không đạt');
+      expect(repo.markRows['m1']!.chosen, ExamResult.failed);
     });
   }
 
@@ -99,11 +103,22 @@ void main() {
       expect(find.text('0/2'), findsOneWidget);
 
       for (final p in ExamPart.values) {
-        await tester.enterText(_k('judge-mark:m0|${p.name}'), '6');
+        await _tap(tester, _k('judge-mark:m0|${p.name}'));
+        await _tap(tester, _k('judge-score:6,5'));
       }
+      expect(find.text('6,5'), findsNWidgets(5));
+      expect(find.text('0/2'), findsOneWidget, reason: 'done once the verdict is given too');
+      await _tap(tester, _k('judge-verdict:m0:false'));
+      // a score picked again can be cleared
+      await _tap(tester, _k('judge-mark:m1|kata'));
+      await _tap(tester, _k('judge-score:4'));
+      await _tap(tester, _k('judge-mark:m1|kata'));
+      await _tap(tester, _k('judge-score-clear'));
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(repo.judgeMarkRows['m0']![1]!.length, 5);
+      expect(repo.judgeMarkRows['m0']![1], {for (final p in ExamPart.values) p: const ExamMark.score(6.5)});
+      expect(repo.judgeMarkRows['m1']?[1], isNull);
+      expect(repo.judgeVerdictRows['m0'], {1: false});
       expect(find.text('1/2'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
@@ -132,6 +147,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('chỉ xem được điểm'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget); // only the search box
+    await tester.tap(find.text('–').first);
+    await tester.pumpAndSettle();
+    expect(_k('judge-score:5'), findsNothing);
     await expectLater(repo.saveExamJudgeMarks('tok1', 'm0', {ExamPart.kata: const ExamMark.score(7)}), throwsA(isA<AppException>()));
   });
 }

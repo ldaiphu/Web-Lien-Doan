@@ -87,7 +87,8 @@ void main() {
     final p = tester.widget<ExamResultControl>(_k('result-control-root')).projector;
     Future<void> marks(int group, int judge, {bool whole = true}) async {
       for (final s in g.groups[group - 1].seats) {
-        await repo.saveExamJudgeMarks('gk$judge', s.entryId, {for (final x in whole ? ExamPart.values : [ExamPart.kata]) x: const ExamMark.score(7)});
+        await repo.saveExamJudgeMarks('gk$judge', s.entryId, {for (final x in ExamPart.values) x: const ExamMark.score(7)},
+            verdict: whole ? true : null);
       }
     }
 
@@ -98,7 +99,7 @@ void main() {
 
     await _tap(tester, _k('result-auto'));
     expect((p.current, p.frame.kind), (null, ExamScreenKind.waiting));
-    // one judge of two, then a half-marked group: nothing goes up
+    // one judge of two, then a judge without a verdict yet: nothing goes up
     await marks(1, 1);
     await marks(2, 1);
     await marks(2, 2, whole: false);
@@ -111,6 +112,12 @@ void main() {
     expect(p.current, 1);
     await marks(3, 1);
     await marks(3, 2);
+    // an even split waits for the board
+    final split = g.groups[2].seats.first.entryId;
+    repo.judgeVerdictRows[split]![2] = false;
+    await turn();
+    expect(p.current, 1);
+    repo.judgeVerdictRows[split]![2] = true;
     await turn();
     expect(p.current, 3);
     await turn();

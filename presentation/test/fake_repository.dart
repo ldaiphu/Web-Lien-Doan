@@ -2066,6 +2066,9 @@ class FakeRepository implements LienDoanRepository {
   /// Judges' own marks: entry id → judge → marks.
   final judgeMarkRows = <String, Map<int, Map<ExamPart, ExamMark>>>{};
 
+  /// Judges' verdicts: entry id → judge → "Đạt".
+  final judgeVerdictRows = <String, Map<int, bool>>{};
+
   @override
   Future<List<ExamJudgeLink>> examJudgeLinks(String examId) async => [for (final l in judgeLinkList) if (l.examId == examId) l];
 
@@ -2075,6 +2078,9 @@ class FakeRepository implements LienDoanRepository {
     if (names.isEmpty || names.length > 7) throw const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
     judgeLinkList.removeWhere((l) => l.examId == examId);
     for (final m in judgeMarkRows.values) {
+      m.removeWhere((j, _) => j > names.length);
+    }
+    for (final m in judgeVerdictRows.values) {
       m.removeWhere((j, _) => j > names.length);
     }
     final today = DateTime.now();
@@ -2136,11 +2142,18 @@ class FakeRepository implements LienDoanRepository {
       clubs: {for (final c in clubList) if (entries.any((e) => e.clubId == c.id)) c.id: c.name},
       marks: {for (final e in entries) if (judgeMarkRows[e.id]?[link.judge] != null) e.id!: judgeMarkRows[e.id]![link.judge]!},
       groups: groupings[exam.id] ?? const ExamGrouping(),
+      verdicts: {for (final e in entries) if (judgeVerdictRows[e.id]?[link.judge] != null) e.id!: judgeVerdictRows[e.id]![link.judge]!},
     );
   }
 
   @override
-  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) async {
+  Future<Map<String, Map<int, bool>>> examJudgeVerdicts(String examId) async => {
+        for (final e in entryList)
+          if (e.examId == examId && (judgeVerdictRows[e.id]?.isNotEmpty ?? false)) e.id!: {...judgeVerdictRows[e.id]!},
+      };
+
+  @override
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks, {bool? verdict}) async {
     final link = _judgeLink(token) ?? (throw const AppException('Link chấm thi đã đóng hoặc hết hạn. Xin câu lạc bộ link mới.'));
     final exam = examList.firstWhere((x) => x.id == link.examId);
     if (!exam.resultsOpen || marksSentAt[exam.id] != null) {
@@ -2152,6 +2165,12 @@ class FakeRepository implements LienDoanRepository {
       row.remove(link.judge);
     } else {
       row[link.judge] = {...marks};
+    }
+    final verdicts = judgeVerdictRows.putIfAbsent(entryId, () => {});
+    if (verdict == null) {
+      verdicts.remove(link.judge);
+    } else {
+      verdicts[link.judge] = verdict;
     }
   }
 

@@ -19,7 +19,7 @@ revoke all on public.exam_groups from anon, authenticated;
 grant select, insert, update on public.exam_groups to authenticated;
 grant all on public.exam_groups to service_role;
 
--- As in 20270109090000, plus the groups.
+-- As in 20270109100000, plus the groups.
 create or replace function public.exam_judge_sheet(p_token text)
 returns json language plpgsql stable security definer set search_path = public as $$
 declare
@@ -45,5 +45,7 @@ begin
       where c.id in (select x.club_id from public.belt_exam_entries x where x.exam_id = l.exam_id)), '{}'::json),
     'marks', coalesce((select json_object_agg(m.entry_id, m.marks) from public.exam_judge_marks m
       where m.exam_id = l.exam_id and m.judge = l.judge), '{}'::json),
+    'verdicts', coalesce((select json_object_agg(m.entry_id, m.verdict) from public.exam_judge_marks m
+      where m.exam_id = l.exam_id and m.judge = l.judge and m.verdict is not null), '{}'::json),
     'groups', (select g.layout from public.exam_groups g where g.exam_id = l.exam_id));
 end $$;
