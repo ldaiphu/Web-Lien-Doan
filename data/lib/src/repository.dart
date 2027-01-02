@@ -12,6 +12,7 @@ import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
+import 'package:data/src/exam_groups.dart';
 import 'package:data/src/exam_judging.dart';
 import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
@@ -498,6 +499,10 @@ abstract class LienDoanRepository {
 
   /// Every judge's marks of the exam: entry id → judge → marks.
   Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId);
+
+  /// "Chia nhóm thi" of an exam; empty until the organizing club divides it.
+  Future<ExamGrouping> examGrouping(String examId);
+  Future<void> saveExamGrouping(String examId, ExamGrouping groups);
 
   /// A judge's tablet, by the token of the link (no account); null once the link is closed or past its time.
   Future<ExamJudgeSheet?> examJudgeSheet(String token);
@@ -2175,6 +2180,17 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         }
         return out;
       });
+
+  @override
+  Future<ExamGrouping> examGrouping(String examId) => _guard(() async {
+        final row = await _db.from('exam_groups').select('layout').eq('exam_id', examId).maybeSingle();
+        return ExamGrouping.fromJson(row?['layout']);
+      });
+
+  @override
+  Future<void> saveExamGrouping(String examId, ExamGrouping groups) => _guard(() => _db
+      .from('exam_groups')
+      .upsert({'exam_id': examId, 'layout': groups.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()}));
 
   @override
   Future<ExamJudgeSheet?> examJudgeSheet(String token) => _guard(() async {

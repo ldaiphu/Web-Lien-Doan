@@ -46,6 +46,12 @@ void broadcastScoreboard(String message) {}
 /// Listens for scoreboard messages; returns a function that stops listening.
 void Function() listenScoreboard(void Function(String message) onMessage) => () {};
 
+/// Sends the belt exam results to the big screen (another window of this browser).
+void broadcastExamResult(String message) {}
+
+/// Listens for belt exam result messages; returns a function that stops listening.
+void Function() listenExamResult(void Function(String message) onMessage) => () {};
+
 /// Tells the other windows of this browser that a bout result of tournament [tournamentId] changed.
 void broadcastBracketChange(String tournamentId) {}
 
