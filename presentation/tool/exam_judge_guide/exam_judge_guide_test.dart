@@ -157,7 +157,8 @@ Future<void> _prepare(Guide<FakeRepository> g) async {
   await g.shot(
     'Các nút của bảng chấm thi',
     'Có hai cách chấm: **giám khảo chấm trên $_device** (hướng dẫn này) hoặc câu lạc bộ **tự nhập điểm cuối cùng** theo bảng giấy '
-        'như trước. Chấm bằng $_device thì làm theo thứ tự: **“Chia nhóm thi”**, rồi **“Link cho giám khảo”**.',
+        'như trước. Chấm bằng $_device thì làm theo thứ tự: **“Chia nhóm thi”**, rồi **“Link cho giám khảo”**. Nút **“Link cho giám khảo”** '
+        'chỉ có khi **admin Liên đoàn đã cho phép** kỳ thi; chưa thấy nút thì nhắn Liên đoàn.',
     boxes: [g.rect(groups), g.rect(links)],
   );
 
@@ -198,6 +199,19 @@ Future<void> _prepare(Guide<FakeRepository> g) async {
         '“Hết hôm nay”, “Hết ngày mai” hoặc “3 ngày”, rồi bấm **“Tạo link”**.',
     boxes: [g.rect(_k('judge-count:3')), g.rect(_k('judge-days:1')), g.rect(_k('judge-links-open'))],
   );
+  // judge 3 marks Kumite, Kihon and Thể lực only
+  for (final p in const ['kata', 'waza']) {
+    await g.tap(_k('judge-part:3:$p'));
+  }
+  final plan = _k('judge-plan:3');
+  await g.reveal(plan, alignment: 0.5);
+  await g.shot(
+    'Phân công chấm',
+    'Ở **“Phân công chấm”**, mỗi giám khảo có 5 nút **Kata, Waza, Kumite, Kihon, Thể lực**; mặc định chấm **cả 5 phần**. Bấm để bỏ '
+        'hoặc thêm phần; mỗi giám khảo chấm ít nhất một phần. Phần nào chưa giao cho ai, câu lạc bộ **tự nhập điểm** ở bảng chấm thi. '
+        'Sau khi tạo link vẫn đổi được trên thẻ của từng giám khảo, không cần link mới.',
+    boxes: [g.rect(plan)],
+  );
   await g.tap(_k('judge-links-open'));
   final card = _k('judge-link:1');
   await g.reveal(card, alignment: 0.2);
@@ -216,7 +230,7 @@ Future<void> _judge(Guide<FakeRepository> g) async {
   await g.shot(
     'Trang chấm thi của giám khảo',
     'Quét mã là mở trang chấm của mình: tên kỳ thi, **giám khảo số mấy** và số thí sinh **đã chấm** ở góc trên. Trang mở ở '
-        '**nhóm đang thi**; đổi nhóm ở ô chọn nhóm, hoặc gõ tên để tìm nhanh.',
+        '**nhóm đang thi**; đổi nhóm ở ô chọn nhóm, hoặc gõ tên để tìm nhanh. Trang chỉ hiện **các phần được giao** cho giám khảo đó.',
     boxes: [g.rect(_k('judge-page-label')), g.rect(_k('judge-page-count'))],
   );
   final entry = _firstEntry('kata');
@@ -238,14 +252,14 @@ Future<void> _judge(Guide<FakeRepository> g) async {
   await g.reveal(verdict, alignment: 0.4);
   await g.shot(
     'Chọn kết luận Đạt hoặc Không đạt',
-    'Chấm xong 5 phần, chọn **“Kết luận”**: **Đạt** hoặc **Không đạt**, theo đánh giá của giám khảo (có thể khác với điểm). '
+    'Chấm xong các phần được giao, chọn **“Kết luận”**: **Đạt** hoặc **Không đạt**, theo đánh giá của giám khảo (có thể khác với điểm). '
         'Chạm lại để bỏ chọn. Phần nào Ban giám khảo chỉ chấm Đạt / Không đạt thì bấm nút **“Cách ghi”** của phần đó ở trên.',
     boxes: [g.rect(verdict), g.rect(_k('judge-verdict:$entry:false'))],
   );
   await g.tap(verdict);
   await g.shot(
     'Thí sinh đã chấm xong',
-    'Thẻ có **dấu tích xanh** khi đủ 5 phần điểm và kết luận; số **“đã chấm”** ở góc trên tăng lên. Muốn sửa, chạm lại vào ô điểm '
+    'Thẻ có **dấu tích xanh** khi đủ điểm các phần được giao và kết luận; số **“đã chấm”** ở góc trên tăng lên. Muốn sửa, chạm lại vào ô điểm '
         'hoặc chọn điểm khác, hay bấm **“Xóa điểm”**. Sửa được cho tới khi câu lạc bộ gửi bảng chấm cho Liên đoàn.',
     boxes: [g.rect(_k('judge-entry:$entry'))],
   );
@@ -268,7 +282,10 @@ Future<void> _judge(Guide<FakeRepository> g) async {
       await g.repo.saveExamJudgeMarks(
         l.token,
         id,
-        {for (final (p, part) in ExamPart.values.indexed) part: ExamMark.score(low && p == 2 ? 4 : 6 + (i + p + l.judge) % 5 / 2)},
+        {
+          for (final (p, part) in ExamPart.values.indexed)
+            if (l.parts.contains(part)) part: ExamMark.score(low && p == 2 ? 4 : 6 + (i + p + l.judge) % 5 / 2),
+        },
         verdict: !low,
       );
     }
@@ -289,7 +306,7 @@ Future<void> _results(Guide<FakeRepository> g) async {
   await g.tap(pull);
   await g.shot(
     'Điểm trung bình, kết luận theo số đông',
-    'Điểm mỗi phần là **trung bình** điểm các giám khảo. Kết quả **Đạt / Không đạt** theo **số đông giám khảo**; nếu hòa, hoặc chưa '
+    'Điểm mỗi phần là **trung bình** điểm các giám khảo **chấm phần đó**. Kết quả **Đạt / Không đạt** theo **số đông giám khảo**; nếu hòa, hoặc chưa '
         'ai kết luận, thì tính theo điểm. Bấm **“Lấy điểm”**.',
     boxes: [g.rect(guideButton(find.text('Lấy điểm')))],
   );
