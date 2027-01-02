@@ -33,7 +33,7 @@ const _book = GuideBook(
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên câu lạc bộ, giám khảo và thí sinh đều là ví dụ.',
   parts: [
     ('CÂU LẠC BỘ CHUẨN BỊ', 'Mở bảng chấm thi, chia thí sinh thành các nhóm thi và tạo link, mã QR cho từng giám khảo.'),
-    ('GIÁM KHẢO CHẤM TRÊN $_deviceCaps', 'Quét mã QR, chấm 5 phần bằng cách chạm chọn điểm, chọn kết luận Đạt hoặc Không đạt, sang nhóm tiếp theo.'),
+    ('GIÁM KHẢO CHẤM TRÊN $_deviceCaps', 'Quét mã QR, chấm các phần được giao bằng cách chạm chọn điểm, kết luận tự điền theo điểm, rồi sang nhóm tiếp theo.'),
     ('LẤY ĐIỂM VÀ CHIẾU KẾT QUẢ', 'Lấy điểm trung bình của các giám khảo, lưu bảng chấm, chiếu kết quả lên TV và gửi Liên đoàn.'),
   ],
 );
