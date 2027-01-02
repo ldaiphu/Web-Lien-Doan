@@ -48,6 +48,17 @@ void main() {
     expect(examFeeTransferContent('A' * 40).length, 25);
   });
 
+  test('a belt exam fee paid with the tuition names both, the months by number from three on', () {
+    String note(int months, String name) =>
+        examFeeTransferContent(name, tuition: [for (var i = 0; i < months; i++) DateTime(2026, 12 + i)]);
+    expect(note(0, 'Nguyễn Văn An'), 'THI DAI NGUYEN VAN AN');
+    expect(note(1, 'Nguyễn Văn An'), 'THI DAI HP T12 N VAN AN');
+    expect(note(2, 'Nguyễn Văn An'), 'THI DAI HP T12 T1 N V AN');
+    expect(note(3, 'Nguyễn Văn An'), 'THI DAI HP 3T N VAN AN');
+    expect(note(12, 'Nguyễn Hoàng Phương Khánh'), 'THI DAI HP 12T H P KHANH');
+    expect(note(2, 'A' * 40).length, 25);
+  });
+
   test('bank numbers are unique and six digits', () {
     expect({for (final b in kVietQrBanks) b.$1}.length, kVietQrBanks.length);
     expect(kVietQrBanks.every((b) => RegExp(r'^\d{6}$').hasMatch(b.$1)), isTrue);

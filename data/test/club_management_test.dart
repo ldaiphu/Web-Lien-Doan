@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 AttendanceEntry _mark(String athlete, int day, AttendanceMark mark) =>
     AttendanceEntry(clubId: 'c1', athleteId: athlete, day: DateTime(2026, 12, day), mark: mark);
 
-BeltExamEntry _candidate(String id, [String exam = 'e1']) =>
-    BeltExamEntry(id: id, examId: exam, clubId: 'c1', fullName: 'Võ sinh $id', birthYear: 2014, targetBelt: 'Đai vàng');
+BeltExamEntry _candidate(String id, [String exam = 'e1', String? athlete]) =>
+    BeltExamEntry(id: id, examId: exam, clubId: 'c1', athleteId: athlete, fullName: 'Võ sinh $id', birthYear: 2014, targetBelt: 'Đai vàng');
 
 void main() {
   // 1 December 2026 is a Tuesday: Monday / Wednesday / Friday sessions up to the 9th are the 2nd, 4th, 7th and 9th.
@@ -83,6 +83,79 @@ void main() {
       final book = ClubBook(clubId: 'c1', marks: marks, today: today).withMark('a1', DateTime(2026, 12, 2), null);
       expect(book.markOf('a1', DateTime(2026, 12, 2)), isNull);
       expect(book.markOf('a1', DateTime(2026, 12, 9)), AttendanceMark.present);
+    });
+  });
+
+  group('tuition collected with a belt exam fee', () {
+    final rate = TuitionRate(clubId: 'c1', fromMonth: DateTime(2026, 10), mode: TuitionMode.month, amount: 300000);
+    TuitionPayment pay(DateTime from, int months, {DateTime? on, String? note}) =>
+        TuitionPayment(clubId: 'c1', athleteId: 'a1', fromMonth: from, months: months, amount: 300000 * months, paidOn: on ?? today, note: note);
+    ClubBook book({List<TuitionPayment> payments = const [], List<TuitionRate>? rates, List<ClubExamPayment> exam = const [], StudentTerm? term}) =>
+        ClubBook(
+          clubId: 'c1',
+          today: today,
+          slots: slots,
+          marks: marks,
+          rates: rates ?? [rate],
+          payments: payments,
+          examPayments: exam,
+          terms: [term ?? StudentTerm(athleteId: 'a1', clubId: 'c1', startMonth: DateTime(2026, 10))],
+        );
+
+    test('the months owed, and next month ahead', () {
+      final b = book(payments: [pay(DateTime(2026, 11), 1)]);
+      expect(b.dueMonths('a1'), [DateTime(2026, 10), dec]);
+      expect(b.payableAhead('a1'), DateTime(2027, 1));
+      // all paid up to January: nothing left to add
+      final ahead = book(payments: [pay(DateTime(2026, 10), 3), pay(DateTime(2027, 1), 1)]);
+      expect(ahead.dueMonths('a1'), isEmpty);
+      expect(ahead.payableAhead('a1'), isNull);
+      // leaving at the end of this month, or no rate yet
+      expect(book(term: StudentTerm(athleteId: 'a1', clubId: 'c1', startMonth: dec, stopMonth: dec)).payableAhead('a1'), isNull);
+      expect(book(rates: const []).dueMonths('a1'), isEmpty);
+      expect(book(rates: const []).payableAhead('a1'), isNull);
+    });
+
+    test('a per-day rate waits for the end of the running month', () {
+      final b = book(
+        rates: [TuitionRate(clubId: 'c1', fromMonth: DateTime(2026, 10), mode: TuitionMode.day, amount: 25000)],
+        term: StudentTerm(athleteId: 'a1', clubId: 'c1', startMonth: dec),
+      );
+      expect(b.owedMonths('a1'), [dec]);
+      expect(b.dueMonths('a1'), isEmpty);
+      expect(b.payableAhead('a1'), isNull);
+      final later = ClubBook(
+          clubId: 'c1', today: DateTime(2027, 1, 2), slots: slots, marks: marks, rates: b.rates, terms: [b.terms['a1']!]);
+      expect(later.dueMonths('a1'), [dec]);
+    });
+
+    test('recorded month by month; a discount is shared out and nothing is lost', () {
+      final b = book();
+      final months = [DateTime(2026, 10), DateTime(2026, 11), dec];
+      List<int> shared(int amount) => [for (final p in b.monthlyPayments('a1', months, amount)) p.amount];
+      expect(b.chargesOf('a1', months), 900000);
+      expect(shared(900000), [300000, 300000, 300000]);
+      expect(shared(800000), [266666, 266666, 266668]);
+      final first = b.monthlyPayments('a1', months, 900000, note: 'x').first;
+      expect((first.fromMonth, first.months, first.paidOn, first.note, first.clubId), (DateTime(2026, 10), 1, DateTime(2026, 12, 9), 'x', 'c1'));
+      expect(first.toJson().containsKey('id'), isFalse);
+    });
+
+    test('found again by its note and day', () {
+      const note = '$kPaidWithExamNote 15/12/2026';
+      final day = DateTime(2026, 12, 8);
+      final b = book(
+        exam: [ClubExamPayment(entryId: 'x', clubId: 'c1', amount: 150000, paidOn: day)],
+        payments: [
+          pay(dec, 1, on: day, note: note),
+          pay(DateTime(2026, 11), 1, on: day, note: note),
+          pay(DateTime(2026, 10), 1, on: day),
+          pay(DateTime(2027, 1), 1, note: note),
+        ],
+      );
+      expect([for (final p in b.paidWithExam(_candidate('x', 'e1', 'a1'))) p.fromMonth], [DateTime(2026, 11), dec]);
+      expect(b.paidWithExam(_candidate('x')), isEmpty); // no profile
+      expect(b.paidWithExam(_candidate('not paid', 'e1', 'a1')), isEmpty);
     });
   });
 

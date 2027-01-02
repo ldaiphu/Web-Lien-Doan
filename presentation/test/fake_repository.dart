@@ -2946,6 +2946,13 @@ class FakeRepository implements LienDoanRepository {
   }
 
   @override
+  Future<void> addTuitionPayments(List<TuitionPayment> payments) async {
+    for (final p in payments) {
+      await saveTuitionPayment(p);
+    }
+  }
+
+  @override
   Future<void> deleteTuitionPayment(String id) async {
     final p = paymentRows.firstWhere((p) => p.id == id);
     _need(_keepsTuition(p.clubId));

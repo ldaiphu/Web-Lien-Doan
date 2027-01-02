@@ -234,6 +234,9 @@ class TuitionPayment {
   String get periodLabel => months == 1 ? monthLabel(fromMonth) : '${monthLabel(fromMonth)} – ${monthLabel(toMonth)}';
 }
 
+/// Starts the note of a tuition payment that came in the same transfer as a belt exam fee.
+const kPaidWithExamNote = 'Đóng cùng lệ phí thi thăng đai';
+
 /// A belt exam candidate who owes their club another amount than its fee for the exam (reduced, 0: free),
 /// or has paid: [amount] is then what was received.
 class ClubExamPayment {
@@ -369,6 +372,16 @@ class ClubBook {
   int examFeeOf(BeltExamEntry e) => examPayments[e.id]?.amount ?? examFees[e.examId] ?? 0;
   DateTime? examPaidOn(BeltExamEntry e) => examPayments[e.id]?.paidOn;
   bool owesExamFee(BeltExamEntry e) => examFeeOf(e) > 0 && examPaidOn(e) == null;
+
+  /// The tuition recorded together with the fee of [e], oldest month first.
+  List<TuitionPayment> paidWithExam(BeltExamEntry e) {
+    final day = examPaidOn(e);
+    if (day == null || e.athleteId == null) return const [];
+    return [
+      for (final p in paymentsOf(e.athleteId!).reversed)
+        if (p.paidOn == day && (p.note?.startsWith(kPaidWithExamNote) ?? false)) p,
+    ];
+  }
 
   /// Copy with the marks of [athleteIds] on [day] set ([mark] null: removed).
   ClubBook withMarks(Iterable<String> athleteIds, DateTime day, AttendanceMark? mark) {
@@ -535,8 +548,38 @@ class ClubBook {
     ];
   }
 
+  /// What [months] cost together by the rate.
+  int chargesOf(String athleteId, Iterable<DateTime> months) => months.fold(0, (s, m) => s + (chargeOf(athleteId, m) ?? 0));
+
   /// Unpaid tuition up to this month. A month covered by a payment is settled by it.
-  int debtOf(String athleteId) => owedMonths(athleteId).fold(0, (s, m) => s + (chargeOf(athleteId, m) ?? 0));
+  int debtOf(String athleteId) => chargesOf(athleteId, owedMonths(athleteId));
+
+  /// Months of tuition to collect along with another fee: those owed, without the running month of a per-day
+  /// rate, whose price is known once it is over.
+  List<DateTime> dueMonths(String athleteId) => [
+        for (final m in owedMonths(athleteId))
+          if (m.isBefore(currentMonth) || rateFor(m)!.mode == TuitionMode.month) m,
+      ];
+
+  /// Next month, when it can be paid ahead: a monthly rate, not paid yet.
+  DateTime? payableAhead(String athleteId) {
+    final next = addMonths(currentMonth, 1);
+    return !paid(athleteId, next) && (chargeOf(athleteId, next) ?? 0) > 0 ? next : null;
+  }
+
+  /// [amount] received today for [months] of tuition, as one payment a month: shared by what each month costs
+  /// (a discount lowers them all), the last one taking what the rounding leaves.
+  List<TuitionPayment> monthlyPayments(String athleteId, List<DateTime> months, int amount, {String? note}) {
+    final total = chargesOf(athleteId, months);
+    final payments = <TuitionPayment>[];
+    var left = amount;
+    for (final m in months) {
+      final part = m == months.last ? left : amount * (chargeOf(athleteId, m) ?? 0) ~/ total;
+      left -= part;
+      payments.add(TuitionPayment(clubId: clubId, athleteId: athleteId, fromMonth: m, months: 1, amount: part, paidOn: today, note: note));
+    }
+    return payments;
+  }
 
   int paidTotal(String athleteId) => paymentsOf(athleteId).fold(0, (s, p) => s + p.amount);
 

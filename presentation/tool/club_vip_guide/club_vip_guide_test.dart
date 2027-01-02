@@ -342,9 +342,22 @@ Future<void> _examFees(Guide<FakeRepository> g) async {
   await g.tap(student);
   await g.shot(
     'Mã QR và ghi nhận đã đóng',
-    'Bấm nút của từng em. Em được **giảm** thì sửa số tiền, được **miễn** thì ghi **0**, rồi bấm **“Lưu số tiền”**. Phụ huynh quét **mã QR** '
+    'Bấm nút của từng em. Em được **giảm** thì sửa số tiền, được **miễn** thì ghi **0**, rồi bấm **“Lưu lệ phí thi”**. Phụ huynh quét **mã QR** '
         'hoặc nhận tin nhắn chép sẵn. Nhận được tiền thì bấm **“Đã đóng”**.',
     boxes: [g.rect(find.byKey(const ValueKey('club-exam-pay-amount'))), g.rect(find.byKey(const ValueKey('club-exam-paid')))],
+  );
+  await g.closeDialogs();
+
+  final owesBoth = find.byKey(const ValueKey('club-exam-fee:x-s2'));
+  await g.reveal(owesBoth, alignment: 0.5);
+  await g.tap(owesBoth);
+  final withTuition = find.byKey(const ValueKey('club-exam-with-tuition'));
+  await g.tap(withTuition);
+  await g.shot(
+    'Thu lệ phí thi cùng học phí',
+    'Em còn nợ học phí có dòng chữ **đỏ** trong danh sách. Tick **“Cộng cả học phí để đóng cùng lúc”** và chọn **tháng**: mã QR và tin nhắn '
+        'gộp cả hai khoản. Nhận được tiền thì bấm **“Đã đóng cả hai”**, học phí được ghi luôn vào tab **“Học phí”**.',
+    boxes: [g.rect(withTuition), g.rect(find.byKey(const ValueKey('club-exam-paid')))],
   );
   await g.closeDialogs();
 }

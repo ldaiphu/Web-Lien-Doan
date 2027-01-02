@@ -18,8 +18,8 @@ const _maxFee = 100000000;
 int? _parseFee(String text) => switch (parseAmount(text)) { final n? when n <= _maxFee => n, _ => null };
 
 /// "Lệ phí thi đai" of a VIP club (Trưởng CLB and masters): what the club collects from each of its belt
-/// exam candidates, who has paid, and the QR code to its own account. What the club pays the federation is
-/// on the exam's page.
+/// exam candidates, who has paid, and the QR code to its own account, for the fee alone or with the tuition.
+/// What the club pays the federation is on the exam's page.
 class ExamFeeSheet extends StatefulWidget {
   final ClubBook book;
 
@@ -37,6 +37,9 @@ class _ExamFeeSheetState extends State<ExamFeeSheet> {
 
   /// Only those who still owe the fee.
   bool _owingOnly = false;
+
+  /// "Cộng cả học phí" as last ticked: the next candidates open the same way.
+  bool _withTuition = false;
 
   ClubBook get _book => widget.book;
 
@@ -70,6 +73,7 @@ class _ExamFeeSheetState extends State<ExamFeeSheet> {
     int sum(List<BeltExamEntry> of) => of.fold(0, (n, e) => n + _book.examFeeOf(e));
     final started = fee > 0 || paid.isNotEmpty || owing.isNotEmpty;
     final shown = _owingOnly ? owing : list;
+    final students = {for (final a in state.studentsOf(club)) a.id};
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppPanel(
@@ -171,16 +175,20 @@ class _ExamFeeSheetState extends State<ExamFeeSheet> {
                     perPage: 10,
                     items: shown,
                     searchOf: shown.length > 10 ? (e) => '${e.fullName} ${e.birthYear} ${e.currentBelt ?? ''} ${e.targetBelt}' : null,
-                    builder: (page) => Column(children: [for (final e in page) _row(exam, e, charged: started)]),
+                    builder: (page) => Column(children: [
+                      for (final e in page) _row(exam, e, charged: started, student: students.contains(e.athleteId) ? e.athleteId : null),
+                    ]),
                   ),
               ]),
       ),
     ]);
   }
 
-  Widget _row(BeltExam exam, BeltExamEntry e, {required bool charged}) {
+  /// [student]: the profile of [e] when the club keeps its tuition.
+  Widget _row(BeltExam exam, BeltExamEntry e, {required bool charged, required String? student}) {
     final fee = _book.examFeeOf(e);
     final paid = _book.examPaidOn(e) != null;
+    final debt = student == null ? 0 : _book.chargesOf(student, _book.dueMonths(student));
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 11),
@@ -195,6 +203,7 @@ class _ExamFeeSheetState extends State<ExamFeeSheet> {
             Text('${e.fullName} (${e.birthYear})', style: AppTextStyle.bodyStrong),
             const SizedBox(height: 2),
             Text('${e.currentBelt ?? 'Chưa có đai'} · cấp đai thi: ${e.targetBelt}', style: AppTextStyle.small),
+            if (debt > 0) Text('Còn nợ học phí: ${formatVnd(debt)}', style: AppTextStyle.small.copyWith(color: UIColor.redText)),
           ]),
           if (charged)
             AppOutlineButton(
@@ -205,7 +214,15 @@ class _ExamFeeSheetState extends State<ExamFeeSheet> {
               compact: true,
               onPressed: () => showDialog(
                 context: context,
-                builder: (_) => _PaymentDialog(book: _book, exam: exam, entry: e, onReload: widget.onReload),
+                builder: (_) => _PaymentDialog(
+                  book: _book,
+                  exam: exam,
+                  entry: e,
+                  student: student,
+                  withTuition: _withTuition,
+                  onWithTuition: (v) => _withTuition = v,
+                  onReload: widget.onReload,
+                ),
               ),
             ),
         ],
@@ -287,14 +304,30 @@ class _RateDialogState extends State<_RateDialog> {
   }
 }
 
-/// One candidate's fee: reduced or free, the QR code for the parents, and "Đã đóng".
+/// One candidate's fee: reduced or free, with the tuition added when the parents pay both at once, the QR code
+/// for them, and "Đã đóng".
 class _PaymentDialog extends StatefulWidget {
   final ClubBook book;
   final BeltExam exam;
   final BeltExamEntry entry;
+
+  /// The candidate's profile, null when the club keeps no tuition for them.
+  final String? student;
+
+  /// Opens with the tuition owed added.
+  final bool withTuition;
+  final ValueChanged<bool> onWithTuition;
   final Future<void> Function() onReload;
 
-  const _PaymentDialog({required this.book, required this.exam, required this.entry, required this.onReload});
+  const _PaymentDialog({
+    required this.book,
+    required this.exam,
+    required this.entry,
+    required this.student,
+    required this.withTuition,
+    required this.onWithTuition,
+    required this.onReload,
+  });
 
   @override
   State<_PaymentDialog> createState() => _PaymentDialogState();
@@ -303,20 +336,46 @@ class _PaymentDialog extends StatefulWidget {
 class _PaymentDialogState extends State<_PaymentDialog> {
   late final int _fee = widget.book.examFeeOf(widget.entry);
   late final _amount = TextEditingController(text: groupThousands(_fee));
+
+  /// Months of tuition owed, those that can be added (next month too), and those added.
+  late final List<DateTime> _owed = switch (widget.student) { final id? => widget.book.dueMonths(id), null => const [] };
+  late final List<DateTime> _months = [..._owed, if (widget.student case final id?) ?widget.book.payableAhead(id)];
+  late List<DateTime> _added = widget.withTuition ? _owed : const [];
+  late final _tuition = TextEditingController(text: groupThousands(_cost(_added)));
   bool _saving = false;
+
+  bool get _both => _added.isNotEmpty;
+
+  int _cost(List<DateTime> months) => months.isEmpty ? 0 : widget.book.chargesOf(widget.student!, months);
 
   @override
   void dispose() {
     _amount.dispose();
+    _tuition.dispose();
     super.dispose();
   }
 
-  Future<void> _save(int amount, {required bool paid, required String done}) async {
+  void _add(List<DateTime> months) {
+    setState(() {
+      _added = months;
+      _tuition.text = groupThousands(_cost(months));
+    });
+    widget.onWithTuition(_both);
+  }
+
+  Future<void> _save(int amount, {required bool paid, int tuition = 0, required String done}) async {
     final state = AppScope.read(context);
     final nav = Navigator.of(context);
+    final note = '$kPaidWithExamNote ${formatDate(widget.exam.examDate)}';
     setState(() => _saving = true);
     final ok = await runWithFeedback(context, () async {
-      await state.saveClubExamPayment(widget.book, widget.entry, amount: amount, paid: paid);
+      await state.saveClubExamPayment(
+        widget.book,
+        widget.entry,
+        amount: amount,
+        paid: paid,
+        tuition: tuition == 0 ? const [] : widget.book.monthlyPayments(widget.student!, _added, tuition, note: note),
+      );
       await widget.onReload();
     }, success: done);
     if (!mounted) return;
@@ -327,13 +386,100 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     }
   }
 
+  String _list(Iterable<DateTime> months) => months.map(monthLabel).join(', ');
+
+  String _paidText(DateTime day) {
+    final tuition = widget.book.paidWithExam(widget.entry);
+    if (tuition.isEmpty) return 'Đã đóng ${formatVnd(_fee)} ngày ${formatDate(day)}.';
+    return 'Ngày ${formatDate(day)} đã đóng lệ phí thi ${formatVnd(_fee)} và học phí tháng ${_list(tuition.map((p) => p.fromMonth))}: '
+        '${formatVnd(tuition.fold<int>(0, (n, p) => n + p.amount))}. Ghi lại là chưa đóng thì bỏ cả hai khoản.';
+  }
+
+  /// Sent to the parents with the code.
+  String _message(PaymentAccount account, String content, int amount, int tuition) {
+    final name = widget.entry.fullName;
+    final club = AppScope.read(context).clubName(widget.book.clubId);
+    final day = formatDate(widget.exam.examDate);
+    final due = tuition == 0
+        ? '$club: lệ phí thi thăng đai ngày $day của $name là ${formatVnd(amount)}.'
+        : '$club: các khoản cần đóng của $name:\n'
+            '- Lệ phí thi thăng đai ngày $day: ${formatVnd(amount)}\n'
+            '- Học phí tháng ${_list(_added)}: ${formatVnd(tuition)}\n'
+            'Tổng cộng: ${formatVnd(amount + tuition)}.';
+    return '$due\n'
+        'Chuyển khoản: ${account.bankName}, số tài khoản ${account.accountNo}, ${account.accountName}.\n'
+        'Nội dung: $content';
+  }
+
+  /// "Cộng cả học phí": every month owed at first, or next month when nothing is.
+  List<Widget> _tuitionPart() {
+    final book = widget.book;
+    // a per-day rate: the running month is not among them
+    final running = book.currentRate?.mode == TuitionMode.day ? ' Học phí tháng này tính theo buổi, thu khi hết tháng.' : '';
+    if (_months.isEmpty) {
+      final why = book.rates.isEmpty
+          ? 'Muốn cộng cả học phí vào mã QR, hãy đặt học phí ở tab “Học phí” trước.'
+          : widget.student == null
+              ? 'Không cộng học phí được: thí sinh này không lấy từ hồ sơ võ sinh của câu lạc bộ.'
+              : 'Em này không còn nợ học phí.$running';
+      return [const SizedBox(height: 8), Text(why, style: AppTextStyle.small)];
+    }
+    return [
+      const SizedBox(height: 10),
+      CheckboxListTile(
+        key: const ValueKey('club-exam-with-tuition'),
+        value: _both,
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        controlAffinity: ListTileControlAffinity.leading,
+        activeColor: UIColor.red,
+        title: Text('Cộng cả học phí để đóng cùng lúc', style: AppTextStyle.bodyStrong),
+        subtitle: Text(
+          _owed.isEmpty
+              ? 'Em này không còn nợ học phí, có thể thu trước tháng ${monthLabel(_months.first)}.'
+              : 'Còn nợ ${formatVnd(_cost(_owed))} (${_owed.length} tháng).$running',
+          style: AppTextStyle.small,
+        ),
+        onChanged: (v) => _add(!v! ? const [] : (_owed.isEmpty ? _months : _owed)),
+      ),
+      if (_both) ...[
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final m in _months)
+            FilterChip(
+              key: ValueKey('club-exam-tuition:${toSqlDate(m)}'),
+              label: Text(monthLabel(m)),
+              selected: _added.contains(m),
+              selectedColor: UIColor.redSoft,
+              backgroundColor: UIColor.white,
+              labelStyle: AppTextStyle.label.copyWith(color: _added.contains(m) ? UIColor.redText : UIColor.textBody),
+              side: BorderSide(color: _added.contains(m) ? UIColor.redLine : UIColor.inputLine),
+              checkmarkColor: UIColor.redText,
+              onSelected: (on) => _add([for (final x in _months) if (x == m ? on : _added.contains(x)) x]),
+            ),
+        ]),
+        const SizedBox(height: 14),
+        AppTextField(
+          key: const ValueKey('club-exam-tuition-amount'),
+          label: 'Học phí (được giảm thì sửa)',
+          controller: _tuition,
+          keyboardType: TextInputType.number,
+          onChanged: (_) => setState(() {}),
+        ),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final e = widget.entry;
     final paidOn = widget.book.examPaidOn(e);
     final amount = _parseFee(_amount.text);
+    final tuition = _both ? _parseFee(_tuition.text) ?? 0 : 0;
+    // nothing to show or to record before every amount is typed
+    final ready = amount != null && amount > 0 && (!_both || tuition > 0);
     final account = widget.book.account;
-    final content = examFeeTransferContent(e.fullName);
+    final content = examFeeTransferContent(e.fullName, tuition: _added);
     return AppDialog(
       key: const ValueKey('club-exam-payment'),
       title: 'Lệ phí thi của ${e.fullName}',
@@ -341,32 +487,36 @@ class _PaymentDialogState extends State<_PaymentDialog> {
       maxWidth: 640,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (paidOn != null)
-          AppNotice('Đã đóng ${formatVnd(_fee)} ngày ${formatDate(paidOn)}.')
+          AppNotice(_paidText(paidOn))
         else ...[
           AppTextField(
             key: const ValueKey('club-exam-pay-amount'),
-            label: 'Số tiền (được giảm thì sửa, được miễn thì ghi 0)',
+            label: 'Lệ phí thi (được giảm thì sửa, được miễn thì ghi 0)',
             controller: _amount,
             keyboardType: TextInputType.number,
             onChanged: (_) => setState(() {}),
           ),
-          if (amount != null && amount > 0) ...[
+          if (amount != null && amount > 0) ..._tuitionPart(),
+          if (ready) ...[
             const SizedBox(height: 16),
+            if (_both) ...[
+              Text('Tổng cộng: ${formatVnd(amount + tuition)}', style: AppTextStyle.h3),
+              const SizedBox(height: 12),
+            ],
             if (account == null)
               const AppNotice('Chưa có mã QR: nhập số tài khoản nhận tiền ở đầu mục Lệ phí thi đai trước.')
             else ...[
               TransferQrView(
                 account: account,
-                amount: amount,
+                amount: amount + tuition,
                 content: content,
                 fileName: 'qr le phi thi ${e.fullName}',
-                message: '${AppScope.read(context).clubName(widget.book.clubId)}: lệ phí thi thăng đai ngày ${formatDate(widget.exam.examDate)} '
-                    'của ${e.fullName} là ${formatVnd(amount)}.\n'
-                    'Chuyển khoản: ${account.bankName}, số tài khoản ${account.accountNo}, ${account.accountName}.\n'
-                    'Nội dung: $content',
+                message: _message(account, content, amount, tuition),
               ),
               const SizedBox(height: 14),
-              const AppNotice('Khi nhận được tiền, hãy bấm “Đã đóng”: trang web không tự biết khoản chuyển đã đến.'),
+              AppNotice(_both
+                  ? 'Khi nhận được tiền, hãy bấm “Đã đóng cả hai”: học phí được ghi luôn vào tab “Học phí”. Trang web không tự biết khoản chuyển đã đến.'
+                  : 'Khi nhận được tiền, hãy bấm “Đã đóng”: trang web không tự biết khoản chuyển đã đến.'),
             ],
           ],
         ],
@@ -382,15 +532,22 @@ class _PaymentDialogState extends State<_PaymentDialog> {
           : [
               AppOutlineButton(
                 key: const ValueKey('club-exam-pay-save'),
-                label: 'Lưu số tiền',
+                label: 'Lưu lệ phí thi',
                 onPressed: _saving || amount == null ? null : () => _save(amount, paid: false, done: 'Đã lưu lệ phí của ${e.fullName}.'),
               ),
               AppButton(
                 key: const ValueKey('club-exam-paid'),
-                label: 'Đã đóng',
+                label: _both ? 'Đã đóng cả hai' : 'Đã đóng',
                 icon: Icons.check_rounded,
                 loading: _saving,
-                onPressed: amount == null || amount == 0 ? null : () => _save(amount, paid: true, done: 'Đã ghi ${formatVnd(amount)} của ${e.fullName}.'),
+                onPressed: !ready
+                    ? null
+                    : () => _save(amount,
+                        paid: true,
+                        tuition: tuition,
+                        done: _both
+                            ? 'Đã ghi lệ phí thi ${formatVnd(amount)} và học phí ${formatVnd(tuition)} của ${e.fullName}.'
+                            : 'Đã ghi ${formatVnd(amount)} của ${e.fullName}.'),
               ),
             ],
     );

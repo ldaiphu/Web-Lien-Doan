@@ -803,6 +803,9 @@ abstract class LienDoanRepository {
 
   Future<List<TuitionPayment>> tuitionPayments(String clubId);
   Future<void> saveTuitionPayment(TuitionPayment payment);
+
+  /// Adds new payments, all of them or none.
+  Future<void> addTuitionPayments(List<TuitionPayment> payments);
   Future<void> deleteTuitionPayment(String id);
 
   /// The account a club receives tuition on (its tuition keepers only), null until given.
@@ -3081,6 +3084,10 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           await _db.from('tuition_payments').update(row).eq('id', payment.id!);
         }
       });
+
+  @override
+  Future<void> addTuitionPayments(List<TuitionPayment> payments) =>
+      _guard(() => _db.from('tuition_payments').insert([for (final p in payments) p.toJson()]));
 
   @override
   Future<void> deleteTuitionPayment(String id) => _guard(() => _db.from('tuition_payments').delete().eq('id', id));

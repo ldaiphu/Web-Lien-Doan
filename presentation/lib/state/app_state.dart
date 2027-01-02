@@ -2851,11 +2851,37 @@ class AppState extends ChangeNotifier {
   Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account) => repo.saveClubPaymentAccount(clubId, account);
   Future<void> saveClubExamFee(String clubId, String examId, int amount) => repo.saveClubExamFee(clubId, examId, amount);
 
-  /// What [e] pays the club. Back at the club's own fee and not paid, there is nothing to keep.
-  Future<void> saveClubExamPayment(ClubBook book, BeltExamEntry e, {required int amount, required bool paid}) =>
-      !paid && amount == (book.examFees[e.examId] ?? 0)
-          ? repo.deleteClubExamPayment(e.id!)
-          : repo.saveClubExamPayment(ClubExamPayment(entryId: e.id!, clubId: book.clubId, amount: amount, paidOn: paid ? book.today : null));
+  /// What [e] pays the club. Back at the club's own fee and not paid, there is nothing to keep. [tuition] came in
+  /// the same transfer: it is recorded too, and goes again when "paid" is taken back.
+  Future<void> saveClubExamPayment(
+    ClubBook book,
+    BeltExamEntry e, {
+    required int amount,
+    required bool paid,
+    List<TuitionPayment> tuition = const [],
+  }) async {
+    if (tuition.isNotEmpty) {
+      // pressed again after a lost answer, or recorded on another device meanwhile: never twice
+      final kept = await repo.tuitionPayments(book.clubId);
+      final twice = [for (final p in tuition) if (kept.any((k) => k.athleteId == p.athleteId && k.covers(p.fromMonth))) p.periodLabel];
+      if (twice.isNotEmpty) {
+        throw AppException('Học phí tháng ${twice.join(', ')} đã được ghi nhận rồi. Hãy tải lại trang để xem.');
+      }
+    }
+    if (!paid) {
+      for (final p in book.paidWithExam(e)) {
+        await repo.deleteTuitionPayment(p.id!);
+      }
+    }
+    if (!paid && amount == (book.examFees[e.examId] ?? 0)) {
+      await repo.deleteClubExamPayment(e.id!);
+    } else {
+      await repo.saveClubExamPayment(
+          ClubExamPayment(entryId: e.id!, clubId: book.clubId, amount: amount, paidOn: paid ? book.today : null));
+    }
+    if (tuition.isNotEmpty) await repo.addTuitionPayments(tuition);
+  }
+
   Future<void> saveTuitionRate(TuitionRate rate) => repo.saveTuitionRate(rate);
   Future<void> deleteTuitionRate(TuitionRate rate) => repo.deleteTuitionRate(rate.clubId, rate.fromMonth);
   Future<void> saveTuitionPayment(TuitionPayment payment) => repo.saveTuitionPayment(payment);

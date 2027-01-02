@@ -134,8 +134,17 @@ String tuitionTransferContent(List<DateTime> months, String student) {
   return _noteWithName(head, student);
 }
 
-/// The transfer note of one student's belt exam fee to their club: "THI DAI NGUYEN VAN AN".
-String examFeeTransferContent(String student) => _noteWithName('THI DAI', student);
+/// The transfer note of one student's belt exam fee to their club: "THI DAI NGUYEN VAN AN". The months of
+/// [tuition] paid in the same transfer are named too, from three on by their number so the name still fits:
+/// "THI DAI HP T12 T1 N V AN", "THI DAI HP 3T N VAN AN".
+String examFeeTransferContent(String student, {List<DateTime> tuition = const []}) => _noteWithName(
+      switch (tuition.length) {
+        0 => 'THI DAI',
+        1 || 2 => 'THI DAI HP ${tuition.map((m) => 'T${m.month}').join(' ')}',
+        final n => 'THI DAI HP ${n}T',
+      },
+      student,
+    );
 
 /// [head] and the student's name in 25 characters. A long name turns into initials from its first word
 /// on, then loses them; the given name stays.

@@ -1,6 +1,6 @@
 // Local preview of a club's belt exams on made-up demo data: candidates added after the confirmation,
-// "Link cho giám khảo" (judges mark on their phones), and the fees the club collects ("Hồ sơ thành viên" →
-// "Quản lý" → "Lệ phí thi đai"). No Supabase, nothing leaves the browser.
+// "Link cho giám khảo" (judges mark on their phones), and the fees the club collects, alone or with the tuition
+// ("Hồ sơ thành viên" → "Quản lý" → "Lệ phí thi đai"). No Supabase, nothing leaves the browser.
 //   cd presentation && flutter run -d web-server --web-port 5602 -t test/preview_exam_judges.dart
 // Each tab keeps its own demo data: the judge's page (/cham-thi/gk1) starts with made-up marks,
 // and what is typed there does not reach the club's tab. /ho-so-thanh-vien opens the member page.
@@ -74,8 +74,21 @@ FakeRepository examPreviewDemo() {
     judges: const [ExamJudge(name: 'Nguyễn Văn Mẫu', role: 'Trưởng ban')],
   ));
   for (final (id, club, name, year, gender, current, target) in _people) {
+    // the club's candidates come from their profiles, but for one typed by hand
+    final profile = club == 'c1' && id != 'm17' ? 'a-$id' : null;
+    if (profile != null) {
+      repo.athleteList.add(Athlete(id: profile, clubId: club, fullName: name, birthYear: year, gender: gender, beltRank: current));
+    }
     repo.entryList.add(BeltExamEntry(
-        id: id, examId: 'e2', clubId: club, fullName: name, birthYear: year, gender: gender, currentBelt: current, targetBelt: target));
+        id: id,
+        examId: 'e2',
+        clubId: club,
+        athleteId: profile,
+        fullName: name,
+        birthYear: year,
+        gender: gender,
+        currentBelt: current,
+        targetBelt: target));
   }
   // an exam still taking candidates: "Chọn nhanh từ hồ sơ" and its "Chọn tất cả"
   repo.examList.add(BeltExam(id: 'e3', name: 'Kỳ thi thăng đai CLB Quang Trung tháng 6/2099', examDate: DateTime(2099, 6, 15), clubId: 'c1'));
@@ -108,6 +121,16 @@ FakeRepository examPreviewDemo() {
   }
   repo.clubExamPaymentRows['m4'] = const ClubExamPayment(entryId: 'm4', clubId: 'c1', amount: 75000);
   repo.clubExamPaymentRows['m10'] = const ClubExamPayment(entryId: 'm10', clubId: 'c1', amount: 0);
+  // tuition for three months: Trâm owes them all, Tạ Minh Demo two, Châu Thị Mẫu this month, the others nothing
+  final first = addMonths(monthOf(today), -2);
+  repo.rateRows.add(TuitionRate(clubId: 'c1', fromMonth: first, mode: TuitionMode.month, amount: 300000));
+  const owed = {'a-m4': 3, 'a-m12': 2, 'a-m13': 1};
+  for (final a in repo.athleteList.where((a) => a.clubId == 'c1')) {
+    for (var i = 0; i < 3 - (owed[a.id] ?? 0); i++) {
+      repo.paymentRows.add(TuitionPayment(
+          id: 't-${a.id}-$i', clubId: 'c1', athleteId: a.id!, fromMonth: addMonths(first, i), months: 1, amount: 300000, paidOn: today));
+    }
+  }
   return repo;
 }
 
