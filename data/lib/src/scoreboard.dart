@@ -586,8 +586,6 @@ class BoardCountdown {
   /// WKF: 35 seconds from the call to the start of the kata.
   static const kataCallMs = 35000;
 
-  String get label => pause ? 'NGHỈ GIẢI LAO' : 'CHUẨN BỊ KATA';
-
   BoardCountdown withClock(BoutClock c) => BoardCountdown(pause: pause, clock: c);
 
   Map<String, dynamic> toJson(DateTime now) => {'pause': pause, 'clock': clock.toJson(now)};

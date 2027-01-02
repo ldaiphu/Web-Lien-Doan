@@ -567,18 +567,19 @@ class _KataCall extends StatelessWidget {
   Widget build(BuildContext context) {
     final left = count.clock.left(now);
     final colour = left <= 0 ? UIColor.scoreAlarm : (count.clock.running ? UIColor.scoreWarn : UIColor.white);
+    final (time, hundredths) = formatBoutTimeFine(left);
     return Container(
       key: const ValueKey('scoreboard-kata-call'),
-      padding: EdgeInsets.symmetric(horizontal: 48 * u, vertical: 18 * u),
+      padding: EdgeInsets.symmetric(horizontal: 48 * u, vertical: 10 * u),
       decoration: BoxDecoration(
         color: UIColor.scoreBg,
         borderRadius: BorderRadius.circular(20 * u),
         border: Border.all(color: colour, width: 4 * u),
       ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(count.label, style: AppTextStyle.display(30 * u, UIColor.scoreDim)),
-        Text('${(left / 1000).ceil()}', key: const ValueKey('scoreboard-countdown'), style: AppTextStyle.scoreDigits(150 * u, colour)),
-        Text(left <= 0 ? 'HẾT GIỜ' : 'GIÂY', style: AppTextStyle.h2.copyWith(color: UIColor.scoreDim, fontSize: 22 * u)),
+      // only the time, with hundredths, as the bout clock (the user, 2027-01-02)
+      child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Text(time, key: const ValueKey('scoreboard-countdown'), style: AppTextStyle.scoreDigits(150 * u, colour)),
+        Text(hundredths, style: AppTextStyle.scoreDigits(80 * u, colour)),
       ]),
     );
   }

@@ -378,7 +378,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ScoreboardDisplay(initialFrame: kata)));
     await tester.pump();
     expect(find.byKey(const ValueKey('scoreboard-kata-call')), findsOneWidget);
-    expect(_text(tester, 'scoreboard-countdown'), '20');
+    expect(_text(tester, 'scoreboard-countdown'), '0:20');
     expect(find.text('THẮNG'), findsOneWidget);
     expect(find.text('Thắng cờ'), findsNothing);
     final pause = kata.copyWith(kata: false, countdown: const BoardCountdown(pause: true, clock: BoutClock(durationMs: 300000)));
