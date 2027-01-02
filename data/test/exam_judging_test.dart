@@ -23,6 +23,13 @@ void main() {
     ])[ExamPart.waza], const ExamMark.score(6), reason: 'scores win over verdicts');
   });
 
+  test('most judges decide Đạt or Không đạt; a tie or none leaves it to the marks', () {
+    expect(judgesVerdict([true, true, false]), ExamResult.passed);
+    expect(judgesVerdict([false, false, true]), ExamResult.failed);
+    expect(judgesVerdict([true, false]), isNull);
+    expect(judgesVerdict(const []), isNull);
+  });
+
   test('a judge sheet and a link read from the server', () {
     final s = ExamJudgeSheet.fromJson({
       'judge': 2,
@@ -38,7 +45,9 @@ void main() {
       'marks': {
         'e1': {'kata': 7.5, 'kumite': 'dat'},
       },
+      'verdicts': {'e1': false},
     });
+    expect(s.verdicts, {'e1': false});
     expect(s.judgeLabel, 'Giám khảo 2 · Ông A');
     expect(s.entries.single.fullName, 'Nguyễn An');
     expect(s.marks['e1']![ExamPart.kata], const ExamMark.score(7.5));

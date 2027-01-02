@@ -174,7 +174,9 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<ExamJudgeSheet?> examJudgeSheet(String token) => _fail();
   @override
-  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) => _fail();
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks, {bool? verdict}) => _fail();
+  @override
+  Future<Map<String, Map<int, bool>>> examJudgeVerdicts(String examId) => _fail();
   @override
   Future<void> reopenExamMarks(String examId) => _fail();
   @override

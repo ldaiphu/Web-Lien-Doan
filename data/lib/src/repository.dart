@@ -501,7 +501,10 @@ abstract class LienDoanRepository {
 
   /// A judge's tablet, by the token of the link (no account); null once the link is closed or past its time.
   Future<ExamJudgeSheet?> examJudgeSheet(String token);
-  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks);
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks, {bool? verdict});
+
+  /// Each judge's verdict ("Đạt" = true), by entry id then judge.
+  Future<Map<String, Map<int, bool>>> examJudgeVerdicts(String examId);
   Future<ExamStats> examStats(String examId);
 
   /// Writes the new belt of passed members, issues certificates and completes the exam.
@@ -2183,8 +2186,19 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) => _guard(() => _db.rpc('exam_judge_save',
-      params: {'p_token': token, 'p_entry': entryId, 'p_marks': examMarksToJson(marks)}));
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks, {bool? verdict}) => _guard(() => _db.rpc(
+      'exam_judge_save',
+      params: {'p_token': token, 'p_entry': entryId, 'p_marks': examMarksToJson(marks), 'p_verdict': verdict}));
+
+  @override
+  Future<Map<String, Map<int, bool>>> examJudgeVerdicts(String examId) => _guard(() async {
+        final rows = await _db.from('exam_judge_marks').select('entry_id, judge, verdict').eq('exam_id', examId).not('verdict', 'is', null);
+        final out = <String, Map<int, bool>>{};
+        for (final r in rows) {
+          (out[r['entry_id'] as String] ??= {})[(r['judge'] as num).toInt()] = r['verdict'] as bool;
+        }
+        return out;
+      });
 
   @override
   Future<ExamStats> examStats(String examId) => _guard(() async {

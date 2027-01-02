@@ -116,22 +116,25 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
   Future<void> _pullJudges() async {
     final state = AppScope.read(context);
     final Map<String, Map<int, Map<ExamPart, ExamMark>>> marks;
+    final Map<String, Map<int, bool>> verdicts;
     try {
       marks = await state.repo.examJudgeMarks(widget.exam.id!);
+      verdicts = await state.repo.examJudgeVerdicts(widget.exam.id!);
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
       return;
     }
     if (!mounted) return;
-    if (marks.isEmpty) {
+    final ids = {...marks.keys, ...verdicts.keys};
+    if (ids.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Giám khảo chưa chấm thí sinh nào.')));
       return;
     }
     final ok = await confirmDialog(
       context,
       title: 'Lấy điểm giám khảo',
-      message: 'Điểm của ${marks.length} thí sinh sẽ là trung bình các giám khảo đã chấm, thay điểm đang có trong bảng. '
-          'Kết quả tự tính lại theo điểm mới. Xem lại rồi bấm "Lưu tạm".',
+      message: 'Điểm của ${ids.length} thí sinh sẽ là trung bình các giám khảo đã chấm, thay điểm đang có trong bảng. '
+          'Kết quả là Đạt hoặc Không đạt theo số đông giám khảo; hòa hoặc chưa ai kết luận thì tính theo điểm. Xem lại rồi bấm "Lưu tạm".',
       confirmLabel: 'Lấy điểm',
     );
     if (!ok || !mounted) return;
@@ -145,9 +148,10 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
           _verdicts.remove(p);
         }
       }
-      for (final MapEntry(key: id, value: byJudge) in marks.entries) {
-        final avg = averageJudgeMarks(byJudge.values);
-        final row = ExamMarks(entryId: id, examId: widget.exam.id!, marks: avg, note: _row(id).note);
+      for (final id in ids) {
+        final avg = averageJudgeMarks(marks[id]?.values ?? const []);
+        final chosen = judgesVerdict(verdicts[id]?.values ?? const []);
+        final row = ExamMarks(entryId: id, examId: widget.exam.id!, marks: avg, chosen: chosen, note: _row(id).note);
         if (row.sameAs(_saved(id))) {
           _draft.remove(id);
         } else {

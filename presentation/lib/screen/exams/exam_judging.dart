@@ -33,6 +33,7 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
 
   /// entry → judge → marks, for each judge's progress.
   Map<String, Map<int, Map<ExamPart, ExamMark>>> _marks = const {};
+  Map<String, Map<int, bool>> _verdicts = const {};
   late int _count = widget.exam.judges.isEmpty ? 3 : widget.exam.judges.length.clamp(1, 7);
   int _days = 1;
   bool _busy = true;
@@ -50,6 +51,7 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
   Future<void> _reload() async {
     _links = [for (final l in await _repo.examJudgeLinks(_id)) if (l.active) l]..sort((a, b) => a.judge.compareTo(b.judge));
     _marks = await _repo.examJudgeMarks(_id);
+    _verdicts = await _repo.examJudgeVerdicts(_id);
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -88,7 +90,11 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
     });
   }
 
-  int _done(int judge) => _marks.values.where((m) => m[judge]?.isNotEmpty ?? false).length;
+  /// Candidates this judge gave marks or a verdict.
+  int _done(int judge) => {
+        for (final MapEntry(:key, :value) in _marks.entries) if (value[judge]?.isNotEmpty ?? false) key,
+        for (final MapEntry(:key, :value) in _verdicts.entries) if (value.containsKey(judge)) key,
+      }.length;
 
   Widget _linkCard(ExamJudgeLink link, int total) {
     final url = examJudgeUrl(link.token);
@@ -145,8 +151,8 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
           'Mỗi giám khảo mở link hoặc quét mã QR của mình trên điện thoại, không cần tài khoản, và chấm đủ các phần cho mọi thí sinh. '
-          'Xong, bấm "Lấy điểm giám khảo" ở Bảng chấm thi: điểm mỗi phần là trung bình của các giám khảo, phần chấm Đạt / Không đạt '
-          'theo số đông. Không dùng link thì câu lạc bộ tự nhập điểm cuối cùng như trước.',
+          'Xong, bấm "Lấy điểm giám khảo" ở Bảng chấm thi: điểm mỗi phần là trung bình của các giám khảo, kết luận Đạt / Không đạt '
+          'theo số đông giám khảo. Không dùng link thì câu lạc bộ tự nhập điểm cuối cùng như trước.',
           style: AppTextStyle.body,
         ),
         const SizedBox(height: 14),
@@ -227,12 +233,12 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
   ExamJudgeSheet? _sheet;
   bool _closed = false;
   bool _offline = false;
+  String? _loadError;
 
   /// This judge's marks, as typed here.
   final Map<String, Map<ExamPart, ExamMark>> _marks = {};
+  final Map<String, bool> _verdictOf = {};
   final Map<String, Timer> _pending = {};
-  final Set<String> _wrong = {};
-  final Map<String, TextEditingController> _texts = {};
   final Set<ExamPart> _verdicts = {};
   final _search = TextEditingController();
   String? _error;
@@ -251,9 +257,6 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
     for (final t in _pending.values) {
       t.cancel();
     }
-    for (final c in _texts.values) {
-      c.dispose();
-    }
     _search.dispose();
     super.dispose();
   }
@@ -270,13 +273,21 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
         _marks
           ..clear()
           ..addAll({for (final MapEntry(:key, :value) in sheet.marks.entries) key: {...value}});
+        _verdictOf
+          ..clear()
+          ..addAll(sheet.verdicts);
         for (final p in ExamPart.values) {
           final ms = [for (final m in sheet.marks.values) ?m[p]];
           if (ms.isNotEmpty && ms.every((m) => m.score == null)) _verdicts.add(p);
         }
       });
-    } catch (_) {
-      if (mounted) setState(() => _offline = true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _offline = true;
+          _loadError = AppException.from(e).message;
+        });
+      }
     }
   }
 
@@ -290,6 +301,23 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
       }
       _error = null;
     });
+    _later(entry);
+  }
+
+  /// "Đạt" (true) or "Không đạt"; tapping the chosen one again takes it back.
+  void _verdict(String entry, bool passes) {
+    setState(() {
+      if (_verdictOf[entry] == passes) {
+        _verdictOf.remove(entry);
+      } else {
+        _verdictOf[entry] = passes;
+      }
+      _error = null;
+    });
+    _later(entry);
+  }
+
+  void _later(String entry) {
     _pending[entry]?.cancel();
     _pending[entry] = Timer(const Duration(milliseconds: 700), () => _save(entry));
   }
@@ -297,7 +325,7 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
   Future<void> _save(String entry) async {
     _pending.remove(entry);
     try {
-      await _repo.saveExamJudgeMarks(widget.token, entry, {...?_marks[entry]});
+      await _repo.saveExamJudgeMarks(widget.token, entry, {...?_marks[entry]}, verdict: _verdictOf[entry]);
       if (mounted) setState(() => _savedAt = DateTime.now());
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
@@ -305,80 +333,94 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
   }
 
   void _switchMode(ExamPart p) => setState(() {
-        if (_verdicts.remove(p)) return;
-        _verdicts.add(p);
-        for (final key in [for (final k in _wrong) if (k.endsWith('|${p.name}')) k]) {
-          _wrong.remove(key);
-          _texts[key]?.clear();
-        }
+        if (!_verdicts.remove(p)) _verdicts.add(p);
       });
 
-  Widget _cell(String entry, ExamPart p, bool open) {
-    final key = '$entry|${p.name}';
-    final mark = _marks[entry]?[p];
-    final Widget field;
-    if (_verdicts.contains(p) || !open) {
-      final box = Container(
-        height: 42,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: mark == null ? UIColor.white : _soft(mark.passes),
-          border: Border.all(color: mark == null ? UIColor.fieldLine : _ink(mark.passes)),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          mark == null ? '–' : (mark.score == null ? (mark.passes ? 'Đạt' : 'K.đạt') : mark.label),
-          style: AppTextStyle.bodyStrong.copyWith(color: mark == null ? UIColor.textFaint : _ink(mark.passes)),
-        ),
-      );
-      field = !open
-          ? box
-          : Semantics(
-              button: true,
-              label: '${p.label}: ${mark?.label ?? 'chưa chấm'}',
-              child: InkWell(
-                key: ValueKey('judge-mark:$key'),
-                borderRadius: BorderRadius.circular(8),
-                // blank, Đạt, Không đạt, blank
-                onTap: () => _change(
-                    entry, p, switch (mark?.passes) { null => const ExamMark.verdict(true), true => const ExamMark.verdict(false), false => null }),
-                child: box,
+  /// Scores a judge picks with one tap, from 0 to 10 in halves.
+  static final _scores = [for (var i = 0; i <= 20; i++) i / 2];
+
+  Future<void> _pick(String entry, BeltExamEntry e, ExamPart p) async {
+    final now = _marks[entry]?[p]?.score;
+    final picked = await showModalBottomSheet<double>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('${p.label} · ${e.fullName}', style: AppTextStyle.h3, textAlign: TextAlign.center),
+            const SizedBox(height: 4),
+            Text('Từ 5 điểm là đạt.', style: AppTextStyle.small, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+              for (final s in _scores.reversed)
+                SizedBox(
+                  width: 62,
+                  height: 48,
+                  child: Material(
+                    color: s == now ? _ink(s >= kExamPassScore) : _soft(s >= kExamPassScore),
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      key: ValueKey('judge-score:${ExamMark.scoreText(s)}'),
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => Navigator.of(context).pop(s),
+                      child: Center(
+                        child: Text(ExamMark.scoreText(s),
+                            style: AppTextStyle.h3.copyWith(color: s == now ? UIColor.white : _ink(s >= kExamPassScore))),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+            if (now != null) ...[
+              const SizedBox(height: 12),
+              AppOutlineButton(
+                key: const ValueKey('judge-score-clear'),
+                label: 'Xóa điểm',
+                icon: Icons.backspace_outlined,
+                onPressed: () => Navigator.of(context).pop(-1.0),
               ),
-            );
-    } else {
-      final wrong = _wrong.contains(key);
-      OutlineInputBorder border(Color c, [double w = 1]) =>
-          OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: c, width: w));
-      final line = wrong ? UIColor.red : (mark == null ? UIColor.fieldLine : _ink(mark.passes));
-      field = SizedBox(
-        height: 42,
-        child: TextField(
-          key: ValueKey('judge-mark:$key'),
-          controller: _texts.putIfAbsent(key, () => TextEditingController(text: mark?.score == null ? '' : ExamMark.scoreText(mark!.score!))),
-          textAlign: TextAlign.center,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textInputAction: TextInputAction.next,
-          style: AppTextStyle.bodyStrong.copyWith(color: mark == null ? null : _ink(mark.passes)),
-          decoration: InputDecoration(
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 12),
-            filled: true,
-            fillColor: mark == null || wrong ? UIColor.white : _soft(mark.passes),
-            enabledBorder: border(line, wrong ? 1.6 : 1),
-            focusedBorder: border(wrong ? UIColor.red : UIColor.focus, 1.6),
-          ),
-          onChanged: (v) {
-            final score = ExamMark.parseScore(v);
-            if (v.trim().isEmpty || score != null) {
-              _wrong.remove(key);
-            } else {
-              _wrong.add(key);
-            }
-            _change(entry, p, score == null ? null : ExamMark.score(score));
-          },
+            ],
+          ]),
         ),
-      );
-    }
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _change(entry, p, picked < 0 ? null : ExamMark.score(picked));
+  }
+
+  Widget _cell(BeltExamEntry e, ExamPart p, bool open) {
+    final entry = e.id!;
+    final mark = _marks[entry]?[p];
+    final box = Container(
+      height: 42,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: mark == null ? UIColor.white : _soft(mark.passes),
+        border: Border.all(color: mark == null ? UIColor.fieldLine : _ink(mark.passes)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        mark == null ? '–' : (mark.score == null ? (mark.passes ? 'Đạt' : 'K.đạt') : mark.label),
+        style: AppTextStyle.bodyStrong.copyWith(color: mark == null ? UIColor.textFaint : _ink(mark.passes)),
+      ),
+    );
+    final field = !open
+        ? box
+        : Semantics(
+            button: true,
+            label: '${p.label}: ${mark?.label ?? 'chưa chấm'}',
+            child: InkWell(
+              key: ValueKey('judge-mark:$entry|${p.name}'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: _verdicts.contains(p)
+                  // blank, Đạt, Không đạt, blank
+                  ? () => _change(
+                      entry, p, switch (mark?.passes) { null => const ExamMark.verdict(true), true => const ExamMark.verdict(false), false => null })
+                  : () => _pick(entry, e, p),
+              child: box,
+            ),
+          );
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -391,8 +433,11 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
     );
   }
 
+  bool _done(BeltExamEntry e) => _verdictOf[e.id] != null && ExamPart.values.every((p) => _marks[e.id]?[p] != null);
+
   Widget _candidate(ExamJudgeSheet sheet, BeltExamEntry e, int n, bool showClub) {
-    final done = ExamPart.values.every((p) => _marks[e.id]?[p] != null);
+    final done = _done(e);
+    final verdict = _verdictOf[e.id];
     return Container(
       key: ValueKey('judge-entry:${e.id}'),
       margin: const EdgeInsets.only(top: 10),
@@ -412,7 +457,22 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 8),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final p in ExamPart.values) _cell(e.id!, p, sheet.open)]),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final p in ExamPart.values) _cell(e, p, sheet.open)]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text('Kết luận:', style: AppTextStyle.label),
+          for (final (passes, label) in const [(true, 'Đạt'), (false, 'Không đạt')])
+            ChoiceChip(
+              key: ValueKey('judge-verdict:${e.id}:$passes'),
+              label: Text(label, style: AppTextStyle.bodyStrong.copyWith(color: verdict == passes ? UIColor.white : _ink(passes))),
+              selected: verdict == passes,
+              selectedColor: _ink(passes),
+              backgroundColor: _soft(passes),
+              showCheckmark: false,
+              side: BorderSide(color: _ink(passes)),
+              onSelected: sheet.open ? (_) => _verdict(e.id!, passes) : null,
+            ),
+        ]),
       ]),
     );
   }
@@ -433,17 +493,17 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
                   message: 'Link không đúng, đã đóng hoặc hết hạn. Xin câu lạc bộ link mới.',
                 )
               : _offline
-                  ? const AppEmptyState(
+                  ? AppEmptyState(
                       icon: Icons.wifi_off_rounded,
-                      title: 'Không có kết nối',
-                      message: 'Kiểm tra Wi-Fi hoặc 4G của máy rồi tải lại trang.',
+                      title: 'Chưa mở được bảng chấm',
+                      message: '${_loadError ?? 'Không có kết nối.'} Kiểm tra Wi-Fi hoặc 4G của máy rồi tải lại trang.',
                     )
                   : const CircularProgressIndicator(),
         ),
       );
     } else {
       final all = examSheetOrder([for (final e in sheet.entries) if (e.id != null) e]);
-      final done = all.where((e) => ExamPart.values.every((p) => _marks[e.id]?[p] != null)).length;
+      final done = all.where(_done).length;
       final showClub = {for (final e in all) e.clubId}.length > 1;
       final q = _search.text.trim();
       String? level;
@@ -476,7 +536,7 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
                 constraints: const BoxConstraints(maxWidth: 760),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   AppNotice(sheet.open
-                      ? 'Chấm đủ 5 phần cho từng thí sinh: điểm từ 0 đến 10 (ví dụ 7 hoặc 7,5), từ 5 là đạt. Điểm tự lưu sau mỗi lần nhập'
+                      ? 'Chấm đủ 5 phần cho từng thí sinh: chạm vào ô rồi chọn điểm (từ 5 là đạt), rồi chọn kết luận Đạt hoặc Không đạt. Điểm tự lưu sau mỗi lần nhập'
                           '${_savedAt == null ? '' : ', lần cuối lúc ${formatDateTime(_savedAt)}'}.'
                       : 'Câu lạc bộ đã gửi bảng chấm hoặc đã hết hạn nhận kết quả: chỉ xem được điểm đã chấm.'),
                   if (_error != null) ...[const SizedBox(height: 10), AppNotice(_error!, error: true, key: const ValueKey('judge-page-error'))],
