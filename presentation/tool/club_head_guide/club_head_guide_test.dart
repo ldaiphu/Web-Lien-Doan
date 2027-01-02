@@ -524,9 +524,10 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
   await g.reveal(find.descendant(of: find.byType(AppDialog).last, matching: find.byType(EditableText)), alignment: 0);
   await g.shot(
     'Chọn thí sinh từ hồ sơ',
-    'Bấm **“Chọn nhanh từ hồ sơ”**, tích các võ sinh dự thi; trang tự chọn **đai thi lên** kế tiếp, đổi được ở ô bên dưới tên. '
+    'Bấm **“Chọn nhanh từ hồ sơ”**, tích các võ sinh dự thi, hoặc bấm **“Chọn tất cả”** (không gồm hồ sơ từ Huyền đai Nhất đẳng '
+        'trở lên và hồ sơ chưa ghi cấp đai). Trang tự chọn **đai thi lên** kế tiếp, đổi được ở ô bên dưới tên. '
         'Người chưa có hồ sơ thì bấm **“Nhập thí sinh khác”**.',
-    boxes: [g.rect(row, pad: 4)],
+    boxes: [g.rect(find.byKey(const ValueKey('bulk-add-all'))), g.rect(row, pad: 4)],
   );
   await g.tap(find.descendant(of: find.byType(AppDialog).last, matching: find.byType(AppButton)).last);
   await g.closeDialogs();
@@ -536,7 +537,8 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
   await g.reveal(sheet, alignment: 0.6);
   await g.shot(
     'Danh sách dự thi và bảng chấm',
-    'Thí sinh hiện trong **“Danh sách dự thi”**, xếp theo câu lạc bộ rồi cấp đai thi (đổi được ở ô **sắp xếp**). '
+    'Thí sinh hiện trong **“Danh sách dự thi”**, xếp theo câu lạc bộ rồi cấp đai thi (đổi được ở ô **sắp xếp**); '
+        'trên 10 người thì chia trang, có ô tìm. '
         'Dòng **“Danh sách thi đai”** xuất **bảng chấm** (Excel, Word, PDF) xếp từ đai thấp lên, có cột Kata, Waza, Kumite, Kihon, '
         'Thể lực, Ghi chú và chỗ ký của giám khảo: in ra cho giám khảo chấm tại buổi thi.',
     boxes: [if (examSort.evaluate().isNotEmpty) g.rect(examSort), g.rect(sheet)],

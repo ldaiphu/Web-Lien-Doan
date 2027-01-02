@@ -109,7 +109,8 @@ void main() {
         await _tap(tester, _k('judge-score:6,5'));
       }
       expect(find.text('6,5'), findsNWidgets(5));
-      expect(find.text('0/2'), findsOneWidget, reason: 'done once the verdict is given too');
+      expect(find.text('1/2'), findsOneWidget, reason: 'every part marked: the verdict fills itself in');
+      // the judge may still overrule the verdict
       await _tap(tester, _k('judge-verdict:m0:false'));
       // a score picked again can be cleared
       await _tap(tester, _k('judge-mark:m1|kata'));
@@ -124,11 +125,18 @@ void main() {
       expect(find.text('1/2'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // a part marked only Đạt / Không đạt
-      await _tap(tester, _k('judge-mode:kihon'));
+      // one "Cách ghi" for every part: Đạt / Không đạt, then a tap cycles Đạt, Không đạt
+      expect(_k('judge-mode:kihon'), findsNothing);
+      await _tap(tester, _k('judge-mode:verdict'));
       await _tap(tester, _k('judge-mark:m1|kihon'));
+      await _tap(tester, _k('judge-mark:m1|kata'));
+      await _tap(tester, _k('judge-mark:m1|kata'));
       await tester.pump(const Duration(seconds: 1));
-      expect(repo.judgeMarkRows['m1']![1], {ExamPart.kihon: const ExamMark.verdict(true)});
+      expect(repo.judgeMarkRows['m1']![1], {ExamPart.kihon: const ExamMark.verdict(true), ExamPart.kata: const ExamMark.verdict(false)});
+      // and back to scores
+      await _tap(tester, _k('judge-mode:score'));
+      await _tap(tester, _k('judge-mark:m1|waza'));
+      expect(_k('judge-score:7,5'), findsOneWidget);
     });
   }
 
@@ -191,15 +199,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Bạn chấm Kata, Kumite'), findsOneWidget);
     expect(_k('judge-mark:m0|waza'), findsNothing);
-    expect(_k('judge-mode:waza'), findsNothing);
+    expect(_k('judge-mode:verdict'), findsOneWidget);
     for (final p in const ['kata', 'kumite']) {
       await _tap(tester, _k('judge-mark:m0|$p'));
       await _tap(tester, _k('judge-score:8'));
     }
-    await _tap(tester, _k('judge-verdict:m0:true'));
+    // a part below 5 makes the verdict Không đạt by itself
+    await _tap(tester, _k('judge-mark:m1|kata'));
+    await _tap(tester, _k('judge-score:4'));
+    await _tap(tester, _k('judge-mark:m1|kumite'));
+    await _tap(tester, _k('judge-score:8'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(find.text('1/2'), findsOneWidget, reason: 'done with the two parts given and the verdict');
+    expect(find.text('2/2'), findsOneWidget, reason: 'done with the two parts given: the verdict follows the marks');
+    expect(repo.judgeVerdictRows['m0'], {1: true});
+    expect(repo.judgeVerdictRows['m1'], {1: false});
     expect(repo.judgeMarkRows['m0']![1], {ExamPart.kata: const ExamMark.score(8), ExamPart.kumite: const ExamMark.score(8)});
     expect(tester.takeException(), isNull);
   });

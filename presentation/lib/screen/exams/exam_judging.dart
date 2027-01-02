@@ -316,7 +316,8 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
   final Map<String, Map<ExamPart, ExamMark>> _marks = {};
   final Map<String, bool> _verdictOf = {};
   final Map<String, Timer> _pending = {};
-  final Set<ExamPart> _verdicts = {};
+  /// "Cách ghi" of every part: Đạt / Không đạt (true) or a score.
+  bool _passFail = false;
   final _search = TextEditingController();
 
   /// The group being examined; 0 = every candidate.
@@ -356,10 +357,8 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
         _verdictOf
           ..clear()
           ..addAll(sheet.verdicts);
-        for (final p in ExamPart.values) {
-          final ms = [for (final m in sheet.marks.values) ?m[p]];
-          if (ms.isNotEmpty && ms.every((m) => m.score == null)) _verdicts.add(p);
-        }
+        final ms = [for (final m in sheet.marks.values) ...m.values];
+        _passFail = ms.isNotEmpty && ms.every((m) => m.score == null);
         // starts at the first group this judge has not finished
         final groups = sheet.groups.synced(sheet.entries).groups;
         _group = (groups.where((g) => g.seats.any((s) => !_done(s.entryId))).firstOrNull ?? groups.firstOrNull)?.no ?? 0;
@@ -386,6 +385,14 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
         m.remove(p);
       } else {
         m[p] = mark;
+      }
+      // the verdict follows the marks: Đạt once every part given is marked and passes, else Không đạt;
+      // the judge may still change it by hand until the next mark
+      final given = [for (final q in _parts) m[q]];
+      if (given.every((x) => x != null)) {
+        _verdictOf[entry] = given.every((x) => x!.passes);
+      } else {
+        _verdictOf.remove(entry);
       }
       _error = null;
     });
@@ -420,9 +427,6 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
     }
   }
 
-  void _switchMode(ExamPart p) => setState(() {
-        if (!_verdicts.remove(p)) _verdicts.add(p);
-      });
 
   /// Scores a judge picks with one tap, from 0 to 10 in halves.
   static final _scores = [for (var i = 0; i <= 20; i++) i / 2];
@@ -501,7 +505,7 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
             child: InkWell(
               key: ValueKey('judge-mark:$entry|${p.name}'),
               borderRadius: BorderRadius.circular(8),
-              onTap: _verdicts.contains(p)
+              onTap: _passFail
                   // blank, Đạt, Không đạt, blank
                   ? () => _change(
                       entry, p, switch (mark?.passes) { null => const ExamMark.verdict(true), true => const ExamMark.verdict(false), false => null })
@@ -625,7 +629,8 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   AppNotice(sheet.open
                       ? '${_parts.length == ExamPart.values.length ? 'Chấm đủ 5 phần' : 'Bạn chấm ${_parts.map((p) => p.label).join(', ')}'} cho từng thí sinh: '
-                          'chạm vào ô rồi chọn điểm (từ 5 là đạt), rồi chọn kết luận Đạt hoặc Không đạt. Điểm tự lưu sau mỗi lần nhập'
+                          '${_passFail ? 'chạm vào ô để ghi Đạt, chạm lần nữa là Không đạt' : 'chạm vào ô rồi chọn điểm (từ 5 là đạt)'}, '
+                          'kết luận Đạt / Không đạt tự điền khi chấm đủ, có thể bấm đổi. Điểm tự lưu sau mỗi lần nhập'
                           '${_savedAt == null ? '' : ', lần cuối lúc ${formatDateTime(_savedAt)}'}.'
                       : 'Câu lạc bộ đã gửi bảng chấm hoặc đã hết hạn nhận kết quả: chỉ xem được điểm đã chấm.'),
                   if (_error != null) ...[const SizedBox(height: 10), AppNotice(_error!, error: true, key: const ValueKey('judge-page-error'))],
@@ -633,13 +638,12 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
                     const SizedBox(height: 12),
                     Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                       Text('Cách ghi:', style: AppTextStyle.label),
-                      for (final p in _parts)
-                        AppOutlineButton(
-                          key: ValueKey('judge-mode:${p.name}'),
-                          label: '${p.label}: ${_verdicts.contains(p) ? 'Đạt / Không đạt' : 'điểm số'}',
-                          icon: Icons.swap_horiz_rounded,
-                          compact: true,
-                          onPressed: () => _switchMode(p),
+                      for (final (passFail, label) in const [(false, 'Điểm số'), (true, 'Đạt / Không đạt')])
+                        ChoiceChip(
+                          key: ValueKey('judge-mode:${passFail ? 'verdict' : 'score'}'),
+                          label: Text(label),
+                          selected: _passFail == passFail,
+                          onSelected: (_) => setState(() => _passFail = passFail),
                         ),
                     ]),
                   ],

@@ -17,6 +17,7 @@ import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/document_widgets.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/fee_payment.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -260,6 +261,8 @@ class _EntriesPanel extends StatelessWidget {
 
   const _EntriesPanel({required this.exam, required this.exams, required this.onExam, required this.sort, required this.onSort});
 
+  static const _perPage = 10;
+
   Future<void> _delete(BuildContext context, BeltExamEntry e) async {
     final ok = await confirmDialog(context, title: 'Xóa khỏi danh sách', message: 'Xóa ${e.fullName} khỏi danh sách dự thi?');
     if (!ok || !context.mounted) return;
@@ -391,12 +394,31 @@ class _EntriesPanel extends StatelessWidget {
             message: 'Chọn thành viên từ hồ sơ câu lạc bộ để lập danh sách dự thi.',
           )
         else
-          for (final e in entries)
-            _EntryRow(
-              entry: e,
-              showResult: official,
-              grade: state.canManageExams && exam.status == ExamStatus.confirmed,
-              onDelete: canChange(e) ? () => _delete(context, e) : null),
+          // ten a page like the other long lists; a search box once there is more than one page
+          Builder(
+            builder: (top) => PagedItems<BeltExamEntry>(
+              // another exam or order starts on page 1
+              key: ValueKey('exam-entries|${exam.id}|${sort.name}'),
+              id: 'exam-entries',
+              searchHint: 'Tìm họ tên, năm sinh, câu lạc bộ, cấp đai',
+              unit: 'thí sinh',
+              items: entries,
+              perPage: _perPage,
+              searchOf: entries.length > _perPage
+                  ? (e) => [e.fullName, '${e.birthYear}', state.clubName(e.clubId), ?e.currentBelt, e.targetBelt].join(' ')
+                  : null,
+              // the next page starts at its top, not where the page numbers were
+              onPage: (_) => Scrollable.ensureVisible(top),
+              builder: (shown) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final e in shown)
+                  _EntryRow(
+                    entry: e,
+                    showResult: official,
+                    grade: state.canManageExams && exam.status == ExamStatus.confirmed,
+                    onDelete: canChange(e) ? () => _delete(context, e) : null),
+              ]),
+            ),
+          ),
       ]),
     );
   }
@@ -506,7 +528,7 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
     });
     var added = 0;
     try {
-      for (final entry in _targets.entries) {
+      for (final entry in _targets.entries.toList()) {
         final a = state.athleteById(entry.key)!;
         await state.repo.saveBeltExamEntry(BeltExamEntry(
           examId: widget.exam.id!,
@@ -518,6 +540,8 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
           currentBelt: normalizeBelt(a.beltRank) ?? a.beltRank,
           targetBelt: entry.value,
         ));
+        // saved: a second try after an error goes on with the others
+        _targets.remove(entry.key);
         added++;
       }
       await state.refresh();
@@ -544,6 +568,11 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
         .where((a) =>
             !already.contains(a.id) && examTargetsAbove(a.beltRank).isNotEmpty && searchMatches(a.fullName, _search.text))
         .toList();
+    // "Chọn tất cả" takes the members with a known belt below black belt (holders of Huyền đai Nhất đẳng
+    // and up are never listed); those without a belt may be black belts, so they are ticked by hand
+    final selectable = [for (final a in athletes) if (beltIndex(a.beltRank) >= 0) a];
+    final allTicked = selectable.isNotEmpty && selectable.every((a) => _targets.containsKey(a.id));
+    final noBelt = athletes.length - selectable.length;
     return AppDialog(
       title: 'Chọn thí sinh dự thi',
       subtitle: '${widget.exam.name} · ${state.clubName(state.activeClubId)}',
@@ -556,13 +585,40 @@ class _BulkAddDialogState extends State<_BulkAddDialog> {
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 8),
+        if (selectable.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              AppOutlineButton(
+                key: const ValueKey('bulk-add-all'),
+                label: allTicked ? 'Bỏ chọn tất cả' : 'Chọn tất cả (${selectable.length})',
+                icon: allTicked ? Icons.remove_done_rounded : Icons.done_all_rounded,
+                compact: true,
+                onPressed: () => setState(() {
+                  for (final a in selectable) {
+                    if (allTicked) {
+                      _targets.remove(a.id);
+                    } else {
+                      _targets.putIfAbsent(a.id!, () => examTargetsAbove(a.beltRank).first);
+                    }
+                  }
+                }),
+              ),
+              Text(
+                'Không gồm hồ sơ từ Huyền đai Nhất đẳng trở lên'
+                '${noBelt > 0 ? ' và $noBelt hồ sơ chưa ghi cấp đai (chọn từng người nếu cần)' : ''}.',
+                key: const ValueKey('bulk-add-all-note'),
+                style: AppTextStyle.small,
+              ),
+            ]),
+          ),
         if (athletes.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
             child: Text(
               state.visibleAthletes.isEmpty
                   ? 'Câu lạc bộ chưa có hồ sơ. Thêm hồ sơ ở trang "Hồ sơ thành viên" trước.'
-                  : 'Không còn thành viên phù hợp (đã có trong danh sách hoặc đã đạt đai nâu cấp 1 trở lên).',
+                  : 'Không còn thành viên phù hợp (đã có trong danh sách hoặc đã đạt Huyền đai Nhất đẳng trở lên).',
               style: AppTextStyle.muted,
               textAlign: TextAlign.center,
             ),

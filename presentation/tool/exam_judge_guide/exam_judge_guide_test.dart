@@ -251,12 +251,12 @@ Future<void> _judge(Guide<FakeRepository> g) async {
   final verdict = _k('judge-verdict:$entry:true');
   await g.reveal(verdict, alignment: 0.4);
   await g.shot(
-    'Chọn kết luận Đạt hoặc Không đạt',
-    'Chấm xong các phần được giao, chọn **“Kết luận”**: **Đạt** hoặc **Không đạt**, theo đánh giá của giám khảo (có thể khác với điểm). '
-        'Chạm lại để bỏ chọn. Phần nào Ban giám khảo chỉ chấm Đạt / Không đạt thì bấm nút **“Cách ghi”** của phần đó ở trên.',
+    'Kết luận tự điền theo điểm',
+    'Chấm đủ các phần được giao, **“Kết luận”** tự chọn **Đạt** (mọi phần từ 5 trở lên) hoặc **Không đạt**. '
+        'Giám khảo vẫn bấm đổi được nếu đánh giá khác với điểm. Nếu Ban giám khảo chỉ chấm Đạt / Không đạt, chọn **“Cách ghi: Đạt / Không đạt”** ở trên: chạm vào ô '
+        'là Đạt, chạm lần nữa là Không đạt, cho mọi phần.',
     boxes: [g.rect(verdict), g.rect(_k('judge-verdict:$entry:false'))],
   );
-  await g.tap(verdict);
   await g.shot(
     'Thí sinh đã chấm xong',
     'Thẻ có **dấu tích xanh** khi đủ điểm các phần được giao và kết luận; số **“đã chấm”** ở góc trên tăng lên. Muốn sửa, chạm lại vào ô điểm '
