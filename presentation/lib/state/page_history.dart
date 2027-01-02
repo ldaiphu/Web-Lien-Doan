@@ -20,6 +20,9 @@ abstract class HistoryBackend {
 
   /// What the browser's back button does.
   void back();
+
+  /// What the browser's forward button does.
+  void forward();
 }
 
 /// The browser history as a list, for tests and platforms without a browser.
@@ -50,6 +53,9 @@ class MemoryHistoryBackend implements HistoryBackend {
 
   @override
   void back() => go(-1);
+
+  @override
+  void forward() => go(1);
 
   /// The browser's back (-1) or forward (+1) button; the app hears of it a moment later, like a
   /// popstate event.
@@ -168,16 +174,18 @@ class PageHistory {
     _enter(to, _saved[to.id] ?? const {});
   }
 
-  /// The browser moved to the entry with [state] while a dialog or menu is open: it closes, and on a
-  /// move back the page at [location] stays and gets its entry again. Whether the page stays.
-  Future<bool> closedDialog(Object? state, String location) async {
+  /// Whether the page shown stays though the browser moved to the entry with [state]: a dialog or menu
+  /// was open, so a move back only closes it. The browser then goes forward to the page's entry, as a
+  /// new one made without a tap is skipped by Chrome's back button.
+  Future<bool> stayed(Object? state) async {
+    final to = HistoryEntry.fromState(state);
+    if (to?.id == _entry.id) return true; // that step forward
     final navigator = navigatorKey.currentState;
     if (navigator == null || !navigator.canPop()) return false;
-    final to = HistoryEntry.fromState(state);
-    final forward = to != null && to.index > _entry.index;
     await navigator.maybePop();
-    if (!forward) _backend.push(location, _entry.toState());
-    return !forward;
+    if (to != null && to.index > _entry.index) return false;
+    _backend.forward();
+    return true;
   }
 
   /// What the browser's back button does.

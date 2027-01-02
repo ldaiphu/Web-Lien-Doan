@@ -10,6 +10,7 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/fee_payment.dart';
+import 'package:presentation/widgets/paged_table.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Digits of a typed amount ("1.250.000 đ" → 1250000), null when there are none.
@@ -26,9 +27,18 @@ List<DateTime> _monthChoices(DateTime today, [DateTime? include]) {
   return months;
 }
 
+/// One student's unpaid months, earlier years included, and what they come to.
+typedef TuitionDebt = ({Athlete student, List<DateTime> months, int amount});
+
+/// Who of [students] still owes, the largest sum first.
+List<TuitionDebt> tuitionDebts(ClubBook book, List<Athlete> students) => [
+      for (final a in students)
+        if (book.owedMonths(a.id!) case final months when months.isNotEmpty) (student: a, months: months, amount: book.debtOf(a.id!)),
+    ]..sort((a, b) => b.amount.compareTo(a.amount));
+
 /// The payment QR code of [student]'s tuition for [months], to show or to send to
 /// the parents. The money received is still recorded by hand.
-Future<void> _showTuitionQr(
+Future<void> showTuitionQr(
   BuildContext context, {
   required ClubBook book,
   required Athlete student,
@@ -167,7 +177,26 @@ class _TuitionSheetState extends State<TuitionSheet> {
       if (d > 0) owing++;
     }
 
+    final debts = tuitionDebts(_book, students);
+
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (debts.isNotEmpty) ...[
+        AppPanel(
+          key: const ValueKey('tuition-debts'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppSectionHeader(title: 'Còn nợ: ${debts.length} em, ${formatVnd(debt)}', note: 'Mọi tháng chưa đóng đến nay, kể cả năm trước.'),
+            const SizedBox(height: 6),
+            PagedItems<TuitionDebt>(
+              id: 'tuition-debts',
+              unit: 'võ sinh',
+              items: debts,
+              perPage: 6,
+              builder: (shown) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final d in shown) _debtRow(d)]),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 16),
+      ],
       AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           AppSectionHeader(
@@ -279,6 +308,41 @@ columns: phone ? 1 : 3, children: [
         ]),
       ),
     ]);
+  }
+
+  Widget _debtRow(TuitionDebt d) {
+    final id = d.student.id!;
+    return Container(
+      key: ValueKey('debt:$id'),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: UIColor.lineSoft))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(d.student.fullName, style: AppTextStyle.h3)),
+          const SizedBox(width: 12),
+          Text(formatVnd(d.amount), style: AppTextStyle.h3.copyWith(color: UIColor.redText)),
+        ]),
+        const SizedBox(height: 3),
+        Text([for (final m in d.months) 'Tháng ${monthLabel(m)}: ${formatVnd(_book.chargeOf(id, m) ?? 0)}'].join(' · '), style: AppTextStyle.body),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          AppOutlineButton(
+            key: ValueKey('debt-qr:$id'),
+            label: 'Mã QR và tin nhắn',
+            icon: Icons.qr_code_2_rounded,
+            compact: true,
+            onPressed: () => showTuitionQr(context, book: _book, student: d.student, months: d.months, amount: d.amount),
+          ),
+          AppOutlineButton(
+            key: ValueKey('debt-pay:$id'),
+            label: 'Ghi nhận đóng',
+            icon: Icons.add_card_outlined,
+            compact: true,
+            onPressed: () => _pay(d.student),
+          ),
+        ]),
+      ]),
+    );
   }
 
   Widget _grid(BuildContext context, List<Athlete> students) {
@@ -555,7 +619,7 @@ class _PaymentDialogState extends State<_PaymentDialog> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nhập số tiền trước khi tạo mã QR.')));
       return;
     }
-    _showTuitionQr(
+    showTuitionQr(
       context,
       book: widget.book,
       student: widget.student,
@@ -789,7 +853,7 @@ class _StudentDialogState extends State<_StudentDialog> {
               label: 'Mã QR số còn nợ',
               icon: Icons.qr_code_2_rounded,
               compact: true,
-              onPressed: () => _showTuitionQr(
+              onPressed: () => showTuitionQr(
                 context,
                 book: book,
                 student: widget.student,

@@ -576,7 +576,7 @@ FakeRepository demoRepository([FakeRepository? base]) {
   for (var i = 0; i < names.length; i++) {
     repo.termRows.add(StudentTerm(athleteId: 'v$i', clubId: club, startMonth: addMonths(month, -2)));
     // a few pay a quarter with a discount, most by the month, some are behind
-    final months = i % 5 == 0 ? 3 : i % 7 == 3 ? 1 : i % 4 == 1 ? 2 : 3;
+    final months = i % 5 == 0 ? 3 : i % 7 == 3 ? 1 : i % 4 == 1 || i % 6 == 2 ? 2 : 3;
     if (i % 5 == 0) {
       repo.paymentRows.add(TuitionPayment(id: 'p$i', clubId: club, athleteId: 'v$i', fromMonth: addMonths(month, -2), months: 3, amount: 850000, paidOn: addMonths(month, -2)));
     } else {

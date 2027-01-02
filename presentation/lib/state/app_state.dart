@@ -766,7 +766,7 @@ class AppState extends ChangeNotifier {
   /// The browser went back or forward ([location], [state] of that entry): its back and forward
   /// buttons, a phone's back gesture, or "Quay lại".
   Future<void> browserMoved(String location, Object? state) async {
-    if (await history.closedDialog(state, addressOf(page))) return;
+    if (await history.stayed(state)) return;
     history.moved(state);
     final p = pageAt(Uri.parse(location).path) ?? AppPage.home;
     if (canOpen(p)) {

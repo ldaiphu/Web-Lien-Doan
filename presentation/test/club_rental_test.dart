@@ -323,9 +323,17 @@ void main() {
       expect(find.textContaining('Học phí chưa đóng'), findsOneWidget);
       await back();
       expect(find.byKey(const ValueKey('try')), findsOneWidget);
+      expect(site.history.at, 1);
+      // the first page: a dialog there closes too, then the browser leaves the site
+      await tapKey('sample:$kSampleCertificate');
+      expect(find.byKey(const ValueKey('verify-close')), findsOneWidget);
+      await back();
+      expect(find.byKey(const ValueKey('verify-close')), findsNothing);
+      expect(site.history.at, 1);
+      await back();
       expect(site.history.at, 0);
       // forward again, then the organisers' desk and back to the club's account
-      site.history.go(1);
+      site.history.go(2);
       await site.settle();
       await open(Section.tournaments);
       await tapKey('desk:manage');
@@ -333,6 +341,44 @@ void main() {
       await back();
       expect(state.isMaster, isFalse);
       expect(site.history.location, '/giai-dau');
+    });
+
+    testWidgets('unpaid tuition lists every month, last year\'s too, at $width', (tester) async {
+      final site = await _Site.start(tester, width);
+      final _Site(:state, :open, :tapKey) = site;
+      final repo = state.repo as FakeRepository;
+      // v17 has paid nothing since December of last year
+      final now = monthOf(DateTime.now()), from = DateTime(now.year - 1, 12);
+      repo.rateRows
+        ..clear()
+        ..add(TuitionRate(clubId: 'c1', fromMonth: from, mode: TuitionMode.month, amount: 300000));
+      repo.paymentRows.removeWhere((p) => p.athleteId == 'v17');
+      repo.termRows
+        ..removeWhere((t) => t.athleteId == 'v17')
+        ..add(StudentTerm(athleteId: 'v17', clubId: 'c1', startMonth: from));
+      await open(Section.members);
+      await open(Section.overview);
+      // the overview: every name, each with its QR code and message
+      await tapKey('owes-all');
+      await tapKey('owes:v17');
+      expect(find.byKey(const ValueKey('tuition-qr-dialog')), findsOneWidget);
+      expect(find.textContaining('tháng 12/${from.year}'), findsWidgets);
+      await site.back();
+      expect(find.byKey(const ValueKey('tuition-qr-dialog')), findsNothing);
+      await open(Section.management);
+      await site.tap(find.text('Học phí').first);
+      final row = find.byKey(const ValueKey('debt:v17'));
+      expect(find.descendant(of: row, matching: find.textContaining('Tháng 12/${from.year}: 300.000')), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.textContaining('Tháng ${monthLabel(now)}: 300.000')), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.textContaining(groupThousands(300000 * (now.month + 1)))), findsOneWidget);
+      await tapKey('debt-qr:v17');
+      expect(find.byKey(const ValueKey('tuition-qr-dialog')), findsOneWidget);
+      await site.back();
+      // recording last year's month leaves this year's
+      await tapKey('debt-pay:v17');
+      await site.tap(find.text('Lưu khoản đóng'));
+      expect(repo.paymentRows.last.fromMonth, from);
+      expect(find.descendant(of: row, matching: find.textContaining('12/${from.year}')), findsNothing);
     });
 
     testWidgets('attendance by session, at $width', (tester) async {

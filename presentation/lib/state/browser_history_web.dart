@@ -34,4 +34,7 @@ class _BrowserHistory implements HistoryBackend {
 
   @override
   void back() => web.window.history.back();
+
+  @override
+  void forward() => web.window.history.forward();
 }

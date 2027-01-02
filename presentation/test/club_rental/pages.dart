@@ -7,6 +7,7 @@ import 'package:presentation/screen/admin/admin_events.dart' show RegistrationsA
 import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/screen/athletes/athletes_page.dart';
 import 'package:presentation/screen/athletes/management_page.dart';
+import 'package:presentation/screen/athletes/tuition_sheet.dart' show TuitionDebt, showTuitionQr, tuitionDebts;
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/screen/verify/certificate_page.dart' show VerifyingUnit, VerifyingUnitScope;
 import 'package:presentation/state/app_state.dart';
@@ -129,7 +130,15 @@ class _RentalHomeState extends State<RentalHome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _history.start(() => _addressOf(_place), _moved);
+    _start();
+  }
+
+  /// The first page lies on an entry of its own, so Back closes a dialog there too before leaving the site.
+  Future<void> _start() async {
+    await _history.start(() => _addressOf(_place), _moved);
+    if (_history.hasPrevious) return;
+    _history.push(_addressOf(_place));
+    if (mounted) setState(() {});
   }
 
   @override
@@ -146,8 +155,9 @@ class _RentalHomeState extends State<RentalHome> with WidgetsBindingObserver {
 
   /// The browser's back and forward buttons, and a phone's back gesture.
   Future<void> _moved(String location, Object? entry) async {
-    if (await _history.closedDialog(entry, _addressOf(_place)) || !mounted) return;
+    if (await _history.stayed(entry) || !mounted) return;
     _history.moved(entry);
+    if (!_history.hasPrevious) return _history.back();
     setState(() => _place = _placeAt(location));
     _useAccount();
   }
@@ -645,6 +655,9 @@ class ClubOverview extends StatefulWidget {
 class _ClubOverviewState extends State<ClubOverview> {
   ClubBook? _book;
 
+  /// Every student who owes, not only the first ones.
+  bool _all = false;
+
   @override
   void initState() {
     super.initState();
@@ -659,21 +672,16 @@ class _ClubOverviewState extends State<ClubOverview> {
     final mine = widget.store.mine;
     final students = [for (final a in state.visibleAthletes) if (a.position == MemberPosition.student) a];
     final book = _book;
-    final debts = <(Athlete, int, int)>[];
+    final debts = book == null ? const <TuitionDebt>[] : tuitionDebts(book, students);
     DateTime? last;
     var present = 0;
     if (book != null) {
-      for (final a in students) {
-        final months = book.owedMonths(a.id!);
-        if (months.isNotEmpty) debts.add((a, months.length, months.fold(0, (sum, m) => sum + (book.chargeOf(a.id!, m) ?? 0))));
-      }
-      debts.sort((a, b) => b.$3.compareTo(a.$3));
       for (var d = book.today, i = 0; i < 40 && last == null; i++, d = DateTime(d.year, d.month, d.day - 1)) {
         if (students.any((a) => book.markOf(a.id!, d) != null)) last = d;
       }
       if (last case final day?) present = students.where((a) => book.markOf(a.id!, day) == AttendanceMark.present).length;
     }
-    final owed = debts.fold(0, (sum, d) => sum + d.$3);
+    final owed = debts.fold(0, (sum, d) => sum + d.amount);
     return PageBody(children: [
       AppPageHeader(eyebrow: kProductName, title: mine.name, subtitle: _status(mine)),
       const SizedBox(height: 20),
@@ -690,22 +698,42 @@ class _ClubOverviewState extends State<ClubOverview> {
       AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Học phí chưa đóng: ${formatVnd(owed)}', style: AppTextStyle.h2),
+          if (debts.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text('Bấm vào tên để lấy mã QR và tin nhắn gửi phụ huynh.', style: AppTextStyle.small),
+          ],
           const SizedBox(height: 10),
           if (book == null)
             const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()))
           else if (debts.isEmpty)
             Text('Tất cả võ sinh đã đóng đủ.', style: AppTextStyle.body)
-          else
-            for (final (a, months, amount) in debts.take(6))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: Row(children: [
-                  Expanded(child: Text(a.fullName, style: AppTextStyle.bodyStrong)),
-                  Text('$months tháng', style: AppTextStyle.small),
-                  const SizedBox(width: 16),
-                  Text(formatVnd(amount), style: AppTextStyle.bodyStrong.copyWith(color: UIColor.redText)),
-                ]),
+          else ...[
+            for (final d in _all ? debts : debts.take(6))
+              InkWell(
+                key: ValueKey('owes:${d.student.id}'),
+                onTap: () => showTuitionQr(context, book: book, student: d.student, months: d.months, amount: d.amount),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  child: Row(children: [
+                    Expanded(child: Text(d.student.fullName, style: AppTextStyle.bodyStrong)),
+                    Text('${d.months.length} tháng', style: AppTextStyle.small),
+                    const SizedBox(width: 16),
+                    Text(formatVnd(d.amount), style: AppTextStyle.bodyStrong.copyWith(color: UIColor.redText)),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.qr_code_2_rounded, size: 18, color: UIColor.iconMuted),
+                  ]),
+                ),
               ),
+            if (debts.length > 6)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const ValueKey('owes-all'),
+                  onPressed: () => setState(() => _all = !_all),
+                  child: Text(_all ? 'Thu gọn' : 'Xem tất cả ${debts.length} em', style: AppTextStyle.label.copyWith(color: UIColor.redText)),
+                ),
+              ),
+          ],
           const SizedBox(height: 14),
           Wrap(spacing: 10, runSpacing: 10, children: [
             AppButton(label: 'Điểm danh & học phí', icon: Icons.fact_check_outlined, onPressed: () => widget.onOpen(Section.management)),
