@@ -31,10 +31,13 @@ const String kSiteOrigin = 'https://karatelamdong.com';
 
 /// Site address for links and QR codes printed on paper: always the public domain, whichever
 /// address the page was opened from, so printed cards and certificates keep working.
-/// A local run (localhost) links to itself for testing.
+/// A local run (localhost, or this computer's Wi-Fi address from a tablet) links to itself for testing.
 String siteOrigin() {
   final b = Uri.base;
-  final local = (b.scheme == 'http' || b.scheme == 'https') && (b.host == 'localhost' || b.host == '127.0.0.1');
+  final h = b.host;
+  // a preview on this computer, or on another device of the same Wi-Fi (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+  final lan = RegExp(r'^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d').hasMatch(h);
+  final local = (b.scheme == 'http' || b.scheme == 'https') && (h == 'localhost' || h == '127.0.0.1' || lan);
   return local ? b.origin : kSiteOrigin;
 }
 
