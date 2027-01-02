@@ -92,8 +92,8 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   /// the mat). Both choices are remembered for the next bouts.
   bool _screen2Aka = false;
 
-  /// The length of the next break, in minutes.
-  int _breakMinutes = 5;
+  /// The length of the next break, in minutes, typed in its box.
+  final _breakMinutes = TextEditingController(text: '5');
 
   /// Tournaments whose "Lịch thi đấu" was asked for, to show the bout's mat.
   final Set<String> _scheduleAsked = {};
@@ -316,7 +316,7 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
     _tick?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _state?.removeListener(_broadcast);
-    for (final c in [_title, _round, ..._names.values, ..._units.values, ..._katas.values, ..._members.values]) {
+    for (final c in [_title, _round, _breakMinutes, ..._names.values, ..._units.values, ..._katas.values, ..._members.values]) {
       c.dispose();
     }
     for (final f in _kataFocus.values) {
@@ -355,13 +355,20 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   /// Both kata named, or the bout needs none (kumite, or a corner out by Kiken / Shikkaku).
   bool get _readyToShow => !_f.kata || _f.kataBout.disqualified != null || Side.values.every(_kataNamed);
 
+  /// What the big screens show: the bout once it is ready. A kata bout waiting for its kata names
+  /// keeps the last kata bout, or, coming from kumite, shows the kata board without kata names (it
+  /// used to keep the kumite board); a countdown shows either way.
+  ScoreboardFrame get _onScreen {
+    if (_readyToShow) return _outgoing;
+    final s = _shown;
+    if (s != null && s.kata) return s.copyWith(countdown: _f.countdown);
+    final o = _outgoing;
+    return o.copyWith(aka: o.aka.copyWith(kata: ''), ao: o.ao.copyWith(kata: ''));
+  }
+
   void _broadcast() {
-    if (_readyToShow) _shown = _outgoing;
-    // a countdown shows even while a kata bout waits for its kata names
-    final f = _readyToShow
-        ? _shown
-        : (_shown ?? ScoreboardFrame(title: _outgoing.title, mat: _mat)).copyWith(countdown: _f.countdown);
-    if (f == null) return;
+    final f = _onScreen;
+    if (_readyToShow) _shown = f;
     broadcastScoreboard(jsonEncode({...f.toJson(_now()), 'mh2Aka': _screen2Aka}));
   }
 
@@ -481,7 +488,9 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
 
   /// The 35 seconds of a kata call (WKF), or a break of [_breakMinutes]; both start at once.
   void _startCountdown({required bool pause}) {
-    final ms = pause ? _breakMinutes * 60000 : BoardCountdown.kataCallMs;
+    final minutes = (int.tryParse(_breakMinutes.text.trim()) ?? 5).clamp(1, 60);
+    _breakMinutes.text = '$minutes';
+    final ms = pause ? minutes * 60000 : BoardCountdown.kataCallMs;
     _apply(_f.copyWith(countdown: BoardCountdown(pause: pause, clock: BoutClock(durationMs: ms).start(_now()))), undoable: false);
   }
 
@@ -491,8 +500,6 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
     final now = _now();
     _apply(_f.copyWith(countdown: c.withClock(c.clock.running ? c.clock.stop(now) : c.clock.start(now))), undoable: false);
   }
-
-  void _setBreakMinutes(int m) => setState(() => _breakMinutes = m);
 
   void _endCountdown() => _apply(_f.copyWith(countdown: null), undoable: false);
 
@@ -759,11 +766,14 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
               const SizedBox(height: 16),
             ],
             _SetupPanel(control: this, state: state),
+          ]);
+          // the countdowns sit with the scoring, where the operator's hands are
+          final bout = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _f.kata ? _KataPanel(control: this) : _KumitePanel(control: this),
             const SizedBox(height: 16),
             _CountdownPanel(control: this),
           ]);
-          final bout = _f.kata ? _KataPanel(control: this) : _KumitePanel(control: this);
-          final preview = _PreviewPanel(frame: _readyToShow ? _outgoing : (_shown ?? _outgoing), now: _now(), waiting: !_readyToShow);
+          final preview = _PreviewPanel(frame: _onScreen, now: _now(), waiting: !_readyToShow);
           return SingleChildScrollView(
             padding: EdgeInsets.all(pad),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -969,14 +979,12 @@ class _CountdownPanel extends StatelessWidget {
         Row(children: [
           SizedBox(
             width: 120,
-            child: AppDropdown<int>(
+            child: AppTextField(
               key: const ValueKey('sb-break-minutes'),
-              label: 'Nghỉ',
-              value: control._breakMinutes,
-              items: [for (final m in const [1, 2, 3, 5, 10, 15, 20, 30]) (m, '$m phút')],
-              onChanged: (v) {
-                if (v != null) control._setBreakMinutes(v);
-              },
+              label: 'Nghỉ (phút)',
+              controller: control._breakMinutes,
+              keyboardType: TextInputType.number,
+              onSubmitted: (_) => control._startCountdown(pause: true),
             ),
           ),
           const SizedBox(width: 10),

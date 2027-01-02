@@ -165,16 +165,20 @@ void main() {
     await tester.tap(find.text('Kata (cờ)'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('sb-kata-waiting')), findsOneWidget);
+    // the preview shows the kata board, not the last kumite one
+    expect(find.text('WARNING'), findsNothing);
     Finder field(String side) => find.descendant(of: find.byKey(ValueKey('sb-kata:$side')), matching: find.byType(TextField));
     await tester.enterText(field('aka'), kWkfKataLabels.first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('sb-kata-waiting')), findsOneWidget, reason: 'AO has no kata yet');
+    expect(find.text('Kata: ${kWkfKataLabels.first}'), findsNothing, reason: 'no kata name on screen before both are named');
     await tester.enterText(field('ao'), 'Bài tự chọn');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('sb-kata-waiting')), findsOneWidget, reason: 'still typing a name not on the list');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('sb-kata-waiting')), findsNothing);
+    expect(find.text('Kata: ${kWkfKataLabels.first}'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -223,9 +227,10 @@ void main() {
       await tester.pump();
       expect(find.byKey(const ValueKey('sb-countdown-left')), findsNothing);
       await tester.ensureVisible(find.byKey(const ValueKey('sb-break')));
+      await tester.enterText(find.descendant(of: find.byKey(const ValueKey('sb-break-minutes')), matching: find.byType(TextField)), '3');
       await tester.tap(find.byKey(const ValueKey('sb-break')));
       await tester.pump();
-      expect(_text(tester, 'sb-countdown-left'), '5:00');
+      expect(_text(tester, 'sb-countdown-left'), '3:00');
       // the preview shows the break as the hall sees it
       expect(find.byKey(const ValueKey('scoreboard-break')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
