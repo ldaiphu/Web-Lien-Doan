@@ -460,7 +460,7 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
           if (done) const Icon(Icons.check_circle_rounded, color: UIColor.success, size: 20),
         ]),
         Text(
-          [if (showClub) ?sheet.clubs[e.clubId], '${e.currentBelt ?? 'Chưa có đai'} → ${e.targetBelt}'].join(' · '),
+          [if (showClub) ?sheet.clubs[e.clubId], e.currentBelt ?? 'Chưa có đai', 'thi ${e.targetBelt}'].join(' · '),
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 8),
