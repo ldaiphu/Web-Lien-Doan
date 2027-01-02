@@ -2827,6 +2827,8 @@ class AppState extends ChangeNotifier {
       tuition ? repo.tuitionRates(clubId) : Future.value(<TuitionRate>[]),
       tuition ? repo.tuitionPayments(clubId) : Future.value(<TuitionPayment>[]),
       tuition ? repo.clubPaymentAccount(clubId) : Future.value(),
+      tuition ? repo.clubExamFees(clubId) : Future.value(<String, int>{}),
+      tuition ? repo.clubExamPayments(clubId) : Future.value(<ClubExamPayment>[]),
     ]);
     return ClubBook(
       clubId: clubId,
@@ -2837,6 +2839,8 @@ class AppState extends ChangeNotifier {
       rates: rows[3] as List<TuitionRate>,
       payments: rows[4] as List<TuitionPayment>,
       account: rows[5] as PaymentAccount?,
+      examFees: rows[6] as Map<String, int>,
+      examPayments: rows[7] as List<ClubExamPayment>,
     );
   }
 
@@ -2845,6 +2849,13 @@ class AppState extends ChangeNotifier {
   Future<void> setOffDay(String clubId, DateTime day, bool off) => repo.setOffDay(clubId, day, off);
   Future<void> saveStudentTerm(StudentTerm term) => repo.saveStudentTerm(term);
   Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account) => repo.saveClubPaymentAccount(clubId, account);
+  Future<void> saveClubExamFee(String clubId, String examId, int amount) => repo.saveClubExamFee(clubId, examId, amount);
+
+  /// What [e] pays the club. Back at the club's own fee and not paid, there is nothing to keep.
+  Future<void> saveClubExamPayment(ClubBook book, BeltExamEntry e, {required int amount, required bool paid}) =>
+      !paid && amount == (book.examFees[e.examId] ?? 0)
+          ? repo.deleteClubExamPayment(e.id!)
+          : repo.saveClubExamPayment(ClubExamPayment(entryId: e.id!, clubId: book.clubId, amount: amount, paidOn: paid ? book.today : null));
   Future<void> saveTuitionRate(TuitionRate rate) => repo.saveTuitionRate(rate);
   Future<void> deleteTuitionRate(TuitionRate rate) => repo.deleteTuitionRate(rate.clubId, rate.fromMonth);
   Future<void> saveTuitionPayment(TuitionPayment payment) => repo.saveTuitionPayment(payment);

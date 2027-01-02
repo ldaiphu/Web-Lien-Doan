@@ -809,6 +809,14 @@ abstract class LienDoanRepository {
   Future<PaymentAccount?> clubPaymentAccount(String clubId);
   Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account);
 
+  /// What a club collects from its belt exam candidates (its tuition keepers only): its fee by exam id, and
+  /// the candidates with another amount or a payment.
+  Future<Map<String, int>> clubExamFees(String clubId);
+  Future<void> saveClubExamFee(String clubId, String examId, int amount);
+  Future<List<ClubExamPayment>> clubExamPayments(String clubId);
+  Future<void> saveClubExamPayment(ClubExamPayment payment);
+  Future<void> deleteClubExamPayment(String entryId);
+
   // ------------------------------------------------------------ weigh-in
 
   /// The weigh-in verdicts of a tournament's entries (its viewers read them).
@@ -3086,6 +3094,32 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<void> saveClubPaymentAccount(String clubId, PaymentAccount a) =>
       _guard(() => _db.from('club_payment_accounts').upsert({...a.toJson()..remove('tournament_id'), 'club_id': clubId}));
+
+  @override
+  Future<Map<String, int>> clubExamFees(String clubId) => _guard(() async => {
+        for (final r in await _allRows('club_exam_fees', clubId, 'exam_id, amount', 'exam_id')) r['exam_id'] as String: (r['amount'] as num).toInt(),
+      });
+
+  @override
+  Future<void> saveClubExamFee(String clubId, String examId, int amount) => _guard(() => _db.from('club_exam_fees').upsert({
+        'club_id': clubId,
+        'exam_id': examId,
+        'amount': amount,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'club_id,exam_id'));
+
+  @override
+  Future<List<ClubExamPayment>> clubExamPayments(String clubId) => _guard(() async =>
+      (await _allRows('club_exam_payments', clubId, '*', 'entry_id')).map(ClubExamPayment.fromJson).toList());
+
+  @override
+  Future<void> saveClubExamPayment(ClubExamPayment payment) => _guard(() => _db
+      .from('club_exam_payments')
+      .upsert({...payment.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()}, onConflict: 'entry_id'));
+
+  @override
+  Future<void> deleteClubExamPayment(String entryId) =>
+      _guard(() => _db.from('club_exam_payments').delete().eq('entry_id', entryId));
 
   String _randomId() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 

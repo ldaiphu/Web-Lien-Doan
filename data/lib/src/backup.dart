@@ -64,6 +64,8 @@ const kBackupTables = [
   'student_terms',
   'tuition_rates',
   'tuition_payments',
+  'club_exam_fees',
+  'club_exam_payments',
   'form_texts',
 ];
 

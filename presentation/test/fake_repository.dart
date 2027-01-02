@@ -2611,6 +2611,10 @@ class FakeRepository implements LienDoanRepository {
   final paymentRows = <TuitionPayment>[];
   final clubAccounts = <String, PaymentAccount>{};
 
+  /// What clubs collect from their candidates: (club, exam) → fee, and entry → payment.
+  final clubExamFeeRows = <(String, String), int>{};
+  final clubExamPaymentRows = <String, ClubExamPayment>{};
+
   static const _noVip = AppException('Câu lạc bộ chưa được kích hoạt VIP hoặc đã hết hạn VIP, hoặc tài khoản không có quyền với mục này.');
 
   /// Like SQL club_vip_until: the VIP of the club's approved Trưởng CLB.
@@ -2874,6 +2878,38 @@ class FakeRepository implements LienDoanRepository {
   Future<void> saveClubPaymentAccount(String clubId, PaymentAccount account) async {
     _need(_keepsTuition(clubId));
     clubAccounts[clubId] = account;
+  }
+
+  @override
+  Future<Map<String, int>> clubExamFees(String clubId) async {
+    _need(_keepsTuition(clubId));
+    return {for (final MapEntry(key: (club, exam), value: fee) in clubExamFeeRows.entries) if (club == clubId) exam: fee};
+  }
+
+  @override
+  Future<void> saveClubExamFee(String clubId, String examId, int amount) async {
+    _need(_keepsTuition(clubId));
+    clubExamFeeRows[(clubId, examId)] = amount;
+  }
+
+  @override
+  Future<List<ClubExamPayment>> clubExamPayments(String clubId) async {
+    _need(_keepsTuition(clubId));
+    return [for (final p in clubExamPaymentRows.values) if (p.clubId == clubId) p];
+  }
+
+  @override
+  Future<void> saveClubExamPayment(ClubExamPayment payment) async {
+    _need(_keepsTuition(payment.clubId) && entryList.any((e) => e.id == payment.entryId && e.clubId == payment.clubId));
+    clubExamPaymentRows[payment.entryId] = payment;
+  }
+
+  @override
+  Future<void> deleteClubExamPayment(String entryId) async {
+    final p = clubExamPaymentRows[entryId];
+    if (p == null) return;
+    _need(_keepsTuition(p.clubId));
+    clubExamPaymentRows.remove(entryId);
   }
 
   @override

@@ -6,6 +6,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:presentation/screen/athletes/club_photos_sheet.dart';
+import 'package:presentation/screen/athletes/exam_fee_sheet.dart';
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/tuition_sheet.dart';
 import 'package:presentation/screen/contact/contact_dialogs.dart';
@@ -19,8 +20,9 @@ import 'package:presentation/widgets/web_payments.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// "Quản lý" of a VIP club, opened from the member page: attendance of the students by the
-/// training schedule ("Điểm danh"), their tuition ("Học phí", Trưởng CLB and masters) and the club's
-/// photos ("Kho ảnh": the plan with the album, or photos left from it; the only tab once VIP ended).
+/// training schedule ("Điểm danh"), their tuition and what they pay the club for belt exams ("Học phí",
+/// "Lệ phí thi đai": Trưởng CLB and masters) and the club's photos ("Kho ảnh": the plan with the album, or
+/// photos left from it; the only tab once VIP ended).
 class ClubManagementView extends StatefulWidget {
   final VoidCallback onBack;
 
@@ -33,6 +35,7 @@ class ClubManagementView extends StatefulWidget {
 enum _Tab {
   attendance(Icons.fact_check_outlined, 'Điểm danh'),
   tuition(Icons.payments_outlined, 'Học phí'),
+  examFees(Icons.workspace_premium_outlined, 'Lệ phí thi đai'),
   photos(Icons.photo_library_outlined, 'Kho ảnh');
 
   final IconData icon;
@@ -73,7 +76,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
     final schedule = state.contactFor(clubId)?.scheduleSlots;
     final tabs = [
       if (state.canOpenManagement) _Tab.attendance,
-      if (state.canManageTuition) _Tab.tuition,
+      if (state.canManageTuition) ...[_Tab.tuition, _Tab.examFees],
       if (state.canOpenPhotos) _Tab.photos,
     ];
     final tab = tabs.contains(_tab) ? _tab : tabs.first;
@@ -97,7 +100,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
         subtitle: !state.canOpenManagement
             ? 'Xem, tải về và xóa ảnh câu lạc bộ đã lưu.'
             : state.canManageTuition
-            ? 'Điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí.'
+            ? 'Điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng, theo dõi học phí và lệ phí thi đai.'
             : 'Điểm danh võ sinh theo lịch tập và tải bảng tổng hợp hằng tháng.',
         trailing: AppOutlineButton(label: 'Về hồ sơ thành viên', icon: Icons.arrow_back_rounded, onPressed: widget.onBack),
       ),
@@ -139,7 +142,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
           child: AppEmptyState(
             icon: Icons.apartment_outlined,
             title: 'Chọn câu lạc bộ',
-            message: 'Chọn một câu lạc bộ ở ô phía trên để điểm danh, theo dõi học phí và xem kho ảnh.',
+            message: 'Chọn một câu lạc bộ ở ô phía trên để điểm danh, theo dõi học phí, lệ phí thi đai và xem kho ảnh.',
           ),
         )
       else if (tab == _Tab.photos)
@@ -163,6 +166,8 @@ class _ClubManagementViewState extends State<ClubManagementView> {
         const AppPanel(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())))
       else if (tab == _Tab.tuition)
         TuitionSheet(book: _book!, onReload: _reload)
+      else if (tab == _Tab.examFees)
+        ExamFeeSheet(book: _book!, onReload: _reload)
       else
         AttendanceSheet(book: _book!, onChanged: (b) => setState(() => _book = b)),
     ]);
@@ -172,7 +177,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
 bool _sameSlots(List<TrainingSlot> a, List<TrainingSlot> b) =>
     a.length == b.length && Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
 
-/// "Điểm danh | Học phí | Kho ảnh".
+/// "Điểm danh | Học phí | Lệ phí thi đai | Kho ảnh".
 class _TabSwitch extends StatelessWidget {
   final List<_Tab> tabs;
   final _Tab selected;

@@ -126,12 +126,20 @@ String feeTransferContent(FeeKind target, DateTime day, String club) {
 
 /// The transfer note of one student's tuition, at most 25 characters. It names every month paid:
 /// "HP T10 T11 NGUYEN VAN AN". From five months on they no longer fit, so it gives their number
-/// with the first and the last: "HP 6T T7 DEN T12 N V AN". A long name turns into initials from
-/// its first word on, then loses them; the given name stays.
+/// with the first and the last: "HP 6T T7 DEN T12 N V AN".
 String tuitionTransferContent(List<DateTime> months, String student) {
   final head = months.length <= 4
       ? 'HP ${months.map((m) => 'T${m.month}').join(' ')}'
       : 'HP ${months.length}T T${months.first.month} DEN T${months.last.month}';
+  return _noteWithName(head, student);
+}
+
+/// The transfer note of one student's belt exam fee to their club: "THI DAI NGUYEN VAN AN".
+String examFeeTransferContent(String student) => _noteWithName('THI DAI', student);
+
+/// [head] and the student's name in 25 characters. A long name turns into initials from its first word
+/// on, then loses them; the given name stays.
+String _noteWithName(String head, String student) {
   final words = transferText(student).split(' ');
   String full() => '$head ${words.join(' ')}'.trim();
   for (var i = 0; i < words.length - 1 && full().length > 25; i++) {

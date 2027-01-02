@@ -45,6 +45,45 @@ String tuitionCellText(ClubBook book, String athleteId, DateTime month) => switc
       TuitionMonthState.upcoming || TuitionMonthState.none => '',
     };
 
+/// What the club collects from [list], its candidates of [exam]: each one's fee and the day it was paid.
+ExportTable clubExamFeeExport(AppState s, ClubBook book, BeltExam exam, List<BeltExamEntry> list) {
+  final total = list.fold(0, (n, e) => n + book.examFeeOf(e));
+  final missing = [for (final e in list) if (book.owesExamFee(e)) book.examFeeOf(e)].fold(0, (n, fee) => n + fee);
+  return ExportTable(
+    issuer: [kFederationName, s.clubName(book.clubId).toUpperCase()],
+    title: 'Danh sách lệ phí thi thăng đai',
+    subtitle: [
+      '${exam.name} (${formatDate(exam.examDate)})',
+      'Đã thu ${formatVnd(total - missing)}, còn thiếu ${formatVnd(missing)}',
+      'Cập nhật ngày ${formatDate(book.today)}',
+    ].join(' · '),
+    columns: const [
+      ExportColumn('STT', width: 6, center: true),
+      ExportColumn('Họ và tên', width: 26),
+      ExportColumn('Năm sinh', width: 9, center: true),
+      ExportColumn('Đai hiện tại', width: 18),
+      ExportColumn('Cấp đai thi', width: 18),
+      ExportColumn('Lệ phí', width: 13, money: true),
+      ExportColumn('Ngày đóng', width: 13, center: true),
+    ],
+    rows: [
+      for (final (i, e) in list.indexed)
+        [
+          i + 1,
+          e.fullName,
+          e.birthYear,
+          e.currentBelt ?? '',
+          e.targetBelt,
+          book.examFeeOf(e),
+          switch (book.examPaidOn(e)) { final day? => formatDate(day), null => book.owesExamFee(e) ? 'Chưa đóng' : 'Miễn' },
+        ],
+    ],
+    totalRow: ['', 'Tổng lệ phí', '', '', '', total, ''],
+    unit: 'thí sinh',
+    signers: const ['Người lập biểu', 'Trưởng câu lạc bộ'],
+  );
+}
+
 /// Tuition of a club's students for one year: paid months, unpaid amounts and the debt.
 ExportTable tuitionExport(AppState s, ClubBook book, int year) {
   final students = s.studentsOf(book.clubId);

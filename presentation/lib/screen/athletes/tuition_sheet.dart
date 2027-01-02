@@ -26,6 +26,22 @@ List<DateTime> _monthChoices(DateTime today, [DateTime? include]) {
   return months;
 }
 
+/// Enters the account the club receives tuition and its belt exam fees on.
+void editClubAccount(BuildContext context, ClubBook book, Future<void> Function() onReload) {
+  final state = AppScope.read(context);
+  showPaymentAccountDialog(
+    context,
+    title: 'Tài khoản nhận tiền của câu lạc bộ',
+    subtitle: state.clubName(book.clubId),
+    note: 'Dùng cho mã QR học phí và lệ phí thi đai. Tài khoản không hiện công khai trên web; phụ huynh thấy khi bạn đưa mã QR.',
+    current: book.account,
+    onSave: (a) async {
+      await state.saveClubPaymentAccount(book.clubId, a);
+      await onReload();
+    },
+  );
+}
+
 /// The payment QR code of [student]'s tuition for [months], to show or to send to
 /// the parents. The money received is still recorded by hand.
 Future<void> _showTuitionQr(
@@ -127,21 +143,6 @@ class _TuitionSheetState extends State<TuitionSheet> {
     }, success: 'Đã xóa mức học phí.');
   }
 
-  void _editAccount() {
-    final state = AppScope.read(context);
-    showPaymentAccountDialog(
-      context,
-      title: 'Tài khoản nhận học phí',
-      subtitle: state.clubName(_book.clubId),
-      note: 'Tài khoản không hiện công khai trên web; phụ huynh thấy khi bạn đưa mã QR.',
-      current: _book.account,
-      onSave: (a) async {
-        await state.saveClubPaymentAccount(_book.clubId, a);
-        await widget.onReload();
-      },
-    );
-  }
-
   void _pay(Athlete a, [DateTime? from]) => showDialog(
         context: context,
         builder: (_) => _PaymentDialog(book: _book, student: a, from: from ?? _book.nextUnpaidMonth(a.id!), onReload: widget.onReload),
@@ -206,7 +207,7 @@ class _TuitionSheetState extends State<TuitionSheet> {
             account: _book.account,
             label: 'Tài khoản nhận học phí',
             missing: 'Chưa có số tài khoản nhận học phí: nhập để tạo mã QR cho phụ huynh chuyển khoản.',
-            onEdit: _editAccount,
+            onEdit: () => editClubAccount(context, _book, widget.onReload),
           ),
         ]),
       ),

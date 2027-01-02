@@ -42,6 +42,12 @@ void main() {
     expect(note(12, 1, 'A' * 40).length, 25);
   });
 
+  test('belt exam fee notes name the student, at most 25 characters', () {
+    expect(examFeeTransferContent('Nguyễn Văn An'), 'THI DAI NGUYEN VAN AN');
+    expect(examFeeTransferContent('Nguyễn Hoàng Phương Khánh'), 'THI DAI N H PHUONG KHANH');
+    expect(examFeeTransferContent('A' * 40).length, 25);
+  });
+
   test('bank numbers are unique and six digits', () {
     expect({for (final b in kVietQrBanks) b.$1}.length, kVietQrBanks.length);
     expect(kVietQrBanks.every((b) => RegExp(r'^\d{6}$').hasMatch(b.$1)), isTrue);

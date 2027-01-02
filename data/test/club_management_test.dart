@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 AttendanceEntry _mark(String athlete, int day, AttendanceMark mark) =>
     AttendanceEntry(clubId: 'c1', athleteId: athlete, day: DateTime(2026, 12, day), mark: mark);
 
+BeltExamEntry _candidate(String id, [String exam = 'e1']) =>
+    BeltExamEntry(id: id, examId: exam, clubId: 'c1', fullName: 'Võ sinh $id', birthYear: 2014, targetBelt: 'Đai vàng');
+
 void main() {
   // 1 December 2026 is a Tuesday: Monday / Wednesday / Friday sessions up to the 9th are the 2nd, 4th, 7th and 9th.
   final today = DateTime(2026, 12, 9, 15);
@@ -15,6 +18,22 @@ void main() {
     _mark('a2', 7, AttendanceMark.present),
   ];
   final dec = DateTime(2026, 12);
+
+  test('belt exam fees: the club\'s own fee, a reduced one, none, and what was paid', () {
+    final book = ClubBook(clubId: 'c1', today: today, examFees: const {'e1': 150000}, examPayments: [
+      const ClubExamPayment(entryId: 'reduced', clubId: 'c1', amount: 75000),
+      const ClubExamPayment(entryId: 'free', clubId: 'c1', amount: 0),
+      ClubExamPayment.fromJson(const {'entry_id': 'paid', 'club_id': 'c1', 'amount': 120000, 'paid_on': '2026-12-08'}),
+    ]);
+    int fee(String id, [String exam = 'e1']) => book.examFeeOf(_candidate(id, exam));
+    expect([fee('full'), fee('reduced'), fee('free'), fee('paid'), fee('full', 'no fee yet')], [150000, 75000, 0, 120000, 0]);
+    bool owes(String id, [String exam = 'e1']) => book.owesExamFee(_candidate(id, exam));
+    expect([owes('full'), owes('reduced'), owes('free'), owes('paid'), owes('full', 'no fee yet')], [true, true, false, false, false]);
+    expect(book.examPaidOn(_candidate('paid')), DateTime(2026, 12, 8));
+    expect(book.examPayments['paid']!.toJson(), {'entry_id': 'paid', 'club_id': 'c1', 'amount': 120000, 'paid_on': '2026-12-08'});
+    // a mark set on the attendance sheet copies the book: the fees stay
+    expect(book.withMark('a1', today, AttendanceMark.present).examFeeOf(_candidate('reduced')), 75000);
+  });
 
   group('attendance', () {
     test('sheet days follow the schedule, plus days with marks', () {

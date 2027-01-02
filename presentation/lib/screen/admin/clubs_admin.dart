@@ -166,7 +166,7 @@ class _CoachesSectionState extends State<_CoachesSection> {
     final ok = await confirmDialog(
       context,
       title: 'Hủy VIP',
-      message: 'Hủy VIP của ${c.fullName}? Câu lạc bộ không mở được trang Quản lý nữa; dữ liệu điểm danh và học phí vẫn được giữ.',
+      message: 'Hủy VIP của ${c.fullName}? Câu lạc bộ không mở được trang Quản lý nữa; dữ liệu điểm danh, học phí và lệ phí thi đai vẫn được giữ.',
       confirmLabel: 'Hủy VIP',
     );
     if (!ok || !mounted) return;

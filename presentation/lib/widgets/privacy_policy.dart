@@ -3,13 +3,13 @@ import 'package:ui_kit/ui_kit.dart';
 
 /// The site's privacy policy (the user, 2026-12-29: simple, and accepted by making an account).
 /// Every line describes what the site really does: change it together with the access rules.
-const privacyPolicyUpdated = '29/12/2026';
+const privacyPolicyUpdated = '02/01/2027';
 const privacyPolicy = <(String, List<String>)>[
   ('1. Thông tin web lưu', [
     'Tài khoản: tên đăng nhập, họ tên, số điện thoại, email nếu có.',
     'Hồ sơ cá nhân và hồ sơ thành viên: họ tên, ngày hoặc năm sinh, giới tính, ảnh, số điện thoại, cấp đai, chứng nhận, '
         'thành tích, giấy tờ và các mục khác do bạn hoặc câu lạc bộ nhập.',
-    'Thông tin câu lạc bộ, đăng ký thi đấu, thi thăng đai, lệ phí; điểm danh, học phí và ảnh nếu câu lạc bộ dùng các mục này.',
+    'Thông tin câu lạc bộ, đăng ký thi đấu, thi thăng đai, lệ phí; điểm danh, học phí, lệ phí thi đai của từng võ sinh và ảnh nếu câu lạc bộ dùng các mục này.',
   ]),
   ('2. Dùng để làm gì', [
     'Quản lý thành viên, tổ chức giải đấu và thi thăng đai, cấp thẻ và giấy chứng nhận, liên lạc khi cần.',

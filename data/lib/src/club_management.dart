@@ -5,6 +5,7 @@ library;
 
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/export.dart';
+import 'package:data/src/federation_models.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 
@@ -33,8 +34,8 @@ String monthLabel(DateTime month) => '${month.month.toString().padLeft(2, '0')}/
 /// VIP plans, sold for the months of [kVipMonths] at the prices of `WebPrices`.
 /// Only [album] may add photos to "Kho ảnh" (SQL can_add_club_photo).
 enum VipPlan {
-  basic(1, 'Gói 1', 'Điểm danh, học phí'),
-  album(2, 'Gói 2', 'Điểm danh, học phí và kho ảnh');
+  basic(1, 'Gói 1', 'Điểm danh, học phí, lệ phí thi đai'),
+  album(2, 'Gói 2', 'Điểm danh, học phí, lệ phí thi đai và kho ảnh');
 
   /// `club_vip.plan`.
   final int id;
@@ -233,6 +234,31 @@ class TuitionPayment {
   String get periodLabel => months == 1 ? monthLabel(fromMonth) : '${monthLabel(fromMonth)} – ${monthLabel(toMonth)}';
 }
 
+/// A belt exam candidate who owes their club another amount than its fee for the exam (reduced, 0: free),
+/// or has paid: [amount] is then what was received.
+class ClubExamPayment {
+  final String entryId;
+  final String clubId;
+  final int amount;
+  final DateTime? paidOn;
+
+  const ClubExamPayment({required this.entryId, required this.clubId, required this.amount, this.paidOn});
+
+  factory ClubExamPayment.fromJson(Map<String, dynamic> j) => ClubExamPayment(
+        entryId: j['entry_id'] as String,
+        clubId: j['club_id'] as String,
+        amount: (j['amount'] as num).toInt(),
+        paidOn: _dayOrNull(j['paid_on']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'entry_id': entryId,
+        'club_id': clubId,
+        'amount': amount,
+        'paid_on': paidOn == null ? null : toSqlDate(paidOn!),
+      };
+}
+
 /// Attendance of one student in one month (days up to today that count for them).
 class AttendanceSummary {
   final int sessions;
@@ -278,6 +304,11 @@ class ClubBook {
 
   /// Where tuition is transferred to, null until the club gives it.
   final PaymentAccount? account;
+
+  /// What the club collects from each of its candidates, by belt exam id (the fee it pays the federation is
+  /// [BeltExam.entryFee]), and by entry id those with another amount or a payment.
+  final Map<String, int> examFees;
+  final Map<String, ClubExamPayment> examPayments;
   final DateTime today;
 
   final Map<String, Map<DateTime, AttendanceMark>> _byAthlete = {};
@@ -293,8 +324,11 @@ class ClubBook {
     Iterable<TuitionRate> rates = const [],
     this.payments = const [],
     this.account,
+    this.examFees = const {},
+    Iterable<ClubExamPayment> examPayments = const [],
     DateTime? today,
   })  : offDays = {for (final d in offDays) dayOf(d)},
+        examPayments = {for (final p in examPayments) p.entryId: p},
         terms = {for (final t in terms) t.athleteId: t},
         rates = [...rates]..sort((a, b) => a.fromMonth.compareTo(b.fromMonth)),
         today = dayOf(today ?? DateTime.now()) {
@@ -326,8 +360,15 @@ class ClubBook {
         rates: rates ?? this.rates,
         payments: payments ?? this.payments,
         account: account,
+        examFees: examFees,
+        examPayments: examPayments.values,
         today: today,
       );
+
+  /// What [e] pays the club: 0 when free, and while the club has set no fee for the exam.
+  int examFeeOf(BeltExamEntry e) => examPayments[e.id]?.amount ?? examFees[e.examId] ?? 0;
+  DateTime? examPaidOn(BeltExamEntry e) => examPayments[e.id]?.paidOn;
+  bool owesExamFee(BeltExamEntry e) => examFeeOf(e) > 0 && examPaidOn(e) == null;
 
   /// Copy with the marks of [athleteIds] on [day] set ([mark] null: removed).
   ClubBook withMarks(Iterable<String> athleteIds, DateTime day, AttendanceMark? mark) {

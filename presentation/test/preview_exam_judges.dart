@@ -1,8 +1,9 @@
-// Local preview of "Link cho giám khảo" (belt exam judges mark on their phones) on made-up demo data:
-// no Supabase, nothing leaves the browser.
+// Local preview of a club's belt exams on made-up demo data: candidates added after the confirmation,
+// "Link cho giám khảo" (judges mark on their phones), and the fees the club collects ("Hồ sơ thành viên" →
+// "Quản lý" → "Lệ phí thi đai"). No Supabase, nothing leaves the browser.
 //   cd presentation && flutter run -d web-server --web-port 5602 -t test/preview_exam_judges.dart
 // Each tab keeps its own demo data: the judge's page (/cham-thi/gk1) starts with made-up marks,
-// and what is typed there does not reach the club's tab.
+// and what is typed there does not reach the club's tab. /ho-so-thanh-vien opens the member page.
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/app.dart';
@@ -55,7 +56,10 @@ const _members = [
 /// Made-up marks of the one judge: kata, waza, kumite, kihon, thể lực.
 const _marks = {'m1': [7.0, 6.5, 7.0, 8.0, 7.5], 'm2': [6.0, 6.0, 4.5, 7.0, 6.5], 'm3': [8.0, 7.5, 8.0, 8.5, 8.0]};
 
-FakeRepository _demo() {
+/// The VIP Trưởng CLB of CLB Quang Trung.
+const examHeadLogin = 'truong.clb';
+
+FakeRepository examPreviewDemo() {
   final repo = FakeRepository();
   repo.examList.add(BeltExam(
     id: 'e2',
@@ -91,17 +95,30 @@ FakeRepository _demo() {
   for (final entry in ['m1', 'm2', 'm3']) {
     repo.judgeVerdictRows[entry] = {1: entry != 'm2'};
   }
+  // what the club collects from its candidates: five have paid, one is reduced, one is free
+  repo.addClubHead(examHeadLogin, 'c1', 'Lê Văn Trưởng');
+  final head = 'u-${loginToEmail(examHeadLogin)}';
+  repo.vips[head] = DateTime.now().add(const Duration(days: 30));
+  repo.vipPlans[head] = VipPlan.album;
+  repo.clubAccounts['c1'] = const PaymentAccount(bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU');
+  repo.clubExamFeeRows[('c1', 'e2')] = 150000;
+  final today = dayOf(DateTime.now());
+  for (final id in ['m1', 'm2', 'm3', 'm7', 'm8']) {
+    repo.clubExamPaymentRows[id] = ClubExamPayment(entryId: id, clubId: 'c1', amount: 150000, paidOn: today);
+  }
+  repo.clubExamPaymentRows['m4'] = const ClubExamPayment(entryId: 'm4', clubId: 'c1', amount: 75000);
+  repo.clubExamPaymentRows['m10'] = const ClubExamPayment(entryId: 'm10', clubId: 'c1', amount: 0);
   return repo;
 }
 
 /// Demo sign-ins, shown at the bottom left of the preview.
 const _accounts = 'BẢN XEM TRƯỚC · dữ liệu mẫu · mật khẩu ${FakeRepository.password}\n'
-    'HLV CLB Quang Trung: ${FakeRepository.coachEmail}  ·  Admin (bật/tắt link giám khảo): ${FakeRepository.masterEmail}\n'
+    'Trưởng CLB Quang Trung (VIP): $examHeadLogin  ·  HLV: ${FakeRepository.coachEmail}  ·  Admin: ${FakeRepository.masterEmail}\n'
     'Trang giám khảo: /cham-thi/gk1';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final state = AppState(_demo());
+  final state = AppState(examPreviewDemo());
   final judgePage = Uri.base.path.contains('cham-thi');
   runApp(Directionality(
     textDirection: TextDirection.ltr,
@@ -122,6 +139,6 @@ Future<void> main() async {
   ));
   await state.init();
   if (judgePage) return;
-  await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
-  state.openExam('e2');
+  await state.signIn(examHeadLogin, FakeRepository.password);
+  if (!Uri.base.path.contains('ho-so-thanh-vien')) state.openExam('e2');
 }

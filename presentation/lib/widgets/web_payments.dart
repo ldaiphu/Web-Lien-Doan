@@ -44,7 +44,8 @@ class _VipOrderDialogState extends State<_VipOrderDialog> {
           held != null
               ? 'Đang dùng ${held.label} đến ${formatDate(until!.toLocal())}; thời gian mới được cộng tiếp. Muốn đổi gói giữa chừng: liên hệ admin Liên đoàn.'
               : 'Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
-                  '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ). Gói 2 có thêm kho lưu ảnh riêng của câu lạc bộ.'
+                  '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ), lệ phí thi đai của từng võ sinh. '
+                  'Gói 2 có thêm kho lưu ảnh riêng của câu lạc bộ.'
                   '${until == null ? '' : '\n\nVIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.'}',
           style: AppTextStyle.body,
         ),
