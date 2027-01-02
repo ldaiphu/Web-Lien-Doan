@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -26,6 +27,7 @@ import 'package:data/src/tournament_request.dart';
 import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:data/src/weigh_station.dart';
 
 /// Who the current browser session is.
 /// - club: a coach (HLV) account or an access-code session, acting for one club;
@@ -781,6 +783,24 @@ abstract class LienDoanRepository {
 
   /// The units' confirmations of their weigh-in (signed at the scales).
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId);
+
+  /// When each unit signed, without the signatures: cheap enough to ask again and again.
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId);
+
+  /// "Link cho tổ cân": the tournament's link (null: none), a new one for [days] days (1–3, the old one
+  /// stops working), or none any more.
+  Future<WeighLink?> weighLink(String tournamentId);
+  Future<WeighLink> openWeighLink(String tournamentId, int days);
+  Future<void> closeWeighLink(String tournamentId);
+
+  /// What a link opens, without an account; null when it is closed or past its time.
+  Future<WeighStation?> weighStation(String token);
+
+  /// Saves the weight of [r] with its verdict; both null clears them.
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result);
+
+  /// [card] is the code of the signer's scanned card: the server checks it again and takes the name from it.
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card});
   Future<void> saveWeighInConfirmation(WeighInConfirmation c);
   Future<void> deleteWeighInConfirmation(String tournamentId, String clubId);
 
@@ -2928,6 +2948,46 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             .from('set_exports')
             .upsert({'tournament_id': tournamentId, 'kind': 'athletes', 'lines': lines}, onConflict: 'tournament_id,kind');
       });
+
+  @override
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId) => _guard(() async {
+        final rows = await _db.from('weigh_in_confirmations').select('club_id, confirmed_at').eq('tournament_id', tournamentId);
+        return {for (final r in rows) r['club_id'] as String: DateTime.parse(r['confirmed_at'] as String).toLocal()};
+      });
+
+  @override
+  Future<WeighLink?> weighLink(String tournamentId) => _guard(() async {
+        final row = await _db.from('weigh_links').select().eq('tournament_id', tournamentId).maybeSingle();
+        return row == null ? null : WeighLink.fromJson(row);
+      });
+
+  @override
+  Future<WeighLink> openWeighLink(String tournamentId, int days) => _guard(() async {
+        final row = await _db.rpc('open_weigh_link', params: {'p_tournament': tournamentId, 'p_days': days});
+        return WeighLink.fromJson((row as Map).cast<String, dynamic>());
+      });
+
+  @override
+  Future<void> closeWeighLink(String tournamentId) => _guard(() => _db.from('weigh_links').delete().eq('tournament_id', tournamentId));
+
+  @override
+  Future<WeighStation?> weighStation(String token) => _guard(() async {
+        final j = await _db.rpc('weigh_station', params: {'p_token': token});
+        return j is Map ? WeighStation.fromJson(j.cast<String, dynamic>()) : null;
+      });
+
+  @override
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result) => _guard(() => _db.rpc('weigh_station_save', params: {
+        'p_token': token,
+        'p_registration': r.id,
+        'p_category': r.category,
+        'p_weight': kg,
+        'p_result': result?.value,
+      }));
+
+  @override
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card}) => _guard(() => _db.rpc('weigh_station_confirm',
+      params: {'p_token': token, 'p_club': clubId, 'p_signer': signerName.trim(), 'p_signature': base64Encode(signature), 'p_card': card}));
 
   @override
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) => _guard(() async {

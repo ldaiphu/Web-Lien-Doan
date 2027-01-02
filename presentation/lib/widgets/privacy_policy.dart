@@ -20,6 +20,8 @@ const privacyPolicy = <(String, List<String>)>[
         'chứng nhận và thẻ khi quét mã QR; thông tin câu lạc bộ đăng trong danh bạ.',
     'Tài khoản đã đăng nhập: khi tra cứu thấy thêm ảnh, năm sinh và, tùy loại tài khoản, số điện thoại.',
     'Câu lạc bộ: hồ sơ và dữ liệu của câu lạc bộ mình.',
+    'Tổ cân của giải, qua link riêng có thời hạn: họ tên, giới tính, năm sinh, ảnh và hạng cân của vận động viên cần cân; họ tên, chức vụ và ảnh '
+        'của người đi cùng đoàn, để đối chiếu thẻ.',
     'Người quản trị web và cán bộ liên đoàn: theo quyền được giao, để xác thực, hỗ trợ và vận hành web.',
   ]),
   ('4. Thông tin của trẻ em', [

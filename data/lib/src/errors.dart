@@ -14,6 +14,11 @@ class AppException implements Exception {
     if (error is AppException) return error;
     if (error is AuthException) {
       final m = error.message.toLowerCase();
+      if (m.contains('weigh_link_closed')) return const AppException('Link cân đã đóng hoặc hết hạn. Xin thư ký giải link mới.');
+      if (m.contains('weigh_entry_changed')) return const AppException('Nội dung của VĐV vừa được thay đổi. Chờ danh sách cập nhật rồi cân lại.');
+      if (m.contains('weigh_unit_confirmed')) return const AppException('Đơn vị đã ký xác nhận. Cần sửa: báo thư ký giải.');
+      if (m.contains('weigh_signer_card')) return const AppException('Thẻ không phải của trưởng đoàn hay huấn luyện viên đơn vị này.');
+      if (m.contains('weigh_weight_invalid')) return const AppException('Số ký không hợp lệ: nhập từ 10 đến 250.');
       if (m.contains('invalid login')) return const AppException('Tên đăng nhập / email hoặc mật khẩu không đúng.');
       if (m.contains('same') && m.contains('password')) {
         return const AppException('Mật khẩu mới phải khác mật khẩu cũ.');
