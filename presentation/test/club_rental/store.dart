@@ -227,7 +227,11 @@ class RentalStore extends ChangeNotifier {
 class RentalState extends AppState {
   final RentalStore store;
 
-  RentalState(super.repo, this.store);
+  RentalState(super.repo, this.store, {super.history});
+
+  /// The browser's own Back button moves between the demo's pages (see RentalHome).
+  @override
+  bool get canGoBack => false;
 
   @override
   bool get canEdit => super.canEdit && !store.mine.expired;

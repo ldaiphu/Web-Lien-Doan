@@ -10,6 +10,7 @@ import 'package:presentation/screen/athletes/management_page.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/screen/verify/certificate_page.dart' show VerifyingUnit, VerifyingUnitScope;
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/state/page_history.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
@@ -24,18 +25,21 @@ import 'store.dart';
 import 'verify.dart';
 
 enum Section {
-  overview('Tổng quan', Icons.grid_view_outlined),
-  members('Hồ sơ thành viên', Icons.people_outline_rounded),
-  management('Điểm danh & học phí', Icons.fact_check_outlined),
-  exams('Thi lên đai', Icons.military_tech_outlined),
-  tournaments('Giải đấu', Icons.emoji_events_outlined),
-  verify('Xác thực', Icons.verified_outlined),
-  plan('Gói dịch vụ', Icons.workspace_premium_outlined);
+  overview('Tổng quan', Icons.grid_view_outlined, 'tong-quan'),
+  members('Hồ sơ thành viên', Icons.people_outline_rounded, 'ho-so'),
+  management('Điểm danh & học phí', Icons.fact_check_outlined, 'diem-danh'),
+  exams('Thi lên đai', Icons.military_tech_outlined, 'thi-len-dai'),
+  tournaments('Giải đấu', Icons.emoji_events_outlined, 'giai-dau'),
+  verify('Xác thực', Icons.verified_outlined, 'xac-thuc'),
+  plan('Gói dịch vụ', Icons.workspace_premium_outlined, 'goi-dich-vu');
 
   final String label;
   final IconData icon;
 
-  const Section(this.label, this.icon);
+  /// Its address.
+  final String path;
+
+  const Section(this.label, this.icon, this.path);
 }
 
 class RentalApp extends StatelessWidget {
@@ -61,7 +65,15 @@ class RentalApp extends StatelessWidget {
             inputDecorationTheme: appInputTheme(),
             tooltipTheme: TooltipThemeData(textStyle: AppTextStyle.small.copyWith(color: UIColor.white)),
           ),
-          home: ListenableBuilder(listenable: store, builder: (_, _) => RentalHome(store: store)),
+          // not `home`: MaterialApp's navigator keeps a single browser entry, and Back would leave the site
+          builder: (_, _) => Navigator(
+            key: state.history.navigatorKey,
+            reportsRouteUpdateToEngine: false,
+            onGenerateInitialRoutes: (_, _) => [
+              MaterialPageRoute<void>(builder: (_) => ListenableBuilder(listenable: store, builder: (_, _) => RentalHome(store: store))),
+            ],
+            onGenerateRoute: (_) => null,
+          ),
         )),
       );
 }
@@ -70,6 +82,31 @@ class RentalApp extends StatelessWidget {
 const _kBarSections = ['Tổng quan', 'Hồ sơ', 'Điểm danh', 'Thi đai'];
 
 enum _View { landing, club, admin }
+
+/// What is on screen. Each has its address, and its entry in the browser's history.
+typedef _Place = ({_View view, Section section, _Desk desk, String? exam});
+
+const _Place _kStart = (view: _View.landing, section: Section.overview, desk: _Desk.register, exam: null);
+
+String _addressOf(_Place p) => switch (p.view) {
+      _View.landing => '/',
+      _View.admin => '/quan-tri',
+      _View.club => ['', p.section.path, if (p.section == Section.tournaments) ?p.desk.path, if (p.section == Section.exams) ?p.exam].join('/'),
+    };
+
+_Place _placeAt(String location) {
+  final parts = Uri.parse(location).pathSegments;
+  final rest = parts.length > 1 ? parts[1] : null;
+  if (parts.firstOrNull == 'quan-tri') return (view: _View.admin, section: Section.overview, desk: _Desk.register, exam: null);
+  final section = Section.values.where((s) => s.path == parts.firstOrNull).firstOrNull;
+  if (section == null) return _kStart;
+  return (
+    view: _View.club,
+    section: section,
+    desk: _Desk.values.firstWhere((d) => section == Section.tournaments && d.path == rest, orElse: () => _Desk.register),
+    exam: section == Section.exams ? rest : null,
+  );
+}
 
 /// The landing page, the club's pages and the operator's page, with a bar on top to change between them.
 class RentalHome extends StatefulWidget {
@@ -81,20 +118,50 @@ class RentalHome extends StatefulWidget {
   State<RentalHome> createState() => _RentalHomeState();
 }
 
-class _RentalHomeState extends State<RentalHome> {
-  _View _view = _View.landing;
-  Section _section = Section.overview;
-  _Desk _desk = _Desk.register;
+class _RentalHomeState extends State<RentalHome> with WidgetsBindingObserver {
+  /// The page a link or a reload names; the organisers' ones open from the club's.
+  _Place _place = switch (_placeAt(Uri.base.path)) { final p => (view: p.view, section: p.section, desk: _Desk.register, exam: p.exam) };
   bool _signing = false;
 
-  void _open(Section s) {
-    setState(() {
-      _view = _View.club;
-      _section = s;
-      _desk = _Desk.register;
-    });
+  late final PageHistory _history = AppScope.read(context).history;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _history.start(() => _addressOf(_place), _moved);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    await _moved(routeInformation.uri.toString(), routeInformation.state);
+    return true;
+  }
+
+  /// The browser's back and forward buttons, and a phone's back gesture.
+  Future<void> _moved(String location, Object? entry) async {
+    if (await _history.closedDialog(entry, _addressOf(_place)) || !mounted) return;
+    _history.moved(entry);
+    setState(() => _place = _placeAt(location));
     _useAccount();
   }
+
+  void _go(_Place to) {
+    if (to == _place) return;
+    _history.push(_addressOf(to));
+    setState(() => _place = to);
+    _useAccount();
+  }
+
+  void _show(_View v) => _go((view: v, section: _place.section, desk: _place.desk, exam: _place.exam));
+
+  void _open(Section s, {_Desk desk = _Desk.register, String? exam}) => _go((view: _View.club, section: s, desk: desk, exam: exam));
 
   /// The sections that have no room on the phone's bar.
   Future<void> _more(BuildContext context) async {
@@ -118,19 +185,14 @@ class _RentalHomeState extends State<RentalHome> {
     if (s != null && mounted) _open(s);
   }
 
-  void _openDesk(_Desk d) {
-    setState(() => _desk = d);
-    _useAccount();
-  }
-
   /// Signs in whoever the page on screen is for. One at a time: a tap meanwhile is caught up after.
   Future<void> _useAccount() async {
     if (_signing) return;
     _signing = true;
     final state = AppScope.read(context);
     try {
-      while (mounted && state.isMaster != _desk.organiser) {
-        await (_desk.organiser ? state.signIn(FakeRepository.masterEmail, FakeRepository.password) : state.signIn(kOwnerLogin, 'secret123'));
+      while (mounted && state.isMaster != _place.desk.organiser) {
+        await (_place.desk.organiser ? state.signIn(FakeRepository.masterEmail, FakeRepository.password) : state.signIn(kOwnerLogin, 'secret123'));
       }
     } finally {
       _signing = false;
@@ -139,8 +201,8 @@ class _RentalHomeState extends State<RentalHome> {
 
   @override
   Widget build(BuildContext context) {
-    final store = widget.store;
-    final body = switch (_view) {
+    final store = widget.store, view = _place.view;
+    final body = switch (view) {
       _View.landing => LandingPage(prices: store.prices, onTry: () => _open(Section.overview), onPlan: () => _open(Section.plan)),
       _View.admin => AdminView(store: store),
       _View.club => _club(context),
@@ -148,15 +210,15 @@ class _RentalHomeState extends State<RentalHome> {
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
-          _DemoBar(view: _view, waiting: store.waiting, onView: (v) => setState(() => _view = v)),
+          _DemoBar(view: view, waiting: store.waiting, onView: _show),
           Expanded(child: body),
         ]),
       ),
-      bottomNavigationBar: _view == _View.club && !isWide(context)
+      bottomNavigationBar: view == _View.club && !isWide(context)
           ? NavigationBar(
               backgroundColor: UIColor.white,
               indicatorColor: UIColor.redSoft,
-              selectedIndex: min(_section.index, _kBarSections.length),
+              selectedIndex: min(_place.section.index, _kBarSections.length),
               onDestinationSelected: (i) => i < _kBarSections.length ? _open(Section.values[i]) : _more(context),
               labelTextStyle: WidgetStatePropertyAll(AppTextStyle.small.copyWith(fontSize: 11)),
               destinations: [
@@ -172,15 +234,17 @@ class _RentalHomeState extends State<RentalHome> {
   Widget _club(BuildContext context) {
     final state = AppScope.of(context);
     final waiting = !state.clubFullAccess || state.loading && state.athletes.isEmpty;
-    if (waiting && _section != Section.tournaments) return const Center(child: CircularProgressIndicator());
+    final section = _place.section;
+    if (waiting && section != Section.tournaments) return const Center(child: CircularProgressIndicator());
     final store = widget.store;
     final expired = store.mine.expired;
     final page = Column(children: [
       if (expired) _ExpiredBar(onRenew: () => _open(Section.plan)),
       Expanded(
         child: KeyedSubtree(
-          key: ValueKey(_section),
-          child: switch (_section) {
+          // fresh widgets each time it is opened; those of a page come back to take what they kept
+          key: ValueKey((section, _history.visit)),
+          child: switch (section) {
             Section.overview => ClubOverview(store: store, onOpen: _open),
             Section.members => const AthletesPage(),
             Section.management => expired
@@ -190,17 +254,17 @@ class _RentalHomeState extends State<RentalHome> {
                     onRenew: () => _open(Section.plan),
                   )
                 : ClubManagementView(onBack: () {}),
-            Section.exams => const ExamsView(),
-            Section.tournaments => _TournamentDesk(desk: _desk, expired: expired, onDesk: _openDesk, onRenew: () => _open(Section.plan)),
+            Section.exams => ExamsView(open: _place.exam, onOpen: (id) => _open(Section.exams, exam: id)),
+            Section.tournaments => _TournamentDesk(desk: _place.desk, expired: expired, onDesk: (d) => _open(Section.tournaments, desk: d), onRenew: () => _open(Section.plan)),
             Section.verify => VerifyPage(store: store),
-            Section.plan => PlanPage(store: store, onAdmin: () => setState(() => _view = _View.admin)),
+            Section.plan => PlanPage(store: store, onAdmin: () => _show(_View.admin)),
           },
         ),
       ),
     ]);
     if (!isWide(context)) return page;
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _Sidebar(store: store, section: _section, onOpen: _open),
+      _Sidebar(store: store, section: section, onOpen: _open),
       Expanded(child: page),
     ]);
   }
@@ -365,12 +429,15 @@ class _LockedPage extends StatelessWidget {
 /// Who the visitor is on the "Giải đấu" pages: their club entering people, or the organisers.
 enum _Desk {
   register('Đăng ký thi đấu'),
-  manage('Quản lý giải'),
-  live('Bảng điểm & kết quả');
+  manage('Quản lý giải', 'quan-ly'),
+  live('Bảng điểm & kết quả', 'ket-qua');
 
   final String label;
 
-  const _Desk(this.label);
+  /// Its address after the section's.
+  final String? path;
+
+  const _Desk(this.label, [this.path]);
 
   bool get organiser => this != register;
 }

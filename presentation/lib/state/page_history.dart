@@ -168,9 +168,17 @@ class PageHistory {
     _enter(to, _saved[to.id] ?? const {});
   }
 
-  /// The browser went back while a dialog was open: the dialog closed instead, so the page stays
-  /// and gets its entry again.
-  void stay(String location) => _backend.push(location, _entry.toState());
+  /// The browser moved to the entry with [state] while a dialog or menu is open: it closes, and on a
+  /// move back the page at [location] stays and gets its entry again. Whether the page stays.
+  Future<bool> closedDialog(Object? state, String location) async {
+    final navigator = navigatorKey.currentState;
+    if (navigator == null || !navigator.canPop()) return false;
+    final to = HistoryEntry.fromState(state);
+    final forward = to != null && to.index > _entry.index;
+    await navigator.maybePop();
+    if (!forward) _backend.push(location, _entry.toState());
+    return !forward;
+  }
 
   /// What the browser's back button does.
   void back() => _backend.back();

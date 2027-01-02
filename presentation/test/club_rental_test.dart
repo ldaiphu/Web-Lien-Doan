@@ -4,10 +4,65 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:presentation/state/page_history.dart';
 
 import 'club_rental/pages.dart';
 import 'club_rental/store.dart';
 import 'fake_repository.dart';
+
+/// The demo opened at one width, signed in as the club's owner.
+class _Site {
+  final WidgetTester tester;
+  final double width;
+  final history = MemoryHistoryBackend();
+  final store = RentalStore();
+  late final state = RentalState(demoRepository(), store, history: history);
+
+  _Site(this.tester, this.width);
+
+  static Future<_Site> start(WidgetTester tester, double width) async {
+    tester.view
+      ..physicalSize = Size(width, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final site = _Site(tester, width);
+    await tester.pumpWidget(RentalApp(state: site.state, store: site.store));
+    await tester.runAsync(() async {
+      await site.state.init();
+      await site.state.signIn(kOwnerLogin, 'secret123');
+    });
+    await site.settle();
+    await site.tap(find.byKey(const ValueKey('try')));
+    return site;
+  }
+
+  Future<void> settle() => tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 8));
+
+  Future<void> tap(Finder f) async {
+    await tester.ensureVisible(f);
+    await settle();
+    await tester.tap(f);
+    await settle();
+  }
+
+  Future<void> tapKey(String key) => tap(find.byKey(ValueKey(key)));
+
+  Future<void> open(Section s) async {
+    if (width >= 900) return tapKey('nav:${s.name}');
+    if (s.index < 4) return tap(find.byType(NavigationDestination).at(s.index));
+    await tap(find.byType(NavigationDestination).last);
+    await tapKey('more:${s.name}');
+  }
+
+  Future<void> type(String key, String text) =>
+      tester.enterText(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText)), text);
+
+  /// The browser's Back button.
+  Future<void> back() async {
+    history.back();
+    await settle();
+  }
+}
 
 void main() {
   // the real font: the test font hides or invents overflows
@@ -21,36 +76,8 @@ void main() {
 
   for (final width in [390.0, 800.0, 1440.0]) {
     testWidgets('a club orders a plan, the operator confirms it, at $width', (tester) async {
-      tester.view
-        ..physicalSize = Size(width, 900)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final store = RentalStore();
-      final state = RentalState(demoRepository(), store);
-      await tester.pumpWidget(RentalApp(state: state, store: store));
-      await tester.runAsync(() async {
-        await state.init();
-        await state.signIn(kOwnerLogin, 'secret123');
-      });
-      Future<void> settle() => tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 8));
-      Future<void> tap(Finder f) async {
-        await tester.ensureVisible(f);
-        await settle();
-        await tester.tap(f);
-        await settle();
-      }
-
-      Future<void> open(Section s) async {
-        if (width >= 900) return tap(find.byKey(ValueKey('nav:${s.name}')));
-        if (s.index < 4) return tap(find.byType(NavigationDestination).at(s.index));
-        await tap(find.byType(NavigationDestination).last);
-        await tap(find.byKey(ValueKey('more:${s.name}')));
-      }
-
-      Future<void> type(String key, String text) =>
-          tester.enterText(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText)), text);
-      await settle();
-      await tap(find.byKey(const ValueKey('try')));
+      final site = await _Site.start(tester, width);
+      final _Site(:store, :state, :settle, :tap, :open, :type) = site;
       expect(find.textContaining('Học phí chưa đóng'), findsOneWidget);
 
       await open(Section.members);
@@ -269,6 +296,41 @@ void main() {
       await settle();
       await open(Section.members);
       expect(find.text('Thêm hồ sơ'), findsOneWidget);
+    });
+
+    testWidgets('the browser\'s Back goes to the page before, at $width', (tester) async {
+      final site = await _Site.start(tester, width);
+      final _Site(:state, :open, :tapKey, :back) = site;
+      await open(Section.members);
+      await open(Section.exams);
+      final exam = state.clubExams.first;
+      await tapKey('exam-open:${exam.id}');
+      expect(site.history.location, '/thi-len-dai/${exam.id}');
+      // an open dialog only closes
+      await tapKey('exam-add');
+      expect(find.byKey(const ValueKey('pick-save')), findsOneWidget);
+      await back();
+      expect(find.byKey(const ValueKey('pick-save')), findsNothing);
+      expect(find.byKey(const ValueKey('exam-back')), findsOneWidget);
+      // the exam, its list, the page before, the overview, the landing page
+      await back();
+      expect(find.byKey(ValueKey('exam-open:${exam.id}')), findsOneWidget);
+      await back();
+      expect(find.text('Thêm hồ sơ'), findsOneWidget);
+      await back();
+      expect(find.textContaining('Học phí chưa đóng'), findsOneWidget);
+      await back();
+      expect(find.byKey(const ValueKey('try')), findsOneWidget);
+      expect(site.history.at, 0);
+      // forward again, then the organisers' desk and back to the club's account
+      site.history.go(1);
+      await site.settle();
+      await open(Section.tournaments);
+      await tapKey('desk:manage');
+      expect(state.isMaster, isTrue);
+      await back();
+      expect(state.isMaster, isFalse);
+      expect(site.history.location, '/giai-dau');
     });
   }
 }

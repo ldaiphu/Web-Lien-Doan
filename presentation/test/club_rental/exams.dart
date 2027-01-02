@@ -30,14 +30,17 @@ int _sessions(ClubBook book, String athleteId, DateTime until) {
 }
 
 class ExamsView extends StatefulWidget {
-  const ExamsView({super.key});
+  /// The exam shown, or the list. [onOpen] asks for another one: each is a page of the browser's history.
+  final String? open;
+  final ValueChanged<String?> onOpen;
+
+  const ExamsView({super.key, required this.open, required this.onOpen});
 
   @override
   State<ExamsView> createState() => _ExamsViewState();
 }
 
 class _ExamsViewState extends State<ExamsView> {
-  String? _open;
   ClubBook? _book;
 
   @override
@@ -50,15 +53,15 @@ class _ExamsViewState extends State<ExamsView> {
 
   Future<void> _edit([BeltExam? exam]) async {
     final id = await showDialog<String>(context: context, builder: (_) => _ExamDialog(exam: exam));
-    if (id != null && mounted) setState(() => _open = id);
+    if (id != null && mounted && id != widget.open) widget.onOpen(id);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context) as RentalState;
-    final exam = state.examById(_open);
+    final exam = state.examById(widget.open);
     if (exam != null) {
-      return _ExamDetail(key: ValueKey(exam.id), exam: exam, book: _book, onBack: () => setState(() => _open = null), onEdit: () => _edit(exam));
+      return _ExamDetail(key: ValueKey(exam.id), exam: exam, book: _book, onBack: () => widget.onOpen(null), onEdit: () => _edit(exam));
     }
     return PageBody(children: [
       AppPageHeader(
@@ -75,7 +78,7 @@ class _ExamsViewState extends State<ExamsView> {
       for (final e in state.clubExams)
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
-          child: _ExamCard(exam: e, onOpen: () => setState(() => _open = e.id)),
+          child: _ExamCard(exam: e, onOpen: () => widget.onOpen(e.id)),
         ),
     ]);
   }
