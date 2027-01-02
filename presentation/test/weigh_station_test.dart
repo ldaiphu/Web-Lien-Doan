@@ -202,6 +202,15 @@ void main() {
     expect(repo.weighInList, hasLength(2));
   });
 
+  testWidgets('a photo of a card is read like the live camera; the dialog offers it', (tester) async {
+    const link = 'https://karatelamdong.com/the/AB12';
+    expect(await tester.runAsync(() => readQrPhoto(qrPng(link))), link);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: QrScanDialog(title: 'Quét', hint: ''))));
+    await tester.pumpAndSettle();
+    expect(_key('qr-scan-photo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a closed or unknown link shows nothing of the tournament', (tester) async {
     await _open(tester, _repo(), token: 'sai');
     expect(find.textContaining('Giải cân ký mẫu'), findsNothing);

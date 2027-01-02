@@ -16,6 +16,9 @@ class CameraSession {
   web.HTMLCanvasElement? _canvas;
   final _attached = Completer<void>();
 
+  /// Called when the browser shows the camera in its own full-screen player instead of the page.
+  void Function()? onTakenOver;
+
   CameraSession._(this._stream, this.front);
 
   /// True in secure contexts (https / localhost) of browsers with mediaDevices.
@@ -32,13 +35,14 @@ class CameraSession {
   }
 
   /// Asks for camera permission and starts the stream ([front] = selfie camera).
-  static Future<CameraSession> open({bool front = true}) async {
+  /// [sharp] asks for more pixels, to read a small QR code.
+  static Future<CameraSession> open({bool front = true, bool sharp = false}) async {
     final constraints = {
       'audio': false,
       'video': {
         'facingMode': front ? 'user' : 'environment',
-        'width': {'ideal': 1280},
-        'height': {'ideal': 960},
+        'width': {'ideal': sharp ? 1920 : 1280},
+        'height': {'ideal': sharp ? 1440 : 960},
       },
     }.jsify()! as web.MediaStreamConstraints;
     final stream = await web.window.navigator.mediaDevices.getUserMedia(constraints).toDart;
@@ -55,6 +59,15 @@ class CameraSession {
             ..playsInline = true
             ..srcObject = _stream;
           video.setAttribute('playsinline', '');
+          video.setAttribute('webkit-playsinline', '');
+          // browsers inside some iPhone apps play every video full screen: no page can scan under it
+          video.addEventListener(
+            'webkitbeginfullscreen',
+            ((web.Event _) {
+              if ((video as JSObject).has('webkitExitFullscreen')) (video as JSObject).callMethod('webkitExitFullscreen'.toJS);
+              onTakenOver?.call();
+            }).toJS,
+          );
           video.style
             ..width = '100%'
             ..height = '100%'
@@ -105,11 +118,29 @@ class CameraSession {
     return base64Decode(url.substring(url.indexOf(',') + 1));
   }
 
-  /// The middle square of the current frame as RGBA pixels, to look for a QR code in.
-  ({Uint8List rgba, int width, int height})? frame({int size = 640}) {
+  /// Zooms 2x where the camera can, so a small code fills the frame from where the lens can focus.
+  Future<void> zoomIn() async {
+    try {
+      final track = _stream.getVideoTracks().toDart.first;
+      final zoom = (track.getCapabilities() as JSObject).getProperty<JSObject?>('zoom'.toJS);
+      if (zoom == null || zoom.getProperty<JSNumber>('max'.toJS).toDartDouble < 2) return;
+      await track
+          .applyConstraints({
+            'advanced': [
+              {'zoom': 2},
+            ],
+          }.jsify()! as web.MediaTrackConstraints)
+          .toDart;
+    } catch (_) {
+      // no zoom on this camera
+    }
+  }
+
+  /// The middle square of the current frame ([part] of its side) as RGBA pixels, to look for a QR code in.
+  ({Uint8List rgba, int width, int height})? frame({int size = 900, double part = 1}) {
     final video = _video;
     if (video == null || video.videoWidth == 0 || video.videoHeight == 0) return null;
-    final side = math.min(video.videoWidth, video.videoHeight);
+    final side = (math.min(video.videoWidth, video.videoHeight) * part).round();
     final out = math.min(size, side);
     final canvas = _canvas ??= web.HTMLCanvasElement();
     canvas
