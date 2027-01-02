@@ -6,7 +6,58 @@ import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/fee_payment.dart' show parseVnd;
 import 'package:ui_kit/ui_kit.dart';
 
+/// What "Quản lý" gives a VIP club: its tabs, and the list a club sees before it buys.
+enum VipFeature {
+  attendance(Icons.fact_check_outlined, 'Điểm danh', 'Theo lịch tập, HLV và trợ giảng cùng điểm danh; tải bảng tổng hợp tháng.'),
+  tuition(Icons.payments_outlined, 'Học phí', 'Theo tháng hoặc theo buổi; mã QR gửi phụ huynh, số tiền còn nợ từng em.'),
+  examFees(Icons.workspace_premium_outlined, 'Lệ phí thi đai', 'Tiền thu mỗi em ở từng kỳ thi; mã QR gửi phụ huynh, em nào chưa đóng.'),
+  photos(Icons.photo_library_outlined, 'Kho ảnh', 'Lưu ảnh của câu lạc bộ, tải về khi cần; khách vào web không xem được.', VipPlan.album);
+
+  final IconData icon;
+  final String label;
+  final String about;
+
+  /// The first plan that has it.
+  final VipPlan from;
+
+  const VipFeature(this.icon, this.label, this.about, [this.from = VipPlan.basic]);
+
+  /// "Gói 1, Gói 2".
+  String get plans => [for (final p in VipPlan.values) if (p.id >= from.id) p.label].join(', ');
+}
+
+/// The features of "Quản lý", each with the plans that have it.
+class VipFeatureList extends StatelessWidget {
+  const VipFeatureList({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(key: const ValueKey('vip-features'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final f in VipFeature.values)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AppIconBadge(f.icon, red: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    Text(f.label, style: AppTextStyle.bodyStrong),
+                    AppPill(f.plans),
+                  ]),
+                  const SizedBox(height: 2),
+                  Text(f.about, style: AppTextStyle.small),
+                ]),
+              ),
+            ]),
+          ),
+      ]);
+}
+
 String _term(int months) => months == 1 ? 'Từng tháng' : '$months tháng';
+
+/// "Gói 1: 1 tháng 119.000 đ · 6 tháng 654.000 đ · 12 tháng 1.188.000 đ"; a line breaks between the lengths only.
+String vipPriceLine(WebPrices prices, VipPlan plan) =>
+    '${plan.label}: ${[for (final m in kVipMonths) '$m tháng ${formatVnd(prices.vipPrice(plan, m))}'.replaceAll(' ', '\u00a0')].join(' · ')}';
 
 /// Prices of the VIP plans: one row per length paid at once, the cheapest month first.
 class VipPriceTable extends StatelessWidget {
@@ -22,7 +73,7 @@ class VipPriceTable extends StatelessWidget {
     return Table(
       key: const ValueKey('vip-prices'),
       border: TableBorder.all(color: UIColor.line),
-      columnWidths: const {0: FlexColumnWidth(0.8)},
+      columnWidths: {0: FlexColumnWidth(isPhone(context) ? 0.62 : 0.8)},
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       children: [
         TableRow(decoration: const BoxDecoration(color: UIColor.iconBg), children: [
@@ -34,7 +85,7 @@ class VipPriceTable extends StatelessWidget {
             cell([Text(_term(m), style: AppTextStyle.body)]),
             for (final p in VipPlan.values)
               cell([
-                Text('${formatVnd(prices.vipMonthly(p, m))}/tháng', style: AppTextStyle.bodyStrong),
+                FittedBox(fit: BoxFit.scaleDown, child: Text('${formatVnd(prices.vipMonthly(p, m))}/tháng', style: AppTextStyle.bodyStrong)),
                 if (m > 1) Text('đóng một lần ${formatVnd(prices.vipPrice(p, m))}', style: AppTextStyle.small),
               ]),
           ]),

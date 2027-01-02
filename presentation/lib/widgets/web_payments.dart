@@ -7,8 +7,8 @@ import 'package:presentation/widgets/fee_payment.dart';
 import 'package:presentation/widgets/vip_plans.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// "Quản lý · VIP": what the page does and the prices. A Trưởng CLB picks a plan there, pays by its QR
-/// code and sends the bill; [renew] is for a club that is VIP already.
+/// "Quản lý · VIP": what the page does and, when a master allows buying, the prices. A Trưởng CLB picks a
+/// plan there, pays by its QR code and sends the bill; [renew] is for a club that is VIP already.
 Future<void> showVipOrderDialog(BuildContext context, {bool renew = false}) =>
     showDialog(context: context, builder: (_) => _VipOrderDialog(renew: renew));
 
@@ -40,17 +40,25 @@ class _VipOrderDialogState extends State<_VipOrderDialog> {
       title: widget.renew ? 'Gia hạn VIP' : 'Quản lý câu lạc bộ (VIP)',
       maxWidth: 640,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(
-          held != null
-              ? 'Đang dùng ${held.label} đến ${formatDate(until!.toLocal())}; thời gian mới được cộng tiếp. Muốn đổi gói giữa chừng: liên hệ admin Liên đoàn.'
-              : 'Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
-                  '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ), lệ phí thi đai của từng võ sinh. '
-                  'Gói 2 có thêm kho lưu ảnh riêng của câu lạc bộ.'
-                  '${until == null ? '' : '\n\nVIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.'}',
-          style: AppTextStyle.body,
-        ),
-        const SizedBox(height: 16),
-        if (open) ...[const VipPriceTable(), const SizedBox(height: 16)],
+        if (held != null) ...[
+          Text(
+            'Đang dùng ${held.label} đến ${formatDate(until!.toLocal())}; thời gian mới được cộng tiếp. Muốn đổi gói giữa chừng: liên hệ admin Liên đoàn.',
+            style: AppTextStyle.body,
+          ),
+          const SizedBox(height: 16),
+        ] else if (until != null) ...[
+          AppNotice('VIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.', error: true),
+          const SizedBox(height: 16),
+        ],
+        Text('Tính năng', style: AppTextStyle.h3),
+        const VipFeatureList(),
+        const SizedBox(height: 20),
+        if (open) ...[
+          Text(until == null ? 'Bảng giá' : 'Tiền gia hạn', style: AppTextStyle.h3),
+          const SizedBox(height: 10),
+          const VipPriceTable(),
+          const SizedBox(height: 16),
+        ],
         if (!state.isClubHead)
           Text('Trưởng CLB đăng ký và gửi bill chuyển khoản tại đây.', style: AppTextStyle.body)
         else if (waiting != null)

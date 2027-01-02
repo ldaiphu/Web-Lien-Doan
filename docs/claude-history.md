@@ -1029,3 +1029,8 @@ What was built, why, the user's choices, widget keys and tests, oldest first. Se
   - Tables `club_exam_fees` and `club_exam_payments` (migration `20270114090000_club_exam_fees.sql`), both in the backup. Taking a candidate off an exam deletes the payment kept for them.
   - Preview: `test/preview_exam_judges.dart`, now signed in as a VIP Trưởng CLB; `/ho-so-thanh-vien` opens the member page.
   - Guides rebuilt with it: VIP (`club_vip_guide`, four new pages; early in a month or year it takes its pictures on the month or year before), Trưởng CLB "Thi thăng đai", Văn phòng Liên đoàn. Found on the way: a debt of a million or more broke into two lines in the tuition table, fixed (`tuition_qr_test.dart`).
+- 2027-01-02 "Quản lý · VIP" lists the features and, when a master allows buying, the money to pay (the user: "ở nút quản lý-Vip bấm vào thấy các tính năng và tiền gia hạn nếu admin bật lên").
+  - `VipFeature` (`widgets/vip_plans.dart`) names the tabs of "Quản lý", a line about each and the first plan that has it; `VipFeatureList` shows them in the dialogs "Quản lý · VIP" and "Gia hạn VIP", whatever the switch `vip_open` says.
+  - With the switch on: the price table ("Bảng giá", "Tiền gia hạn" for a VIP club) and, on the page of a VIP club, the prices of its own plan next to "Gia hạn VIP" (`vip-renew-prices`; both plans once VIP ended and photos are left). Off: no price anywhere.
+  - An ended VIP reads as none from the next load on (`club_vip_until`), so its dialog is that of a new club.
+  - Preview `preview_vip_plans.dart` opens each case by address: `/?xem=chua-vip`, `/?xem=vip`, with `&tat` for the switch off.

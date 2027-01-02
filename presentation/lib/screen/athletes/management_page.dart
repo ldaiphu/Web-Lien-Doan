@@ -16,6 +16,7 @@ import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/export_buttons.dart';
+import 'package:presentation/widgets/vip_plans.dart';
 import 'package:presentation/widgets/web_payments.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -32,20 +33,8 @@ class ClubManagementView extends StatefulWidget {
   State<ClubManagementView> createState() => _ClubManagementViewState();
 }
 
-enum _Tab {
-  attendance(Icons.fact_check_outlined, 'Điểm danh'),
-  tuition(Icons.payments_outlined, 'Học phí'),
-  examFees(Icons.workspace_premium_outlined, 'Lệ phí thi đai'),
-  photos(Icons.photo_library_outlined, 'Kho ảnh');
-
-  final IconData icon;
-  final String label;
-
-  const _Tab(this.icon, this.label);
-}
-
 class _ClubManagementViewState extends State<ClubManagementView> {
-  _Tab _tab = _Tab.attendance;
+  VipFeature _tab = VipFeature.attendance;
   String? _loadedFor;
   ClubBook? _book;
   String? _error;
@@ -75,9 +64,9 @@ class _ClubManagementViewState extends State<ClubManagementView> {
     final clubId = state.activeClubId;
     final schedule = state.contactFor(clubId)?.scheduleSlots;
     final tabs = [
-      if (state.canOpenManagement) _Tab.attendance,
-      if (state.canManageTuition) ...[_Tab.tuition, _Tab.examFees],
-      if (state.canOpenPhotos) _Tab.photos,
+      if (state.canOpenManagement) VipFeature.attendance,
+      if (state.canManageTuition) ...[VipFeature.tuition, VipFeature.examFees],
+      if (state.canOpenPhotos) VipFeature.photos,
     ];
     final tab = tabs.contains(_tab) ? _tab : tabs.first;
     if (!state.canOpenManagement) {
@@ -119,15 +108,21 @@ class _ClubManagementViewState extends State<ClubManagementView> {
       ],
       if (state.isClubHead && (state.webPrices.vipOpen || state.waitingVipPayment() != null)) ...[
         const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AppOutlineButton(
+        Wrap(spacing: 14, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          AppOutlineButton(
             key: const ValueKey('vip-renew'),
             label: state.waitingVipPayment() == null ? 'Gia hạn VIP' : 'Đã gửi bill gia hạn',
             icon: Icons.qr_code_2_rounded,
             onPressed: () => showVipOrderDialog(context, renew: true),
           ),
-        ),
+          if (state.webPrices.vipOpen && state.waitingVipPayment() == null)
+            Text(
+              // a running VIP renews its own plan only
+              [for (final p in state.clubIsVip ? [state.clubVipPlan ?? VipPlan.basic] : VipPlan.values) vipPriceLine(state.webPrices, p)].join('\n'),
+              key: const ValueKey('vip-renew-prices'),
+              style: AppTextStyle.body,
+            ),
+        ]),
       ],
       const SizedBox(height: 20),
       if (tabs.length > 1) ...[
@@ -145,7 +140,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
             message: 'Chọn một câu lạc bộ ở ô phía trên để điểm danh, theo dõi học phí, lệ phí thi đai và xem kho ảnh.',
           ),
         )
-      else if (tab == _Tab.photos)
+      else if (tab == VipFeature.photos)
         ClubPhotosSheet(key: ValueKey('club-photos:$clubId'), clubId: clubId)
       else if (_error != null)
         AppPanel(
@@ -164,9 +159,9 @@ class _ClubManagementViewState extends State<ClubManagementView> {
         )
       else if (_book == null)
         const AppPanel(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())))
-      else if (tab == _Tab.tuition)
+      else if (tab == VipFeature.tuition)
         TuitionSheet(book: _book!, onReload: _reload)
-      else if (tab == _Tab.examFees)
+      else if (tab == VipFeature.examFees)
         ExamFeeSheet(book: _book!, onReload: _reload)
       else
         AttendanceSheet(book: _book!, onChanged: (b) => setState(() => _book = b)),
@@ -179,16 +174,16 @@ bool _sameSlots(List<TrainingSlot> a, List<TrainingSlot> b) =>
 
 /// "Điểm danh | Học phí | Lệ phí thi đai | Kho ảnh".
 class _TabSwitch extends StatelessWidget {
-  final List<_Tab> tabs;
-  final _Tab selected;
-  final ValueChanged<_Tab> onChanged;
+  final List<VipFeature> tabs;
+  final VipFeature selected;
+  final ValueChanged<VipFeature> onChanged;
 
   const _TabSwitch({required this.tabs, required this.selected, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     final phone = isPhone(context);
-    Widget option(_Tab value) {
+    Widget option(VipFeature value) {
       final selected = this.selected == value;
       return Material(
         color: selected ? UIColor.white : UIColor.transparent,

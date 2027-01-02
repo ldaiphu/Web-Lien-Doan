@@ -35,7 +35,7 @@ String monthLabel(DateTime month) => '${month.month.toString().padLeft(2, '0')}/
 /// Only [album] may add photos to "Kho ảnh" (SQL can_add_club_photo).
 enum VipPlan {
   basic(1, 'Gói 1', 'Điểm danh, học phí, lệ phí thi đai'),
-  album(2, 'Gói 2', 'Điểm danh, học phí, lệ phí thi đai và kho ảnh');
+  album(2, 'Gói 2', 'Mọi tính năng, có cả kho ảnh');
 
   /// `club_vip.plan`.
   final int id;
