@@ -28,7 +28,7 @@ const _book = GuideBook(
   heading: 'HƯỚNG DẪN DÀNH CHO CÂU LẠC BỘ VÀ GIÁM KHẢO',
   coverTitle: 'HƯỚNG DẪN SỬ DỤNG WEBSITE',
   coverAudience: 'CHẤM THI THĂNG ĐAI BẰNG $_deviceCaps',
-  fileName: _tablet ? 'Huong dan cham thi thang dai bang may tinh bang' : 'Huong dan cham thi thang dai bang dien thoai',
+  fileName: _tablet ? 'Hướng dẫn chấm thi thăng đai bằng máy tính bảng' : 'Hướng dẫn chấm thi thăng đai bằng điện thoại',
   pdfTitle: 'Hướng dẫn chấm thi thăng đai bằng $_device: chia nhóm, link giám khảo, chiếu kết quả',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên câu lạc bộ, giám khảo và thí sinh đều là ví dụ.',
   parts: [
@@ -43,7 +43,8 @@ const _people = [
   'Đặng Thị Mẫu Khánh', 'Bùi Văn Mẫu Long', 'Đỗ Thị Mẫu Minh', 'Hồ Văn Mẫu Nam', 'Ngô Thị Mẫu Oanh', 'Dương Văn Mẫu Phúc',
 ];
 
-FakeRepository _demo() {
+/// Exam `e2` of the coach's club, twelve candidates, judged by three judges on their own links.
+FakeRepository judgeGuideDemo() {
   final repo = FakeRepository();
   for (final (i, c) in repo.clubList.indexed.toList()) {
     if (c.id == 'c1') repo.clubList[i] = const Club(id: 'c1', name: 'CLB Karate Mẫu');
@@ -56,7 +57,8 @@ FakeRepository _demo() {
   repo.examList.add(BeltExam(
     id: 'e2',
     name: 'Kỳ thi thăng đai CLB Karate Mẫu (kỳ thi mẫu)',
-    examDate: DateTime.now().add(const Duration(days: 3)),
+    // the links opened in the guide last until tonight: the exam is today
+    examDate: DateTime.now(),
     examTime: '08:00',
     location: 'Nhà tập mẫu',
     clubId: 'c1',
@@ -109,7 +111,7 @@ void main() {
   });
 
   testWidgets('Hướng dẫn chấm thi thăng đai bằng điện thoại', (tester) async {
-    final repo = _demo();
+    final repo = judgeGuideDemo();
     final files = <String, Uint8List>{};
     final g = Guide(tester, repo, _book, files: files, login: FakeRepository.coachEmail, tablet: _tablet);
     debugDisableShadows = false;

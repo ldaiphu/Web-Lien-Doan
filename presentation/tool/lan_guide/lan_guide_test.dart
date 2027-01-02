@@ -88,7 +88,7 @@ void main() {
       ));
     }
     final bytes = (await tester.runAsync(doc.save))!;
-    File('${dir.path}/Huong dan noi mang LAN cho SET.pdf').writeAsBytesSync(bytes);
+    File('${dir.path}/Hướng dẫn nối mạng LAN cho SET.pdf').writeAsBytesSync(bytes);
     debugDisableShadows = true;
   }, skip: _out.isEmpty, timeout: const Timeout(Duration(minutes: 5)));
 }

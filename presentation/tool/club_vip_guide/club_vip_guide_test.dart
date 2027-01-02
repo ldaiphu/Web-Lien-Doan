@@ -24,13 +24,13 @@ import '../guide_kit/guide_kit.dart';
 const _out = String.fromEnvironment('VIP_GUIDE_OUT');
 
 const _club = 'CLB Karate Mẫu';
-const _login = 'tran.van.mau';
+const vipGuideLogin = 'tran.van.mau';
 
 const _book = GuideBook(
   heading: 'HƯỚNG DẪN DÀNH CHO CÂU LẠC BỘ',
   coverTitle: 'HƯỚNG DẪN SỬ DỤNG WEBSITE',
   coverAudience: 'QUẢN LÝ CÂU LẠC BỘ (VIP)',
-  fileName: 'Huong dan quan ly CLB VIP',
+  fileName: 'Hướng dẫn quản lý CLB VIP',
   pdfTitle: 'Hướng dẫn quản lý câu lạc bộ (VIP): điểm danh, học phí, lệ phí thi đai',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên người, câu lạc bộ và tài khoản ngân hàng đều là ví dụ.',
   parts: [
@@ -38,7 +38,7 @@ const _book = GuideBook(
         'Lịch tập, điểm danh từng buổi, xuất bảng tháng; học phí và lệ phí thi đai: đặt mức thu, mã QR chuyển khoản, ghi nhận đóng tiền và số còn thiếu.'),
   ],
   partFiles: [
-    ('Huong dan quan ly CLB VIP - diem danh, hoc phi', 'Hướng dẫn quản lý câu lạc bộ (VIP): điểm danh, học phí, lệ phí thi đai'),
+    ('Hướng dẫn quản lý CLB VIP - điểm danh, học phí, lệ phí thi đai', 'Hướng dẫn quản lý câu lạc bộ (VIP): điểm danh, học phí, lệ phí thi đai'),
   ],
 );
 
@@ -57,7 +57,8 @@ List<DateTime> _trainingDays(DateTime from, DateTime to) => [
         if (const {1, 3, 5}.contains(d.weekday)) d,
     ];
 
-FakeRepository _demo() {
+/// A VIP club with five students: attendance, tuition and a belt exam to come.
+FakeRepository vipGuideDemo() {
   final repo = FakeRepository();
   final now = DateTime.now();
   final month = monthOf(now);
@@ -73,8 +74,8 @@ FakeRepository _demo() {
     scheduleSlots: [TrainingSlot(days: const [1, 3, 5], start: 17 * 60 + 30, end: 19 * 60)],
     schedule: 'Thứ 2, 4, 6: 17:30–19:00',
   ));
-  repo.addClubHead(_login, 'c1', 'Trần Văn Mẫu');
-  repo.vips['u-${loginToEmail(_login)}'] = now.add(const Duration(days: 30));
+  repo.addClubHead(vipGuideLogin, 'c1', 'Trần Văn Mẫu');
+  repo.vips['u-${loginToEmail(vipGuideLogin)}'] = now.add(const Duration(days: 30));
   repo.athleteList.removeWhere((a) => a.clubId == 'c1');
   for (final (id, name, year, gender, belt) in _students) {
     repo.athleteList.add(Athlete(id: id, clubId: 'c1', fullName: name, birthYear: year, gender: gender, beltRank: belt));
@@ -141,14 +142,14 @@ void main() {
   });
 
   testWidgets('Hướng dẫn quản lý CLB (VIP)', (tester) async {
-    final repo = _demo();
+    final repo = vipGuideDemo();
     final files = <String, Uint8List>{};
-    final g = Guide(tester, repo, _book, files: files, login: _login, layout: guideVideoLayout());
+    final g = Guide(tester, repo, _book, files: files, login: vipGuideLogin, layout: guideVideoLayout());
     debugDisableShadows = false;
     try {
       await useLiveLook(tester, repo, files);
       await g.open();
-      await g.signInAs(_login);
+      await g.signInAs(vipGuideLogin);
       await _attendance(g);
       await _tuition(g);
       await _examFees(g);

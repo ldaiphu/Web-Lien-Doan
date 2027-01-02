@@ -44,7 +44,7 @@ const _book = GuideBook(
   heading: 'HƯỚNG DẪN DÀNH CHO TRƯỞNG CLB',
   coverTitle: 'HƯỚNG DẪN SỬ DỤNG WEBSITE',
   coverAudience: 'DÀNH CHO TRƯỞNG CLB',
-  fileName: 'Huong dan Truong CLB',
+  fileName: 'Hướng dẫn Trưởng CLB',
   pdfTitle: 'Hướng dẫn sử dụng website dành cho Trưởng CLB',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên người, câu lạc bộ, số điện thoại và giấy tờ đều là ví dụ.',
   parts: [
@@ -54,9 +54,9 @@ const _book = GuideBook(
         'công nhận và cấp giấy chứng nhận.'),
   ],
   partFiles: [
-    ('Huong dan tao tai khoan va xac thuc Truong CLB', 'Hướng dẫn Trưởng CLB tạo tài khoản và xác thực'),
-    ('Huong dan nhap ho so thanh vien', 'Hướng dẫn nhập hồ sơ thành viên'),
-    ('Huong dan thi thang dai', 'Hướng dẫn thi thăng đai'),
+    ('Hướng dẫn tạo tài khoản và xác thực Trưởng CLB', 'Hướng dẫn Trưởng CLB tạo tài khoản và xác thực'),
+    ('Hướng dẫn nhập hồ sơ thành viên', 'Hướng dẫn nhập hồ sơ thành viên'),
+    ('Hướng dẫn thi thăng đai', 'Hướng dẫn thi thăng đai'),
   ],
 );
 

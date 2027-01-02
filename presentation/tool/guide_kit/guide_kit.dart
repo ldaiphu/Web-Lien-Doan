@@ -345,6 +345,13 @@ class Guide<R extends FakeRepository> {
     _pages.add(_Page(_part, png));
   }
 
+  /// The screen, or its [part], without a guide page around it (for the introduction of new features).
+  Future<Uint8List> picture([Rect? part]) async {
+    await settle();
+    final layer = _shotKey.currentContext!.findRenderObject()!.debugLayer! as OffsetLayer;
+    return (await tester.runAsync(() async => _encode(await layer.toImage(part ?? Offset.zero & view, pixelRatio: _ratio))))!;
+  }
+
   /// Writes one folder per video lesson into [out]: `00.png` (the lesson's first page), one PNG per
   /// step and `lesson.json` with what the voice reads on each, for tool/guide_video/build_lesson.ps1.
   Future<void> saveVideo(String out) async {

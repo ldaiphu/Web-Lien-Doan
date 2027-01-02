@@ -56,7 +56,7 @@ const _book = GuideBook(
   heading: 'HƯỚNG DẪN ĐĂNG KÝ GIẢI ĐẤU',
   coverTitle: 'HƯỚNG DẪN ĐĂNG KÝ',
   coverAudience: 'GIẢI ĐẤU KARATE',
-  fileName: 'Huong dan dang ky giai dau',
+  fileName: 'Hướng dẫn đăng ký giải đấu',
   pdfTitle: 'Hướng dẫn đăng ký giải đấu trên website',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên giải, đơn vị, người và số điện thoại đều là ví dụ.',
   parts: [
@@ -66,8 +66,8 @@ const _book = GuideBook(
         'rồi đăng ký theo bảng; nộp lệ phí bằng mã QR, in danh sách ký tên gửi lại, tải thẻ A6.'),
   ],
   partFiles: [
-    ('Huong dan giai dau cho CLB lien doan', 'Hướng dẫn đăng ký giải đấu cho CLB liên đoàn'),
-    ('Huong dan giai dau cho don vi ngoai lien doan', 'Hướng dẫn đăng ký giải đấu cho đơn vị ngoài liên đoàn'),
+    ('Hướng dẫn giải đấu cho CLB liên đoàn', 'Hướng dẫn đăng ký giải đấu cho CLB liên đoàn'),
+    ('Hướng dẫn giải đấu cho đơn vị ngoài liên đoàn', 'Hướng dẫn đăng ký giải đấu cho đơn vị ngoài liên đoàn'),
   ],
 );
 

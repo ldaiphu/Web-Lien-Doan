@@ -24,6 +24,7 @@ import 'package:pdf/pdf.dart' as pdf;
 // ignore: depend_on_referenced_packages
 import 'package:pdf/widgets.dart' as pw;
 import 'package:presentation/app.dart';
+import 'package:presentation/screen/admin/bracket_board.dart';
 import 'package:presentation/screen/admin/brackets_dialog.dart';
 import 'package:presentation/screen/admin/set_draws_dialog.dart';
 import 'package:presentation/screen/admin/set_draws_import.dart';
@@ -34,6 +35,7 @@ import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
+import 'package:presentation/screen/tournaments/weigh_station.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/common.dart';
@@ -57,6 +59,7 @@ const _ratio = 1.2;
 
 const _title = 'Hướng dẫn công việc của Thư ký giải';
 const _secretary = 'tk.giai';
+const _matPassword = 'tham-mot-mau';
 
 // Visibly made-up units, people and tournament.
 const _units = {'c1': 'CLB Karate Mẫu Một', 'c2': 'CLB Karate Mẫu Hai', 'c3': 'CLB Karate Mẫu Ba'};
@@ -384,6 +387,7 @@ Future<void> _captureBrackets(WidgetTester tester, _Cam cam, Map<String, _Shot> 
   final category = drawn.first;
   final b = state.bracketOf('t1', category)!;
   final nav = Navigator.of(root());
+  await cam.resize(const Size(1280, 720));
   // ignore: unawaited_futures
   nav.push(MaterialPageRoute<void>(
       builder: (_) => DrawScreen(stepMs: 20, holdSeconds: 600, initial: DrawShow.of(b, event: t.name, category: category, mat: 1))));
@@ -392,7 +396,7 @@ Future<void> _captureBrackets(WidgetTester tester, _Cam cam, Map<String, _Shot> 
   }
   shots['draw-screen'] = await cam.shot();
   nav.pop();
-  await cam.settle();
+  await cam.resize(const Size(1200, 1500));
 
   // the same tournament drawn on the site
   await state.saveTournament(t.copyWith(drawsInSet: false));
@@ -420,20 +424,64 @@ Future<void> _captureBrackets(WidgetTester tester, _Cam cam, Map<String, _Shot> 
       badgeAt: const {1: AxisDirection.right, 2: AxisDirection.up});
   await cam.closeDialogs();
 
-  // the scoreboard opens in its own window too
+  // the control bracket of the largest category, its first bout decided
+  await cam.resize(const Size(1040, 520));
+  final semi = state.bracketOf('t1', category)!;
+  final first = semi.play.readyBouts.first;
+  await state.setBracketBout(semi, first.key, BoutResult(winner: first.a, loser: first.b, score: '4 – 1'));
+  // ignore: unawaited_futures
+  showBracketBoard(root(), web, category);
+  await cam.settle();
+  final second = state.bracketOf('t1', category)!.play.readyBouts.first;
+  shots['board'] = await cam.shot(marks: [
+    (1, cam.rect(_key('bracket-board:${second.key}'), pad: 3)),
+    (2, cam.rect(_key('bracket-board-next'), pad: 3)),
+    (3, cam.rect(_key('bracket-board-reload'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.right, 2: AxisDirection.down, 3: AxisDirection.down});
+  await cam.closeDialogs();
+
+  // the scoreboard opens in its own window too: the clock, then the same bout won, with the next one waiting
+  await cam.resize(const Size(1200, 1500));
   final bouts = state.bracketOf('t1', boutsOf)!;
   // ignore: unawaited_futures
   nav.push(MaterialPageRoute<void>(
       builder: (_) => ScaffoldMessenger(child: ScoreboardControl(tournamentId: 't1', bracketId: bouts.id, boutKey: boutKey))));
   await cam.settle();
-  shots['scoreboard'] = await cam.shot(
-      marks: [
-        (1, cam.rect(_key('sb-open-screen'), pad: 4)),
-        (2, cam.union([startsWith('sb-score:aka:').first, startsWith('sb-score:aka:').last], pad: 4)),
-        (3, cam.rect(_key('sb-time'), pad: 4)),
-        (4, cam.rect(_key('sb-bracket-save'), pad: 4)),
-      ]);
+  shots['scoreboard'] = await cam.shot(crop: Rect.fromLTRB(0, 0, 1200, cam.rect(startsWith('sb-score:aka:'), pad: 0).top - 110), marks: [
+    (1, cam.rect(_key('sb-open-screen'), pad: 4)),
+    (2, cam.rect(_key('sb-open-screen-2'), pad: 4)),
+    (3, cam.rect(_key('sb-time'), pad: 4)),
+    (4, cam.rect(_key('sb-clock'), pad: 4)),
+  ], badgeAt: const {3: AxisDirection.left, 4: AxisDirection.left});
+  for (var i = 0; i < 3; i++) {
+    await cam.tap(_key('sb-score:aka:3'));
+  }
+  final scores = cam.union([startsWith('sb-score:aka:').first, startsWith('sb-score:ao:').last, _key('sb-next-bout'), _key('sb-new')], pad: 0);
+  shots['scoreboard-score'] = await cam.shot(crop: Rect.fromLTRB(scores.left - 40, scores.top - 148, 1200, scores.bottom + 24), marks: [
+    (1, cam.union([startsWith('sb-score:aka:').first, startsWith('sb-score:aka:').last], pad: 4)),
+    (2, cam.union([startsWith('sb-pen:aka:').first, startsWith('sb-pen:aka:').last], pad: 4)),
+    (3, cam.rect(_key('sb-undo'), pad: 4)),
+    (4, cam.rect(_key('sb-next-bout'), pad: 4)),
+  ], badgeAt: const {1: AxisDirection.left, 4: AxisDirection.left});
   nav.pop();
+  await cam.settle();
+
+  // what the first mat's account sees in place of the site
+  await cam.resize(const Size(1000, 640));
+  await state.signOut();
+  await state.signIn(repo.matAccountList.first.login, _matPassword);
+  await cam.settle();
+  shots['mat-desk'] = await cam.shot(
+      crop: const Rect.fromLTWH(0, 0, 1000, 560),
+      marks: numbered([
+        _key('mat-desk-title'),
+        startsWith('mat-desk-next:'),
+        startsWith('mat-desk-board:'),
+        _key('mat-desk-sign-out'),
+      ]),
+      badgeAt: const {1: AxisDirection.right});
+  await state.signOut();
+  await state.signIn(_secretary, FakeRepository.password);
   await cam.settle();
 }
 
@@ -779,6 +827,44 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
   ], badgeAt: const {2: AxisDirection.down, 3: AxisDirection.down});
   await cam.closeDialogs();
 
+  // ---- the weigh-in by link: the window with the QR code, then the two screens of the scales' tablet
+  await cam.resize(const Size(1200, 940));
+  await cam.tap(_key('tournament-weigh-link'));
+  await cam.tap(_key('weigh-link-open'));
+  shots['weigh-link'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.union([_key('weigh-link-days:1'), _key('weigh-link-days:3')], pad: 4)),
+    (2, cam.rect(starts('weigh-link-qr:'), pad: 12)),
+    (3, cam.rect(_key('weigh-link-copy'), pad: 3)),
+    (4, cam.rect(_key('weigh-link-close'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.right});
+  await cam.closeDialogs();
+  await cam.resize(const Size(880, 640));
+  final scales = Navigator.of(tester.element(find.byType(Scaffold).first));
+  // ignore: unawaited_futures
+  scales.push(MaterialPageRoute<void>(builder: (_) => WeighStationPage(token: repo.weighLinkList.last.token)));
+  await cam.settle();
+  await cam.tap(_key('weigh-station-show:all'));
+  shots['weigh-station'] = await cam.shot(marks: [
+    (1, cam.rect(_key('weigh-station-scan'), pad: 3)),
+    (2, cam.union([_key('weigh-station-search'), _key('weigh-station-show:all')], pad: 3)),
+    // a row with no weight yet: the number would cover the result of the others
+    (3, cam.rect(find.ancestor(of: find.byIcon(Icons.chevron_right_rounded), matching: starts('weigh-station-entry:')), pad: 2)),
+    (4, cam.rect(starts('weigh-station-sign:'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.down, 2: AxisDirection.down, 3: AxisDirection.right, 4: AxisDirection.right});
+  await cam.resize(const Size(880, 740));
+  await cam.tap(_key('weigh-station-show:pending'));
+  await cam.tap(starts('weigh-station-entry:'));
+  for (final k in const ['4', '3', ',', '2']) {
+    await cam.tap(_key('weigh-key:$k'));
+  }
+  shots['weigh-scale'] = await cam.shot(marks: [
+    (1, cam.union([_key('weigh-key:1'), _key('weigh-key:<')], pad: 2)),
+    (2, cam.rect(_key('weigh-station-verdict'), pad: 10)),
+    (3, cam.rect(_key('weigh-station-save'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.left, 2: AxisDirection.right, 3: AxisDirection.left});
+  scales.pop();
+  await cam.settle();
+
   // ---- the units' tournament accounts
   await cam.resize(const Size(1200, 900));
   await cam.reveal(_key('tournament-accounts'), alignment: 0.3);
@@ -849,9 +935,22 @@ Future<Map<String, _Shot>> _capture(WidgetTester tester) async {
     (3, cam.rect(_key('schedule-mat-panel:1'), pad: 3)),
     (4, cam.rect(_key('schedule-awards'), pad: 3)),
     (5, cam.rect(_key('schedule-publish'))),
-    (6, cam.rect(_key('schedule-set-draws'))),
+    (6, cam.union([_key('schedule-set-draws'), _key('schedule-mat-accounts')])),
   ], badgeAt: const {1: AxisDirection.left, 3: AxisDirection.left, 4: AxisDirection.left, 5: AxisDirection.down, 6: AxisDirection.down});
   await cam.tap(_key('schedule-publish'));
+  await cam.closeDialogs();
+
+  // ---- one account per mat: the first one exists, the second is still to be made
+  await cam.resize(const Size(1200, 900));
+  final matLogin = await repo.createMatAccount('t1', 1, _matPassword);
+  await cam.tap(_key('tournament-schedule:t1'));
+  await cam.tap(_key('schedule-mat-accounts'));
+  shots['mat-accounts'] = await cam.shot(crop: cam.rect(_dialog(), pad: 16), marks: [
+    (1, cam.rect(_key('mat-account-create:2'), pad: 3)),
+    (2, cam.rect(find.text(matLogin), pad: 5)),
+    (3, cam.rect(_key('mat-account-reset:1'), pad: 3)),
+    (4, cam.rect(_key('mat-account-remove:1'), pad: 3)),
+  ], badgeAt: const {1: AxisDirection.right, 4: AxisDirection.right});
   await cam.closeDialogs();
 
   // ---- SET's draw sheets cut per mat: the PDF is read in a browser only, so made-up pages stand in
@@ -1374,6 +1473,48 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         note: 'Xác nhận xong, kết quả của đơn vị bị khóa. Cần sửa: bấm **"Bỏ xác nhận để sửa"**, sửa xong thì trưởng đoàn ký lại.',
       ),
       _Spec(
+        file: 'link-to-can',
+        kicker: _partC,
+        title: 'Link cho tổ cân: cân bằng máy tính bảng',
+        icon: Icons.tablet_mac_rounded,
+        shot: s['weigh-link'],
+        steps: const [
+          'Bấm **"Link cho tổ cân"** trên khung giải, cạnh "Cân ký trên web". Chọn link dùng **hết hôm nay, hết ngày mai** hoặc **3 ngày** rồi bấm **"Tạo link"**.',
+          'Tổ cân **quét mã QR** bằng camera của máy tính bảng hoặc điện thoại là vào được, không cần tài khoản.',
+          '**"Sao chép link"** để gửi cho tổ cân qua Zalo.',
+          'Cân xong, bấm **"Đóng link"**. Link cũng tự hết hạn theo ngày đã chọn.',
+        ],
+        note: 'Ai có link đều nhập được số ký: **chỉ đưa cho tổ cân**. Lộ link thì bấm "Tạo link mới", link cũ ngừng ngay. Chuyển hạng cân, hủy nội dung, bỏ xác nhận vẫn làm ở "Cân ký trên web".',
+        warning: true,
+      ),
+      _Spec(
+        file: 'ban-can-danh-sach',
+        kicker: _partC,
+        title: 'Máy ở bàn cân: tìm VĐV, lấy chữ ký',
+        icon: Icons.fact_check_outlined,
+        shot: s['weigh-station'],
+        steps: const [
+          '**"Quét thẻ"**: đưa mã QR trên thẻ VĐV vào khung, web mở đúng em đó. Máy không quét được thì chụp ảnh mã QR.',
+          'Không có thẻ: gõ **tên, đơn vị** hoặc mã thẻ. Lọc danh sách theo **"Chưa cân", "Sai cân", "Tất cả"**.',
+          'Bấm vào VĐV để nhập số ký (trang sau).',
+          'Cân xong một đơn vị: **"Ký xác nhận"**. Trưởng đoàn hoặc huấn luyện viên **quét thẻ của mình** rồi ký trên màn hình.',
+        ],
+        note: 'Nhiều máy cân cùng lúc được, số liệu tự cập nhật cho nhau và vào thẳng "Cân ký trên web". Mất mạng thì ghi tạm ra giấy, trang tự kết nối lại.',
+      ),
+      _Spec(
+        file: 'ban-can-nhap-ky',
+        kicker: _partC,
+        title: 'Máy ở bàn cân: nhập số ký',
+        icon: Icons.dialpad_rounded,
+        shot: s['weigh-scale'],
+        steps: const [
+          'So ảnh và tên với VĐV đứng cân, rồi gõ **số ký** bằng bàn phím lớn.',
+          'Web báo ngay **Đạt, Vượt cân** hoặc **Thiếu cân**, đã tính mức sai số của giải.',
+          'Bấm **"Lưu & VĐV tiếp theo"**.',
+        ],
+        note: 'Sai cân **vẫn lưu số ký**: thư ký giải quyết định chuyển hạng hoặc hủy nội dung. Đơn vị đã ký thì số ký bị khóa, cần sửa phải báo thư ký giải.',
+      ),
+      _Spec(
         file: 'gop-huy-noi-dung',
         kicker: _partC,
         title: 'Gộp hoặc hủy nội dung thiếu VĐV',
@@ -1447,9 +1588,23 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Mỗi thảm một cột, có **giờ dự kiến**. Dùng nút lên, xuống hoặc **"Chuyển sang thảm"** để sửa tay.',
           'Các lần **trao huy chương** hiện riêng; nội dung kéo quá giờ kết thúc được báo đỏ.',
           'Bấm **"Lưu & công bố lịch"**: mọi người xem được lịch ở trang **Giải đấu**. Xuất Excel, Word, PDF mỗi thảm một trang để dán tại thảm.',
-          '**"Sơ đồ SET theo thảm"**: xem trang sau.',
+          '**"Sơ đồ SET theo thảm"** và **"Tài khoản thư ký sàn"**: xem hai trang sau.',
         ],
         note: 'Làm lịch **sau khi đã chốt danh sách** (gộp, hủy nội dung xong). Đăng ký thay đổi thì bấm "Tự xếp lịch" lại rồi công bố lại.',
+      ),
+      _Spec(
+        file: 'tai-khoan-thu-ky-san',
+        kicker: _partC,
+        title: 'Tài khoản thư ký sàn, mỗi thảm một tài khoản',
+        icon: Icons.badge_outlined,
+        shot: s['mat-accounts'],
+        steps: const [
+          '**Lưu lịch** trước, rồi bấm **"Tài khoản thư ký sàn"** trong cửa sổ "Lịch thi đấu". Ở dòng của thảm, bấm **"Tạo tài khoản"**.',
+          'Web hiện **tên đăng nhập và mật khẩu một lần**: bấm "Chép" hoặc chụp màn hình để đưa cho thư ký của thảm. Sau đó ở đây chỉ còn tên đăng nhập.',
+          'Quên mật khẩu: **"Đặt lại mật khẩu"**.',
+          'Không dùng nữa: **"Xóa"**. Kết quả đã ghi vẫn giữ nguyên.',
+        ],
+        note: 'Tài khoản thảm **chỉ thấy nội dung lịch xếp ở thảm đó**, không xem được hồ sơ, lệ phí, đăng ký. Chuyển nội dung sang thảm khác rồi lưu lịch thì quyền đi theo. Tài khoản dùng đến hết ngày sau ngày thi cuối.',
       ),
       _Spec(
         file: 'so-do-set',
@@ -1492,7 +1647,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**"In tất cả sơ đồ"**: một file PDF, trang đầu là **mã QR** xem toàn bộ sơ đồ trên web.',
           '**"In sơ đồ theo đơn vị"**: chọn đơn vị, file chỉ có các sơ đồ có VĐV của đơn vị đó, để phát cho từng đơn vị.',
           '**"Công bố sơ đồ cho đơn vị"**: các đơn vị đăng nhập tài khoản CLB xem toàn bộ sơ đồ ở trang Giải đấu. **"Ẩn sơ đồ với đơn vị"** để thu lại.',
-          'Mỗi dòng là một nội dung: **"Xem / in"**, **"Chiếu lên màn hình 2"** riêng nội dung đó.',
+          'Mỗi dòng là một nội dung: **"Xem / in"**, **"Chiếu lên màn hình 2"** riêng nội dung đó; **"Sơ đồ điều khiển"** và **"Nhập kết quả trận"** dùng trong ngày thi.',
         ],
         note: 'Giải dùng SET: sơ đồ **chính thức là sơ đồ của SET**. Khách chưa đăng nhập không thấy sơ đồ.',
       ),
@@ -1505,7 +1660,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         steps: const [
           'Tên VĐV của nội dung xáo trộn kèm tiếng xổ số, rồi **từng tên vào đúng ô** trên sơ đồ kiểu SET: ô đỏ AKA, ô xanh AO; VĐV được miễn đấu vào thẳng vòng 2.',
           'Đầu màn hình: tên giải, **nội dung**, **thảm**. Hết nội dung cuối, các sơ đồ **chiếu xoay vòng** kèm **mã QR** để đơn vị xem trên điện thoại.',
-          'Góc dưới trái: nút **loa** (tắt tiếng) và nút **sang nội dung sau**.',
+          'Mép phải: nút **loa** (tắt tiếng) và nút **sang nội dung sau**.',
         ],
         note: 'Hoạt ảnh **chỉ để mọi người xem**: vị trí VĐV luôn đúng như sơ đồ đã bốc (giải dùng SET là đúng như SET). Sơ đồ để thi đấu là **bản in**.',
       ),
@@ -1519,21 +1674,36 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           '**"Bốc thăm n nội dung chưa bốc"**: bốc tất cả một lần. Web đặt VĐV có seed vào ô cố định như SET, bốc ngẫu nhiên người còn lại và tách VĐV cùng đơn vị ra xa nhau.',
           '**"Bốc thăm"** riêng một nội dung. Đã bốc thì nút thành **"Bốc lại"** (khi đổi seed, đổi đăng ký); web hỏi lại trước khi bốc.',
           '**"Xem / in"** sơ đồ của nội dung.',
-          '**"Nhập kết quả trận"**: ghi người thắng từng trận (trang sau).',
+          '**"Nhập kết quả trận"**: ghi người thắng từng trận (phần D).',
         ],
         note: 'Giải là "không dùng SET" khi **tắt "Bốc thăm bằng SET"** ở bước 2 của biểu mẫu giải. Số seed do **admin Liên đoàn** gắn (nút "Gắn số seed" trong cửa sổ này); gắn xong thì bốc lại nội dung đó.',
       ),
       _Spec(
-        file: 'nhap-ket-qua-tran',
+        file: 'trang-thu-ky-san',
         kicker: _partD,
-        title: 'Nhập kết quả trận vào sơ đồ',
-        icon: Icons.sports_martial_arts_outlined,
-        shot: s['bouts'],
+        title: 'Trang của thư ký sàn',
+        icon: Icons.desktop_windows_outlined,
+        shot: s['mat-desk'],
         steps: const [
-          'Mỗi trận một dòng: bấm **AKA** hoặc **AO** để ghi người thắng; người thắng vào vòng sau.',
-          '**"Mở bảng điểm"**: chấm trận đó trên bảng điểm của web (trang sau).',
+          'Mỗi thảm **một máy tính có mạng**: mở karatelamdong.com, đăng nhập bằng **tài khoản của thảm**. Trang chỉ có các nội dung của thảm đó, theo thứ tự trong lịch.',
+          '**"Trận kế tiếp"**: mở bảng điểm của trận sắp đấu, đã có sẵn tên hai VĐV.',
+          '**"Sơ đồ điều khiển"**: xem cả sơ đồ của nội dung, chọn trận bất kỳ (trang sau).',
+          'Hết buổi: **"Đăng xuất"**.',
         ],
-        note: 'Khi trận chung kết có người thắng, web **tự điền Vàng, Bạc, 2 Đồng** vào "Kết quả & trao huy chương". Giải dùng SET thì ghi trận trong SET và nhập kết quả từ SET sau giải.',
+        note: 'Thư ký giải vừa đổi lịch hoặc sơ đồ thì bấm **"Làm mới"**. Sau khi đã "Cập nhật thành tích vào hồ sơ", tài khoản thảm không sửa kết quả được nữa.',
+      ),
+      _Spec(
+        file: 'so-do-dieu-khien',
+        kicker: _partD,
+        title: 'Sơ đồ điều khiển: bấm vào trận để mở bảng điểm',
+        icon: Icons.account_tree_outlined,
+        shot: s['board'],
+        steps: const [
+          'Mở từ trang của thư ký sàn, hoặc từ dòng nội dung trong "Bốc thăm & sơ đồ". **Bấm vào một trận**: **"Mở bảng điểm"**, hoặc ghi ngay **"AKA thắng", "AO thắng"**. Ghi nhầm thì bấm lại trận đó, chọn **"Xóa kết quả"**.',
+          '**"Trận kế tiếp"**: mở bảng điểm của trận sắp đấu (viền vàng trên sơ đồ).',
+          'Người thắng tự vào vòng sau, kết quả ghi ở bảng điểm tự hiện trên sơ đồ. Chưa thấy thì bấm **"Làm mới"**.',
+        ],
+        note: 'Trận chung kết có người thắng thì web **tự điền Vàng, Bạc, 2 Đồng** vào "Kết quả & trao huy chương". Nội dung đã nhập tay khác với sơ đồ thì web **hỏi trước khi thay**.',
       ),
       _Spec(
         file: 'bang-diem',
@@ -1543,11 +1713,37 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
         shot: s['scoreboard'],
         steps: const [
           '**"Mở màn hình lớn"**: kéo cửa sổ đó sang máy chiếu hoặc TV của thảm, bấm đúp để toàn màn hình.',
-          'Kumite theo luật WKF: **+1 Yuko, +2 Waza-ari, +3 Ippon**, Senshu, lỗi; Kata chấm cờ thì nhập số cờ rồi "Công bố".',
-          'Đồng hồ: **phím cách** để chạy, dừng (Yame). Hết giờ, web xử thắng theo luật WKF (điểm, Senshu, Ippon, Waza-ari, rồi Hantei).',
-          '**"Ghi kết quả vào sơ đồ"**: người thắng vào vòng sau.',
+          '**"Mở màn hình 2"**: màn hình cho phía trọng tài, đổi AKA hoặc AO sang bên trái bằng nút bên cạnh.',
+          '**Thời gian còn lại**: bấm vào số để sửa. Trắng là dừng, vàng là đang chạy, đỏ là 15 giây cuối.',
+          '**Chạy, dừng (Yame)**: bấm nút này hoặc **phím cách**. Chọn thời gian trận ở hàng bên dưới.',
         ],
-        note: 'Mỗi thảm **một máy tính có mạng**, thêm máy chiếu hoặc TV cho màn hình lớn.',
+        note: 'Cuối bảng có phần **đếm ngược**: gọi VĐV Kata 35 giây, Kata đồng đội tranh huy chương 5 phút, **nghỉ giải lao** theo số phút tự nhập.',
+      ),
+      _Spec(
+        file: 'bang-diem-cham',
+        kicker: _partD,
+        title: 'Bảng điểm: chấm điểm và ghi kết quả',
+        icon: Icons.sports_score_rounded,
+        shot: s['scoreboard-score'],
+        steps: const [
+          'Kumite theo luật WKF: **+1 Yuko, +2 Waza-ari, +3 Ippon**. Bên ghi điểm trước tự có **Senshu**; trọng tài rút lại thì bấm **"Rút Senshu"**.',
+          '**Lỗi**: bấm C1, C2, C3, HC, H theo lệnh trọng tài.',
+          'Bấm nhầm: **"Hoàn tác"** (Ctrl+Z).',
+          'Hơn 8 điểm hoặc hết giờ, web báo người thắng theo luật WKF. Bấm **"Ghi kết quả, sang Trận…"**: vừa ghi vào sơ đồ vừa mở trận kế tiếp, không phải mở cửa sổ mới.',
+        ],
+        note: 'Kata chấm cờ: chọn **tên bài** của hai bên thì trận mới lên màn hình lớn, nhập số cờ rồi bấm **"Công bố kết quả"**.',
+      ),
+      _Spec(
+        file: 'nhap-ket-qua-tran',
+        kicker: _partD,
+        title: 'Chỉ ghi người thắng, không cần bảng điểm',
+        icon: Icons.sports_martial_arts_outlined,
+        shot: s['bouts'],
+        steps: const [
+          'Bấm **"Nhập kết quả trận"** ở dòng nội dung trong "Bốc thăm & sơ đồ". Mỗi trận một dòng: bấm **AKA** hoặc **AO** để ghi người thắng; người thắng vào vòng sau.',
+          '**"Mở bảng điểm"**: chấm trận đó trên bảng điểm của web (trang trước).',
+        ],
+        note: 'Giải dùng SET cũng ghi trận trên web được sau khi đã nhập sơ đồ từ SET. Ghi trận trong SET thì cuối giải **nhập kết quả từ SET**.',
       ),
       _Spec(
         file: 'ket-qua',
@@ -1652,14 +1848,14 @@ class _Contents extends StatelessWidget {
       'Tài khoản đăng ký giải, xác nhận lệ phí',
     ]),
     ('Phần C · Trước ngày thi', Icons.download_rounded, [
-      'Kiểm tra trước khi chốt, cân ký, gộp nội dung',
-      'Xuất danh sách, file cho SET, thay đổi sau khi nhập SET',
-      'Xuất thẻ VĐV và cán bộ đơn vị',
+      'Kiểm tra trước khi chốt, cân ký, link cho tổ cân',
+      'Gộp nội dung, xuất danh sách, file cho SET, in thẻ',
+      'Lịch thi đấu, tài khoản thư ký sàn, bốc thăm',
     ]),
     ('Phần D · Ngày thi và sau giải', Icons.emoji_events_outlined, [
+      'Thư ký sàn, sơ đồ điều khiển, bảng điểm',
       'Kết quả, bục trao huy chương, nhập từ SET',
-      'Cập nhật hồ sơ, in giấy chứng nhận lên phôi',
-      'Tổng sắp huy chương',
+      'Cập nhật hồ sơ, in giấy chứng nhận, tổng sắp',
     ]),
   ];
 
@@ -1722,8 +1918,8 @@ class _Flow extends StatelessWidget {
     ('CLB', 'Đăng ký VĐV, cán bộ; gửi danh sách có chữ ký; nộp lệ phí', false),
     ('Thư ký giải', 'Theo dõi tổng đăng ký, nhập thay đơn vị; cùng Văn phòng xác nhận lệ phí', true),
     ('Thư ký giải', 'Khóa đăng ký, kiểm tra, cân ký, gộp nội dung; file SET, in thẻ', true),
-    ('Thư ký giải', 'Lịch thi đấu theo thảm, công bố; sơ đồ SET theo thảm', true),
-    ('Thư ký giải', 'Ngày thi: nhập kết quả, chiếu bục trao huy chương', true),
+    ('Thư ký giải', 'Lịch thi đấu, tài khoản thư ký sàn; bốc thăm, công bố sơ đồ', true),
+    ('Thư ký giải', 'Ngày thi: bảng điểm từng thảm, kết quả, bục trao huy chương', true),
     ('Thư ký giải', 'Cập nhật thành tích vào hồ sơ (cấp giấy có mã QR)', true),
     ('Thư ký giải', 'In giấy chứng nhận lên phôi, tổng sắp huy chương', true),
   ];
@@ -1828,7 +2024,7 @@ Future<void> _render(WidgetTester tester, List<_Spec> pages, Directory dir) asyn
     ));
   }
   final bytes = (await tester.runAsync(doc.save))!;
-  File('${dir.path}/Huong dan cong viec Thu ky giai.pdf').writeAsBytesSync(bytes);
+  File('${dir.path}/Hướng dẫn công việc Thư ký giải.pdf').writeAsBytesSync(bytes);
 }
 
 Future<void> _loadFonts() async {

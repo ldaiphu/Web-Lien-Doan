@@ -74,6 +74,16 @@ void showDrawsOnScreen(List<DrawShow> shows) {
   broadcastDraw(text);
 }
 
+/// The right edge, above the middle: the first round's names reach the bottom left corner and the QR
+/// code takes the bottom right one, so the buttons would cover them there.
+class _SideButtons extends FloatingActionButtonLocation {
+  const _SideButtons();
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry g) =>
+      Offset(g.scaffoldSize.width - g.floatingActionButtonSize.width - 16, g.scaffoldSize.height * 0.2);
+}
+
 /// The draw screen: names shuffle, then go one by one to their line on a bracket drawn like SET's
 /// sheets, ready for the projector. A list plays each draw in turn, then shows the brackets one
 /// after another until something new comes.
@@ -254,8 +264,7 @@ class _DrawScreenState extends State<DrawScreen> {
     final s = _show;
     return Scaffold(
       backgroundColor: s == null ? UIColor.ink : UIColor.white,
-      // bottom left: the QR code takes the bottom right corner
-      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
+      floatingActionButtonLocation: const _SideButtons(),
       floatingActionButton: Column(mainAxisSize: MainAxisSize.min, children: [
         if (_list.length > 1) ...[
           FloatingActionButton.small(
@@ -289,7 +298,7 @@ class _DrawScreenState extends State<DrawScreen> {
                   const SizedBox(height: 8),
                   Text('Kéo cửa sổ này sang máy chiếu. Trong "Bốc thăm & sơ đồ" bấm "Chiếu tất cả lên màn hình 2" '
                       '(hoặc "Chiếu lên màn hình 2" ở một nội dung) để bắt đầu.\n'
-                      'Âm thanh: nút loa ở góc dưới bên phải (trình duyệt cần một lần bấm vào trang này trước khi phát tiếng).',
+                      'Âm thanh: nút loa ở mép phải (trình duyệt cần một lần bấm vào trang này trước khi phát tiếng).',
                       textAlign: TextAlign.center, style: AppTextStyle.body.copyWith(color: UIColor.onDarkMuted)),
                 ]),
               )

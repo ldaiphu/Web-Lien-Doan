@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<!-- "Quy trình một giải đấu": the whole work on a tournament, with and without SET. To print it, put next to a
+     copy of this file: guide/ (the PNG pages of secretary_guide_test.dart; the "HD trang n" here are their
+     numbers), setimg/ (the pictures of "Hướng dẫn SET cho thư ký giải.pdf", s-<n>.png) and fonts/ (from ui_kit),
+     then: chrome --headless=new --no-pdf-header-footer --print-to-pdf=<file.pdf> <this file> -->
+<meta charset="utf-8">
+<title>Quy trình một giải đấu</title>
+<style>
+@font-face { font-family: BVP; src: url('fonts/be_vietnam_pro_regular.ttf'); }
+@font-face { font-family: BVP; font-weight: 600; src: url('fonts/be_vietnam_pro_semi_bold.ttf'); }
+@font-face { font-family: BVP; font-weight: 700; src: url('fonts/be_vietnam_pro_bold.ttf'); }
+@page { size: A4; margin: 13mm 14mm 14mm; }
+body { font-family: BVP; color: #1d2b33; font-size: 10pt; line-height: 1.45; margin: 0; }
+.top { font-size: 8pt; letter-spacing: .12em; color: #9a1426; font-weight: 700; }
+h1 { font-size: 22pt; margin: 3mm 0 2mm; color: #9a1426; line-height: 1.2; }
+.lead { font-size: 11pt; color: #33414a; margin: 0 0 5mm; }
+h2 { break-after: avoid; margin-top: 6mm !important; font-size: 14pt; color: #9a1426; margin: 0 0 1mm; padding-top: 1mm; border-top: 2px solid #9a1426; }
+h2 .n { display: inline-block; background: #9a1426; color: #fff; border-radius: 4px; padding: 0 2.4mm; margin-right: 2mm; }
+.when { color: #5e6d75; font-size: 9pt; margin: 0 0 3mm; }
+h3 { font-size: 10.5pt; margin: 3.5mm 0 1mm; }
+ol, ul { margin: 0 0 1mm; padding-left: 6mm; }
+li { margin: 0 0 .8mm; }
+b { font-weight: 700; }
+.ref { color: #5e6d75; font-size: 8.5pt; white-space: nowrap; }
+.tag { display: inline-block; font-size: 7.5pt; font-weight: 700; border-radius: 3px; padding: 0 1.6mm; margin-right: 1.4mm; vertical-align: 1px; color: #fff; }
+.tag.both { background: #5e6d75; } .tag.set { background: #1f5fbf; } .tag.web { background: #1d7a3a; }
+.cols { display: flex; gap: 4mm; margin: 2mm 0 1mm; break-inside: avoid; }
+.col { flex: 1; border-radius: 3mm; padding: 2.5mm 3.5mm 2mm; }
+.col.set { background: #e8f0fb; border-left: 4px solid #1f5fbf; color: #1d2b33; }
+.col.web { background: #e7f4ec; border-left: 4px solid #1d7a3a; color: #1d2b33; }
+.col h4 { margin: 0 0 1.5mm; font-size: 10pt; }
+.col.set h4 { color: #1f4f8f; } .col.web h4 { color: #1d6a33; }
+.note { background: #fff6e0; border-left: 4px solid #d99a00; padding: 2mm 3.5mm; margin: 2.5mm 0; border-radius: 0 2mm 2mm 0; font-size: 9.5pt; break-inside: avoid; }
+table { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 2mm 0 4mm; }
+th, td { border: 1px solid #c9d1d6; padding: 1.4mm 2mm; vertical-align: top; text-align: left; }
+th { background: #f1f3f5; font-weight: 700; }
+td.set { background: #f3f7fd; } td.web { background: #f2f9f4; }
+.docs td:first-child { width: 33%; font-weight: 600; }
+.page { break-before: page; }
+.page + h2 { margin-top: 0 !important; }
+h3, .when { break-after: avoid; }
+li { break-inside: avoid; }
+.check li { list-style: none; margin-left: -5mm; }
+.check li::before { content: "☐  "; }
+.keep { break-inside: avoid; }
+figure { margin: 2.5mm 0 3.5mm; break-inside: avoid; }
+figure img { width: 100%; display: block; border: 1px solid #c9d1d6; border-radius: 2mm; }
+figure .row { display: flex; gap: 3mm; align-items: flex-start; }
+figure .row img { width: 0; flex: 1; }
+figure.set .row img { max-height: 80mm; object-fit: contain; background: #f1f3f5; }
+figcaption { font-size: 8pt; color: #5e6d75; margin-top: 1mm; }
+</style>
+</head>
+<body>
+
+<div class="top">LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG · karatelamdong.com</div>
+<h1>Quy trình một giải đấu,<br>từ tạo giải đến sau giải</h1>
+<p class="lead">Mọi việc của thư ký giải và admin Liên đoàn trên trang web, cho cả hai loại giải: giải <b>bốc thăm bằng SET</b> (có bản quyền) và giải <b>bốc thăm trên web</b> (không có SET). Phần lớn công việc giống nhau; tài liệu này ghi rõ chỗ nào khác.</p>
+
+<p><span class="tag both">CHUNG</span>làm ở mọi giải &nbsp; <span class="tag set">CÓ SET</span>chỉ giải bốc thăm bằng SET &nbsp; <span class="tag web">KHÔNG SET</span>chỉ giải bốc thăm trên web</p>
+
+<table>
+<tr><th style="width:21%">Giai đoạn</th><th style="width:27%">Chung</th><th style="width:26%">Có SET</th><th style="width:26%">Không SET</th></tr>
+<tr><td><b>1 Tạo giải</b><br><span class="ref">trước khi mở đăng ký</span></td><td>Tạo giải 5 bước, quyền truy cập, quyết định, trọng tài</td><td class="set">Bật <b>"Bốc thăm bằng SET"</b> (mặc định bật). Chuẩn bị mạng, máy chủ, máy thảm; chạy thử</td><td class="web">Tắt <b>"Bốc thăm bằng SET"</b></td></tr>
+<tr><td><b>2 Nhận đăng ký</b></td><td>Theo dõi đăng ký, nhập thay đơn vị, thêm đơn vị ngoài LĐ, xác nhận lệ phí</td><td class="set" colspan="2" style="background:#fff;color:#5e6d75">Giống nhau</td></tr>
+<tr><td><b>3 Chốt danh sách</b></td><td>Khóa đăng ký, kiểm tra, cân ký (có link cho tổ cân), gộp / hủy nội dung, thẻ, lịch thi đấu, tài khoản thư ký sàn</td><td class="set">Gắn seed ở <b>"Xuất danh sách"</b>; xuất 3 file CSV, nhập vào SET</td><td class="web">Gắn seed ở <b>"Bốc thăm & sơ đồ"</b></td></tr>
+<tr><td><b>4 Bốc thăm, sơ đồ</b></td><td>Màn hình 2, in sơ đồ (cả giải, theo đơn vị), công bố cho đơn vị</td><td class="set">Bốc một lượt trong SET; <b>"Nhập sơ đồ từ SET"</b>; sơ đồ SET theo thảm</td><td class="web">Bấm <b>"Bốc thăm n nội dung chưa bốc"</b> trên web</td></tr>
+<tr><td><b>5 Ngày thi đấu</b></td><td>Đăng ký thay đổi, trao huy chương trên màn hình 2</td><td class="set">Máy thảm SET chạy trận, bảng điểm của SET; hoặc dùng bảng điểm của web như bên phải</td><td class="web"><b>Thư ký sàn</b> mở <b>"Sơ đồ điều khiển"</b> và bảng điểm của từng trận trên web; huy chương tự điền</td></tr>
+<tr><td><b>6 Sau giải</b></td><td>Cập nhật hồ sơ, in giấy chứng nhận, tổng sắp, công bố kết quả, báo cáo</td><td class="set"><b>"Nhập kết quả từ SET"</b>; sao lưu SET</td><td class="web">Không cần thêm việc</td></tr>
+</table>
+
+<h3>Các hướng dẫn chi tiết (cùng thư mục với file này)</h3>
+<table class="docs">
+<tr><td>Hướng dẫn công việc Thư ký giải</td><td>Hình chụp từng màn hình trên web (bản 02/01/2027, 49 trang, đã có link cho tổ cân, tài khoản thư ký sàn, sơ đồ điều khiển và bảng điểm). Trong tài liệu này ghi là <b>HD trang n</b>; ảnh của trang đó in ngay dưới bước.</td></tr>
+<tr><td>Hướng dẫn SET cho thư ký giải</td><td>Mạng LAN, MySQL, máy thảm, nhập danh sách, chế độ 2 HCĐ, bốc thăm, kết quả về web. Ghi là <b>SET phần n</b>.</td></tr>
+<tr><td>Hướng dẫn gắn seed SET 9-32 VĐV</td><td>Vị trí seed và ô trống cho từng số VĐV từ 9 đến 32.</td></tr>
+<tr><td>Bảng kiểm tra chạy thử với SET</td><td>Làm một lần trên giải thử trước giải thật.</td></tr>
+</table>
+
+<!-- 1 -->
+<div class="page"></div>
+<h2><span class="n">1</span>Tạo giải</h2>
+<p class="when">Trước khi mở đăng ký. Tạo, xóa giải và đặt lệ phí: admin Liên đoàn và thư ký giải.</p>
+
+<h3><span class="tag both">CHUNG</span>Đăng nhập và mở tab "Giải đấu"</h3>
+<ol>
+<li>Mở <b>karatelamdong.com/quan-tri</b>, đăng nhập bằng tài khoản Liên đoàn cấp. <span class="ref">HD trang 2</span></li>
+<li>Vào <b>Quản trị viên → tab "Giải đấu"</b>. <b>"Việc cần xử lý"</b> nhắc những việc đang chờ. <span class="ref">HD trang 3–5</span></li>
+</ol>
+<figure><img src="guide/03%20-%20quan-tri-vien.png"><figcaption>HD trang 3</figcaption></figure><figure><img src="guide/05%20-%20cac-nut-cua-giai.png"><figcaption>HD trang 5</figcaption></figure>
+
+
+<h3><span class="tag both">CHUNG</span>Tạo giải (biểu mẫu 5 bước)</h3>
+<ol>
+<li>Bấm <b>"Tạo giải đấu"</b>. Giải đã có điều lệ và quyết định: <b>"Tải điều lệ"</b> và <b>"Tải quyết định / công văn"</b> để web tự điền, rồi kiểm tra từng ô. <span class="ref">HD trang 6</span></li>
+<li><b>Bước 1 Thông tin giải</b>: tên, số quyết định, ngày thi đấu, số ngày, thời gian đăng ký, địa điểm, file điều lệ. <span class="ref">HD trang 7</span></li>
+<li><b>Bước 2 Nội dung thi đấu</b>: thêm từng nội dung hoặc <b>"Tạo nhanh nội dung"</b>; bật "Cho phép đăng ký vượt lên 1 nhóm tuổi" nếu điều lệ cho phép. <span class="ref">HD trang 8–9</span></li>
+<li>Cũng ở bước 2: công tắc <b>"Bốc thăm bằng SET (có bản quyền)"</b>, quyết định loại giải:
+  <ul><li><span class="tag set">CÓ SET</span><b>bật</b> (mặc định): sơ đồ chính thức là sơ đồ của SET; web nhận sơ đồ từ SET để chiếu và công bố.</li>
+  <li><span class="tag web">KHÔNG SET</span><b>tắt</b>: bốc thăm, sơ đồ và ghi kết quả trận đều làm trên web.</li></ul>
+  Chọn trước khi bốc thăm. Đổi sau này ở <b>"Chỉnh sửa"</b> trên khung giải.</li>
+<li><b>Bước 3 Lệ phí & chứng nhận</b>: các mức lệ phí, lệ phí muộn, người ký giấy chứng nhận. <span class="ref">HD trang 10</span></li>
+<li><b>Bước 4 Ảnh & phôi thẻ</b>: ảnh nền, logo giải, phôi thẻ VĐV và cán bộ (phôi cán bộ để trống 2,5 cm phía dưới). <span class="ref">HD trang 11</span></li>
+<li><b>Bước 5 Xem lại & lưu</b>: sửa các mục đỏ, bấm <b>"Tạo giải đấu"</b>. Giải hiện ngay cho CLB. <span class="ref">HD trang 12</span></li>
+</ol>
+<figure><img src="guide/06%20-%20tao-giai-tu-dieu-le.png"><figcaption>HD trang 6</figcaption></figure><figure><img src="guide/07%20-%20tao-giai-1-thong-tin.png"><figcaption>HD trang 7</figcaption></figure><figure><img src="guide/08%20-%20tao-giai-2-noi-dung.png"><figcaption>HD trang 8</figcaption></figure><figure><img src="guide/09%20-%20tao-nhanh-noi-dung.png"><figcaption>HD trang 9</figcaption></figure><figure><img src="guide/10%20-%20tao-giai-3-le-phi.png"><figcaption>HD trang 10</figcaption></figure><figure><img src="guide/11%20-%20tao-giai-4-anh-phoi.png"><figcaption>HD trang 11</figcaption></figure><figure><img src="guide/12%20-%20tao-giai-5-xem-lai.png"><figcaption>HD trang 12</figcaption></figure>
+
+
+<h3><span class="tag both">CHUNG</span>Sau khi tạo giải</h3>
+<ul>
+<li><b>"Quyền truy cập"</b>: cho tài khoản khác của Liên đoàn xem hoặc sửa giải. <span class="ref">HD trang 13</span></li>
+<li><b>"Quyết định của giải"</b>: cấp số quyết định tổ chức giải và quyết định Ban tổ chức, xem và in (web không in dấu, chữ ký). <span class="ref">HD trang 14</span></li>
+<li>Giải do CLB xin tổ chức: <b>"Tạo giải từ quyết định"</b> ở khung "Tờ trình xin tổ chức giải". <span class="ref">HD trang 15</span></li>
+<li><b>"Trọng tài"</b>: chọn trọng tài của giải, chia đều các sàn, xuất danh sách.</li>
+<li>Lệ phí: nhập <b>tài khoản nhận lệ phí</b> của giải trong <b>"Lệ phí"</b> để các đơn vị thấy mã QR chuyển khoản. <span class="ref">HD trang 21</span></li>
+</ul>
+<figure><img src="guide/13%20-%20quyen-truy-cap.png"><figcaption>HD trang 13</figcaption></figure><figure><img src="guide/14%20-%20quyet-dinh-cua-giai.png"><figcaption>HD trang 14</figcaption></figure><figure><img src="guide/15%20-%20giai-tu-to-trinh.png"><figcaption>HD trang 15</figcaption></figure>
+
+
+<div class="cols">
+<div class="col set"><h4>Có SET: chuẩn bị từ sớm</h4>
+<ul>
+<li>2–3 ngày trước giải: nối mạng LAN, cài MySQL và tạo cơ sở dữ liệu trên máy chủ, nối các máy thảm. <span class="ref">SET phần 2–4</span></li>
+<li>Giải đầu tiên dùng SET: làm <b>"Bảng kiểm tra chạy thử với SET"</b> trên một giải thử.</li>
+<li>Tạo giải trong SET, Registration mode <b>Year of event</b>. <span class="ref">SET phần 5</span></li>
+</ul></div>
+<div class="col web"><h4>Không SET</h4>
+<ul>
+<li>Không cần cài phần mềm. Chuẩn bị một máy tính có mạng ở bàn thư ký; muốn chiếu thì thêm máy chiếu hoặc TV cắm HDMI.</li>
+<li>Muốn dùng bảng điểm trên web: mỗi thảm một máy tính có mạng, thêm máy chiếu hoặc TV cho màn hình lớn.</li>
+</ul></div>
+</div>
+<figure class="set"><div class="row"><img src="setimg/s-6.png"></div><figcaption>Ảnh chụp SET: tạo giải, Registration mode là Year of event (SET phần 5)</figcaption></figure>
+
+
+<!-- 2 -->
+<h2><span class="n">2</span>Nhận đăng ký</h2>
+<p class="when">Từ ngày bắt đầu đến hạn đăng ký. Giống nhau ở cả hai loại giải.</p>
+<ol>
+<li>Theo dõi <b>"Danh sách tổng đăng ký"</b> cuối tab "Giải đấu": số đơn vị, VĐV, nội dung, cán bộ, lệ phí đã xác nhận. <span class="ref">HD trang 16</span></li>
+<li>Đơn vị gửi danh sách giấy: trên trang <b>Giải đấu</b> chọn đơn vị ở thanh trên cùng rồi nhập thay. <span class="ref">HD trang 17</span></li>
+<li>Đơn vị ngoài Liên đoàn: <b>"Thêm đơn vị tham gia giải"</b>, rồi nhập VĐV (có thể "Đăng ký theo bảng"). <span class="ref">HD trang 18–19</span></li>
+<li>Tài khoản đăng ký giải của các đơn vị: đặt lại mật khẩu, khóa, gỡ. Tự xóa 7 ngày sau giải. <span class="ref">HD trang 20</span></li>
+<li><b>"Lệ phí"</b>: đối chiếu sao kê, bấm <b>"Xác nhận đã nộp đủ"</b> cho từng đơn vị. Văn phòng Liên đoàn cũng xác nhận được: thống nhất một người làm. Thẻ của đơn vị chỉ hợp lệ khi lệ phí đã xác nhận. <span class="ref">HD trang 21</span></li>
+</ol>
+<figure><img src="guide/16%20-%20tong-dang-ky.png"><figcaption>HD trang 16</figcaption></figure><figure><img src="guide/17%20-%20nhap-thay-don-vi.png"><figcaption>HD trang 17</figcaption></figure><figure><img src="guide/18%20-%20them-don-vi.png"><figcaption>HD trang 18</figcaption></figure><figure><img src="guide/19%20-%20nhap-vdv-don-vi-moi.png"><figcaption>HD trang 19</figcaption></figure><figure><img src="guide/20%20-%20tai-khoan-giai.png"><figcaption>HD trang 20</figcaption></figure><figure><img src="guide/21%20-%20le-phi.png"><figcaption>HD trang 21</figcaption></figure>
+
+
+<!-- 3 -->
+<h2><span class="n">3</span>Chốt danh sách</h2>
+<p class="when">Sau hạn đăng ký, trước khi bốc thăm. Đổi đăng ký sau khi bốc thăm thì phải bốc lại nội dung đó, nên chốt kỹ ở bước này.</p>
+
+<h3><span class="tag both">CHUNG</span>Khóa và kiểm tra</h3>
+<ol>
+<li>Hết hạn đăng ký thì CLB không đăng ký được nữa. Muốn khóa sớm: <b>"Khóa ngay"</b> trên khung giải (mở lại: "Mở lại 7 ngày").</li>
+<li><b>"Kiểm tra trước khi chốt"</b>: sửa hết các dòng đỏ (đội thiếu người, trùng, sai lứa tuổi, chưa có ảnh, chưa gửi danh sách có chữ ký, chưa xác nhận lệ phí). <span class="ref">HD trang 22</span></li>
+<li><b>"Cân ký trên web"</b>: gõ số ký, Nâng / Hạ hạng hoặc hủy; trưởng đoàn ký xác nhận. <span class="ref">HD trang 23–24</span></li>
+<li>Cân bằng máy tính bảng: <b>"Link cho tổ cân"</b> tạo mã QR, tổ cân quét là nhập được số ký và lấy chữ ký trưởng đoàn hoặc HLV, không cần tài khoản. <span class="ref">HD trang 25–27</span></li>
+<li><b>"Gộp / hủy nội dung thiếu VĐV"</b> theo quy định của ban tổ chức; báo đơn vị trước. <span class="ref">HD trang 28</span></li>
+</ol>
+<figure><img src="guide/22%20-%20kiem-tra-truoc-khi-chot.png"><figcaption>HD trang 22</figcaption></figure><figure><img src="guide/23%20-%20can-ky.png"><figcaption>HD trang 23</figcaption></figure><figure><img src="guide/24%20-%20xac-nhan-can-ky.png"><figcaption>HD trang 24</figcaption></figure><figure><img src="guide/25%20-%20link-to-can.png"><figcaption>HD trang 25</figcaption></figure><figure><img src="guide/26%20-%20ban-can-danh-sach.png"><figcaption>HD trang 26</figcaption></figure><figure><img src="guide/27%20-%20ban-can-nhap-ky.png"><figcaption>HD trang 27</figcaption></figure><figure><img src="guide/28%20-%20gop-huy-noi-dung.png"><figcaption>HD trang 28</figcaption></figure>
+
+
+<h3><span class="tag both">CHUNG</span>Gắn số seed (nếu có), chỉ admin Liên đoàn</h3>
+<div class="cols">
+<div class="col set"><h4>Có SET</h4>
+<ol>
+<li><b>"Xuất danh sách"</b> trên khung giải → dòng <b>"File CSV cho phần mềm SET"</b> → <b>"Gắn số seed"</b>.</li>
+<li>Chọn nội dung, gắn 1, 2, 3… cho VĐV hoặc đội hạt giống.</li>
+<li>Seed đi kèm file <b>Vận động viên</b> gửi SET; SET đặt hạt giống khi bốc thăm.</li>
+</ol>
+<p class="ref" style="white-space:normal">Vị trí seed và ô trống cho 9–32 VĐV: "Hướng dẫn gắn seed SET 9-32 VĐV".</p></div>
+<div class="col web"><h4>Không SET</h4>
+<ol>
+<li>Bấm <b>"Bốc thăm"</b> trên khung giải → <b>"Gắn số seed"</b>.</li>
+<li>Gắn seed như bên trái. Web đặt seed vào ô cố định giống SET; ô đi thẳng dành cho seed 1, 2, 3…</li>
+<li>Gắn hoặc đổi seed sau khi đã bốc: bấm <b>"Bốc lại"</b> nội dung đó.</li>
+</ol></div>
+</div>
+
+<h3><span class="tag both">CHUNG</span>Danh sách, thẻ và lịch</h3>
+<ol>
+<li><b>"Xuất danh sách"</b>: VĐV theo đơn vị, nội dung mỗi đơn vị 1 bản để ký, cán bộ, danh sách cân ký, lệ phí. <span class="ref">HD trang 29</span></li>
+<li><b>"Xuất thẻ"</b>: thẻ A6 VĐV và cán bộ, ảnh ZIP hoặc PDF. <span class="ref">HD trang 31</span></li>
+<li><b>"Lịch thi đấu"</b>: chọn số thảm và giờ, <b>"Tự xếp lịch"</b>, sửa tay nếu cần, <b>"Lưu & công bố lịch"</b>. <span class="ref">HD trang 32</span></li>
+<li>Ghi trận trên web: tạo <b>"Tài khoản thư ký sàn"</b> trong "Lịch thi đấu", mỗi thảm một tài khoản, chỉ thấy nội dung của thảm đó. <span class="ref">HD trang 33</span></li>
+</ol>
+<figure><img src="guide/29%20-%20xuat-danh-sach.png"><figcaption>HD trang 29</figcaption></figure><figure><img src="guide/31%20-%20xuat-the.png"><figcaption>HD trang 31</figcaption></figure><figure><img src="guide/32%20-%20lich-thi-dau.png"><figcaption>HD trang 32</figcaption></figure><figure><img src="guide/33%20-%20tai-khoan-thu-ky-san.png"><figcaption>HD trang 33</figcaption></figure>
+
+
+<div class="cols">
+<div class="col set"><h4>Có SET: đưa danh sách vào SET</h4>
+<ol>
+<li><b>"Xuất danh sách"</b> → <b>"File CSV cho phần mềm SET"</b>: tải <b>Nội dung</b>, <b>Vận động viên</b>, <b>Cán bộ</b> của cả giải (không lọc đơn vị). Ghi lại các con số web báo.</li>
+<li>Trong SET, khung Import: nhập đúng thứ tự Nội dung → Vận động viên → Cán bộ, mỗi file <b>một lần</b>. Đối chiếu số nội dung, VĐV, đơn vị với web. <span class="ref">SET phần 6</span></li>
+<li>Đặt chế độ <b>2 HCĐ, không đấu vớt</b> cho mọi nội dung: File → Categories of this event - Draw mode → Elimination (KO-Mode) without Repechage. <span class="ref">SET phần 7</span></li>
+</ol></div>
+<div class="col web"><h4>Không SET</h4>
+<p style="margin:0">Không cần xuất file. Web bốc thăm thẳng từ danh sách đăng ký đã chốt, mặc định hai VĐV thua bán kết cùng hạng ba, không đấu vớt.</p></div>
+</div>
+<figure class="set"><div class="row"><img src="setimg/s-7.png"><img src="setimg/s-8.png"></div><figcaption>Ảnh chụp SET: khung Import và bản xem trước khi nhập (SET phần 6)</figcaption></figure><figure class="set"><div class="row"><img src="setimg/s-9.png"><img src="setimg/s-10.png"></div><figcaption>Ảnh chụp SET: đặt chế độ 2 HCĐ, không đấu vớt (SET phần 7)</figcaption></figure>
+
+
+<!-- 4 -->
+<h2><span class="n">4</span>Bốc thăm và sơ đồ thi đấu</h2>
+<p class="when">Mọi việc trong mục này mở từ nút <b>"Bốc thăm"</b> trên khung giải (sau khi đã có sơ đồ, nút đổi tên thành <b>"Bốc thăm & sơ đồ"</b>).</p>
+
+<div class="cols">
+<div class="col set"><h4>Có SET: SET bốc, web nhận sơ đồ</h4>
+<ol>
+<li>Trong SET: File → <b>Generate draws</b> → <b>Select all</b> → OK; chọn hiển thị <b>(Club)</b>, tích <b>Automatically save</b> → Next. Bốc <b>một lượt tất cả</b> nội dung. <span class="ref">SET phần 8</span></li>
+<li>In sơ đồ cho các thảm: <b>All draws as PDF</b>, tích <b>Save as only one PDF file</b>. Trên web: <b>"Lịch thi đấu"</b> → <b>"Sơ đồ SET theo thảm"</b> → chọn file đó, tải PDF cho từng thảm. <span class="ref">HD trang 34</span></li>
+<li>Trên web: <b>"Bốc thăm"</b> → <b>"Nhập sơ đồ từ SET"</b> → <b>"Tải công cụ xuất sơ đồ (.bat)"</b> (một lần), chép vào thư mục SET cạnh Start-SET.exe.</li>
+<li>Bấm đúp <b>xuat-so-do-SET.bat</b> (SET chạy một máy thì đóng SET trước; dùng máy chủ MySQL thì không cần). Công cụ tạo <b>so-do-SET.csv</b>, chỉ đọc, không sửa gì trong SET.</li>
+<li><b>"Chọn file so-do-SET.csv"</b>, xem lại số sơ đồ khớp, rồi bấm <b>"Nhập n sơ đồ"</b>. Vị trí từng VĐV giữ đúng như SET. <span class="ref">HD trang 35</span></li>
+</ol>
+<p class="ref" style="white-space:normal">Nội dung "Không nhập được" thường do VĐV trong SET khác web (thêm, bớt, đổi người sau khi xuất): sửa cho khớp rồi xuất, nhập lại. Bốc lại trong SET thì xuất và nhập lại file mới; sơ đồ đã có kết quả trận chỉ admin Liên đoàn nhập đè được.</p></div>
+<div class="col web"><h4>Không SET: bốc thăm trên web</h4>
+<ol>
+<li>Bấm <b>"Bốc thăm"</b> trên khung giải.</li>
+<li>Bấm <b>"Bốc thăm n nội dung chưa bốc"</b> để bốc tất cả một lần, hoặc <b>"Bốc thăm"</b> ở từng dòng nội dung.</li>
+<li>Web đặt VĐV có seed vào ô cố định, bốc ngẫu nhiên những VĐV còn lại và tách VĐV cùng đơn vị ra xa nhau.</li>
+<li>Cần bốc lại một nội dung (đổi seed, đổi đăng ký): <b>"Bốc lại"</b> ở dòng đó; web hỏi lại trước khi bốc.</li>
+<li><b>"Xem / in"</b> ở từng dòng để xem sơ đồ một nội dung. <span class="ref">HD trang 38</span></li>
+</ol>
+<p class="ref" style="white-space:normal">Muốn mọi người xem cảnh bốc thăm: mở màn hình 2 (bên dưới) <b>trước</b> khi bấm bốc, mỗi lần bốc sẽ chiếu ngay.</p></div>
+</div>
+<figure class="set"><div class="row"><img src="setimg/s-11.png"><img src="setimg/s-12.png"></div><figcaption>Ảnh chụp SET: Generate draws, chọn tất cả nội dung và tùy chọn (SET phần 8)</figcaption></figure><figure><img src="guide/34%20-%20so-do-set.png"><figcaption>HD trang 34</figcaption></figure><figure><img src="guide/35%20-%20nhap-so-do-set.png"><figcaption>HD trang 35</figcaption></figure><figure><img src="guide/38%20-%20boc-tham-web.png"><figcaption>HD trang 38</figcaption></figure>
+
+
+<h3><span class="tag both">CHUNG</span>Chiếu lên màn hình 2 (máy chiếu, TV)</h3>
+<ol>
+<li>Nối máy chiếu, bấm <b>Windows + P</b> → <b>Mở rộng</b>.</li>
+<li>Trong "Bốc thăm & sơ đồ" bấm <b>"Mở màn hình 2 (hoạt ảnh bốc thăm)"</b>, kéo cửa sổ mới sang máy chiếu, bấm <b>F11</b> cho toàn màn hình.</li>
+<li>Bấm <b>"Chiếu tất cả lên màn hình 2 (n)"</b>: từng nội dung lần lượt hiện tên VĐV xáo trộn kèm tiếng xổ số, rồi từng tên vào đúng ô trên sơ đồ. Hết nội dung cuối, các sơ đồ được chiếu xoay vòng, kèm <b>mã QR</b> để đơn vị xem trên điện thoại.</li>
+<li>Mép phải màn hình 2 có nút loa (tắt tiếng) và nút sang nội dung sau. Chiếu riêng một nội dung: <b>"Chiếu lên màn hình 2"</b> ở dòng đó. <span class="ref">HD trang 37</span></li>
+</ol>
+<figure><img src="guide/37%20-%20man-hinh-2-boc-tham.png"><figcaption>HD trang 37</figcaption></figure>
+
+<div class="note"><b>Hoạt ảnh chỉ để mọi người xem cho vui.</b> Vị trí VĐV trên màn hình 2 luôn đúng như sơ đồ đã bốc (với giải có SET là đúng như SET). Sơ đồ chính thức để thi đấu là bản in.</div>
+
+<h3><span class="tag both">CHUNG</span>In sơ đồ và công bố cho đơn vị</h3>
+<ol>
+<li><b>"In tất cả sơ đồ (n)"</b>: một file PDF, trang đầu là <b>mã QR xem toàn bộ sơ đồ trên web</b>, sau đó mỗi nội dung một trang.</li>
+<li><b>"In sơ đồ theo đơn vị"</b>: chọn một đơn vị, file chỉ gồm các sơ đồ có VĐV của đơn vị đó, cũng có trang QR ở đầu. Thư ký giải in ra phát cho từng đơn vị.</li>
+<li><b>"Công bố sơ đồ cho đơn vị"</b>: các đơn vị có VĐV trong giải đăng nhập tài khoản CLB và xem <b>toàn bộ sơ đồ</b> ở mục <b>"Sơ đồ thi đấu"</b> trên trang Giải đấu (quét mã QR cũng mở thẳng chỗ này). Khách chưa đăng nhập không thấy. Thu lại: <b>"Ẩn sơ đồ với đơn vị"</b>. <span class="ref">HD trang 36</span></li>
+</ol>
+<figure><img src="guide/36%20-%20boc-tham-set.png"><figcaption>HD trang 36</figcaption></figure>
+
+
+<!-- 5 -->
+<h2><span class="n">5</span>Ngày thi đấu</h2>
+<p class="when">Máy tính ở bàn thư ký bật suốt buổi, không cho ngủ (Settings → System → Power → Never).</p>
+
+<div class="cols">
+<div class="col set"><h4>Có SET: chạy trận trong SET</h4>
+<ol>
+<li>Mỗi máy thảm mở SET ở <b>TATAMI Mode</b>, đúng số thảm; kết quả từng trận lưu thẳng vào máy chủ. <span class="ref">SET phần 9</span></li>
+<li>Bảng điểm dùng <b>Point Panel</b> của SET trên màn hình phụ mỗi thảm (bản quyền riêng).</li>
+<li>Ghi trận trong SET thì không cần ghi trên web. Không có Point Panel: dùng <b>bảng điểm của web</b> như cột bên phải, sau khi đã nhập sơ đồ từ SET.</li>
+</ol></div>
+<div class="col web"><h4>Không SET: ghi trận trên web</h4>
+<ol>
+<li>Mỗi thảm một máy tính có mạng: mở karatelamdong.com, đăng nhập bằng <b>tài khoản thư ký sàn</b> của thảm. Thư ký giải mở được cả từ "Bốc thăm & sơ đồ". <span class="ref">HD trang 39</span></li>
+<li>Bấm <b>"Trận kế tiếp"</b>, hoặc mở <b>"Sơ đồ điều khiển"</b> rồi bấm vào một trận, chọn <b>"Mở bảng điểm"</b>: tên hai VĐV có sẵn. <span class="ref">HD trang 40</span></li>
+<li><b>"Mở màn hình lớn"</b>, kéo sang máy chiếu hoặc TV của thảm, bấm đúp để toàn màn hình. <b>"Mở màn hình 2"</b> cho phía trọng tài. <span class="ref">HD trang 41</span></li>
+<li><b>Kumite</b> theo luật WKF: +1 Yuko, +2 Waza-ari, +3 Ippon, Senshu, Kiken / Shikkaku; điểm bằng nhau thì Hantei. Dừng đồng hồ: <b>"Dừng · Yame"</b> (phím cách).</li>
+<li><b>Kata chấm cờ</b>: chọn tên bài của hai bên thì trận mới lên màn hình lớn; nhập số cờ đỏ – xanh rồi bấm <b>"Công bố kết quả"</b>.</li>
+<li>Hết trận: <b>"Ghi kết quả, sang Trận…"</b> vừa ghi vào sơ đồ vừa mở trận kế tiếp. Không dùng bảng điểm: <b>"Nhập kết quả trận"</b>, chọn AKA hoặc AO thắng. <span class="ref">HD trang 42–43</span></li>
+<li>Trận chung kết có người thắng thì web <b>tự điền Vàng, Bạc, 2 Đồng</b> vào "Kết quả & trao huy chương"; nội dung đã nhập tay khác với sơ đồ thì web hỏi trước khi thay.</li>
+</ol></div>
+</div>
+<figure><img src="guide/39%20-%20trang-thu-ky-san.png"><figcaption>HD trang 39</figcaption></figure><figure><img src="guide/40%20-%20so-do-dieu-khien.png"><figcaption>HD trang 40</figcaption></figure><figure><img src="guide/41%20-%20bang-diem.png"><figcaption>HD trang 41</figcaption></figure><figure><img src="guide/42%20-%20bang-diem-cham.png"><figcaption>HD trang 42</figcaption></figure><figure><img src="guide/43%20-%20nhap-ket-qua-tran.png"><figcaption>HD trang 43</figcaption></figure>
+
+
+<h3><span class="tag both">CHUNG</span>Đăng ký thay đổi trong ngày thi</h3>
+<ul>
+<li>VĐV rút tên, đổi hạng cân, bổ sung muộn: sửa trên web trước.</li>
+<li><span class="tag set">CÓ SET</span><b>"Xuất danh sách"</b> → <b>"Thay đổi từ lần xuất trước"</b>: làm theo danh sách trong SET (xóa tay dòng Rút, <b>"Tải CSV bổ sung"</b> rồi Import Athlete Entry), xong bấm <b>"Đã cập nhật xong vào SET"</b>. Nội dung đã bốc: xóa sơ đồ trong SET, bốc lại, rồi xuất và <b>"Nhập sơ đồ từ SET"</b> lại. <span class="ref">HD trang 30 · SET phần 9</span></li>
+<li><span class="tag web">KHÔNG SET</span>Nội dung đã bốc: bấm <b>"Bốc lại"</b> nội dung đó (trước khi nội dung bắt đầu thi), rồi in lại sơ đồ.</li>
+</ul>
+<figure><img src="guide/30%20-%20thay-doi-set.png"><figcaption>HD trang 30</figcaption></figure>
+
+
+<h3><span class="tag both">CHUNG</span>Trao huy chương</h3>
+<ol>
+<li><b>"Kết quả & trao huy chương"</b> trên khung giải, chọn nội dung. <span class="tag set">CÓ SET</span>chọn tay Vàng, Bạc, Đồng, Đồng theo SET, hoặc nhập cả loạt từ SET (mục 6). <span class="tag web">KHÔNG SET</span>đã tự điền từ sơ đồ; kiểm tra lại. <span class="ref">HD trang 44</span></li>
+<li><b>"Mở màn hình 2"</b>: bục trao huy chương với ảnh, tên, đơn vị; kéo sang máy chiếu, F11.</li>
+<li>Muốn giữ kín kết quả tới lúc trao: <b>"Giữ kín kết quả với khách"</b>; trao xong bấm <b>"Công bố kết quả"</b>. <span class="ref">HD trang 48</span></li>
+</ol>
+<figure><img src="guide/44%20-%20ket-qua.png"><figcaption>HD trang 44</figcaption></figure>
+
+
+<!-- 6 -->
+<h2><span class="n">6</span>Sau giải</h2>
+<div class="cols">
+<div class="col set"><h4>Có SET: đưa kết quả về web</h4>
+<ol>
+<li><b>"Kết quả & trao huy chương"</b> → <b>"Nhập kết quả từ SET"</b> → <b>"Tải công cụ xuất kết quả (.bat)"</b>, chép vào thư mục SET, bấm đúp: tạo <b>ket-qua-SET.csv</b>.</li>
+<li>Chọn file, xem Mới / Thay / Giống, nhập tay dòng đỏ, bấm <b>"Nhập n kết quả"</b>. <span class="ref">HD trang 45 · SET phần 10</span></li>
+<li>Sao lưu SET (Panels → Backup Database hoặc chép thư mục SET-OVR ra USB), giữ tới khi web đã đủ kết quả.</li>
+</ol></div>
+<div class="col web"><h4>Không SET</h4>
+<p style="margin:0">Kết quả đã có từ sơ đồ. Chỉ cần kiểm tra lại từng nội dung trong "Kết quả & trao huy chương", nhất là nội dung có VĐV bỏ cuộc.</p></div>
+</div>
+<figure><img src="guide/45%20-%20nhap-tu-set.png"><figcaption>HD trang 45</figcaption></figure>
+
+
+<h3><span class="tag both">CHUNG</span>Hoàn tất giải</h3>
+<ol>
+<li><b>"Cập nhật thành tích vào hồ sơ"</b>: huy chương vào hồ sơ thành viên, cấp giấy chứng nhận có mã QR. Nhầm thì <b>"Hủy cập nhật vào hồ sơ"</b>, sửa rồi cập nhật lại. <span class="ref">HD trang 44</span></li>
+<li><b>"In lên phôi"</b>: chọn giấy, <b>"Căn chỉnh vị trí in"</b>, <b>"In trang thử"</b>, rồi <b>"In n giấy"</b> (A4 ngang, 100 %, lề "Không"). <span class="ref">HD trang 46–47</span></li>
+<li><b>Tổng sắp huy chương</b> trên trang Giải đấu: tải Excel, Word, PDF; <b>"Chiếu lên màn hình 2"</b> ở bế mạc. <span class="ref">HD trang 48</span></li>
+<li><b>"Xuất kết quả"</b> và <b>"Báo cáo gửi Liên đoàn"</b> (báo cáo tổng kết điền sẵn số liệu).</li>
+</ol>
+<figure><img src="guide/46%20-%20in-len-phoi.png"><figcaption>HD trang 46</figcaption></figure><figure><img src="guide/47%20-%20can-chinh.png"><figcaption>HD trang 47</figcaption></figure><figure><img src="guide/48%20-%20tong-sap.png"><figcaption>HD trang 48</figcaption></figure>
+
+<div class="note"><b>7 ngày sau khi giải kết thúc</b>, kết quả của giải chỉ còn admin Liên đoàn xem được (huy chương vẫn ở hồ sơ và trang tra cứu). Kiểm tra và in đủ trước thời hạn này. Tài khoản đăng ký giải của các đơn vị cũng tự xóa sau 7 ngày.</div>
+
+<!-- checklist -->
+<div class="page"></div>
+<h2><span class="n">✓</span>Bảng kiểm tra nhanh</h2>
+<p class="when">In trang này, đánh dấu khi xong.</p>
+<div class="cols" style="gap:6mm">
+<div style="flex:1">
+<h3>Trước khi mở đăng ký</h3>
+<ul class="check">
+<li>Giải đã tạo đủ 5 bước, không còn mục đỏ</li>
+<li>Đã chọn đúng: bốc thăm bằng SET / trên web</li>
+<li>Lệ phí, tài khoản nhận lệ phí, người ký giấy chứng nhận</li>
+<li>Phôi thẻ VĐV và cán bộ</li>
+<li>Quyết định tổ chức giải, Ban tổ chức đã cấp số</li>
+</ul>
+<h3>Chốt danh sách</h3>
+<ul class="check">
+<li>Đã khóa đăng ký</li>
+<li>"Kiểm tra trước khi chốt" hết dòng đỏ</li>
+<li>Cân ký xong, các đơn vị đã ký xác nhận</li>
+<li>Đã gộp / hủy nội dung thiếu VĐV</li>
+<li>Seed đã gắn (nếu có)</li>
+<li>Lệ phí các đơn vị đã xác nhận</li>
+<li>Thẻ đã in; lịch thi đấu đã công bố</li>
+<li>Ghi trận trên web: mỗi thảm đã có tài khoản thư ký sàn</li>
+</ul>
+<h3>Bốc thăm</h3>
+<ul class="check">
+<li><span class="tag set">CÓ SET</span>3 file CSV đã nhập vào SET, số liệu khớp web</li>
+<li><span class="tag set">CÓ SET</span>DRAW MODE "without Repechage" ở mọi nội dung</li>
+<li><span class="tag set">CÓ SET</span>Đã bốc tất cả trong SET, đã "Nhập sơ đồ từ SET"</li>
+<li><span class="tag web">KHÔNG SET</span>Đã bốc tất cả nội dung trên web</li>
+<li>Sơ đồ đã in (cả giải và theo đơn vị)</li>
+<li>Đã "Công bố sơ đồ cho đơn vị"</li>
+</ul>
+</div>
+<div style="flex:1">
+<h3>Mang theo ngày thi đấu</h3>
+<ul class="check">
+<li>Máy bàn thư ký, sạc, có mạng</li>
+<li>Máy chiếu / TV, dây HDMI, thử Windows + P</li>
+<li><span class="tag set">CÓ SET</span>Máy chủ MySQL chạy, máy thảm vào TATAMI Mode đúng số thảm</li>
+<li><span class="tag set">CÓ SET</span>Sổ ghi tên cơ sở dữ liệu, mật khẩu, tài khoản máy thảm</li>
+<li><span class="tag set">CÓ SET</span>USB sao lưu, dây LAN dự phòng</li>
+<li><span class="tag web">KHÔNG SET</span>Máy mỗi thảm có mạng, mở được bảng điểm và màn hình lớn</li>
+<li>Ổ cắm điện cho mọi máy</li>
+</ul>
+<h3>Sau giải</h3>
+<ul class="check">
+<li><span class="tag set">CÓ SET</span>Đã nhập kết quả từ SET, đã sao lưu SET</li>
+<li>Kết quả từng nội dung đã kiểm tra</li>
+<li>Đã "Công bố kết quả" (nếu đã giữ kín)</li>
+<li>Đã cập nhật thành tích vào hồ sơ</li>
+<li>Giấy chứng nhận đã in lên phôi</li>
+<li>Tổng sắp, kết quả, báo cáo đã xuất</li>
+<li>Xong mọi việc trước mốc 7 ngày sau giải</li>
+</ul>
+</div>
+</div>
+
+</body>
+</html>

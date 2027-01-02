@@ -322,7 +322,8 @@ class _Half extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(30 * u, 22 * u, 30 * u, 22 * u),
         child: Column(crossAxisAlignment: align, children: [
           Text(side.label, style: AppTextStyle.display(40 * u, UIColor.white)),
-          SizedBox(height: 6 * u),
+          // capitals with two marks ("ĐỖ") reach over their line
+          SizedBox(height: 18 * u),
           Text(
             line1.isEmpty ? '—' : line1.toUpperCase(),
             maxLines: 2,
@@ -437,7 +438,8 @@ class _Band extends StatelessWidget {
           ),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(28 * u, 14 * u, 20 * u, 14 * u),
+              // room above for capitals with two marks, as in "NGUYỄN": they reach over their line
+              padding: EdgeInsets.fromLTRB(28 * u, 26 * u, 20 * u, 14 * u),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 Row(children: [
                   Flexible(

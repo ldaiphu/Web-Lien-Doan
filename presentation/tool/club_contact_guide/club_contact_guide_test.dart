@@ -32,7 +32,7 @@ const _book = GuideBook(
   heading: 'HƯỚNG DẪN DÀNH CHO CÂU LẠC BỘ',
   coverTitle: 'HƯỚNG DẪN SỬ DỤNG WEBSITE',
   coverAudience: 'LIÊN HỆ VÀ XIN TỔ CHỨC GIẢI',
-  fileName: 'Huong dan lien he va xin to chuc giai',
+  fileName: 'Hướng dẫn liên hệ và xin tổ chức giải',
   pdfTitle: 'Hướng dẫn câu lạc bộ: thông tin liên hệ, xin tổ chức giải, hồ sơ HLV',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên người, câu lạc bộ, số điện thoại và giải đấu đều là ví dụ.',
   parts: [
@@ -40,7 +40,7 @@ const _book = GuideBook(
         'Cập nhật thông tin liên hệ của câu lạc bộ, gửi tờ trình xin tổ chức giải và xem quyết định, HLV và trợ giảng điền hồ sơ lần đầu.'),
   ],
   partFiles: [
-    ('Huong dan CLB - lien he, xin to chuc giai, ho so HLV', 'Hướng dẫn câu lạc bộ: liên hệ, xin tổ chức giải, hồ sơ HLV'),
+    ('Hướng dẫn CLB - liên hệ, xin tổ chức giải, hồ sơ HLV', 'Hướng dẫn câu lạc bộ: liên hệ, xin tổ chức giải, hồ sơ HLV'),
   ],
 );
 
