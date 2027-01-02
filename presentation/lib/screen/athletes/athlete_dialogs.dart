@@ -4,6 +4,7 @@ import 'package:presentation/screen/athletes/e_certificate.dart';
 import 'package:presentation/screen/exams/exams_page.dart' show ResultPill;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/belt.dart';
+import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/exports.dart' show certificateLink;
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
@@ -74,6 +75,8 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   late final _name = TextEditingController(text: widget.athlete?.fullName);
   late final _year = TextEditingController(text: widget.athlete?.birthLabel);
   late final _phone = TextEditingController(text: widget.athlete?.phone);
+  late final _parentName = TextEditingController(text: widget.athlete?.parentName);
+  late final _parentPhone = TextEditingController(text: widget.athlete?.parentPhone);
   late final _positionOther = TextEditingController(text: widget.athlete?.positionOther);
   late String? _belt = normalizeBelt(widget.athlete?.beltRank);
   late MemberPosition _position = widget.athlete?.position ?? MemberPosition.student;
@@ -146,7 +149,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _year, _phone, _positionOther, ..._slotNo, ..._slotDate, _fedNo, _fedDate, _ethnicity, _religion, _education, _occupation, _workplace, _qualification]) {
+    for (final c in [_name, _year, _phone, _parentName, _parentPhone, _positionOther, ..._slotNo, ..._slotDate, _fedNo, _fedDate, _ethnicity, _religion, _education, _occupation, _workplace, _qualification]) {
       c.dispose();
     }
     super.dispose();
@@ -190,6 +193,8 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           birthYear: year,
           birthDate: birthDate,
           phone: _phone.text,
+          parentName: _parentName.text,
+          parentPhone: _parentPhone.text,
           gender: _gender,
           beltRank: _belt,
           // the first paper's number and date also stay in the old fields, for the exports
@@ -547,6 +552,19 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
                 ),
               ),
           ]),
+          if (!compact && _position == MemberPosition.student) ...[
+            const SizedBox(height: 16),
+            FormRow(children: [
+              AppTextField(key: const ValueKey('parent-name'), label: 'Họ tên phụ huynh', controller: _parentName, maxLength: 120),
+              AppTextField(
+                key: const ValueKey('parent-phone'),
+                label: 'Số điện thoại phụ huynh',
+                controller: _parentPhone,
+                keyboardType: TextInputType.phone,
+                maxLength: 30,
+              ),
+            ]),
+          ],
           if (compact) ...[
             const SizedBox(height: 12),
             Text('Ảnh được lưu trên máy chủ, chỉ đơn vị của bạn và ban tổ chức giải xem được.', style: AppTextStyle.small),
@@ -702,6 +720,24 @@ class _AthleteDetailDialog extends StatelessWidget {
           info(Icons.phone_outlined, 'Số điện thoại', a.phone ?? '—'),
           info(Icons.sports_martial_arts_rounded, 'Cấp đai', a.beltRank ?? 'Chưa cập nhật'),
         ]),
+        if (a.position == MemberPosition.student && (a.parentName != null || a.parentPhone != null)) ...[
+          const SizedBox(height: 16),
+          FormRow(children: [
+            info(Icons.family_restroom_rounded, 'Phụ huynh', [?a.parentName, ?a.parentPhone].join(' · ')),
+            if (phoneNumbers(a.parentPhone).firstOrNull case final digits?)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: AppOutlineButton(
+                  key: const ValueKey('parent-call'),
+                  label: 'Gọi phụ huynh',
+                  icon: Icons.call_rounded,
+                  onPressed: () => openUrl(telUrl(digits)),
+                ),
+              )
+            else
+              const SizedBox(),
+          ]),
+        ],
         const SizedBox(height: 20),
         // a guest unit's profile has no papers or medals of the federation
         if (!guestUnit) ...[

@@ -27,6 +27,8 @@ const kMemberImportColumns = [
   'Số GCN Liên đoàn',
   'Ngày cấp GCN',
   'Điện thoại',
+  'Họ tên phụ huynh',
+  'Số điện thoại phụ huynh',
   'Ảnh chân dung',
 ];
 
@@ -62,6 +64,8 @@ class MemberImportRow {
   final String? federationCertNo;
   final DateTime? federationCertDate;
   final String? phone;
+  final String? parentName;
+  final String? parentPhone;
 
   /// The portrait placed on this row, when there is exactly one.
   final SheetPicture? picture;
@@ -93,6 +97,8 @@ class MemberImportRow {
     this.federationCertNo,
     this.federationCertDate,
     this.phone,
+    this.parentName,
+    this.parentPhone,
     this.picture,
     this.portraitFor,
     this.birthDateFor,
@@ -116,6 +122,8 @@ class MemberImportRow {
         birthYear: birthYear!,
         birthDate: birthDate,
         phone: phone,
+        parentName: parentName,
+        parentPhone: parentPhone,
         portraitPath: portraitPath,
         gender: gender,
         beltRank: beltRank,
@@ -154,7 +162,11 @@ MemberSheet readMemberSheet(Uint8List bytes, {Iterable<Athlete> existing = const
   final rowNumbers = cells.keys.toList()..sort();
   for (final r in rowNumbers) {
     final heads = {for (final MapEntry(:key, :value) in cells[r]!.entries) key: _fold(value)};
-    int? find(bool Function(String h) test) => heads.entries.where((e) => test(e.value)).map((e) => e.key).firstOrNull;
+    // "Họ tên phụ huynh" and "Số điện thoại phụ huynh" are not the member's own
+    bool ofParent(String h) => h.contains('phu huynh');
+    bool isPhone(String h) => h.contains('dien thoai') || h == 'sdt' || h.startsWith('sdt ') || h.contains('so dt');
+    int? find(bool Function(String h) test, {bool parent = false}) =>
+        heads.entries.where((e) => ofParent(e.value) == parent && test(e.value)).map((e) => e.key).firstOrNull;
     final name = find((h) => h.contains('ho va ten') || h.contains('ho ten') || h == 'ten');
     final year = find((h) => h.contains('nam sinh') || h.contains('ngay sinh'));
     if (name == null || year == null) continue;
@@ -172,7 +184,9 @@ MemberSheet readMemberSheet(Uint8List bytes, {Iterable<Athlete> existing = const
       fedNo: fedNo,
       fedDate: fedDate,
       photo: find((h) => h == 'anh' || h == 'hinh' || h.startsWith('anh ') || h.startsWith('hinh ')),
-      phone: find((h) => h.contains('dien thoai') || h == 'sdt' || h.contains('so dt')),
+      phone: find(isPhone),
+      parentName: find((h) => !isPhone(h), parent: true),
+      parentPhone: find(isPhone, parent: true),
     );
     final out = <MemberImportRow>[];
     final seen = <String>{};
@@ -252,18 +266,17 @@ MemberSheet readMemberSheet(Uint8List bytes, {Iterable<Athlete> existing = const
         certNo = fedNo = null;
         certDate = fedDate = null;
       }
-      final phoneText = cell(cols.phone);
-      final digits = phoneText.replaceAll(RegExp(r'\D'), '');
-      String? phone;
-      if (digits.isNotEmpty) {
+      String? phoneAt(int? c, String label) {
+        final digits = cell(c).replaceAll(RegExp(r'\D'), '');
+        if (digits.isEmpty) return null;
         // Excel drops the leading 0 of a number typed as a number
         final p = digits.length == 9 && !digits.startsWith('0') ? '0$digits' : digits;
-        if (p.length < 8 || p.length > 12) {
-          notes.add('Bỏ số điện thoại không hợp lệ: "$phoneText".');
-        } else {
-          phone = p;
-        }
+        if (p.length >= 8 && p.length <= 12) return p;
+        notes.add('Bỏ $label không hợp lệ: "${cell(c)}".');
+        return null;
       }
+
+      final phone = phoneAt(cols.phone, 'số điện thoại');
       final key = '${nameKey(who)}|$birthYear';
       var status = problems.isEmpty ? MemberImportStatus.ready : MemberImportStatus.invalid;
       var (picture, pictureNote) = _portraitOf(pictures.remove(n) ?? const [], cols.photo);
@@ -325,6 +338,8 @@ MemberSheet readMemberSheet(Uint8List bytes, {Iterable<Athlete> existing = const
         federationCertNo: fedNo,
         federationCertDate: fedDate,
         phone: phone,
+        parentName: text(cols.parentName, 120),
+        parentPhone: phoneAt(cols.parentPhone, 'số điện thoại phụ huynh'),
         picture: picture,
         portraitFor: portraitFor,
         birthDateFor: birthDateFor,

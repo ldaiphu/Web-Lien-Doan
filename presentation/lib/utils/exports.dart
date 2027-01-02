@@ -64,6 +64,8 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
       const ExportColumn('Số chứng nhận', width: 16),
       const ExportColumn('Ngày cấp', width: 12, center: true),
       const ExportColumn('Điện thoại', width: 14),
+      const ExportColumn('Họ tên phụ huynh', width: 22),
+      const ExportColumn('Số điện thoại phụ huynh', width: 16),
       if (clubId == null) const ExportColumn('Câu lạc bộ', width: 22),
     ],
     rows: [
@@ -78,6 +80,8 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
           a.beltCertificateNo ?? '',
           a.beltCertificateDate == null ? '' : formatDate(a.beltCertificateDate),
           a.phone ?? '',
+          a.parentName ?? '',
+          a.parentPhone ?? '',
           if (clubId == null) s.clubName(a.clubId),
         ],
     ],
@@ -98,7 +102,7 @@ ExportTable memberImportTemplate(AppState s, String clubId) => ExportTable(
           'Ảnh: chèn ảnh thật (không dán đường dẫn), mỗi dòng một ảnh, thu nhỏ cho vừa khít trong ô.',
       columns: [
         for (final c in kMemberImportColumns.where((c) => !c.contains('GCN')))
-          ExportColumn(c, width: switch (c) { 'Họ và tên' => 26, 'Cấp đai' || 'Ảnh chân dung' => 20, 'Năm sinh' || 'Giới tính' => 10, _ => 15 }),
+          ExportColumn(c, width: switch (c) { 'Họ và tên' || 'Họ tên phụ huynh' => 26, 'Cấp đai' || 'Ảnh chân dung' => 20, 'Năm sinh' || 'Giới tính' => 10, _ => 15 }),
       ],
       // tall enough for a portrait
       sheetRowHeight: 120,

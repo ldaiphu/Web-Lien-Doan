@@ -1426,6 +1426,8 @@ class AppState extends ChangeNotifier {
         birthYear: athlete.birthYear,
         birthDate: athlete.birthDate,
         phone: athlete.phone,
+        parentName: athlete.parentName,
+        parentPhone: athlete.parentPhone,
         gender: athlete.gender,
         beltRank: athlete.beltRank,
         beltCertificateNo: athlete.beltCertificateNo,

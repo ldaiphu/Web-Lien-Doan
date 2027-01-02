@@ -234,6 +234,7 @@ class _RowTile extends StatelessWidget {
       if (r.beltCertificateNo != null) 'Số CN ${r.beltCertificateNo}',
       if (r.federationCertNo != null) 'GCN LĐ ${r.federationCertNo}',
       ?r.phone,
+      if (r.parentName != null || r.parentPhone != null) 'Phụ huynh: ${[?r.parentName, ?r.parentPhone].join(' ')}',
     ].join(' · ');
     final completes = [if (r.addsPortrait && usesPicture) 'ảnh', if (r.addsBirthDate) 'ngày sinh'].join(', ');
     final (label, red) = switch (r.status) {

@@ -49,6 +49,7 @@ Future<void> showTuitionQr(
   final account = book.account;
   final content = tuitionTransferContent(months, student.fullName);
   final period = 'tháng ${months.map(monthLabel).join(', ')}';
+  final parent = [?student.parentName, ?student.parentPhone].join(' · ');
   return showDialog(
     context: context,
     builder: (_) => AppDialog(
@@ -59,6 +60,18 @@ Future<void> showTuitionQr(
       body: account == null
           ? const AppNotice('Chưa có mã QR: nhập số tài khoản nhận học phí ở đầu trang Học phí trước.')
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.family_restroom_rounded, size: 18, color: UIColor.iconMuted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    parent.isEmpty ? 'Hồ sơ chưa có tên và số điện thoại phụ huynh.' : 'Gửi phụ huynh: $parent',
+                    key: const ValueKey('tuition-qr-parent'),
+                    style: parent.isEmpty ? AppTextStyle.body : AppTextStyle.bodyStrong,
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 14),
               TransferQrView(
                 account: account,
                 amount: amount,

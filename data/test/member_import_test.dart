@@ -93,6 +93,22 @@ void main() {
     expect((row.beltCertificateNo, row.federationCertNo, row.federationCertDate), (null, 'GCN-9', DateTime(2025, 2, 1)));
   });
 
+  test('the parent\'s name and phone are read apart from the member\'s own, in any order', () {
+    final bytes = _sheet(
+      ['Số điện thoại phụ huynh', 'Họ tên phụ huynh', 'Họ và tên', 'Năm sinh', 'Điện thoại'],
+      [
+        [900000001, 'Mai Thị Mẫu', 'Mai Văn Con', 2014, ''],
+        ['12', '', 'Hà Văn Con', 2015, '0900 000 002'],
+      ],
+    );
+    final [a, b] = readMemberSheet(bytes, now: DateTime(2026, 12, 25)).rows;
+    expect((a.fullName, a.phone, a.parentName, a.parentPhone), ('Mai Văn Con', null, 'Mai Thị Mẫu', '0900000001'));
+    expect((b.fullName, b.phone, b.parentName, b.parentPhone), ('Hà Văn Con', '0900000002', null, null));
+    expect(b.notes.single, contains('số điện thoại phụ huynh'));
+    final back = Athlete.fromJson({...a.toAthlete('c').toJson(), 'id': 'x'}).copyWith(beltRank: 'Đai vàng');
+    expect((back.parentName, back.parentPhone), ('Mai Thị Mẫu', '0900000001'));
+  });
+
   test('missing names and years, a Trưởng CLB, profiles already there and repeated rows are not saved', () {
     final bytes = _sheet(kMemberImportColumns, [
       ['Đỗ Văn Mẫu', 2012],

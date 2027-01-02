@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/screen/athletes/management_page.dart' show dayTitle;
 import 'package:presentation/state/page_history.dart';
+import 'package:presentation/utils/exports.dart';
 
 import 'club_rental/pages.dart';
 import 'club_rental/store.dart';
@@ -379,6 +380,29 @@ void main() {
       await site.tap(find.text('Lưu khoản đóng'));
       expect(repo.paymentRows.last.fromMonth, from);
       expect(find.descendant(of: row, matching: find.textContaining('12/${from.year}')), findsNothing);
+    });
+
+    testWidgets('a parent is found, called and named with the tuition QR code, at $width', (tester) async {
+      final site = await _Site.start(tester, width);
+      final _Site(:state, :open, :tapKey, :type) = site;
+      await open(Section.members);
+      await tester.enterText(find.byType(EditableText).first, '0900000003');
+      await site.settle();
+      expect(find.text('Bùi Tuấn Kiệt'), findsNothing);
+      await site.tap(find.text('Phạm Đức Duy').first);
+      expect(find.text('Phạm Thị Mẫu · 0900000003'), findsOneWidget);
+      expect(find.byKey(const ValueKey('parent-call')), findsOneWidget);
+      await site.tap(find.text('Chỉnh sửa'));
+      await type('parent-name', 'Lê Văn Khác');
+      await site.tap(find.text('Lưu thay đổi'));
+      expect(state.athleteById('v3')!.parentName, 'Lê Văn Khác');
+      await site.back();
+      final list = athletesExport(state, clubId: 'c1');
+      final column = list.columns.indexWhere((c) => c.title == 'Họ tên phụ huynh');
+      expect(list.rows.firstWhere((r) => r[1] == 'Phạm Đức Duy').skip(column).take(2), ['Lê Văn Khác', '0900000003']);
+      await open(Section.overview);
+      await tapKey('owes:v3');
+      expect(find.text('Gửi phụ huynh: Lê Văn Khác · 0900000003'), findsOneWidget);
     });
 
     testWidgets('attendance by session, at $width', (tester) async {

@@ -117,6 +117,10 @@ class Athlete {
   /// Full birth date when known; its year is [birthYear], which ages, certificates and cards use.
   final DateTime? birthDate;
   final String? phone;
+
+  /// Võ sinh: who to call and to send the tuition to.
+  final String? parentName;
+  final String? parentPhone;
   final String? gender;
   final String? beltRank;
   final String? beltCertificateNo;
@@ -165,6 +169,8 @@ class Athlete {
     required this.birthYear,
     this.birthDate,
     this.phone,
+    this.parentName,
+    this.parentPhone,
     this.gender,
     this.beltRank,
     this.beltCertificateNo,
@@ -208,6 +214,8 @@ class Athlete {
       birthYear: j['birth_year'] as int,
       birthDate: _date(j['birth_date']),
       phone: j['phone'] as String?,
+      parentName: _blankToNull(j['parent_name'] as String?),
+      parentPhone: _blankToNull(j['parent_phone'] as String?),
       gender: j['gender'] as String?,
       // Older profiles used free text ("Đai cam 7 Kyu"); show and save the new list's name.
       beltRank: normalizeBelt(j['belt_rank'] as String?),
@@ -241,6 +249,8 @@ class Athlete {
         'birth_year': birthYear,
         'birth_date': birthDate == null ? null : toSqlDate(birthDate!),
         'phone': _blankToNull(phone),
+        'parent_name': _blankToNull(parentName),
+        'parent_phone': _blankToNull(parentPhone),
         'gender': _blankToNull(gender),
         'belt_rank': normalizeBelt(beltRank),
         'belt_certificate_no': _blankToNull(beltCertificateNo),
@@ -294,6 +304,8 @@ class Athlete {
         birthYear: birthYear,
         birthDate: birthDate ?? this.birthDate,
         phone: phone,
+        parentName: parentName,
+        parentPhone: parentPhone,
         gender: gender,
         beltRank: beltRank ?? this.beltRank,
         beltCertificateNo: beltCertificateNo,

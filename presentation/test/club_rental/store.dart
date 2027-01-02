@@ -558,7 +558,9 @@ FakeRepository demoRepository([FakeRepository? base]) {
     Athlete(id: 's1', clubId: club, fullName: 'Lê Thị Mẫu', birthYear: 1995, gender: 'Nữ', beltRank: 'Huyền đai Nhất đẳng', position: MemberPosition.coach),
   ]);
   for (final (i, (name, gender)) in names.indexed) {
-    repo.athleteList.add(Athlete(id: 'v$i', clubId: club, fullName: name, birthYear: 2009 + i * 5 % 11, gender: gender, beltRank: kBeltRanks[i * 7 % 7 == 0 ? i % 6 : 0]));
+    repo.athleteList.add(Athlete(id: 'v$i', clubId: club, fullName: name, birthYear: 2009 + i * 5 % 11, gender: gender, beltRank: kBeltRanks[i * 7 % 7 == 0 ? i % 6 : 0],
+        // a few without, as on any list
+        parentName: i % 6 == 5 ? null : '${name.split(' ').first} ${i.isEven ? 'Văn' : 'Thị'} Mẫu', parentPhone: i % 6 == 5 ? null : '09000000${'$i'.padLeft(2, '0')}'));
   }
 
   // Mondays, Wednesdays and Fridays since last month; a fixed pattern of absences

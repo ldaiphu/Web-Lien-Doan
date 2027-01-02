@@ -123,6 +123,8 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
         a.fullName,
         '${a.birthYear}',
         a.phone,
+        a.parentName,
+        a.parentPhone,
         a.beltRank,
         a.gender,
         state.clubName(a.clubId),
