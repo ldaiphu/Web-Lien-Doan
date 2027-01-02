@@ -173,6 +173,23 @@ void Function() listenScoreboard(void Function(String message) onMessage) {
   return () => channel.close();
 }
 
+const _examResultChannel = 'karate-lam-dong-exam-result';
+
+void broadcastExamResult(String message) {
+  final channel = web.BroadcastChannel(_examResultChannel);
+  channel.postMessage(message.toJS);
+  channel.close();
+}
+
+void Function() listenExamResult(void Function(String message) onMessage) {
+  final channel = web.BroadcastChannel(_examResultChannel);
+  channel.onmessage = ((web.MessageEvent e) {
+    final data = e.data;
+    if (data.isA<JSString>()) onMessage((data as JSString).toDart);
+  }).toJS;
+  return () => channel.close();
+}
+
 const _bracketChannel = 'karate-lam-dong-bracket';
 
 void broadcastBracketChange(String tournamentId) {

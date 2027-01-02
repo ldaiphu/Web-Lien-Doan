@@ -19,6 +19,7 @@ export 'src/errors.dart';
 export 'src/exam_decision.dart';
 export 'src/exam_judging.dart';
 export 'src/exam_marks.dart';
+export 'src/exam_groups.dart';
 export 'src/exam_decision_import.dart';
 export 'src/exam_entry_import.dart';
 export 'src/tournament_docs_import.dart';

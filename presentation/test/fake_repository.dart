@@ -2103,6 +2103,17 @@ class FakeRepository implements LienDoanRepository {
           if (e.examId == examId && (judgeMarkRows[e.id]?.isNotEmpty ?? false)) e.id!: {...judgeMarkRows[e.id]!},
       };
 
+  final groupings = <String, ExamGrouping>{};
+
+  @override
+  Future<ExamGrouping> examGrouping(String examId) async => groupings[examId] ?? const ExamGrouping();
+
+  @override
+  Future<void> saveExamGrouping(String examId, ExamGrouping groups) async {
+    if (!examList.any((e) => e.id == examId && e.clubId != null && e.clubId == _club)) throw _notAllowed;
+    groupings[examId] = groups;
+  }
+
   ExamJudgeLink? _judgeLink(String token) => judgeLinkList.where((l) => l.token == token && l.active).firstOrNull;
 
   @override
@@ -2124,6 +2135,7 @@ class FakeRepository implements LienDoanRepository {
       entries: entries,
       clubs: {for (final c in clubList) if (entries.any((e) => e.clubId == c.id)) c.id: c.name},
       marks: {for (final e in entries) if (judgeMarkRows[e.id]?[link.judge] != null) e.id!: judgeMarkRows[e.id]![link.judge]!},
+      groups: groupings[exam.id] ?? const ExamGrouping(),
     );
   }
 

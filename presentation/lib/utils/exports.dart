@@ -109,6 +109,48 @@ ExportTable memberImportTemplate(AppState s, String clubId) => ExportTable(
       rows: [for (var i = 0; i < 40; i++) [for (final _ in kMemberImportColumns) '']],
     );
 
+/// "Chia nhóm thi" on paper: the candidates in calling order with empty columns for the marks; only
+/// group [only] when given.
+ExportTable examGroupSheet(AppState s, BeltExam exam, List<BeltExamEntry> entries, ExamGrouping groups, {int? only}) {
+  final byId = {for (final e in entries) e.id: e};
+  final showClub = {for (final e in entries) e.clubId}.length > 1;
+  final list = [for (final g in groups.groups) if (only == null || g.no == only) g];
+  final mat = only != null && groups.mats > 1 ? list.firstOrNull?.mat : null;
+  return ExportTable(
+    issuer: _issuer(s, exam.clubId),
+    title: only == null ? 'Danh sách nhóm thi' : 'Nhóm $only · ${examLevelName(list.firstOrNull?.level ?? '')}${mat == null ? '' : ' · Sàn $mat'}',
+    subtitle: [exam.name, 'Ngày thi ${formatDate(exam.examDate)}', if (exam.examTime != null) 'Giờ thi ${exam.examTime}', ?exam.location].join(' · '),
+    columns: [
+      if (only == null) const ExportColumn('Nhóm', width: 8, center: true),
+      if (only == null && groups.mats > 1) const ExportColumn('Sàn', width: 7, center: true),
+      const ExportColumn('Số báo danh', width: 9, center: true),
+      const ExportColumn('Họ và tên', width: 26),
+      const ExportColumn('Năm sinh', width: 10, center: true),
+      if (showClub) const ExportColumn('Câu lạc bộ', width: 20),
+      const ExportColumn('Cấp đai thi', width: 16),
+      for (final p in ExamPart.values) ExportColumn(p.label, width: 9, center: true),
+      const ExportColumn('Ghi chú', width: 14),
+    ],
+    rows: [
+      for (final g in list)
+        for (final seat in g.seats)
+          if (byId[seat.entryId] case final e?)
+            [
+              if (only == null) g.no,
+              if (only == null && groups.mats > 1) g.mat,
+              seat.number,
+              e.fullName,
+              e.birthYear,
+              if (showClub) s.clubName(e.clubId),
+              examLevelName(e.targetBelt),
+              for (final _ in ExamPart.values) '',
+              '',
+            ],
+    ],
+    unit: 'thí sinh',
+  );
+}
+
 /// The grading sheet the judges fill in at the exam ("Danh sách thi đai", the clubs' own form):
 /// candidates by level from the lowest belt up, then club, then entry order, with empty columns for
 /// the marks and "Giám khảo 1" / "Giám khảo 2" under the table. The site keeps no birthplace, so

@@ -3,8 +3,9 @@ import 'dart:async';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:presentation/screen/exams/exam_groups.dart';
 import 'package:presentation/state/app_state.dart';
-import 'package:presentation/utils/exports.dart' show examSheetOrder, siteOrigin;
+import 'package:presentation/utils/exports.dart' show siteOrigin;
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -235,6 +236,9 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
   final Map<String, TextEditingController> _texts = {};
   final Set<ExamPart> _verdicts = {};
   final _search = TextEditingController();
+
+  /// The group being examined; 0 = every candidate.
+  int _group = 0;
   String? _error;
   DateTime? _savedAt;
 
@@ -274,11 +278,16 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
           final ms = [for (final m in sheet.marks.values) ?m[p]];
           if (ms.isNotEmpty && ms.every((m) => m.score == null)) _verdicts.add(p);
         }
+        // starts at the first group this judge has not finished
+        final groups = sheet.groups.synced(sheet.entries).groups;
+        _group = (groups.where((g) => g.seats.any((s) => !_done(s.entryId))).firstOrNull ?? groups.firstOrNull)?.no ?? 0;
       });
     } catch (_) {
       if (mounted) setState(() => _offline = true);
     }
   }
+
+  bool _done(String? entry) => ExamPart.values.every((p) => _marks[entry]?[p] != null);
 
   void _change(String entry, ExamPart p, ExamMark? mark) {
     setState(() {
@@ -392,7 +401,7 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
   }
 
   Widget _candidate(ExamJudgeSheet sheet, BeltExamEntry e, int n, bool showClub) {
-    final done = ExamPart.values.every((p) => _marks[e.id]?[p] != null);
+    final done = _done(e.id);
     return Container(
       key: ValueKey('judge-entry:${e.id}'),
       margin: const EdgeInsets.only(top: 10),
@@ -442,11 +451,13 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
         ),
       );
     } else {
-      final all = examSheetOrder([for (final e in sheet.entries) if (e.id != null) e]);
-      final done = all.where((e) => ExamPart.values.every((p) => _marks[e.id]?[p] != null)).length;
-      final showClub = {for (final e in all) e.clubId}.length > 1;
+      final groups = sheet.groups.synced(sheet.entries);
+      final all = examCallOrder(groups, [for (final e in sheet.entries) if (e.id != null) e]);
+      final done = all.where((x) => _done(x.$2.id)).length;
+      final next = groups.after(_group);
+      final showClub = {for (final (_, e) in all) e.clubId}.length > 1;
       final q = _search.text.trim();
-      String? level;
+      String? heading;
       body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           color: UIColor.sidebar,
@@ -495,21 +506,43 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
                     ]),
                   ],
                   const SizedBox(height: 12),
+                  if (!groups.isEmpty) ...[
+                    AppDropdown<int>(
+                      key: ValueKey('judge-group:$_group'),
+                      label: 'Nhóm đang thi',
+                      value: _group,
+                      items: [
+                        for (final g in groups.groups)
+                          if (g.seats.isNotEmpty)
+                            (g.no, '${examGroupLabel(groups, g)} (${g.seats.where((s) => _done(s.entryId)).length}/${g.seats.length})'),
+                        (0, 'Tất cả thí sinh'),
+                      ],
+                      onChanged: (g) => setState(() => _group = g ?? 0),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   AppTextField(
                     controller: _search,
                     hint: 'Tìm theo tên',
                     prefixIcon: Icons.search_rounded,
                     onChanged: (_) => setState(() {}),
                   ),
-                  for (final (i, e) in all.indexed)
-                    if (searchMatches(e.fullName, q)) ...[
-                      if (level != e.targetBelt)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 18),
-                          child: Text(examLevelName(level = e.targetBelt), style: AppTextStyle.h3),
-                        ),
-                      _candidate(sheet, e, i + 1, showClub),
+                  for (final (n, e) in all)
+                    // a name is looked for in every group
+                    if (q.isEmpty ? _group == 0 || groups.groupOf(e.id)?.no == _group : searchMatches(e.fullName, q)) ...[
+                      if (examHeading(groups, e) case final h when h != heading)
+                        Padding(padding: const EdgeInsets.only(top: 18), child: Text(heading = h, style: AppTextStyle.h3)),
+                      _candidate(sheet, e, n, showClub),
                     ],
+                  if (q.isEmpty && next != null) ...[
+                    const SizedBox(height: 16),
+                    AppButton(
+                      key: const ValueKey('judge-next-group'),
+                      label: 'Sang ${examGroupLabel(groups, next)}',
+                      icon: Icons.arrow_forward_rounded,
+                      onPressed: () => setState(() => _group = next.no),
+                    ),
+                  ],
                 ]),
               ),
             ),

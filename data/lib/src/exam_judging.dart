@@ -2,6 +2,7 @@
 /// the club's "Bảng chấm thi" takes the average of the judges.
 library;
 
+import 'exam_groups.dart';
 import 'exam_marks.dart';
 import 'federation_models.dart';
 
@@ -63,6 +64,7 @@ class ExamJudgeSheet {
 
   /// This judge's marks, by entry id.
   final Map<String, Map<ExamPart, ExamMark>> marks;
+  final ExamGrouping groups;
 
   const ExamJudgeSheet({
     required this.judge,
@@ -77,6 +79,7 @@ class ExamJudgeSheet {
     this.entries = const [],
     this.clubs = const {},
     this.marks = const {},
+    this.groups = const ExamGrouping(),
   });
 
   String get judgeLabel => ['Giám khảo $judge', if (judgeName.trim().isNotEmpty) judgeName.trim()].join(' · ');
@@ -96,6 +99,7 @@ class ExamJudgeSheet {
       entries: [for (final e in (j['entries'] as List? ?? const [])) BeltExamEntry.fromJson((e as Map).cast<String, dynamic>())],
       clubs: {for (final MapEntry(:key, :value) in ((j['clubs'] as Map?) ?? const {}).entries) '$key': '$value'},
       marks: {for (final MapEntry(:key, :value) in ((j['marks'] as Map?) ?? const {}).entries) '$key': examMarksFromJson(value)},
+      groups: ExamGrouping.fromJson(j['groups']),
     );
   }
 }
