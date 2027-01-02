@@ -206,6 +206,7 @@ class RentalState extends AppState {
     });
 
   ExamMarks marksOf(BeltExamEntry e) => _demo.markRows[e.id] ?? ExamMarks(entryId: e.id!, examId: e.examId);
+  ExamGrouping groupsOf(BeltExam exam) => (_demo.groupings[exam.id] ?? const ExamGrouping()).synced(candidatesOf(exam));
   int feeOf(BeltExam exam, BeltExamEntry e) => store.examFees[e.id]?.amount ?? exam.entryFee;
   DateTime? paidOn(BeltExamEntry e) => store.examFees[e.id]?.paidOn;
   bool owesFee(BeltExam exam, BeltExamEntry e) => feeOf(exam, e) > 0 && paidOn(e) == null;
@@ -278,11 +279,14 @@ class RentalState extends AppState {
     await setExamResult(e, result);
   }
 
+  /// "Thủ khoa" and "Á khoa" stay while the marks still pass.
+  ExamResult _keepHonor(BeltExamEntry e, ExamResult r) => r == ExamResult.passed && e.result.isHonor ? e.result : r;
+
   /// The parts' scores, and the result they give when there are any.
   Future<void> saveMarks(BeltExamEntry e, ExamMarks marks) async {
     _mustBeOpen(e.examId);
     await repo.saveExamMarks([marks]);
-    await setExamResult(e, marks.marks.isEmpty ? e.result : marks.computed);
+    await setExamResult(e, marks.marks.isEmpty ? e.result : _keepHonor(e, marks.computed));
   }
 
   /// The judges' average into the marks, and the results they give. Returns how many candidates had marks.
@@ -296,7 +300,7 @@ class RentalState extends AppState {
       if (byJudge == null) continue;
       final row = ExamMarks(entryId: e.id!, examId: exam.id!, marks: averageJudgeMarks(byJudge.values), note: marksOf(e).note);
       await repo.saveExamMarks([row]);
-      results[e] = row.computed;
+      results[e] = _keepHonor(e, row.computed);
     }
     await setExamResults(results);
     return results.length;
@@ -343,7 +347,7 @@ class RentalState extends AppState {
     if (beltIndex(_demo.athleteList[i].beltRank) < beltIndex(e.targetBelt)) {
       _demo.athleteList[i] = _demo.athleteList[i].copyWith(beltRank: e.targetBelt);
     }
-    _newCertificate(_demo.athleteList[i], belt: true, detail: 'Đạt ${e.targetBelt}', event: exam.name, day: exam.examDate, sourceId: e.id);
+    _newCertificate(_demo.athleteList[i], belt: true, detail: ['Đạt ${e.targetBelt}', if (e.result.isHonor) e.result.label].join(' – '), event: exam.name, day: exam.examDate, sourceId: e.id);
   }
 
   /// Undoes [closeExam]: certificates revoked, belts back where nothing changed since.

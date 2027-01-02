@@ -3,7 +3,9 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/tuition_sheet.dart' show parseAmount;
+import 'package:presentation/screen/exams/exam_groups.dart';
 import 'package:presentation/screen/exams/exam_judging.dart' show ExamJudgeLinksDialog;
+import 'package:presentation/screen/exams/exam_result_screen.dart';
 import 'package:presentation/screen/exams/exams_page.dart' show ResultPill;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
@@ -180,11 +182,28 @@ class _ExamDetailState extends State<_ExamDetail> {
     if (await runWithFeedback(context, () => state.removeExam(widget.exam), success: 'Đã xóa kỳ thi.')) widget.onBack();
   }
 
+  Future<void> _project(RentalState state, BeltExam exam, ExamGrouping groups, {required bool canEdit}) {
+    BeltExamEntry entry(String id) => state.candidatesOf(exam).firstWhere((e) => e.id == id);
+    return showDialog<void>(
+      context: context,
+      builder: (_) => ExamResultControl(
+        exam: exam,
+        entries: state.candidatesOf(exam),
+        groups: groups,
+        resultOf: (id) => entry(id).result,
+        averageOf: (id) => state.marksOf(entry(id)).average,
+        onHonor: canEdit ? (id, honor) => state.setResult(entry(id), honor ?? ExamResult.passed) : null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context) as RentalState;
     final exam = widget.exam;
-    final list = state.candidatesOf(exam);
+    final groups = state.groupsOf(exam);
+    // in calling order once there are groups
+    final list = groups.isEmpty ? state.candidatesOf(exam) : [for (final (_, e) in examCallOrder(groups, state.candidatesOf(exam))) e];
     final closed = exam.status == ExamStatus.completed;
     final canEdit = state.canEdit && !closed;
     final graded = list.where((e) => e.result != ExamResult.pending).length;
@@ -233,6 +252,15 @@ class _ExamDetailState extends State<_ExamDetail> {
               ),
               if (list.isNotEmpty) ...[
                 AppOutlineButton(
+                  key: const ValueKey('exam-groups'),
+                  label: 'Chia nhóm thi',
+                  icon: Icons.groups_2_outlined,
+                  onPressed: () async {
+                    await showExamGroups(context, exam, state.candidatesOf(exam));
+                    if (mounted) setState(() {});
+                  },
+                ),
+                AppOutlineButton(
                   key: const ValueKey('exam-judges'),
                   label: 'Link cho giám khảo',
                   icon: Icons.qr_code_2_rounded,
@@ -248,6 +276,13 @@ class _ExamDetailState extends State<_ExamDetail> {
               AppOutlineButton(key: const ValueKey('exam-edit'), label: 'Sửa kỳ thi', icon: Icons.edit_outlined, onPressed: widget.onEdit),
               AppOutlineButton(label: 'Xóa', icon: Icons.delete_outline_rounded, danger: true, onPressed: () => _delete(state)),
             ],
+            if (list.isNotEmpty && state.canEdit)
+              AppOutlineButton(
+                key: const ValueKey('exam-project'),
+                label: groups.isEmpty ? 'Chiếu kết quả (chia nhóm trước)' : 'Chiếu kết quả',
+                icon: Icons.connected_tv_outlined,
+                onPressed: groups.isEmpty ? null : () => _project(state, exam, groups, canEdit: canEdit),
+              ),
             if (closed && state.canEdit)
               AppOutlineButton(key: const ValueKey('exam-reopen'), label: 'Mở lại', icon: Icons.lock_open_rounded, onPressed: () => _reopen(state)),
             if (list.isNotEmpty) ExportButtons(table: () => _examTable(state, exam, list), fileName: exportFileName(['thi len dai', exam.name])),
@@ -283,7 +318,7 @@ class _ExamDetailState extends State<_ExamDetail> {
               perPage: 20,
               items: shown,
               searchOf: (e) => e.fullName,
-              builder: (page) => Column(children: [for (final e in page) _Candidate(exam: exam, entry: e, canEdit: canEdit, closed: closed)]),
+              builder: (page) => Column(children: [for (final e in page) _Candidate(exam: exam, entry: e, groups: groups, canEdit: canEdit, closed: closed)]),
             ),
         ]),
       ),
@@ -294,10 +329,11 @@ class _ExamDetailState extends State<_ExamDetail> {
 class _Candidate extends StatelessWidget {
   final BeltExam exam;
   final BeltExamEntry entry;
+  final ExamGrouping groups;
   final bool canEdit;
   final bool closed;
 
-  const _Candidate({required this.exam, required this.entry, required this.canEdit, required this.closed});
+  const _Candidate({required this.exam, required this.entry, required this.groups, required this.canEdit, required this.closed});
 
   @override
   Widget build(BuildContext context) {
@@ -307,15 +343,17 @@ class _Candidate extends StatelessWidget {
     final paid = state.paidOn(e) != null;
     final marks = state.marksOf(e).summary;
     final certificate = state.certificateOf(e);
+    final group = groups.groupOf(e.id);
+    bool on(ExamResult r) => r == ExamResult.passed ? e.result.passes : e.result == r;
     Widget verdict(ExamResult r) => ChoiceChip(
           key: ValueKey('result:${e.id}:${r.name}'),
-          label: Text(r.label),
-          selected: e.result == r,
+          label: Text(on(r) ? e.result.label : r.label),
+          selected: on(r),
           showCheckmark: false,
           selectedColor: r.passes ? UIColor.successSoft : UIColor.redSoft,
           backgroundColor: UIColor.white,
-          side: BorderSide(color: e.result == r ? (r.passes ? UIColor.success : UIColor.red) : UIColor.line),
-          labelStyle: AppTextStyle.label.copyWith(color: e.result == r ? (r.passes ? UIColor.success : UIColor.redText) : UIColor.ink),
+          side: BorderSide(color: on(r) ? (r.passes ? UIColor.success : UIColor.red) : UIColor.line),
+          labelStyle: AppTextStyle.label.copyWith(color: on(r) ? (r.passes ? UIColor.success : UIColor.redText) : UIColor.ink),
           // a second tap takes the result back
           onSelected: (_) => runWithFeedback(context, () => state.setResult(e, e.result == r ? ExamResult.pending : r)),
         );
@@ -331,6 +369,7 @@ class _Candidate extends StatelessWidget {
             Text('${e.fullName} (${e.birthYear})', style: AppTextStyle.bodyStrong),
             const SizedBox(height: 3),
             Text('${e.currentBelt ?? 'Chưa có đai'}, thi lên ${e.targetBelt}', style: AppTextStyle.body),
+            if (group != null) Text('${examGroupLabel(groups, group)} · Số báo danh ${groups.numberOf(e.id)}', style: AppTextStyle.small),
             if (marks.isNotEmpty) Text(marks, style: AppTextStyle.small),
           ]),
         ),

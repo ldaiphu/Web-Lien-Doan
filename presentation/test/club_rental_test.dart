@@ -117,6 +117,16 @@ void main() {
       await tap(find.text('Lấy điểm'));
       expect(state.marksOf(of('v12')).marks[ExamPart.kata]!.score, 4.5);
       expect(of('v12').result, ExamResult.failed);
+      // groups, and the honours given from the result screen's window
+      await tap(find.byKey(const ValueKey('exam-groups')));
+      await tap(find.byKey(const ValueKey('exam-group-divide')));
+      await tap(find.byKey(const ValueKey('exam-groups-save')));
+      expect(state.groupsOf(exam).groupOf(of('v10').id), isNotNull);
+      await tap(find.byKey(const ValueKey('exam-project')));
+      await tap(find.byKey(const ValueKey('honor-pick:top:0')));
+      await tap(find.textContaining(of('v10').fullName).last);
+      expect(of('v10').result, ExamResult.top);
+      await tap(find.text('Đóng').last);
       await tap(find.byKey(const ValueKey('exam-close')));
       await tap(find.byKey(const ValueKey('close-paid')));
       expect(await state.repo.examJudgeLinks(exam.id!), isEmpty);

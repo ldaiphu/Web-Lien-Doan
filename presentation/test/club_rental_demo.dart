@@ -80,6 +80,7 @@ class _SharedBrackets extends FakeRepository {
         for (final l in judgeLinkList)
           {'exam_id': l.examId, 'judge': l.judge, 'judge_name': l.judgeName, 'token': l.token, 'expires_at': l.expiresAt.toUtc().toIso8601String()},
       ],
+      'groups': {for (final MapEntry(:key, :value) in groupings.entries) key: value.toJson()},
       'marks': {
         for (final MapEntry(key: entry, value: byJudge) in judgeMarkRows.entries)
           entry: {for (final MapEntry(key: judge, value: m) in byJudge.entries) '$judge': examMarksToJson(m)},
@@ -100,6 +101,7 @@ class _SharedBrackets extends FakeRepository {
           entry as String: {for (final MapEntry(key: judge, value: m) in (byJudge as Map).entries) int.parse(judge as String): examMarksFromJson(m)},
       });
     if (marksOnly) return;
+    groupings.addAll({for (final MapEntry(:key, :value) in ((j['groups'] as Map?) ?? const {}).entries) key as String: ExamGrouping.fromJson(value)});
     final exams = list('exams').map(BeltExam.fromJson).toList(), ids = {for (final e in exams) e.id};
     examList
       ..removeWhere((e) => ids.contains(e.id))
@@ -144,6 +146,12 @@ class _SharedBrackets extends FakeRepository {
     _loadExams(marksOnly: false);
     await super.saveExamJudgeMarks(token, entryId, marks);
     _saveExams();
+  }
+
+  @override
+  Future<void> saveExamGrouping(String examId, ExamGrouping groups) async {
+    await super.saveExamGrouping(examId, groups);
+    _entriesChanged(examId);
   }
 
   @override
