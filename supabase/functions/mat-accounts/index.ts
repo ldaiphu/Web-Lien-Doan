@@ -7,7 +7,7 @@
 // Runs with the service role; the right comes from SQL, asked as the caller:
 // can_manage_tournament(tournament). The login is san<mat>-<first 6 characters of the
 // tournament id>, so two tournaments never share one. What the account may do is in
-// 20270102090000_mat_secretaries.sql.
+// 20270108090000_mat_secretaries.sql.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {

@@ -30,7 +30,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Who the current browser session is.
 /// - club: a coach (HLV) account or an access-code session, acting for one club;
 /// - staff: a federation account with a [StaffRole].
-/// [mat]: a "Thư ký sàn" account of one tournament's mat (20270102090000_mat_secretaries.sql).
+/// [mat]: a "Thư ký sàn" account of one tournament's mat (20270108090000_mat_secretaries.sql).
 enum SessionRole { none, club, staff, mat }
 
 class SessionInfo {
