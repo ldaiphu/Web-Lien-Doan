@@ -104,6 +104,16 @@ class ExamJudgeSheet {
   }
 }
 
+/// The candidates every judge has finished: all the parts marked by judges 1 to [judges] (at least
+/// the judges who marked somebody, should the links be closed already).
+Set<String> examJudgesFinished(Map<String, Map<int, Map<ExamPart, ExamMark>>> marks, int judges) {
+  final all = {for (var j = 1; j <= judges; j++) j, for (final byJudge in marks.values) ...byJudge.keys};
+  return {
+    for (final MapEntry(key: entry, value: byJudge) in marks.entries)
+      if (all.every((j) => ExamPart.values.every((p) => byJudge[j]?[p] != null))) entry,
+  };
+}
+
 /// The judges' marks of a candidate merged into one per part: the average of the scores, rounded to
 /// two decimals; a part marked only "Đạt" / "Không đạt" passes when more judges say "Đạt" than "Không
 /// đạt" (a tie does not pass). A part with both scores and verdicts takes the scores. Parts no judge
