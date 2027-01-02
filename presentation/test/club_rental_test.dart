@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,7 +40,15 @@ void main() {
         await settle();
       }
 
-      Future<void> open(Section s) => tap(width >= 900 ? find.byKey(ValueKey('nav:${s.name}')) : find.byType(NavigationDestination).at(s.index));
+      Future<void> open(Section s) async {
+        if (width >= 900) return tap(find.byKey(ValueKey('nav:${s.name}')));
+        if (s.index < 4) return tap(find.byType(NavigationDestination).at(s.index));
+        await tap(find.byType(NavigationDestination).last);
+        await tap(find.byKey(ValueKey('more:${s.name}')));
+      }
+
+      Future<void> type(String key, String text) =>
+          tester.enterText(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText)), text);
       await settle();
       await tap(find.byKey(const ValueKey('try')));
       expect(find.textContaining('Học phí chưa đóng'), findsOneWidget);
@@ -49,6 +58,64 @@ void main() {
       expect(find.textContaining('iên đoàn'), findsNothing);
       await open(Section.management);
       await tap(find.text('Học phí').first);
+      expect(find.textContaining('iên đoàn'), findsNothing);
+
+      // a belt exam: candidates, fee, marks, closed for who paid, the last one later, reopened
+      await open(Section.exams);
+      expect(find.textContaining('iên đoàn'), findsNothing);
+      await tap(find.byKey(const ValueKey('exam-new')));
+      await type('exam-name', 'Kỳ thi thử');
+      await type('exam-fee', '100.000');
+      await tap(find.byKey(const ValueKey('exam-save')));
+      final exam = state.clubExams.firstWhere((e) => e.name == 'Kỳ thi thử');
+      expect(exam.entryFee, 100000);
+      await tap(find.byKey(const ValueKey('exam-add')));
+      for (final id in ['v10', 'v11', 'v12']) {
+        await tester.scrollUntilVisible(find.byKey(ValueKey('pick:$id')), 120,
+            scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+        await tap(find.byKey(ValueKey('pick:$id')));
+      }
+      await tap(find.byKey(const ValueKey('pick-save')));
+      BeltExamEntry of(String id) => state.candidatesOf(exam).firstWhere((e) => e.athleteId == id);
+      String belt(String id) => state.athletes.firstWhere((a) => a.id == id).beltRank!;
+      final [b10, b11, b12] = [for (final id in ['v10', 'v11', 'v12']) belt(id)];
+      String next(String b) => kBeltRanks[beltIndex(b) + 1];
+      expect(of('v10').targetBelt, next(b10));
+      // paid through the window with its QR code, then the next one reduced and unpaid
+      await tap(find.byKey(ValueKey('fee:${of('v10').id}')));
+      expect(find.textContaining('THI DAI'), findsWidgets);
+      await tap(find.byKey(const ValueKey('fee-paid')));
+      await tap(find.byKey(ValueKey('fee:${of('v11').id}')));
+      await type('fee-amount', '50000');
+      await settle();
+      await tap(find.byKey(const ValueKey('fee-save')));
+      expect(state.feeOf(exam, of('v11')), 50000);
+      expect(state.owesFee(exam, of('v11')), isTrue);
+      expect(state.owesFee(exam, of('v10')), isFalse);
+      // scores give the result; a tap gives it without scores
+      await tap(find.byKey(ValueKey('marks:${of('v10').id}')));
+      await type('score:kata', '7,5');
+      await type('score:kihon', '12');
+      await tap(find.byKey(const ValueKey('marks-save')));
+      expect(find.textContaining('Điểm là số'), findsOneWidget);
+      await type('score:kihon', '6');
+      await tap(find.byKey(const ValueKey('marks-save')));
+      expect(of('v10').result, ExamResult.passed);
+      await tap(find.byKey(ValueKey('result:${of('v11').id}:passed')));
+      await tap(find.byKey(ValueKey('result:${of('v12').id}:failed')));
+      await tap(find.byKey(const ValueKey('exam-close')));
+      await tap(find.byKey(const ValueKey('close-paid')));
+      expect([belt('v10'), belt('v11'), belt('v12')], [next(b10), b11, b12]);
+      expect(state.certificateOf(of('v10'))!.issuer, store.unit.name);
+      expect(state.certificateOf(of('v11')), isNull);
+      expect(() => state.setResult(of('v12'), ExamResult.passed), throwsA(isA<AppException>()));
+      await tap(find.byKey(ValueKey('exam-award:${of('v11').id}')));
+      expect(belt('v11'), next(b11));
+      final code = state.certificateOf(of('v10'))!.code;
+      await tap(find.byKey(const ValueKey('exam-reopen')));
+      await tap(find.text('Mở lại').last);
+      expect([belt('v10'), belt('v11')], [b10, b11]);
+      expect(state.certificates.firstWhere((c) => c.code == code).revoked, isTrue);
       expect(find.textContaining('iên đoàn'), findsNothing);
 
       // tournaments: the club enters people, the organisers run them on the same data
@@ -80,7 +147,7 @@ void main() {
       await tap(find.byKey(const ValueKey('verify-find')));
       expect(find.byKey(const ValueKey('verify-error')), findsOneWidget);
       final made = (await tester.runAsync(() => state.issueCertificate(state.athletes.first,
-          belt: false, detail: 'Hoàn thành khóa hè', event: 'Khóa hè Mẫu', day: DateTime(2026, 7, 1))))!;
+          belt: false, detail: 'Hoàn thành khóa hè', event: 'Khóa hè Mẫu', day: DateTime(2099, 7, 1))))!;
       await settle();
       expect(find.byKey(ValueKey('cert:${made.code}')), findsOneWidget);
       await tester.runAsync(() => state.revokeCertificate(made.code));
@@ -102,6 +169,8 @@ void main() {
       await tap(find.byKey(const ValueKey('toggle-expired')));
       await open(Section.members);
       expect(find.text('Thêm hồ sơ'), findsNothing);
+      await open(Section.exams);
+      expect(find.byKey(const ValueKey('exam-new')), findsNothing);
       await open(Section.management);
       expect(find.text('Tạm khóa vì gói đã hết hạn'), findsOneWidget);
       await open(Section.tournaments);

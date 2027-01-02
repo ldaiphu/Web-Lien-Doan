@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -16,6 +18,7 @@ import 'package:presentation/widgets/fee_payment.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 import '../fake_repository.dart';
+import 'exams.dart';
 import 'store.dart';
 import 'verify.dart';
 
@@ -23,6 +26,7 @@ enum Section {
   overview('Tổng quan', Icons.grid_view_outlined),
   members('Hồ sơ thành viên', Icons.people_outline_rounded),
   management('Điểm danh & học phí', Icons.fact_check_outlined),
+  exams('Thi lên đai', Icons.military_tech_outlined),
   tournaments('Giải đấu', Icons.emoji_events_outlined),
   verify('Xác thực', Icons.verified_outlined),
   plan('Gói dịch vụ', Icons.workspace_premium_outlined);
@@ -61,6 +65,9 @@ class RentalApp extends StatelessWidget {
       );
 }
 
+/// The first sections as the phone's bar names them; the others are under "Thêm".
+const _kBarSections = ['Tổng quan', 'Hồ sơ', 'Điểm danh', 'Thi đai'];
+
 enum _View { landing, club, admin }
 
 /// The landing page, the club's pages and the operator's page, with a bar on top to change between them.
@@ -86,6 +93,28 @@ class _RentalHomeState extends State<RentalHome> {
       _desk = _Desk.register;
     });
     _useAccount();
+  }
+
+  /// The sections that have no room on the phone's bar.
+  Future<void> _more(BuildContext context) async {
+    final s = await showModalBottomSheet<Section>(
+      context: context,
+      backgroundColor: UIColor.white,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 8),
+          for (final s in Section.values.skip(_kBarSections.length))
+            ListTile(
+              key: ValueKey('more:${s.name}'),
+              leading: Icon(s.icon, color: UIColor.red),
+              title: Text(s.label, style: AppTextStyle.bodyStrong),
+              onTap: () => Navigator.pop(context, s),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (s != null && mounted) _open(s);
   }
 
   void _openDesk(_Desk d) {
@@ -126,19 +155,13 @@ class _RentalHomeState extends State<RentalHome> {
           ? NavigationBar(
               backgroundColor: UIColor.white,
               indicatorColor: UIColor.redSoft,
-              selectedIndex: _section.index,
-              onDestinationSelected: (i) => _open(Section.values[i]),
+              selectedIndex: min(_section.index, _kBarSections.length),
+              onDestinationSelected: (i) => i < _kBarSections.length ? _open(Section.values[i]) : _more(context),
               labelTextStyle: WidgetStatePropertyAll(AppTextStyle.small.copyWith(fontSize: 11)),
               destinations: [
-                for (final (s, label) in [
-                  (Section.overview, 'Tổng quan'),
-                  (Section.members, 'Hồ sơ'),
-                  (Section.management, 'Điểm danh'),
-                  (Section.tournaments, 'Giải đấu'),
-                  (Section.verify, 'Xác thực'),
-                  (Section.plan, 'Gói phí'),
-                ])
-                  NavigationDestination(icon: Icon(s.icon, size: 21), label: label),
+                for (final (i, label) in _kBarSections.indexed)
+                  NavigationDestination(icon: Icon(Section.values[i].icon, size: 21), label: label),
+                const NavigationDestination(icon: Icon(Icons.more_horiz_rounded, size: 21), label: 'Thêm'),
               ],
             )
           : null,
@@ -166,6 +189,7 @@ class _RentalHomeState extends State<RentalHome> {
                     onRenew: () => _open(Section.plan),
                   )
                 : ClubManagementView(onBack: () {}),
+            Section.exams => const ExamsView(),
             Section.tournaments => _TournamentDesk(desk: _desk, expired: expired, onDesk: _openDesk, onRenew: () => _open(Section.plan)),
             Section.verify => VerifyPage(store: store),
             Section.plan => PlanPage(store: store, onAdmin: () => setState(() => _view = _View.admin)),
@@ -444,7 +468,7 @@ class LandingPage extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: Text(
-                'Hồ sơ võ sinh, điểm danh, học phí và giải đấu ở cùng một chỗ',
+                'Hồ sơ võ sinh, điểm danh, học phí, thi lên đai và giải đấu ở cùng một chỗ',
                 style: AppTextStyle.display(phone ? 29 : 48, UIColor.white, height: 1.3),
               ),
             ),
@@ -466,6 +490,7 @@ class LandingPage extends StatelessWidget {
             _Feature(Icons.people_outline_rounded, 'Hồ sơ thành viên', 'Ảnh, cấp đai, giấy chứng nhận, thành tích. Nhập cả danh sách từ Excel, tải về Excel, Word, PDF.'),
             _Feature(Icons.fact_check_outlined, 'Điểm danh theo lịch tập', 'Bấm một lần cho cả lớp. Xem từng em theo tháng và gửi ảnh bảng điểm danh cho phụ huynh.'),
             _Feature(Icons.qr_code_rounded, 'Học phí có mã QR', 'Biết ngay ai còn nợ tháng nào. Mã QR điền sẵn số tiền, tiền về thẳng tài khoản của CLB.'),
+            _Feature(Icons.military_tech_outlined, 'Thi lên đai', 'Lập danh sách thi, thu lệ phí, chấm điểm trên điện thoại. Chốt kết quả là lên đai và có giấy chứng nhận mã QR.'),
             _Feature(Icons.photo_library_outlined, 'Kho ảnh riêng', 'Lưu ảnh tập luyện, thi đấu của câu lạc bộ, tải về khi cần.'),
             _Feature(Icons.how_to_reg_outlined, 'Đăng ký thi đấu', 'Chọn võ sinh từ hồ sơ, đăng ký theo bảng, in thẻ và theo dõi lệ phí, kết quả.'),
             _Feature(Icons.emoji_events_outlined, 'Tổ chức giải', 'Bốc thăm, xếp lịch, cân ký, bảng điểm điện tử, kết quả và bảng huy chương.'),

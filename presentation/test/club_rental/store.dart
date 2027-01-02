@@ -5,6 +5,7 @@ import 'package:data/data.dart';
 import 'package:flutter/foundation.dart';
 import 'package:presentation/screen/verify/certificate_page.dart' show VerifyingUnit;
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/format.dart' show compareVi;
 
 import '../club_photos_demo.dart';
 import '../fake_repository.dart';
@@ -86,6 +87,9 @@ class RentalClub {
 
 typedef Receipt = ({String club, Order order, DateTime confirmed});
 
+/// A candidate's exam fee: [amount] only when it is not the exam's own (reduced, free, or what was paid).
+typedef ExamFee = ({int? amount, DateTime? paidOn});
+
 /// The rental side of the demo: clubs, plans and payments, in memory only.
 class RentalStore extends ChangeNotifier {
   late final List<RentalClub> clubs;
@@ -105,6 +109,15 @@ class RentalStore extends ChangeNotifier {
       (club: 'CLB Karate Mẫu Bốn', order: Order(Plan.large, 12, d(-65)), confirmed: d(-64)),
       (club: 'CLB Karate Mẫu Hai', order: Order(Plan.medium, 6, d(-38)), confirmed: d(-38)),
     ]);
+    // the exams of [_addDemoExams]: the past one all paid, today's with a free and a reduced fee
+    for (var i = 0; i < 5; i++) {
+      examFees['x0-$i'] = (amount: 150000, paidOn: d(-41));
+    }
+    for (final i in const [0, 2, 3, 6]) {
+      examFees['x1-$i'] = (amount: 150000, paidOn: d(-2));
+    }
+    examFees['x1-4'] = (amount: 0, paidOn: null);
+    examFees['x1-5'] = (amount: 75000, paidOn: null);
   }
 
   /// Who stands behind the club's certificates and the cards of its tournaments.
@@ -121,6 +134,9 @@ class RentalStore extends ChangeNotifier {
     unit = u;
     notifyListeners();
   }
+
+  /// By exam entry id.
+  final examFees = <String, ExamFee>{};
 
   RentalClub get mine => clubs.first;
   int get waiting => clubs.where((c) => c.pending != null).length;
@@ -180,14 +196,171 @@ class RentalState extends AppState {
 
   FakeRepository get _demo => repo as FakeRepository;
 
+  // ------------------------------------------------------------ belt exams
+
+  List<BeltExam> get clubExams => [for (final e in beltExams) if (e.clubId == store.mine.id) e]..sort((a, b) => b.examDate.compareTo(a.examDate));
+  List<BeltExamEntry> candidatesOf(BeltExam exam) => [for (final e in examEntries) if (e.examId == exam.id) e]
+    ..sort((a, b) {
+      final belt = beltIndex(a.targetBelt).compareTo(beltIndex(b.targetBelt));
+      return belt != 0 ? belt : compareVi(a.fullName, b.fullName);
+    });
+
+  ExamMarks marksOf(BeltExamEntry e) => _demo.markRows[e.id] ?? ExamMarks(entryId: e.id!, examId: e.examId);
+  int feeOf(BeltExam exam, BeltExamEntry e) => store.examFees[e.id]?.amount ?? exam.entryFee;
+  DateTime? paidOn(BeltExamEntry e) => store.examFees[e.id]?.paidOn;
+  bool owesFee(BeltExam exam, BeltExamEntry e) => feeOf(exam, e) > 0 && paidOn(e) == null;
+  Certificate? certificateOf(BeltExamEntry e) => certificates.where((c) => c.sourceId == e.id && !c.revoked).firstOrNull;
+
+  void _mustEdit() {
+    if (!canEdit) throw const AppException('Gói dịch vụ đã hết hạn: gia hạn để sửa kỳ thi.');
+  }
+
+  /// Nothing of an exam changes once its results are closed, except a fee still to be paid.
+  void _mustBeOpen(String? examId) {
+    _mustEdit();
+    if (examById(examId)?.status == ExamStatus.completed) throw const AppException('Kỳ thi đã chốt kết quả. Bấm "Mở lại" để sửa.');
+  }
+
+  Future<String> saveExam({String? id, required String name, required DateTime day, String? place, required int fee}) async {
+    _mustBeOpen(id);
+    final known = {for (final e in _demo.examList) e.id};
+    await repo.saveBeltExam(BeltExam(
+      id: id,
+      name: name,
+      examDate: day,
+      location: place,
+      clubId: store.mine.id,
+      status: ExamStatus.confirmed,
+      resultsDue: DateTime(2099),
+    ));
+    final saved = id ?? _demo.examList.firstWhere((e) => !known.contains(e.id)).id!;
+    // the club's own exam, so its own fee: no organisers' right needed as in the repository
+    final i = _demo.examList.indexWhere((e) => e.id == saved);
+    _demo.examList[i] = _demo.examList[i].copyWith(entryFee: fee);
+    await refresh();
+    return saved;
+  }
+
+  Future<void> removeExam(BeltExam exam) async {
+    _mustBeOpen(exam.id);
+    for (final e in candidatesOf(exam)) {
+      await repo.deleteBeltExamEntry(e.id!);
+    }
+    await deleteBeltExam(exam.id!);
+  }
+
+  Future<void> addCandidates(BeltExam exam, Map<Athlete, String> targets) async {
+    _mustBeOpen(exam.id);
+    for (final MapEntry(key: a, value: belt) in targets.entries) {
+      await repo.saveBeltExamEntry(BeltExamEntry(
+        examId: exam.id!,
+        clubId: a.clubId,
+        athleteId: a.id,
+        fullName: a.fullName,
+        birthYear: a.birthYear,
+        gender: a.gender,
+        currentBelt: a.beltRank,
+        targetBelt: belt,
+      ));
+    }
+    await refresh();
+  }
+
+  Future<void> removeCandidate(BeltExamEntry e) async {
+    _mustBeOpen(e.examId);
+    store.examFees.remove(e.id);
+    _demo.markRows.remove(e.id);
+    await deleteExamEntry(e.id!);
+  }
+
+  Future<void> setResult(BeltExamEntry e, ExamResult result) async {
+    _mustBeOpen(e.examId);
+    await setExamResult(e, result);
+  }
+
+  /// The parts' scores, and the result they give when there are any.
+  Future<void> saveMarks(BeltExamEntry e, ExamMarks marks) async {
+    _mustBeOpen(e.examId);
+    await repo.saveExamMarks([marks]);
+    await setExamResult(e, marks.marks.isEmpty ? e.result : marks.computed);
+  }
+
+  /// A fee already paid keeps its amount, whatever the exam's own fee becomes.
+  void saveFee(BeltExam exam, BeltExamEntry e, {required int amount, required bool paid}) {
+    _mustEdit();
+    store.examFees[e.id!] = (
+      amount: paid || amount != exam.entryFee ? amount : null,
+      paidOn: paid ? paidOn(e) ?? DateTime.now() : null,
+    );
+    notifyListeners();
+  }
+
+  /// The new belt and the certificate of those who passed; [onlyPaid] leaves out who still owes the
+  /// fee, to be done one by one later with [awardPassed].
+  Future<int> closeExam(BeltExam exam, {required bool onlyPaid}) async {
+    _mustBeOpen(exam.id);
+    var n = 0;
+    for (final e in candidatesOf(exam)) {
+      if (!e.result.passes || onlyPaid && owesFee(exam, e)) continue;
+      _award(exam, e);
+      n++;
+    }
+    final i = _demo.examList.indexWhere((e) => e.id == exam.id);
+    _demo.examList[i] = _demo.examList[i].copyWith(status: ExamStatus.completed);
+    await refresh();
+    return n;
+  }
+
+  Future<void> awardPassed(BeltExam exam, BeltExamEntry e) async {
+    _mustEdit();
+    if (certificateOf(e) != null || !e.result.passes) return;
+    _award(exam, e);
+    await refresh();
+  }
+
+  void _award(BeltExam exam, BeltExamEntry e) {
+    final i = _demo.athleteList.indexWhere((a) => a.id == e.athleteId);
+    if (i < 0) return;
+    // a higher belt given since is not taken back
+    if (beltIndex(_demo.athleteList[i].beltRank) < beltIndex(e.targetBelt)) {
+      _demo.athleteList[i] = _demo.athleteList[i].copyWith(beltRank: e.targetBelt);
+    }
+    _newCertificate(_demo.athleteList[i], belt: true, detail: 'Đạt ${e.targetBelt}', event: exam.name, day: exam.examDate, sourceId: e.id);
+  }
+
+  /// Undoes [closeExam]: certificates revoked, belts back where nothing changed since.
+  Future<void> reopenExam(BeltExam exam) async {
+    _mustEdit();
+    for (final e in candidatesOf(exam)) {
+      final c = certificateOf(e);
+      if (c == null) continue;
+      _revoke(c.code);
+      final i = _demo.athleteList.indexWhere((a) => a.id == e.athleteId && a.beltRank == e.targetBelt);
+      if (i >= 0) {
+        final a = _demo.athleteList[i];
+        _demo.athleteList[i] = Athlete.fromJson({...a.toJson(), 'id': a.id, 'belt_rank': e.currentBelt});
+      }
+    }
+    final i = _demo.examList.indexWhere((e) => e.id == exam.id);
+    _demo.examList[i] = _demo.examList[i].copyWith(status: ExamStatus.confirmed);
+    await refresh();
+  }
+
   /// A certificate of the unit, with a code nobody can guess from another one.
   Future<Certificate> issueCertificate(Athlete a, {required bool belt, required String detail, required String event, required DateTime day}) async {
     if (!canEdit) throw const AppException('Gói dịch vụ đã hết hạn: gia hạn để cấp giấy chứng nhận.');
+    final c = _newCertificate(a, belt: belt, detail: detail, event: event, day: day);
+    await refresh();
+    return c;
+  }
+
+  Certificate _newCertificate(Athlete a, {required bool belt, required String detail, required String event, required DateTime day, String? sourceId}) {
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final random = Random.secure();
     final c = Certificate(
       code: [for (var i = 0; i < 12; i++) letters[random.nextInt(letters.length)]].join(),
       forBelt: belt,
+      sourceId: sourceId,
       athleteId: a.id,
       clubId: a.clubId,
       fullName: a.fullName,
@@ -198,20 +371,23 @@ class RentalState extends AppState {
       eventDate: day,
       detail: detail,
       issuer: store.unit.name,
-      issuedOn: day,
+      issuedOn: sourceId == null ? day : dayOf(DateTime.now()),
       signerName: store.unit.representative,
       signerTitle: store.unit.title,
     );
     _demo.certificateList.add(c);
-    await refresh();
     return c;
   }
 
   Future<void> revokeCertificate(String code) async {
     if (!canEdit) throw const AppException('Gói dịch vụ đã hết hạn: gia hạn để thu hồi giấy chứng nhận.');
+    _revoke(code);
+    await refresh();
+  }
+
+  void _revoke(String code) {
     final i = _demo.certificateList.indexWhere((c) => c.code == code);
     _demo.certificateList[i] = Certificate.fromJson({..._demo.certificateList[i].toJson(), 'revoked': true});
-    await refresh();
   }
 
   // one organisers' account in the demo: nobody else to give rights to
@@ -316,28 +492,7 @@ FakeRepository demoRepository([FakeRepository? base]) {
     }
   }
   addDemoTournaments(repo, account: kDemoAccount);
-  for (final (i, (code, revoked)) in const [(kSampleCertificate, false), (kSampleRevoked, true)].indexed) {
-    final a = repo.athleteList.firstWhere((a) => a.id == 'v$i');
-    final day = DateTime(now.year, now.month, now.day - 40);
-    repo.certificateList.add(Certificate(
-      code: code,
-      forBelt: true,
-      athleteId: a.id,
-      clubId: club,
-      fullName: a.fullName,
-      gender: a.gender,
-      birthYear: a.birthYear,
-      clubName: 'Võ đường Mẫu',
-      eventName: 'Kỳ thi thăng đai Mẫu',
-      eventDate: day,
-      detail: 'Đạt ${kBeltRanks[1]}',
-      issuer: 'Võ đường Mẫu',
-      issuedOn: day,
-      signerName: 'Trần Văn Mẫu',
-      signerTitle: 'Chủ nhiệm',
-      revoked: revoked,
-    ));
-  }
+  _addDemoExams(repo, now);
   // "Kho ảnh": drawn pictures, no real photos
   for (var i = 0; i < 9; i++) {
     final photo = drawnPhoto(i), at = DateTime.now().subtract(Duration(days: i * 4));
@@ -345,4 +500,56 @@ FakeRepository demoRepository([FakeRepository? base]) {
     repo.clubPhotoFiles[clubPhotoThumb('$club/p$i.jpg')] = (photo.fitted(PictureKind.thumbnail).bytes, at, null);
   }
   return repo;
+}
+
+/// One exam already closed, with the certificates to look up, and one held today.
+void _addDemoExams(FakeRepository repo, DateTime now) {
+  BeltExam exam(String id, String name, DateTime day, ExamStatus status, int fee) => BeltExam(
+      id: id, name: name, examDate: day, location: 'Nhà thi đấu Mẫu', clubId: 'c1', status: status, resultsDue: DateTime(2099), entryFee: fee);
+  BeltExamEntry entry(String id, String examId, int student, {String? from, String? to, ExamResult result = ExamResult.pending}) {
+    final a = repo.athleteList.firstWhere((a) => a.id == 'v$student');
+    return BeltExamEntry(
+      id: id, examId: examId, clubId: 'c1', athleteId: a.id, fullName: a.fullName, birthYear: a.birthYear, gender: a.gender,
+      currentBelt: from ?? a.beltRank, targetBelt: to ?? kBeltRanks[beltIndex(a.beltRank) + 1], result: result);
+  }
+
+  final past = exam('x0', 'Kỳ thi thăng đai Mẫu', DateTime(now.year, now.month, now.day - 40), ExamStatus.completed, 150000);
+  repo.examList.addAll([past, exam('x1', 'Kỳ thi lên đai Mẫu hôm nay', now, ExamStatus.confirmed, 150000)]);
+  final first = repo.athleteList.indexWhere((a) => a.id == 'v0');
+  repo.athleteList[first] = repo.athleteList[first].copyWith(beltRank: kBeltRanks[1]);
+  // (code, student, belt before, revoked)
+  for (final (i, (code, student, from, revoked)) in const [
+    (kSampleCertificate, 0, 0, false), (kSampleRevoked, 1, 1, true), ('DVN2026C', 7, 0, false), ('DVN2026D', 14, 1, false), ('DVN2026E', 21, 2, false), //
+  ].indexed) {
+    final e = entry('x0-$i', past.id!, student, from: kBeltRanks[from], to: kBeltRanks[from + 1], result: revoked ? ExamResult.failed : ExamResult.passed);
+    repo.entryList.add(e);
+    repo.certificateList.add(Certificate(
+      code: code,
+      forBelt: true,
+      sourceId: e.id,
+      athleteId: e.athleteId,
+      clubId: 'c1',
+      fullName: e.fullName,
+      gender: e.gender,
+      birthYear: e.birthYear,
+      clubName: 'Võ đường Mẫu',
+      eventName: past.name,
+      eventDate: past.examDate,
+      detail: 'Đạt ${e.targetBelt}',
+      issuer: 'Võ đường Mẫu',
+      issuedOn: past.examDate,
+      signerName: 'Trần Văn Mẫu',
+      signerTitle: 'Chủ nhiệm',
+      revoked: revoked,
+    ));
+  }
+  for (final (i, student) in const [2, 3, 4, 5, 6, 8, 9, 10, 0, 7].indexed) {
+    repo.entryList.add(entry('x1-$i', 'x1', student, result: i < 2 ? ExamResult.passed : ExamResult.pending));
+  }
+  const scores = [(7.5, 8.0, 7.0), (6.0, 7.5, 6.5)];
+  for (final (i, (kata, kumite, kihon)) in scores.indexed) {
+    repo.markRows['x1-$i'] = ExamMarks(entryId: 'x1-$i', examId: 'x1', marks: {
+      ExamPart.kata: ExamMark.score(kata), ExamPart.kumite: ExamMark.score(kumite), ExamPart.kihon: ExamMark.score(kihon), //
+    });
+  }
 }
