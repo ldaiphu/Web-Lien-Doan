@@ -5,6 +5,7 @@ import 'package:presentation/screen/scoreboard/scoreboard_control.dart';
 import 'package:presentation/screen/tournaments/draw_screen.dart';
 import 'package:presentation/screen/scoreboard/scoreboard_display.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/exams/exam_judging.dart';
 import 'package:presentation/screen/tournaments/weigh_station.dart';
 import 'package:presentation/screen/verify/certificate_page.dart';
 import 'package:presentation/state/app_state.dart';
@@ -17,7 +18,7 @@ import 'package:ui_kit/ui_kit.dart';
 /// Stand-alone pages opened by link instead of the app shell:
 /// `/xac-nhan/<code>` (certificate QR code), `/the/<code>` (tournament card QR code),
 /// `/trao-huy/<tournament>?nd=<category>` (podium on a second screen),
-/// `/can-ky/<token>` (the weigh-in team's tablets),
+/// `/can-ky/<token>` (the weigh-in team's tablets), `/cham-thi/<token>` (a belt exam judge's phone),
 /// `/boc-tham/man-hinh` (the draw on a second screen),
 /// `/bang-diem?giai=<tournament>` (a mat's scoreboard control) and `/bang-diem/man-hinh[?doi-ben=1]` (its big screens).
 /// `?xac-nhan=` / `?the=` / `?trao-huy=` work too on hosts without SPA fallback.
@@ -46,6 +47,8 @@ Widget homeFor(Uri uri) {
   if (card != null) return CardCheckPage(code: card);
   final scales = param('can-ky');
   if (scales != null) return WeighStationPage(token: scales);
+  final judge = param('cham-thi');
+  if (judge != null) return ExamJudgePage(token: judge);
   final tournament = param('trao-huy');
   if (tournament != null) return PodiumScreen(tournamentId: tournament, category: uri.queryParameters['nd']);
   return AppShell(path: uri.path);

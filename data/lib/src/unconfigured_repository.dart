@@ -10,6 +10,7 @@ import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
+import 'package:data/src/exam_judging.dart';
 import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
@@ -162,6 +163,18 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveExamMarks(List<ExamMarks> rows) => _fail();
   @override
   Future<void> submitExamMarks(String examId) => _fail();
+  @override
+  Future<List<ExamJudgeLink>> examJudgeLinks(String examId) => _fail();
+  @override
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) => _fail();
+  @override
+  Future<void> closeExamJudgeLinks(String examId) => _fail();
+  @override
+  Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId) => _fail();
+  @override
+  Future<ExamJudgeSheet?> examJudgeSheet(String token) => _fail();
+  @override
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) => _fail();
   @override
   Future<void> reopenExamMarks(String examId) => _fail();
   @override

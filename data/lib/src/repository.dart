@@ -12,6 +12,7 @@ import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
+import 'package:data/src/exam_judging.dart';
 import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
@@ -487,6 +488,20 @@ abstract class LienDoanRepository {
 
   /// The federation gives the marks back to the club for corrections.
   Future<void> reopenExamMarks(String examId);
+
+  /// "Link cho giám khảo": the organizing club's links, one per judge.
+  Future<List<ExamJudgeLink>> examJudgeLinks(String examId);
+
+  /// New links for [names] (judge 1, 2 …), valid [days] days counting today; the links before stop.
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days);
+  Future<void> closeExamJudgeLinks(String examId);
+
+  /// Every judge's marks of the exam: entry id → judge → marks.
+  Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId);
+
+  /// A judge's tablet, by the token of the link (no account); null once the link is closed or past its time.
+  Future<ExamJudgeSheet?> examJudgeSheet(String token);
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks);
   Future<ExamStats> examStats(String examId);
 
   /// Writes the new belt of passed members, issues certificates and completes the exam.
@@ -2135,6 +2150,41 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> reopenExamMarks(String examId) => _guard(() => _db.rpc('reopen_exam_marks', params: {'p_exam': examId}));
+
+  @override
+  Future<List<ExamJudgeLink>> examJudgeLinks(String examId) => _guard(() async {
+        final rows = await _db.from('exam_judge_links').select().eq('exam_id', examId).order('judge');
+        return rows.map(ExamJudgeLink.fromJson).toList();
+      });
+
+  @override
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) => _guard(() async {
+        final rows = await _db.rpc('open_exam_judge_links', params: {'p_exam': examId, 'p_names': names, 'p_days': days});
+        return [for (final r in rows as List) ExamJudgeLink.fromJson((r as Map).cast<String, dynamic>())]..sort((a, b) => a.judge.compareTo(b.judge));
+      });
+
+  @override
+  Future<void> closeExamJudgeLinks(String examId) => _guard(() => _db.from('exam_judge_links').delete().eq('exam_id', examId));
+
+  @override
+  Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId) => _guard(() async {
+        final rows = await _db.from('exam_judge_marks').select('entry_id, judge, marks').eq('exam_id', examId);
+        final out = <String, Map<int, Map<ExamPart, ExamMark>>>{};
+        for (final r in rows) {
+          (out[r['entry_id'] as String] ??= {})[(r['judge'] as num).toInt()] = examMarksFromJson(r['marks']);
+        }
+        return out;
+      });
+
+  @override
+  Future<ExamJudgeSheet?> examJudgeSheet(String token) => _guard(() async {
+        final j = await _db.rpc('exam_judge_sheet', params: {'p_token': token});
+        return j is Map ? ExamJudgeSheet.fromJson(j.cast<String, dynamic>()) : null;
+      });
+
+  @override
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) => _guard(() => _db.rpc('exam_judge_save',
+      params: {'p_token': token, 'p_entry': entryId, 'p_marks': examMarksToJson(marks)}));
 
   @override
   Future<ExamStats> examStats(String examId) => _guard(() async {

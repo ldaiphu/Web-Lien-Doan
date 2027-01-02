@@ -146,6 +146,12 @@ class AppException implements Exception {
         return const AppException('Câu lạc bộ đã gửi bảng chấm thi, không bổ sung thí sinh được nữa. Nhờ Văn phòng Liên đoàn mở lại bảng chấm.');
       }
       if (m.contains('exam_marks_missing')) return const AppException('Còn thí sinh chưa có điểm hoặc kết quả.');
+      if (m.contains('exam_judge_link_closed')) return const AppException('Link chấm thi đã đóng hoặc hết hạn. Xin câu lạc bộ link mới.');
+      if (m.contains('exam_judge_sheet_closed')) {
+        return const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
+      }
+      if (m.contains('exam_judges_count')) return const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
+      if (m.contains('exam_marks_invalid')) return const AppException('Điểm chưa đúng: nhập số từ 0 đến 10, ví dụ 7 hoặc 7,5.');
       if (m.contains('exam_paper_sheet_missing')) {
         return const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');
       }

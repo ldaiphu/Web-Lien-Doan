@@ -2061,6 +2061,88 @@ class FakeRepository implements LienDoanRepository {
     marksSentAt.remove(examId);
   }
 
+  final judgeLinkList = <ExamJudgeLink>[];
+
+  /// Judges' own marks: entry id → judge → marks.
+  final judgeMarkRows = <String, Map<int, Map<ExamPart, ExamMark>>>{};
+
+  @override
+  Future<List<ExamJudgeLink>> examJudgeLinks(String examId) async => [for (final l in judgeLinkList) if (l.examId == examId) l];
+
+  @override
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) async {
+    if (!_marksExam(examId)) throw _notAllowed;
+    if (names.isEmpty || names.length > 7) throw const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
+    judgeLinkList.removeWhere((l) => l.examId == examId);
+    for (final m in judgeMarkRows.values) {
+      m.removeWhere((j, _) => j > names.length);
+    }
+    final today = DateTime.now();
+    final links = [
+      for (var i = 0; i < names.length; i++)
+        ExamJudgeLink(
+            examId: examId,
+            judge: i + 1,
+            judgeName: names[i].trim(),
+            token: _next('judge'),
+            expiresAt: DateTime(today.year, today.month, today.day + days.clamp(1, 3))),
+    ];
+    judgeLinkList.addAll(links);
+    return links;
+  }
+
+  @override
+  Future<void> closeExamJudgeLinks(String examId) async {
+    if (!_marksExam(examId)) throw _notAllowed;
+    judgeLinkList.removeWhere((l) => l.examId == examId);
+  }
+
+  @override
+  Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId) async => {
+        for (final e in entryList)
+          if (e.examId == examId && (judgeMarkRows[e.id]?.isNotEmpty ?? false)) e.id!: {...judgeMarkRows[e.id]!},
+      };
+
+  ExamJudgeLink? _judgeLink(String token) => judgeLinkList.where((l) => l.token == token && l.active).firstOrNull;
+
+  @override
+  Future<ExamJudgeSheet?> examJudgeSheet(String token) async {
+    final link = _judgeLink(token);
+    if (link == null) return null;
+    final exam = examList.firstWhere((x) => x.id == link.examId);
+    final entries = [for (final e in entryList) if (e.examId == exam.id) e];
+    return ExamJudgeSheet(
+      judge: link.judge,
+      judgeName: link.judgeName,
+      judges: judgeLinkList.where((l) => l.examId == exam.id).length,
+      expiresAt: link.expiresAt,
+      open: exam.resultsOpen && marksSentAt[exam.id] == null,
+      examId: exam.id!,
+      examName: exam.name,
+      examDate: exam.examDate,
+      location: exam.location ?? '',
+      entries: entries,
+      clubs: {for (final c in clubList) if (entries.any((e) => e.clubId == c.id)) c.id: c.name},
+      marks: {for (final e in entries) if (judgeMarkRows[e.id]?[link.judge] != null) e.id!: judgeMarkRows[e.id]![link.judge]!},
+    );
+  }
+
+  @override
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) async {
+    final link = _judgeLink(token) ?? (throw const AppException('Link chấm thi đã đóng hoặc hết hạn. Xin câu lạc bộ link mới.'));
+    final exam = examList.firstWhere((x) => x.id == link.examId);
+    if (!exam.resultsOpen || marksSentAt[exam.id] != null) {
+      throw const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
+    }
+    if (!entryList.any((e) => e.id == entryId && e.examId == exam.id)) throw _notAllowed;
+    final row = judgeMarkRows.putIfAbsent(entryId, () => {});
+    if (marks.isEmpty) {
+      row.remove(link.judge);
+    } else {
+      row[link.judge] = {...marks};
+    }
+  }
+
   @override
   Future<List<BeltExamEntry>> beltExamEntries() async => entryList
       .where((e) => _staff || e.clubId == _club || examList.any((x) => x.id == e.examId && x.clubId != null && x.clubId == _club))

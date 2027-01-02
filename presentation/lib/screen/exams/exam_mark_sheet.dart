@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/exam_judging.dart';
 import 'package:presentation/screen/exams/exams_page.dart' show ResultPill;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
@@ -110,6 +111,57 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
           _texts[key]?.clear();
         }
       });
+
+  /// Fills the sheet with the judges' average, for the club to check and save.
+  Future<void> _pullJudges() async {
+    final state = AppScope.read(context);
+    final Map<String, Map<int, Map<ExamPart, ExamMark>>> marks;
+    try {
+      marks = await state.repo.examJudgeMarks(widget.exam.id!);
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+      return;
+    }
+    if (!mounted) return;
+    if (marks.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Giám khảo chưa chấm thí sinh nào.')));
+      return;
+    }
+    final ok = await confirmDialog(
+      context,
+      title: 'Lấy điểm giám khảo',
+      message: 'Điểm của ${marks.length} thí sinh sẽ là trung bình các giám khảo đã chấm, thay điểm đang có trong bảng. '
+          'Kết quả tự tính lại theo điểm mới. Xem lại rồi bấm "Lưu tạm".',
+      confirmLabel: 'Lấy điểm',
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      for (final p in ExamPart.values) {
+        final all = [for (final byJudge in marks.values) for (final m in byJudge.values) ?m[p]];
+        if (all.isEmpty) continue;
+        if (all.every((m) => m.score == null)) {
+          _verdicts.add(p);
+        } else {
+          _verdicts.remove(p);
+        }
+      }
+      for (final MapEntry(key: id, value: byJudge) in marks.entries) {
+        final avg = averageJudgeMarks(byJudge.values);
+        final row = ExamMarks(entryId: id, examId: widget.exam.id!, marks: avg, note: _row(id).note);
+        if (row.sameAs(_saved(id))) {
+          _draft.remove(id);
+        } else {
+          _draft[id] = row;
+        }
+        for (final p in ExamPart.values) {
+          final key = '$id|${p.name}';
+          _wrong.remove(key);
+          final s = avg[p]?.score;
+          _texts[key]?.text = s == null ? '' : ExamMark.scoreText(s);
+        }
+      }
+    });
+  }
 
   Future<bool> _save({bool quiet = false}) async {
     if (_wrong.isNotEmpty) {
@@ -391,6 +443,22 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
                         compact: true,
                         onPressed: () => setState(() => _onlyMissing = !_onlyMissing),
                       ),
+                    if (canEdit && all.isNotEmpty) ...[
+                      AppOutlineButton(
+                        key: const ValueKey('mark-judge-links'),
+                        label: 'Link cho giám khảo',
+                        icon: Icons.qr_code_2_rounded,
+                        compact: true,
+                        onPressed: _busy ? null : () => showDialog<void>(context: context, builder: (_) => ExamJudgeLinksDialog(exam: exam)),
+                      ),
+                      AppOutlineButton(
+                        key: const ValueKey('mark-judge-pull'),
+                        label: 'Lấy điểm giám khảo',
+                        icon: Icons.download_rounded,
+                        compact: true,
+                        onPressed: _busy ? null : _pullJudges,
+                      ),
+                    ],
                     if (all.isNotEmpty && !dirty)
                       ExportButtons(
                         table: () => examGradingSheet(state, exam, all, marks: sheet.rows),
