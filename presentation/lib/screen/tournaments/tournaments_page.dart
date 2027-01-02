@@ -529,9 +529,9 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
     final tab = tabs.any((x) => x.$1 == _tab) ? _tab! : (canChange || tabs.isEmpty ? _tabForm : _tabList);
     return PageBody(children: [
       const AppPageHeader(
-        eyebrow: 'Liên đoàn Karate tỉnh Lâm Đồng',
+        eyebrow: 'Sổ Võ Đường',
         title: 'Giải đấu & đăng ký tham gia',
-        subtitle: 'Lịch thi đấu theo quyết định của liên đoàn. Câu lạc bộ đăng ký vận động viên và cán bộ đơn vị '
+        subtitle: 'Câu lạc bộ đăng ký vận động viên và cán bộ đơn vị '
             '(trưởng đoàn, huấn luyện viên, săn sóc viên) trước hạn chót; hết hạn trang tự khóa.',
       ),
       // shown once there is a guide (a PDF or a video), and always to masters, who upload them
@@ -541,7 +541,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
           alignment: Alignment.centerLeft,
           child: AppButton(
             key: const ValueKey('tournament-guest-videos'),
-            label: 'Tài liệu hướng dẫn cho đơn vị ngoài liên đoàn',
+            label: 'Tài liệu hướng dẫn cho đơn vị khách',
             icon: Icons.menu_book_outlined,
             onPressed: () => showGuestGuideVideos(context),
           ),
@@ -553,7 +553,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
           child: AppEmptyState(
             icon: Icons.emoji_events_outlined,
             title: 'Chưa có giải đấu',
-            message: 'Liên đoàn chưa công bố giải đấu nào.',
+            message: 'Ban tổ chức chưa công bố giải đấu nào.',
           ),
         )
       else
@@ -594,7 +594,8 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
       else if (!seesRegistrations)
         KeyedSubtree(key: _formAnchor, child: const SizedBox())
       else ...[
-        ClubBar(
+        // the rental shows the club in the sidebar; only the organisers choose a unit here
+        if (state.isStaff) ClubBar(
           // units that sent their list straight to the organisers, entered by them
           // and the profiles of a unit outside the federation, entered for it before registering
           staffAction: selected != null && state.canManageTournament(selected.id)
@@ -742,7 +743,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
               const SizedBox(height: 16),
               AppNotice(
                 'Giải đã hết hạn đăng ký lúc ${formatDateTime(selected.registrationDeadline)}. '
-                'Trang đăng ký đã tự động khóa; liên hệ liên đoàn nếu cần đăng ký muộn.',
+                'Trang đăng ký đã tự động khóa; liên hệ ban tổ chức nếu cần đăng ký muộn.',
                 error: true,
               ),
             ] else if (!state.canEditRegistrationsOf(selected?.id)) ...[
@@ -752,14 +753,14 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
               // what a master adds after the deadline is not late (SQL validate_registration)
               if (late && state.isMaster && _editingId == null) ...[
                 const SizedBox(height: 16),
-                const AppNotice('Đã quá hạn đăng ký: người do admin Liên đoàn thêm không tính là đăng ký muộn, không cộng lệ phí muộn.'),
+                const AppNotice('Đã quá hạn đăng ký: người do ban tổ chức thêm không tính là đăng ký muộn, không cộng lệ phí muộn.'),
               ],
               if (late && !state.isMaster && _editingId == null) ...[
                 const SizedBox(height: 16),
                 AppNotice(
                   'Đã quá hạn đăng ký: người nhập bây giờ là đăng ký muộn'
                   '${selected.feeLate == null || !state.canSeeTournamentFees(selected.id) ? '' : ', cộng ${formatVnd(selected.feeLate)} lệ phí muộn mỗi VĐV'}'
-                  ' và admin Liên đoàn nhận thông báo kèm tài khoản đã nhập.',
+                  ' và ban tổ chức nhận thông báo kèm tài khoản đã nhập.',
                   error: true,
                 ),
               ],
@@ -1427,7 +1428,7 @@ class _SignedListPanel extends StatelessWidget {
                 ),
                 PickedFile(pdf, '$fileName.pdf', kPdfMime),
               );
-              messenger.showSnackBar(SnackBar(content: Text('Đã gửi danh sách ${list.athletes} vận động viên có chữ ký cho liên đoàn.')));
+              messenger.showSnackBar(SnackBar(content: Text('Đã gửi danh sách ${list.athletes} vận động viên có chữ ký cho ban tổ chức.')));
             },
     );
   }
@@ -1452,7 +1453,7 @@ class _SignedListPanel extends StatelessWidget {
         AppSectionHeader(
           title: 'Danh sách có chữ ký HLV',
           note: state.isClub
-              ? 'Tạo danh sách theo mẫu (Trưởng CLB chèn chữ ký và gửi thẳng), hoặc xuất danh sách, in, ký tên, chụp và gửi lại cho liên đoàn.'
+              ? 'Tạo danh sách theo mẫu (Trưởng CLB chèn chữ ký và gửi thẳng), hoặc xuất danh sách, in, ký tên, chụp và gửi lại cho ban tổ chức.'
               : 'Bản danh sách các câu lạc bộ đã ký và gửi cho giải này.',
         ),
         // the organisers' form, made from the unit's entries: the head signs it with their picture and sends
@@ -1475,7 +1476,7 @@ class _SignedListPanel extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     state.isClubHead && state.activeClubId == clubId
-                        ? 'Web tự điền theo danh sách đã đăng ký. Bật "Chèn chữ ký của tôi" rồi gửi thẳng cho liên đoàn.'
+                        ? 'Web tự điền theo danh sách đã đăng ký. Bật "Chèn chữ ký của tôi" rồi gửi thẳng cho ban tổ chức.'
                         : 'Web tự điền theo danh sách đã đăng ký. Tải về, in, ký tay rồi gửi bản chụp bằng "Gửi danh sách đã ký".',
                     style: AppTextStyle.small,
                   ),
@@ -1554,7 +1555,7 @@ class _FeeSummary extends StatelessWidget {
       ];
       text = 'Lệ phí thi đấu của đơn vị: ${formatVnd(c.total)}'
           '${parts.isEmpty ? '' : ' (${parts.join(', ')})'}. '
-          '${paid && !ok ? 'Đã xác nhận trước đó, còn thiếu ${formatVnd(due.amount)} do đăng ký thêm.' : ok ? 'Liên đoàn đã xác nhận nộp đủ: mã QR trên thẻ đã hợp lệ.' : 'Chưa được xác nhận nộp đủ: mã QR trên thẻ chỉ hợp lệ sau khi thư ký giải xác nhận.'}';
+          '${paid && !ok ? 'Đã xác nhận trước đó, còn thiếu ${formatVnd(due.amount)} do đăng ký thêm.' : ok ? 'Ban tổ chức đã xác nhận nộp đủ: mã QR trên thẻ đã hợp lệ.' : 'Chưa được xác nhận nộp đủ: mã QR trên thẻ chỉ hợp lệ sau khi thư ký giải xác nhận.'}';
     } else {
       final clubs = fees.byClub.keys.toList();
       final done = clubs.where((c) => state.feeConfirmed(FeeKind.tournament, t.id, c)).length;

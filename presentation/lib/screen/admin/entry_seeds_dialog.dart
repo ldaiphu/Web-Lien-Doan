@@ -94,7 +94,7 @@ class _EntrySeedsDialogState extends State<_EntrySeedsDialog> {
               ? 'Số seed (1 là hạt giống số 1) được ghi vào cột "Seeding" của file Vận động viên cho SET, để khi bốc thăm '
                   'các VĐV hoặc đội hạt giống không gặp nhau sớm. Mỗi số chỉ dùng một lần trong một nội dung: chọn số đã có '
                   'thì lượt kia mất số đó. Nhập lại file vào SET sau khi gắn seed (SET chỉ thêm lượt mới, lượt đã có cần sửa seed trong SET).'
-              : 'Số seed do Master gắn; file Vận động viên cho SET mang theo số này.',
+              : 'Số seed do ban tổ chức gắn; file Vận động viên cho SET mang theo số này.',
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 12),

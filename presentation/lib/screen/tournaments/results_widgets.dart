@@ -96,7 +96,7 @@ Widget resultsArchivedNote(AppState state, Tournament t) {
     padding: const EdgeInsets.only(bottom: 12),
     child: AppNotice(
       key: const ValueKey('results-archived'),
-      'Đã ẩn với mọi người từ ${formatDate(t.resultsArchivedFrom)} (7 ngày sau khi giải kết thúc). Chỉ admin Liên đoàn '
+      'Đã ẩn với mọi người từ ${formatDate(t.resultsArchivedFrom)} (7 ngày sau khi giải kết thúc). Chỉ ban tổ chức '
       'còn xem; thành tích vẫn có trong hồ sơ thành viên, giấy chứng nhận và trang tra cứu.',
     ),
   );
@@ -583,7 +583,7 @@ class _PodiumScreenState extends State<PodiumScreen> {
                 SizedBox(width: 16 * unit),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG', style: AppTextStyle.brand.copyWith(fontSize: 18 * unit)),
+                    Text('BAN TỔ CHỨC GIẢI', style: AppTextStyle.brand.copyWith(fontSize: 18 * unit)),
                     Text(t?.name ?? 'Đang tải…', style: AppTextStyle.h1.copyWith(color: UIColor.white, fontSize: 30 * unit)),
                   ]),
                 ),

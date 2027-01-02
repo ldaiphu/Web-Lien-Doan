@@ -74,7 +74,7 @@ List<ClubReminder> clubTournamentReminders({
     if (feeDue > 0) {
       out.add(ClubReminder(ClubReminderKind.fee, 'Lệ phí còn phải nộp: ${formatVnd(feeDue)}.', urgent: true));
     } else if (feeOk) {
-      out.add(const ClubReminder(ClubReminderKind.fee, 'Liên đoàn đã xác nhận nộp đủ lệ phí.', done: true));
+      out.add(const ClubReminder(ClubReminderKind.fee, 'Ban tổ chức đã xác nhận nộp đủ lệ phí.', done: true));
     }
   }
   return out;

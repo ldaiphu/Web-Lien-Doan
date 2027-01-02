@@ -203,7 +203,7 @@ class _BracketsDialogState extends State<BracketsDialog> {
         AppNotice(
           webDraw
               ? 'Giải này bốc thăm trên web (không dùng SET; đổi trong "Sửa giải"). Mỗi lần bốc (hoặc "Chiếu lên màn hình 2") tên VĐV lần lượt vào sơ đồ. '
-                  'VĐV có số seed (Master gắn) vào ô cố định như SET; ô đi thẳng dành cho seed 1, 2, 3…; gắn hoặc đổi seed xong thì bốc lại nội dung đó. '
+                  'VĐV có số seed (ban tổ chức gắn) vào ô cố định như SET; ô đi thẳng dành cho seed 1, 2, 3…; gắn hoặc đổi seed xong thì bốc lại nội dung đó. '
                   'Những VĐV còn lại được bốc ngẫu nhiên, tách VĐV cùng đơn vị ra xa nhau. Mặc định hai VĐV thua bán kết cùng hạng ba, không đấu vớt. '
                   'Sau khi công bố, các đơn vị có VĐV trong giải xem được toàn bộ sơ đồ; khách không thấy.'
               : 'Giải này bốc thăm bằng SET: sơ đồ chính thức là sơ đồ của SET. Bốc một lượt tất cả nội dung trong SET, rồi "Nhập sơ đồ từ SET" '

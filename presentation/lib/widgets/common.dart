@@ -130,7 +130,7 @@ class _FederationLogoState extends State<FederationLogo> {
       FederationLogo.asset,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
-      semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
+      semanticLabel: 'Logo Sổ Võ Đường',
     );
     return Container(
       width: widget.size,
@@ -148,7 +148,7 @@ class _FederationLogoState extends State<FederationLogo> {
                     image: _provider(context, url),
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.medium,
-                    semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
+                    semanticLabel: 'Logo Sổ Võ Đường',
                     errorBuilder: (_, _, _) => fallback,
                   ),
           ),

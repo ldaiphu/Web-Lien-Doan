@@ -165,7 +165,7 @@ class ScoreboardView extends StatelessWidget {
                 Expanded(
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(
-                      frame.title.isEmpty ? 'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG' : frame.title,
+                      frame.title.isEmpty ? 'BAN TỔ CHỨC GIẢI' : frame.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.h2.copyWith(color: UIColor.white, fontSize: 24 * u),

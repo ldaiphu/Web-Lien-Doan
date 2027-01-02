@@ -1,8 +1,11 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:presentation/screen/admin/admin_events.dart' show RegistrationsAdmin;
+import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/screen/athletes/athletes_page.dart';
 import 'package:presentation/screen/athletes/management_page.dart';
+import 'package:presentation/screen/tournaments/tournaments_page.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
@@ -11,12 +14,14 @@ import 'package:presentation/widgets/export_buttons.dart';
 import 'package:presentation/widgets/fee_payment.dart';
 import 'package:ui_kit/ui_kit.dart';
 
+import '../fake_repository.dart';
 import 'store.dart';
 
 enum Section {
   overview('Tổng quan', Icons.grid_view_outlined),
   members('Hồ sơ thành viên', Icons.people_outline_rounded),
   management('Điểm danh & học phí', Icons.fact_check_outlined),
+  tournaments('Giải đấu', Icons.emoji_events_outlined),
   plan('Gói dịch vụ', Icons.workspace_premium_outlined);
 
   final String label;
@@ -68,11 +73,36 @@ class RentalHome extends StatefulWidget {
 class _RentalHomeState extends State<RentalHome> {
   _View _view = _View.landing;
   Section _section = Section.overview;
+  _Desk _desk = _Desk.register;
+  bool _signing = false;
 
-  void _open(Section s) => setState(() {
-        _view = _View.club;
-        _section = s;
-      });
+  void _open(Section s) {
+    setState(() {
+      _view = _View.club;
+      _section = s;
+      _desk = _Desk.register;
+    });
+    _useAccount();
+  }
+
+  void _openDesk(_Desk d) {
+    setState(() => _desk = d);
+    _useAccount();
+  }
+
+  /// Signs in whoever the page on screen is for. One at a time: a tap meanwhile is caught up after.
+  Future<void> _useAccount() async {
+    if (_signing) return;
+    _signing = true;
+    final state = AppScope.read(context);
+    try {
+      while (mounted && state.isMaster != _desk.organiser) {
+        await (_desk.organiser ? state.signIn(FakeRepository.masterEmail, FakeRepository.password) : state.signIn(kOwnerLogin, 'secret123'));
+      }
+    } finally {
+      _signing = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,13 +124,14 @@ class _RentalHomeState extends State<RentalHome> {
               backgroundColor: UIColor.white,
               indicatorColor: UIColor.redSoft,
               selectedIndex: _section.index,
-              onDestinationSelected: (i) => setState(() => _section = Section.values[i]),
+              onDestinationSelected: (i) => _open(Section.values[i]),
               labelTextStyle: WidgetStatePropertyAll(AppTextStyle.small.copyWith(fontSize: 11)),
               destinations: [
                 for (final (s, label) in [
                   (Section.overview, 'Tổng quan'),
                   (Section.members, 'Hồ sơ'),
                   (Section.management, 'Điểm danh'),
+                  (Section.tournaments, 'Giải đấu'),
                   (Section.plan, 'Gói phí'),
                 ])
                   NavigationDestination(icon: Icon(s.icon, size: 21), label: label),
@@ -112,18 +143,26 @@ class _RentalHomeState extends State<RentalHome> {
 
   Widget _club(BuildContext context) {
     final state = AppScope.of(context);
-    if (!state.clubFullAccess || state.loading && state.athletes.isEmpty) return const Center(child: CircularProgressIndicator());
+    final waiting = !state.clubFullAccess || state.loading && state.athletes.isEmpty;
+    if (waiting && _section != Section.tournaments) return const Center(child: CircularProgressIndicator());
     final store = widget.store;
     final expired = store.mine.expired;
     final page = Column(children: [
-      if (expired) _ExpiredBar(onRenew: () => setState(() => _section = Section.plan)),
+      if (expired) _ExpiredBar(onRenew: () => _open(Section.plan)),
       Expanded(
         child: KeyedSubtree(
           key: ValueKey(_section),
           child: switch (_section) {
             Section.overview => ClubOverview(store: store, onOpen: _open),
             Section.members => const AthletesPage(),
-            Section.management => expired ? _LockedPage(onRenew: () => setState(() => _section = Section.plan)) : ClubManagementView(onBack: () {}),
+            Section.management => expired
+                ? _LockedPage(
+                    title: 'Điểm danh & học phí',
+                    message: 'Dữ liệu điểm danh và học phí vẫn được giữ nguyên, mở lại ngay khi gia hạn.',
+                    onRenew: () => _open(Section.plan),
+                  )
+                : ClubManagementView(onBack: () {}),
+            Section.tournaments => _TournamentDesk(desk: _desk, expired: expired, onDesk: _openDesk, onRenew: () => _open(Section.plan)),
             Section.plan => PlanPage(store: store, onAdmin: () => setState(() => _view = _View.admin)),
           },
         ),
@@ -269,26 +308,106 @@ class _ExpiredBar extends StatelessWidget {
 }
 
 class _LockedPage extends StatelessWidget {
+  final String title;
+  final String message;
   final VoidCallback onRenew;
 
-  const _LockedPage({required this.onRenew});
+  const _LockedPage({required this.title, required this.message, required this.onRenew});
 
   @override
   Widget build(BuildContext context) => PageBody(children: [
-        const AppPageHeader(eyebrow: kProductName, title: 'Điểm danh & học phí'),
+        AppPageHeader(eyebrow: kProductName, title: title),
         const SizedBox(height: 20),
         AppPanel(
           child: Column(children: [
-            const AppEmptyState(
+            AppEmptyState(
               icon: Icons.lock_outline_rounded,
               title: 'Tạm khóa vì gói đã hết hạn',
-              message: 'Dữ liệu điểm danh và học phí vẫn được giữ nguyên, mở lại ngay khi gia hạn.',
+              message: message,
             ),
             AppButton(label: 'Gia hạn', icon: Icons.workspace_premium_outlined, onPressed: onRenew),
             const SizedBox(height: 20),
           ]),
         ),
       ]);
+}
+
+/// Who the visitor is on the "Giải đấu" pages: their club entering people, or the organisers.
+enum _Desk {
+  register('Đăng ký thi đấu'),
+  manage('Quản lý giải'),
+  live('Bảng điểm & kết quả');
+
+  final String label;
+
+  const _Desk(this.label);
+
+  bool get organiser => this != register;
+}
+
+/// The tournament pages. The organisers' ones work with the organisers' account of the demo, signed in
+/// on the same made-up data; leaving them signs the club back in (see [_RentalHomeState]).
+class _TournamentDesk extends StatelessWidget {
+  final _Desk desk;
+  final bool expired;
+  final ValueChanged<_Desk> onDesk;
+  final VoidCallback onRenew;
+
+  const _TournamentDesk({required this.desk, required this.expired, required this.onDesk, required this.onRenew});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Column(children: [
+      Container(
+        width: double.infinity,
+        color: UIColor.white,
+        padding: EdgeInsets.symmetric(horizontal: contentPadding(context), vertical: 10),
+        child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final d in _Desk.values)
+            ChoiceChip(
+              key: ValueKey('desk:${d.name}'),
+              label: Text(d.label),
+              selected: d == desk,
+              showCheckmark: false,
+              selectedColor: UIColor.redSoft,
+              backgroundColor: UIColor.white,
+              side: BorderSide(color: d == desk ? UIColor.red : UIColor.line),
+              labelStyle: AppTextStyle.label.copyWith(color: d == desk ? UIColor.redText : UIColor.ink),
+              onSelected: (_) => onDesk(d),
+            ),
+          Text(desk.organiser ? 'Đang xem với vai trò ban tổ chức' : 'Đang xem với vai trò câu lạc bộ', style: AppTextStyle.small),
+        ]),
+      ),
+      const Divider(height: 1, color: UIColor.line),
+      Expanded(
+        child: desk.organiser && expired
+            ? _LockedPage(
+                title: 'Tổ chức giải đấu',
+                message: 'Giải, đăng ký và kết quả vẫn được giữ nguyên, mở lại ngay khi gia hạn.',
+                onRenew: onRenew,
+              )
+            : desk.organiser != state.isMaster
+                ? const Center(child: CircularProgressIndicator())
+                : KeyedSubtree(
+                    key: ValueKey(desk),
+                    child: desk == _Desk.manage
+                        ? const PageBody(children: [
+                            AppPageHeader(
+                              eyebrow: kProductName,
+                              title: 'Quản lý giải đấu',
+                              subtitle: 'Tạo giải, thu lệ phí, in thẻ, bốc thăm, xếp lịch, cân ký và nhập kết quả.',
+                            ),
+                            SizedBox(height: 20),
+                            TournamentsAdmin(),
+                            SizedBox(height: 18),
+                            RegistrationsAdmin(),
+                          ])
+                        : const TournamentsPage(),
+                  ),
+      ),
+    ]);
+  }
 }
 
 // ------------------------------------------------------------------ landing
@@ -320,7 +439,7 @@ class LandingPage extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: Text(
-                'Hồ sơ võ sinh, điểm danh và học phí ở cùng một chỗ',
+                'Hồ sơ võ sinh, điểm danh, học phí và giải đấu ở cùng một chỗ',
                 style: AppTextStyle.display(phone ? 29 : 48, UIColor.white, height: 1.3),
               ),
             ),
@@ -338,11 +457,13 @@ class LandingPage extends StatelessWidget {
         ),
         band(
           color: UIColor.page,
-          child: ResponsiveGrid(columns: wide ? 4 : isPhone(context) ? 1 : 2, children: const [
+          child: ResponsiveGrid(columns: wide ? 3 : isPhone(context) ? 1 : 2, children: const [
             _Feature(Icons.people_outline_rounded, 'Hồ sơ thành viên', 'Ảnh, cấp đai, giấy chứng nhận, thành tích. Nhập cả danh sách từ Excel, tải về Excel, Word, PDF.'),
             _Feature(Icons.fact_check_outlined, 'Điểm danh theo lịch tập', 'Bấm một lần cho cả lớp. Xem từng em theo tháng và gửi ảnh bảng điểm danh cho phụ huynh.'),
             _Feature(Icons.qr_code_rounded, 'Học phí có mã QR', 'Biết ngay ai còn nợ tháng nào. Mã QR điền sẵn số tiền, tiền về thẳng tài khoản của CLB.'),
             _Feature(Icons.photo_library_outlined, 'Kho ảnh riêng', 'Lưu ảnh tập luyện, thi đấu của câu lạc bộ, tải về khi cần.'),
+            _Feature(Icons.how_to_reg_outlined, 'Đăng ký thi đấu', 'Chọn võ sinh từ hồ sơ, đăng ký theo bảng, in thẻ và theo dõi lệ phí, kết quả.'),
+            _Feature(Icons.emoji_events_outlined, 'Tổ chức giải', 'Bốc thăm, xếp lịch, cân ký, bảng điểm điện tử, kết quả và bảng huy chương.'),
           ]),
         ),
         band(

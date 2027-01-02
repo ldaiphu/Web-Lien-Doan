@@ -255,10 +255,10 @@ class CardLogoChoice extends StatelessWidget {
     final note = allTemplates
         ? 'Phôi của giải đã in sẵn logo, nên web không in logo lên thẻ. Lựa chọn này dùng khi bỏ phôi.'
         : value == CardLogo.federation
-            ? 'Thẻ vận động viên và cán bộ in logo liên đoàn.'
+            ? 'Thẻ vận động viên và cán bộ in logo mặc định.'
             : hasTournamentLogo
                 ? 'Thẻ vận động viên và cán bộ in logo giải. Khung tự theo logo: logo tròn trong khung tròn, hình khác trong ô trắng bo góc ôm sát; nền thừa quanh logo được bỏ.'
-                : 'Giải chưa có logo nên thẻ in logo liên đoàn. Tải logo giải lên để thẻ in logo giải.';
+                : 'Giải chưa có logo nên thẻ in logo mặc định. Tải logo giải lên để thẻ in logo giải.';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text('Logo góc trái trên thẻ', style: AppTextStyle.label),
       const SizedBox(height: 6),
@@ -274,7 +274,7 @@ class CardLogoChoice extends StatelessWidget {
           ButtonSegment(
             value: CardLogo.federation,
             icon: const Icon(Icons.shield_outlined, size: 16),
-            label: Text('Logo liên đoàn', style: AppTextStyle.label),
+            label: Text('Logo mặc định', style: AppTextStyle.label),
           ),
         ],
         selected: {value},

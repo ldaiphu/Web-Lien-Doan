@@ -16,7 +16,7 @@ String? _blank(String? v) {
 /// Federation accounts. Masters (at most two: Master 1 and Master 2) can do everything;
 /// the other roles get the rights listed in the federation's Word file.
 enum StaffRole {
-  master('master', 'Admin Liên đoàn', 'Quyền quản trị tối cao: xem, chỉnh sửa, xóa mọi thứ và tạo tài khoản'),
+  master('master', 'Ban tổ chức', 'Quyền quản trị tối cao: xem, chỉnh sửa, xóa mọi thứ và tạo tài khoản'),
   president('chu_tich', 'Chủ tịch liên đoàn',
       'Xem và tải về mọi trang, kể cả trang quản trị viên (không chỉnh sửa); giải đấu theo quyền được cấp'),
   board('bch', 'Ban chấp hành', 'Xem toàn bộ hồ sơ thành viên và tổng quan; số liệu tổng hợp giải đấu, thi thăng đai'),
@@ -107,7 +107,7 @@ class StaffMember {
   String get login => loginName(email);
 
   /// "Master 1", "Master 2" or the role name.
-  String get roleLabel => role == StaffRole.master ? (masterSlot == null ? 'Admin Liên đoàn' : 'Admin Liên đoàn $masterSlot') : role.label;
+  String get roleLabel => role == StaffRole.master ? (masterSlot == null ? 'Ban tổ chức' : 'Ban tổ chức $masterSlot') : role.label;
 }
 
 /// What a master or the thư ký giải grants another staff account on one tournament.

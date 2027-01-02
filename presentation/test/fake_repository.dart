@@ -292,6 +292,7 @@ class FakeRepository implements LienDoanRepository {
       male: people.values.where((r) => !r.isCoach && r.gender == 'Nam').length,
       female: people.values.where((r) => !r.isCoach && r.gender == 'Nữ').length,
       coaches: people.values.where((r) => r.isCoach).length,
+      entries: registrationList.where((r) => r.tournamentId == tournamentId && !r.isCoach).length,
     );
   }
 

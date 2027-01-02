@@ -48,14 +48,14 @@ class _RefereesDialog extends StatelessWidget {
     return AppDialog(
       key: const ValueKey('referees-dialog'),
       title: 'Danh sách trọng tài',
-      subtitle: 'Trọng tài của Liên đoàn, dùng chung cho mọi giải. Khách và câu lạc bộ không xem được.',
+      subtitle: 'Danh sách trọng tài dùng chung cho mọi giải. Khách và câu lạc bộ không xem được.',
       maxWidth: 760,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (list.isEmpty)
           AppEmptyState(
             icon: Icons.sports_rounded,
             title: 'Chưa có trọng tài',
-            message: manage ? 'Bấm "Thêm trọng tài" để nhập người đầu tiên.' : 'Văn phòng Liên đoàn chưa nhập danh sách.',
+            message: manage ? 'Bấm "Thêm trọng tài" để nhập người đầu tiên.' : 'Ban tổ chức chưa nhập danh sách.',
           )
         else
           PagedItems<Referee>(
@@ -425,7 +425,7 @@ class _TournamentRefereesDialogState extends State<_TournamentRefereesDialog> {
         subtitle: t.name,
         maxWidth: 820,
         body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Chọn trọng tài, ghi nhiệm vụ và sàn. Báo cáo gửi Liên đoàn lấy số lượng và tên tổng trọng tài từ đây.', style: AppTextStyle.muted),
+          Text('Chọn trọng tài, ghi nhiệm vụ và sàn.', style: AppTextStyle.muted),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             AppOutlineButton(
@@ -466,7 +466,7 @@ class _TournamentRefereesDialogState extends State<_TournamentRefereesDialog> {
             const AppEmptyState(
               icon: Icons.sports_rounded,
               title: 'Chưa có trọng tài',
-              message: 'Chọn từ danh sách của Liên đoàn, hoặc thêm người ngoài danh sách.',
+              message: 'Chọn từ danh sách của ban tổ chức, hoặc thêm người ngoài danh sách.',
             )
           else
             for (final (i, p) in _people.indexed) _row(i, p),
@@ -600,7 +600,7 @@ class _PickDialogState extends State<_PickDialog> {
             icon: Icons.sports_rounded,
             title: all.isEmpty ? 'Danh sách chung chưa có ai' : 'Đã chọn hết',
             message: all.isEmpty
-                ? 'Văn phòng hoặc admin Liên đoàn nhập ở nút "Danh sách trọng tài" trên mục Giải đấu.'
+                ? 'Ban tổ chức nhập ở nút "Danh sách trọng tài" trên mục Giải đấu.'
                 : 'Mọi trọng tài trong danh sách đã có trong giải.',
           )
         else ...[

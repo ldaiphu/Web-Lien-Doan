@@ -50,12 +50,30 @@ void main() {
       await tap(find.text('Học phí').first);
       expect(find.textContaining('iên đoàn'), findsNothing);
 
-      // expired: read-only members, no attendance
+      // tournaments: the club enters people, the organisers run them on the same data
+      await open(Section.tournaments);
+      expect(state.isMaster, isFalse);
+      expect(find.text('Giải Karate mở rộng Mẫu'), findsWidgets);
+      expect(find.textContaining('iên đoàn'), findsNothing);
+      await tap(find.byKey(const ValueKey('desk:manage')));
+      expect(state.isMaster, isTrue);
+      expect(find.byKey(const ValueKey('tournament-create')), findsOneWidget);
+      expect(find.textContaining('iên đoàn'), findsNothing);
+      await tap(find.byKey(const ValueKey('desk:live')));
+      expect(find.textContaining('iên đoàn'), findsNothing);
+      await open(Section.members);
+      expect(state.isMaster, isFalse);
+      expect(find.text('Thêm hồ sơ'), findsOneWidget);
+
+      // expired: read-only members, no attendance, no organising
       await open(Section.plan);
       await tap(find.byKey(const ValueKey('toggle-expired')));
       await open(Section.members);
       expect(find.text('Thêm hồ sơ'), findsNothing);
       await open(Section.management);
+      expect(find.text('Tạm khóa vì gói đã hết hạn'), findsOneWidget);
+      await open(Section.tournaments);
+      await tap(find.byKey(const ValueKey('desk:manage')));
       expect(find.text('Tạm khóa vì gói đã hết hạn'), findsOneWidget);
 
       await open(Section.plan);

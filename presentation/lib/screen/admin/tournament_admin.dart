@@ -14,7 +14,6 @@ import 'package:presentation/screen/admin/tournament_overview.dart' show showTou
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/certificate_print.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
-import 'package:presentation/screen/admin/tournament_decisions_dialog.dart';
 import 'package:presentation/screen/admin/tournament_report_dialog.dart';
 import 'package:presentation/screen/tournaments/tournament_requests.dart' show TournamentRequestsAdmin;
 import 'package:presentation/state/app_state.dart';
@@ -195,11 +194,11 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
                     ? 'Tài khoản thư ký giải được giao một giải: toàn quyền với giải này, kể cả lệ phí và cấp quyền cho tài khoản '
                         'khác; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
                     : state.canConfirmExamFees
-                        ? 'Văn phòng Liên đoàn kiểm soát lệ phí của các giải do Liên đoàn tổ chức: bấm "Lệ phí" để nhập tài khoản nhận '
-                            'tiền, đối chiếu và xác nhận từng đơn vị. Mức lệ phí do admin Liên đoàn và thư ký giải đặt. Việc khác của giải '
+                        ? 'Ban tổ chức kiểm soát lệ phí của các giải do ban tổ chức tổ chức: bấm "Lệ phí" để nhập tài khoản nhận '
+                            'tiền, đối chiếu và xác nhận từng đơn vị. Mức lệ phí do ban tổ chức đặt. Việc khác của giải '
                             '(danh sách, thẻ, kết quả) cần được cấp quyền.'
-                    : 'Các giải admin Liên đoàn hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
-                        'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do admin Liên đoàn và thư ký giải quản lý.',
+                    : 'Các giải ban tổ chức đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
+                        'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do ban tổ chức quản lý.',
           ),
           if (create || all.length > 3 || state.canViewReferees) ...[
             const SizedBox(height: 14),
@@ -852,7 +851,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       child: AppDialog(
         key: const ValueKey('tournament-form'),
         title: old == null ? 'Tạo giải đấu' : 'Chỉnh sửa giải đấu',
-        subtitle: old?.name ?? 'Theo quyết định tổ chức của liên đoàn.',
+        subtitle: old?.name ?? 'Điền theo từng bước, sửa lại được lúc nào cũng được.',
         maxWidth: 960,
         body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Wrap(key: _top, spacing: 6, runSpacing: 6, children: [
@@ -960,7 +959,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       const SizedBox(height: 6),
       Text(
         'Câu lạc bộ đăng ký từ ngày bắt đầu đến hết hạn đăng ký; sau hạn chỉ quản trị viên nhập được (đăng ký muộn, cộng '
-        'lệ phí muộn và báo cho admin Liên đoàn).',
+        'lệ phí muộn và báo cho ban tổ chức).',
         style: AppTextStyle.small,
       ),
       const SizedBox(height: 16),
@@ -1225,7 +1224,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
               const SizedBox(height: 12),
               FormRow(children: [
                 AppTextField(
-                  label: 'Lệ phí đăng ký muộn (mỗi VĐV, trừ VĐV admin Liên đoàn thêm)',
+                  label: 'Lệ phí đăng ký muộn (mỗi VĐV, trừ VĐV ban tổ chức thêm)',
                   controller: _feeLate,
                   keyboardType: TextInputType.number,
                   maxLength: 15,
@@ -1237,14 +1236,14 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
           ),
           const SizedBox(height: 16),
         ] else ...[
-          Text('Lệ phí của giải do admin Liên đoàn và thư ký giải đặt.', style: AppTextStyle.small),
+          Text('Lệ phí của giải do ban tổ chức đặt.', style: AppTextStyle.small),
           const SizedBox(height: 12),
         ],
         AppField(
           label: 'Người ký giấy chứng nhận của giải (chỉ hiện ở trang xác nhận mã QR)',
           child: FormRow(children: [
             AppTextField(controller: _signerName, maxLength: 120, hint: 'Họ và tên người ký'),
-            AppTextField(controller: _signerTitle, maxLength: 120, hint: 'Chức vụ, VD: Chủ tịch Liên đoàn'),
+            AppTextField(controller: _signerTitle, maxLength: 120, hint: 'Chức vụ, VD: Trưởng ban tổ chức'),
           ]),
         ),
         const SizedBox(height: 16),
@@ -1252,7 +1251,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
           label: 'Cơ quan cấp giấy chứng nhận (phần xác nhận trên giấy chứng nhận của giải)',
           controller: _issuer,
           maxLength: 200,
-          hint: 'Trống = Liên đoàn Karate tỉnh Lâm Đồng',
+          hint: 'Trống = Ban tổ chức giải',
         ),
       ];
 
@@ -1428,7 +1427,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         'Chứng nhận',
         [
           _signerName.text.trim().isEmpty ? 'chưa có người ký' : 'ký: ${_signerName.text.trim()}',
-          _issuer.text.trim().isEmpty ? 'Liên đoàn Karate tỉnh Lâm Đồng' : _issuer.text.trim(),
+          _issuer.text.trim().isEmpty ? 'Ban tổ chức giải' : _issuer.text.trim(),
         ].join(' · '),
         _TStep.fees,
       ),
@@ -1436,7 +1435,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         'Ảnh & phôi',
         '${pictures.isEmpty ? 'ảnh và phôi mặc định' : pictures.join(', ')} · '
             '${_layout.sameArea(CardLayout.standard) ? 'bố cục thẻ mặc định' : 'vùng thông tin trên thẻ đã chỉnh'} · '
-            '${has(_athleteCard, _clearAthleteCard, old?.athleteCardPath) && has(_coachCard, _clearCoachCard, old?.coachCardPath) ? 'phôi in sẵn logo' : _layout.logo == CardLogo.tournament && has(_logo, _clearLogo, old?.logoPath) ? 'thẻ in logo giải' : 'thẻ in logo liên đoàn'}',
+            '${has(_athleteCard, _clearAthleteCard, old?.athleteCardPath) && has(_coachCard, _clearCoachCard, old?.coachCardPath) ? 'phôi in sẵn logo' : _layout.logo == CardLogo.tournament && has(_logo, _clearLogo, old?.logoPath) ? 'thẻ in logo giải' : 'thẻ in logo mặc định'}',
         _TStep.media,
       ),
     ];
@@ -1713,14 +1712,6 @@ class _TournamentRow extends StatelessWidget {
               onPressed: () => showTournamentExportsDialog(context, t),
             ),
             if (!feesOnly) AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
-            if (state.ownsTournament(t.id))
-              AppOutlineButton(
-                key: ValueKey('tournament-decisions:${t.id}'),
-                label: 'Quyết định của giải',
-                icon: Icons.gavel_rounded,
-                compact: true,
-                onPressed: () => showTournamentDecisionsDialog(context, t),
-              ),
             if (manage)
               AppOutlineButton(
                 key: ValueKey('tournament-referees:${t.id}'),
@@ -1728,14 +1719,6 @@ class _TournamentRow extends StatelessWidget {
                 icon: Icons.sports_rounded,
                 compact: true,
                 onPressed: () => showTournamentRefereesDialog(context, t),
-              ),
-            if (manage)
-              AppOutlineButton(
-                key: ValueKey('tournament-report:${t.id}'),
-                label: state.reportOf(t.id)?.sent == null ? 'Báo cáo gửi Liên đoàn' : 'Báo cáo (đã gửi)',
-                icon: Icons.summarize_outlined,
-                compact: true,
-                onPressed: () => showTournamentReportDialog(context, t),
               ),
             if (manage)
               AppOutlineButton(
@@ -1825,7 +1808,7 @@ class TournamentFeesDialog extends StatelessWidget {
         if (!t.hasFees)
           const Padding(
             padding: EdgeInsets.only(bottom: 12),
-            child: AppNotice('Giải chưa đặt mức lệ phí: admin Liên đoàn hoặc thư ký giải nhập lệ phí từng loại nội dung ở "Chỉnh sửa" giải.', error: true),
+            child: AppNotice('Giải chưa đặt mức lệ phí: ban tổ chức nhập lệ phí từng loại nội dung ở "Chỉnh sửa" giải.', error: true),
           ),
         PaymentAccountBar(tournamentId: t.id),
         const SizedBox(height: 10),
@@ -2012,7 +1995,7 @@ class _TournamentAccessDialogState extends State<TournamentAccessDialog> {
         Text(
           '"Chỉ xem": danh sách đăng ký, thẻ, kết quả và danh sách có chữ ký của giải, tải về Excel / Word / PDF. '
           '"Xem và sửa": thêm chỉnh sửa thông tin giải, đăng ký (kể cả đăng ký muộn) và kết quả. '
-          'Mức lệ phí, cấp quyền, tạo và xóa giải chỉ admin Liên đoàn và thư ký giải làm được. Văn phòng Liên đoàn luôn xem và '
+          'Mức lệ phí, cấp quyền, tạo và xóa giải chỉ ban tổ chức làm được. Ban tổ chức luôn xem và '
           'xác nhận được lệ phí của giải, không cần cấp quyền.',
           style: AppTextStyle.small,
         ),
@@ -2231,8 +2214,8 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
         subtitle: t.name,
         body: AppNotice(
           key: const ValueKey('results-archived-admin'),
-          'Giải đã kết thúc quá 7 ngày: thành tích chỉ admin Liên đoàn xem được. Cần kiểm tra lại, '
-          'hãy liên hệ admin Liên đoàn. Thành tích vẫn có trong hồ sơ thành viên và trang tra cứu.',
+          'Giải đã kết thúc quá 7 ngày: thành tích chỉ ban tổ chức xem được. Cần kiểm tra lại, '
+          'hãy liên hệ ban tổ chức. Thành tích vẫn có trong hồ sơ thành viên và trang tra cứu.',
         ),
         actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop())],
       );

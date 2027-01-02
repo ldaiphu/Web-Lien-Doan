@@ -4,6 +4,7 @@ import 'package:presentation/state/app_state.dart';
 
 import '../club_photos_demo.dart';
 import '../fake_repository.dart';
+import 'tournaments_demo.dart';
 
 const kProductName = 'Sổ Võ Đường';
 const kOwnerLogin = 'chu.clb';
@@ -137,12 +138,25 @@ class RentalState extends AppState {
 
   @override
   bool get canEdit => super.canEdit && !store.mine.expired;
+
+  // the federation's own papers and guides are not part of the rental
+  @override
+  bool get canRequestTournament => false;
+  @override
+  bool get canViewTournamentRequests => false;
+  @override
+  bool get canViewDecisionBook => false;
+  @override
+  bool get canManageGuideVideos => false;
+  // one organisers' account in the demo: nobody else to give rights to
+  @override
+  bool canGrantTournament(String? tournamentId) => false;
 }
 
 /// A made-up club: 24 members, attendance since last month, tuition with some months unpaid.
-FakeRepository demoRepository() {
+FakeRepository demoRepository([FakeRepository? base]) {
   const club = 'c1';
-  final repo = FakeRepository();
+  final repo = base ?? FakeRepository();
   final now = dayOf(DateTime.now()), month = monthOf(now);
   repo.clubList
     ..clear()
@@ -197,6 +211,7 @@ FakeRepository demoRepository() {
       }
     }
   }
+  addDemoTournaments(repo, account: kDemoAccount);
   // "Kho ảnh": drawn pictures, no real photos
   for (var i = 0; i < 9; i++) {
     final photo = drawnPhoto(i), at = DateTime.now().subtract(Duration(days: i * 4));

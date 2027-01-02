@@ -287,7 +287,7 @@ class _Details extends StatelessWidget {
           if (c.feePending) ...[
             const SizedBox(height: 8),
             Text(
-              'Giấy chứng nhận có hiệu lực khi Văn phòng Liên đoàn xác nhận câu lạc bộ đã nộp đủ lệ phí thi thăng đai.',
+              'Giấy chứng nhận có hiệu lực khi ban tổ chức xác nhận câu lạc bộ đã nộp đủ lệ phí thi thăng đai.',
               style: AppTextStyle.body.copyWith(color: UIColor.redText),
             ),
           ],
@@ -315,9 +315,9 @@ class _Missing extends StatelessWidget {
                 ? 'Không kiểm tra được mã lúc này. Kiểm tra kết nối mạng rồi thử lại.'
                 : card
                     ? 'Không có thẻ nào mang mã "${code.toUpperCase()}". Thẻ có thể là giả, đã bị hủy đăng ký, '
-                        'hoặc mã QR bị hỏng. Liên hệ Liên đoàn Karate tỉnh Lâm Đồng để được xác minh.'
+                        'hoặc mã QR bị hỏng. Liên hệ Ban tổ chức giải để được xác minh.'
                     : 'Không có giấy chứng nhận nào mang mã "${code.toUpperCase()}". '
-                        'Giấy chứng nhận có thể là giả, hoặc mã QR bị hỏng. Liên hệ Liên đoàn Karate tỉnh Lâm Đồng để được xác minh.',
+                        'Giấy chứng nhận có thể là giả, hoặc mã QR bị hỏng. Liên hệ Ban tổ chức giải để được xác minh.',
             style: AppTextStyle.body,
           ),
           if (failed) ...[
@@ -420,8 +420,8 @@ class _CardDetails extends StatelessWidget {
           check: c.feeConfirmed,
           child: Text(
             c.feeConfirmed
-                ? 'Đơn vị đã nộp đủ lệ phí thi đấu (đã được liên đoàn xác nhận). Thẻ có hiệu lực tại giải.'
-                : 'Liên đoàn chưa xác nhận đơn vị nộp đủ lệ phí thi đấu. Thẻ có hiệu lực sau khi Văn phòng Liên đoàn '
+                ? 'Đơn vị đã nộp đủ lệ phí thi đấu (đã được ban tổ chức xác nhận). Thẻ có hiệu lực tại giải.'
+                : 'Ban tổ chức chưa xác nhận đơn vị nộp đủ lệ phí thi đấu. Thẻ có hiệu lực sau khi ban tổ chức '
                     'hoặc thư ký giải xác nhận.',
             style: AppTextStyle.body.copyWith(color: c.feeConfirmed ? UIColor.ink : UIColor.redText),
           ),

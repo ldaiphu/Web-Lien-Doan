@@ -37,7 +37,7 @@ class _GuestProfilesDialog extends StatelessWidget {
     return AppDialog(
       key: const ValueKey('guest-profiles-dialog'),
       title: 'Hồ sơ thành viên – ${state.clubName(clubId)}',
-      subtitle: 'Đơn vị ngoài liên đoàn · hồ sơ được xóa 7 ngày sau khi giải kết thúc.',
+      subtitle: 'Đơn vị khách · hồ sơ được xóa 7 ngày sau khi giải kết thúc.',
       maxWidth: 640,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(

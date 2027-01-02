@@ -197,8 +197,8 @@ class ExportTable {
   /// "Lâm Đồng, ngày ..... tháng ..... năm 2026", left for the signer to fill in, or the day the file is
   /// made when [dated].
   String get placeDate => dated
-      ? 'Lâm Đồng, ngày ${createdAt.day.toString().padLeft(2, '0')} tháng ${createdAt.month.toString().padLeft(2, '0')} năm ${createdAt.year}'
-      : 'Lâm Đồng, ngày ..... tháng ..... năm ${createdAt.year}';
+      ? '................, ngày ${createdAt.day.toString().padLeft(2, '0')} tháng ${createdAt.month.toString().padLeft(2, '0')} năm ${createdAt.year}'
+      : '................, ngày ..... tháng ..... năm ${createdAt.year}';
 
   String signerName(int i) => i < signerNames.length ? signerNames[i].trim() : '';
 

@@ -162,7 +162,7 @@ class _SetDrawsImportDialogState extends State<SetDrawsImportDialog> {
               child: Text(
                 key: const ValueKey('set-draws-bouts'),
                 '${withBouts.length} sơ đồ đang có kết quả trận đấu: nhập lại sẽ xóa các kết quả đó'
-                '${state.isMaster ? '' : ' (chỉ Master làm được)'}.',
+                '${state.isMaster ? '' : ' (chỉ ban tổ chức làm được)'}.',
                 style: AppTextStyle.small.copyWith(color: UIColor.redText),
               ),
             ),

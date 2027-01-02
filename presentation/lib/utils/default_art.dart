@@ -28,7 +28,7 @@ const List<DefaultArt> kCardArt = [
 
 /// Pictures behind the sign-in panel (blurred there).
 const List<DefaultArt> kGateArt = [
-  DefaultArt('congress', 'Ảnh đại hội', 'assets/images/gate_bg.jpg'),
+  DefaultArt('congress', 'Sàn đấu', 'assets/images/gate_bg.jpg'),
   DefaultArt('pines', 'Rừng thông', 'assets/images/defaults/gate_pines.jpg'),
   DefaultArt('dojo', 'Võ đường', 'assets/images/defaults/gate_dojo.jpg'),
   DefaultArt('mat', 'Thảm thi đấu', 'assets/images/defaults/gate_mat.jpg'),

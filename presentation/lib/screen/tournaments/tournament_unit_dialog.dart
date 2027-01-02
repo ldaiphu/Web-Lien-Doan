@@ -115,7 +115,7 @@ class _TournamentUnitDialogState extends State<_TournamentUnitDialog> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(c.name, style: AppTextStyle.bodyStrong),
-                      Text(c.guest ? 'Đơn vị đã có trong giải này' : 'Câu lạc bộ của liên đoàn', style: AppTextStyle.small),
+                      Text(c.guest ? 'Đơn vị đã có trong giải này' : 'Câu lạc bộ có tài khoản', style: AppTextStyle.small),
                     ]),
                   ),
                   const SizedBox(width: 10),

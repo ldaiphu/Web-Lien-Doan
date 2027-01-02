@@ -200,7 +200,7 @@ class _ReportDialogState extends State<_ReportDialog> {
       fileName: exportFileName(['bao cao ket qua giai', t.name]),
       keyPrefix: 'treport',
       note: missing.isEmpty
-          ? 'Khổ A4 đứng. Con dấu và chữ ký không in sẵn: in ra, ký và đóng dấu. "Gửi Liên đoàn" gửi bản này cho Văn phòng Liên đoàn trên web.'
+          ? 'Khổ A4 đứng. Con dấu và chữ ký không in sẵn: in ra, ký và đóng dấu. "Gửi ban tổ chức" gửi bản này cho ban tổ chức trên web.'
           : 'Chưa gửi được, còn thiếu: ${missing.join(', ')}.',
       send: missing.isNotEmpty
           ? null
@@ -208,12 +208,12 @@ class _ReportDialogState extends State<_ReportDialog> {
               await _keep(send: true);
               sent = true;
             },
-      sendLabel: 'Gửi Liên đoàn',
+      sendLabel: 'Gửi ban tổ chức',
     );
     if (!mounted) return;
     setState(() {});
     if (sent) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã gửi báo cáo cho Liên đoàn.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã gửi báo cáo cho ban tổ chức.')));
     }
   }
 
@@ -281,30 +281,30 @@ class _ReportDialogState extends State<_ReportDialog> {
       },
       child: AppDialog(
         key: const ValueKey('tournament-report-dialog'),
-        title: 'Báo cáo gửi Liên đoàn',
+        title: 'Báo cáo gửi ban tổ chức',
         subtitle: t.name,
         maxWidth: 860,
         body: _loading
             ? const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()))
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (report?.sent != null) ...[
-                  AppNotice('${reportSentLabel(report!.sentAt)}. Sửa rồi gửi lại thì Liên đoàn nhận bản mới.', key: const ValueKey('treport-sent')),
+                  AppNotice('${reportSentLabel(report!.sentAt)}. Sửa rồi gửi lại thì ban tổ chức nhận bản mới.', key: const ValueKey('treport-sent')),
                   const SizedBox(height: 10),
                 ],
                 if (state.resultsArchived(t)) ...[
                   const AppNotice(
-                    'Kết quả giải đã ẩn sau 7 ngày nên web không tự điền được huy chương. Hãy liên hệ admin Liên đoàn để lấy số liệu.',
+                    'Kết quả giải đã ẩn sau 7 ngày nên web không tự điền được huy chương. Hãy liên hệ ban tổ chức để lấy số liệu.',
                     error: true,
                   ),
                   const SizedBox(height: 10),
                 ],
                 Text(
                   'Web điền sẵn tên giải, thời gian, số đoàn, số VĐV, nội dung thi đấu và kết quả toàn đoàn. '
-                  'Chỗ nào còn "${ReportContent.blank}" thì Ban tổ chức điền thêm. Mỗi dòng in thành một đoạn.',
+                  'Chỗ nào còn "${ReportContent.blank}" thì ban tổ chức điền thêm. Mỗi dòng in thành một đoạn.',
                   style: AppTextStyle.muted,
                 ),
                 _heading('Đầu trang'),
-                Text('Phía trên luôn ghi "LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG", bên dưới là đơn vị tổ chức.', style: AppTextStyle.small),
+                Text('Phía trên luôn ghi "BAN TỔ CHỨC GIẢI", bên dưới là đơn vị tổ chức.', style: AppTextStyle.small),
                 const SizedBox(height: 8),
                 _pair(_field('organizer', 'Đơn vị tổ chức *', max: 120), _field('number', 'Số báo cáo', max: 40, hint: 'Để trống nếu chưa có')),
                 _pair(

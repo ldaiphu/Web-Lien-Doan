@@ -66,7 +66,7 @@ class _GuestFilesDialogState extends State<_GuestFilesDialog> {
     final free = [for (final f in files ?? const <GuestFile>[]) if (!f.kept) f];
     return AppDialog(
       key: const ValueKey('guest-files-dialog'),
-      title: 'Dọn ảnh đơn vị ngoài liên đoàn',
+      title: 'Dọn ảnh đơn vị khách',
       subtitle: widget.tournament.name,
       maxWidth: 520,
       body: _error != null

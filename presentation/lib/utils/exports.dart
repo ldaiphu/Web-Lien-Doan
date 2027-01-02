@@ -17,7 +17,7 @@ String _scope(AppState s, String? clubId, {String? tournamentId}) => clubId == n
     : (tournamentId == null ? s.clubName(clubId) : s.unitName(tournamentId, clubId));
 
 List<String> _signers(String? clubId) =>
-    clubId == null ? const ['Người lập biểu', 'Liên đoàn Karate tỉnh Lâm Đồng'] : const ['Người lập biểu', 'Huấn luyện viên'];
+    clubId == null ? const ['Người lập biểu', 'Ban tổ chức giải'] : const ['Người lập biểu', 'Huấn luyện viên'];
 
 /// ASCII file name, e.g. "danh_sach_vo_sinh_clb_da_lat".
 String exportFileName(List<String> parts) => parts
@@ -27,7 +27,7 @@ String exportFileName(List<String> parts) => parts
     .replaceAll(RegExp(r'^_|_$'), '');
 
 /// The federation's public address.
-const String kSiteOrigin = 'https://karatelamdong.com';
+const String kSiteOrigin = 'https://sovoduong.pages.dev';
 
 /// Site address for links and QR codes printed on paper: always the public domain, whichever
 /// address the page was opened from, so printed cards and certificates keep working.
@@ -581,7 +581,7 @@ ExportTable tournamentUnitsExport(AppState s, Tournament t) {
             i + 1,
             s.unitName(t.id, u),
             if (renamed) s.clubName(u),
-            guest ? 'Đơn vị ngoài liên đoàn' : 'CLB thành viên',
+            guest ? 'Đơn vị khách' : 'CLB thành viên',
             o.athletes,
             o.entries,
             if (showTeam) o.teams,
@@ -591,7 +591,7 @@ ExportTable tournamentUnitsExport(AppState s, Tournament t) {
     ],
     unit: 'đơn vị',
     summary: 'Tổng cộng: ${units.length} đơn vị'
-        '${guests == 0 ? '' : ' (${units.length - guests} CLB thành viên, $guests đơn vị ngoài liên đoàn)'}.',
+        '${guests == 0 ? '' : ' (${units.length - guests} CLB thành viên, $guests đơn vị khách)'}.',
     signers: _signers(null),
   );
 }
@@ -729,7 +729,7 @@ ExportTable tournamentReportExport(AppState s, Tournament t) {
   final showFees = t.hasFees && s.canSeeTournamentFees(t.id);
   final paragraphs = <ExportParagraph>[
     ExportParagraph(
-      '${o.units.length} đơn vị${guests > 0 ? ' (${o.units.length - guests} câu lạc bộ của liên đoàn, $guests đơn vị ngoài liên đoàn)' : ''}.',
+      '${o.units.length} đơn vị${guests > 0 ? ' (${o.units.length - guests} câu lạc bộ có tài khoản, $guests đơn vị khách)' : ''}.',
       lead: '1. Đơn vị tham gia:',
     ),
     ExportParagraph(
@@ -921,7 +921,7 @@ ExportTable tournamentFeeSummaryExport(AppState s, Tournament t) {
     ],
     summary: 'Tổng cộng: ${clubs.length} đơn vị; tổng lệ phí ${formatVnd(fees.total)}; '
         'đã xác nhận ${confirmed.length} đơn vị (${formatVnd(confirmed.fold<int>(0, (v, c) => v + c.total))}).',
-    signers: const ['Người lập biểu', 'Kế toán', 'Liên đoàn Karate tỉnh Lâm Đồng'],
+    signers: const ['Người lập biểu', 'Kế toán', 'Ban tổ chức giải'],
   );
 }
 
@@ -960,7 +960,7 @@ ExportTable contactsExport(AppState s) {
           c.athletes,
         ],
     ],
-    signers: const ['Người lập biểu', 'Liên đoàn Karate tỉnh Lâm Đồng'],
+    signers: const ['Người lập biểu', 'Ban tổ chức giải'],
   );
 }
 
@@ -1010,7 +1010,7 @@ ExportTable tournamentCertificatesExport(AppState s, Tournament t) {
         },
     ],
     unit: 'giấy chứng nhận',
-    signers: const ['Người lập biểu', 'Liên đoàn Karate tỉnh Lâm Đồng'],
+    signers: const ['Người lập biểu', 'Ban tổ chức giải'],
   );
 }
 
@@ -1055,7 +1055,7 @@ ExportTable examCertificatesExport(AppState s, BeltExam exam) {
         },
     ],
     unit: 'giấy chứng nhận',
-    signers: const ['Người lập biểu', 'Liên đoàn Karate tỉnh Lâm Đồng'],
+    signers: const ['Người lập biểu', 'Ban tổ chức giải'],
   );
 }
 

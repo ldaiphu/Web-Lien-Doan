@@ -94,7 +94,7 @@ class _TournamentAccountsSectionState extends State<TournamentAccountsSection> {
       Text('Tài khoản đăng ký giải${_accounts == null ? '' : ' (${shown.length})'}', style: AppTextStyle.h3),
       const SizedBox(height: 4),
       Text(
-        'Tài khoản của đơn vị ngoài liên đoàn (và tài khoản CLB tạo bằng mã giải trước đây), chỉ dùng cho giải này; tự xóa 7 ngày sau khi giải kết thúc.'
+        'Tài khoản của đơn vị khách (và tài khoản CLB tạo bằng mã giải trước đây), chỉ dùng cho giải này; tự xóa 7 ngày sau khi giải kết thúc.'
         '${manage ? ' Mật khẩu không được lưu: khi người dùng quên, bấm "Đặt lại mật khẩu".' : ''}',
         style: AppTextStyle.muted,
       ),
@@ -143,7 +143,7 @@ class _TournamentAccountsSectionState extends State<TournamentAccountsSection> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text(c.fullName, style: AppTextStyle.bodyStrong),
-                  AppPill(guest ? 'Đơn vị ngoài LĐ' : 'CLB liên đoàn', red: guest),
+                  AppPill(guest ? 'Đơn vị khách' : 'CLB có tài khoản', red: guest),
                   c.active ? const AppPill('Đang hoạt động') : const AppPill('Đã khóa', red: true),
                 ]),
                 Text(['Đăng nhập: ${loginName(c.email)}', ?c.phone, ?c.contactEmail].join(' · '), style: AppTextStyle.small),
