@@ -145,7 +145,7 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
           'Mỗi giám khảo mở link hoặc quét mã QR của mình trên điện thoại, không cần tài khoản, và chấm đủ các phần cho mọi thí sinh. '
-          'Xong, bấm "Lấy điểm giám khảo" ở Bảng chấm thi: điểm mỗi phần là trung bình của các giám khảo, phần chấm Đạt / Không đạt '
+          'Xong, bấm "Lấy điểm giám khảo": điểm mỗi phần là trung bình của các giám khảo, phần chấm Đạt / Không đạt '
           'theo số đông. Không dùng link thì câu lạc bộ tự nhập điểm cuối cùng như trước.',
           style: AppTextStyle.body,
         ),

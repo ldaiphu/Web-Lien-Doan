@@ -102,9 +102,24 @@ void main() {
       await tap(find.byKey(const ValueKey('marks-save')));
       expect(of('v10').result, ExamResult.passed);
       await tap(find.byKey(ValueKey('result:${of('v11').id}:passed')));
-      await tap(find.byKey(ValueKey('result:${of('v12').id}:failed')));
+      // two judges mark on their own links; their average comes in
+      await tap(find.byKey(const ValueKey('exam-judges')));
+      await tap(find.byKey(const ValueKey('judge-count:2')));
+      await tap(find.byKey(const ValueKey('judge-links-open')));
+      expect(find.textContaining('iên đoàn'), findsNothing);
+      final links = await state.repo.examJudgeLinks(exam.id!);
+      expect(links, hasLength(2));
+      for (final (l, score) in [(links[0], 4.0), (links[1], 5.0)]) {
+        await state.repo.saveExamJudgeMarks(l.token, of('v12').id!, {ExamPart.kata: ExamMark.score(score)});
+      }
+      await tap(find.text('Đóng'));
+      await tap(find.byKey(const ValueKey('exam-pull')));
+      await tap(find.text('Lấy điểm'));
+      expect(state.marksOf(of('v12')).marks[ExamPart.kata]!.score, 4.5);
+      expect(of('v12').result, ExamResult.failed);
       await tap(find.byKey(const ValueKey('exam-close')));
       await tap(find.byKey(const ValueKey('close-paid')));
+      expect(await state.repo.examJudgeLinks(exam.id!), isEmpty);
       expect([belt('v10'), belt('v11'), belt('v12')], [next(b10), b11, b12]);
       expect(state.certificateOf(of('v10'))!.issuer, store.unit.name);
       expect(state.certificateOf(of('v11')), isNull);

@@ -285,6 +285,23 @@ class RentalState extends AppState {
     await setExamResult(e, marks.marks.isEmpty ? e.result : marks.computed);
   }
 
+  /// The judges' average into the marks, and the results they give. Returns how many candidates had marks.
+  Future<int> pullJudgeMarks(BeltExam exam) async {
+    _mustBeOpen(exam.id);
+    final judged = await repo.examJudgeMarks(exam.id!);
+    if (judged.isEmpty) return 0;
+    final results = <BeltExamEntry, ExamResult>{};
+    for (final e in candidatesOf(exam)) {
+      final byJudge = judged[e.id];
+      if (byJudge == null) continue;
+      final row = ExamMarks(entryId: e.id!, examId: exam.id!, marks: averageJudgeMarks(byJudge.values), note: marksOf(e).note);
+      await repo.saveExamMarks([row]);
+      results[e] = row.computed;
+    }
+    await setExamResults(results);
+    return results.length;
+  }
+
   /// A fee already paid keeps its amount, whatever the exam's own fee becomes.
   void saveFee(BeltExam exam, BeltExamEntry e, {required int amount, required bool paid}) {
     _mustEdit();
@@ -299,6 +316,7 @@ class RentalState extends AppState {
   /// fee, to be done one by one later with [awardPassed].
   Future<int> closeExam(BeltExam exam, {required bool onlyPaid}) async {
     _mustBeOpen(exam.id);
+    await repo.closeExamJudgeLinks(exam.id!);
     var n = 0;
     for (final e in candidatesOf(exam)) {
       if (!e.result.passes || onlyPaid && owesFee(exam, e)) continue;

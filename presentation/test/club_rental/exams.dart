@@ -3,6 +3,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/tuition_sheet.dart' show parseAmount;
+import 'package:presentation/screen/exams/exam_judging.dart' show ExamJudgeLinksDialog;
 import 'package:presentation/screen/exams/exams_page.dart' show ResultPill;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
@@ -149,6 +150,20 @@ class _ExamDetailState extends State<_ExamDetail> {
     );
   }
 
+  Future<void> _pull(RentalState state) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Lấy điểm giám khảo',
+      message: 'Điểm mỗi em là trung bình các giám khảo đã chấm, thay điểm đang có trong danh sách. Kết quả tính lại theo điểm mới, bạn vẫn đổi được.',
+      confirmLabel: 'Lấy điểm',
+    );
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    var n = 0;
+    if (!await runWithFeedback(context, () async => n = await state.pullJudgeMarks(widget.exam))) return;
+    messenger.showSnackBar(SnackBar(content: Text(n == 0 ? 'Giám khảo chưa chấm em nào.' : 'Đã lấy điểm của $n em.')));
+  }
+
   Future<void> _reopen(RentalState state) async {
     final ok = await confirmDialog(
       context,
@@ -216,6 +231,20 @@ class _ExamDetailState extends State<_ExamDetail> {
                 icon: Icons.verified_outlined,
                 onPressed: graded == 0 ? null : () => _close(state, list),
               ),
+              if (list.isNotEmpty) ...[
+                AppOutlineButton(
+                  key: const ValueKey('exam-judges'),
+                  label: 'Link cho giám khảo',
+                  icon: Icons.qr_code_2_rounded,
+                  onPressed: () => showDialog<void>(context: context, builder: (_) => ExamJudgeLinksDialog(exam: exam)),
+                ),
+                AppOutlineButton(
+                  key: const ValueKey('exam-pull'),
+                  label: 'Lấy điểm giám khảo',
+                  icon: Icons.download_rounded,
+                  onPressed: () => _pull(state),
+                ),
+              ],
               AppOutlineButton(key: const ValueKey('exam-edit'), label: 'Sửa kỳ thi', icon: Icons.edit_outlined, onPressed: widget.onEdit),
               AppOutlineButton(label: 'Xóa', icon: Icons.delete_outline_rounded, danger: true, onPressed: () => _delete(state)),
             ],
@@ -223,6 +252,10 @@ class _ExamDetailState extends State<_ExamDetail> {
               AppOutlineButton(key: const ValueKey('exam-reopen'), label: 'Mở lại', icon: Icons.lock_open_rounded, onPressed: () => _reopen(state)),
             if (list.isNotEmpty) ExportButtons(table: () => _examTable(state, exam, list), fileName: exportFileName(['thi len dai', exam.name])),
           ]),
+          if (canEdit && list.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('Bản chạy thử: link chấm thi chỉ mở được trên trình duyệt này.', style: AppTextStyle.small),
+          ],
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final f in _Filter.values)

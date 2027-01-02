@@ -2133,7 +2133,7 @@ class FakeRepository implements LienDoanRepository {
     final link = _judgeLink(token) ?? (throw const AppException('Link chấm thi đã đóng hoặc hết hạn. Xin câu lạc bộ link mới.'));
     final exam = examList.firstWhere((x) => x.id == link.examId);
     if (!exam.resultsOpen || marksSentAt[exam.id] != null) {
-      throw const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
+      throw const AppException('Kỳ thi đã chốt kết quả: không chấm thêm được.');
     }
     if (!entryList.any((e) => e.id == entryId && e.examId == exam.id)) throw _notAllowed;
     final row = judgeMarkRows.putIfAbsent(entryId, () => {});

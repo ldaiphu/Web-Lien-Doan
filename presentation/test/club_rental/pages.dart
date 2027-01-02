@@ -490,7 +490,7 @@ class LandingPage extends StatelessWidget {
             _Feature(Icons.people_outline_rounded, 'Hồ sơ thành viên', 'Ảnh, cấp đai, giấy chứng nhận, thành tích. Nhập cả danh sách từ Excel, tải về Excel, Word, PDF.'),
             _Feature(Icons.fact_check_outlined, 'Điểm danh theo lịch tập', 'Bấm một lần cho cả lớp. Xem từng em theo tháng và gửi ảnh bảng điểm danh cho phụ huynh.'),
             _Feature(Icons.qr_code_rounded, 'Học phí có mã QR', 'Biết ngay ai còn nợ tháng nào. Mã QR điền sẵn số tiền, tiền về thẳng tài khoản của CLB.'),
-            _Feature(Icons.military_tech_outlined, 'Thi lên đai', 'Lập danh sách thi, thu lệ phí, chấm điểm trên điện thoại. Chốt kết quả là lên đai và có giấy chứng nhận mã QR.'),
+            _Feature(Icons.military_tech_outlined, 'Thi lên đai', 'Lập danh sách thi, thu lệ phí, mỗi giám khảo chấm trên điện thoại của mình. Chốt kết quả là lên đai và có giấy chứng nhận mã QR.'),
             _Feature(Icons.photo_library_outlined, 'Kho ảnh riêng', 'Lưu ảnh tập luyện, thi đấu của câu lạc bộ, tải về khi cần.'),
             _Feature(Icons.how_to_reg_outlined, 'Đăng ký thi đấu', 'Chọn võ sinh từ hồ sơ, đăng ký theo bảng, in thẻ và theo dõi lệ phí, kết quả.'),
             _Feature(Icons.emoji_events_outlined, 'Tổ chức giải', 'Bốc thăm, xếp lịch, cân ký, bảng điểm điện tử, kết quả và bảng huy chương.'),
