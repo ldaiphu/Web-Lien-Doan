@@ -12,6 +12,7 @@ import 'package:ui_kit/ui_kit.dart';
 import 'fake_repository.dart';
 import 'preview_results_export.dart' show seedResultsExportDemo;
 import 'preview_schedule.dart' show seedScheduleDemo;
+import 'weigh_station_demo.dart';
 
 const _note = 'BẢN XEM TRƯỚC · dữ liệu mẫu, không phải web thật · tải lại trang là về như cũ\n'
     'Admin Liên đoàn: ${FakeRepository.masterEmail} · Trưởng CLB: ${FakeRepository.coachEmail} · mật khẩu ${FakeRepository.password}';
@@ -22,6 +23,8 @@ Future<void> main() async {
   final repo = FakeRepository();
   seedResultsExportDemo(repo);
   seedScheduleDemo(repo);
+  seedWeighStationDemo(repo);
+  offerDemoCards(repo);
   final state = AppState(repo);
   runApp(Directionality(
     textDirection: TextDirection.ltr,

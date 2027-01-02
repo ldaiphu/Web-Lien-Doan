@@ -5,6 +5,7 @@ import 'package:presentation/app.dart';
 import 'package:presentation/screen/scoreboard/scoreboard_control.dart';
 import 'package:presentation/screen/tournaments/draw_screen.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:ui_kit/ui_kit.dart';
 
 import 'fake_repository.dart';
 
@@ -57,6 +58,45 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('draw-next')));
     await tester.pumpAndSettle();
     expect(find.text('SƠ ĐỒ · Kata nữ'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('"Trận kế tiếp" writes the decided bout to the draw and loads the next one, as the control bracket marks it', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = FakeRepository();
+    repo.registrationList.addAll(const [
+      Registration(id: 'k1', tournamentId: 't1', clubId: 'c1', fullName: 'Trần Thị Mai', birthYear: 2010, gender: 'Nữ', category: 'Kumite cá nhân nữ'),
+      Registration(id: 'k2', tournamentId: 't1', clubId: 'c2', fullName: 'Lê Thu Hà', birthYear: 2010, gender: 'Nữ', category: 'Kumite cá nhân nữ'),
+      Registration(id: 'k3', tournamentId: 't1', clubId: 'c1', fullName: 'Phạm Ngọc Lan', birthYear: 2010, gender: 'Nữ', category: 'Kumite cá nhân nữ'),
+      Registration(id: 'k4', tournamentId: 't1', clubId: 'c2', fullName: 'Võ Minh Thư', birthYear: 2010, gender: 'Nữ', category: 'Kumite cá nhân nữ'),
+    ]);
+    final state = AppState(repo);
+    await state.init();
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await state.drawBracket(state.tournamentById('t1')!, 'Kumite cá nhân nữ', BracketMode.bronzePair);
+    final b = state.bracketOf('t1', 'Kumite cá nhân nữ')!;
+    final firstBout = b.play.readyBouts.first;
+    final second = b.play.readyBouts[1];
+    final now = DateTime(2026, 12, 20, 9);
+    await tester.pumpWidget(AppScope(
+      state: state,
+      child: MaterialApp(home: ScaffoldMessenger(child: ScoreboardControl(tournamentId: 't1', bracketId: b.id, boutKey: firstBout.key, clock: () => now))),
+    ));
+    await tester.pumpAndSettle();
+    final next = find.byKey(const ValueKey('sb-next-bout'));
+    expect(tester.widget<AppButton>(next).onPressed, isNull, reason: 'the bout on is not decided yet');
+    await tester.tap(find.byKey(const ValueKey('sb-score:aka:3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sb-timeup')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ghi kết quả, sang Trận ${second.number}'), findsOneWidget);
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(repo.bracketList.single.results[firstBout.key]?.winner, firstBout.a);
+    expect(find.widgetWithText(TextField, b.entrants[second.a].name), findsWidgets, reason: 'the next bout is loaded');
     await tester.pumpWidget(const SizedBox());
   });
 

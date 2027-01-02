@@ -109,6 +109,48 @@ ExportTable memberImportTemplate(AppState s, String clubId) => ExportTable(
       rows: [for (var i = 0; i < 40; i++) [for (final _ in kMemberImportColumns) '']],
     );
 
+/// "Chia nhóm thi" on paper: the candidates in calling order with empty columns for the marks; only
+/// group [only] when given.
+ExportTable examGroupSheet(AppState s, BeltExam exam, List<BeltExamEntry> entries, ExamGrouping groups, {int? only}) {
+  final byId = {for (final e in entries) e.id: e};
+  final showClub = {for (final e in entries) e.clubId}.length > 1;
+  final list = [for (final g in groups.groups) if (only == null || g.no == only) g];
+  final mat = only != null && groups.mats > 1 ? list.firstOrNull?.mat : null;
+  return ExportTable(
+    issuer: _issuer(s, exam.clubId),
+    title: only == null ? 'Danh sách nhóm thi' : 'Nhóm $only · ${examLevelName(list.firstOrNull?.level ?? '')}${mat == null ? '' : ' · Sàn $mat'}',
+    subtitle: [exam.name, 'Ngày thi ${formatDate(exam.examDate)}', if (exam.examTime != null) 'Giờ thi ${exam.examTime}', ?exam.location].join(' · '),
+    columns: [
+      if (only == null) const ExportColumn('Nhóm', width: 8, center: true),
+      if (only == null && groups.mats > 1) const ExportColumn('Sàn', width: 7, center: true),
+      const ExportColumn('Số báo danh', width: 9, center: true),
+      const ExportColumn('Họ và tên', width: 26),
+      const ExportColumn('Năm sinh', width: 10, center: true),
+      if (showClub) const ExportColumn('Câu lạc bộ', width: 20),
+      const ExportColumn('Cấp đai thi', width: 16),
+      for (final p in ExamPart.values) ExportColumn(p.label, width: 9, center: true),
+      const ExportColumn('Ghi chú', width: 14),
+    ],
+    rows: [
+      for (final g in list)
+        for (final seat in g.seats)
+          if (byId[seat.entryId] case final e?)
+            [
+              if (only == null) g.no,
+              if (only == null && groups.mats > 1) g.mat,
+              seat.number,
+              e.fullName,
+              e.birthYear,
+              if (showClub) s.clubName(e.clubId),
+              examLevelName(e.targetBelt),
+              for (final _ in ExamPart.values) '',
+              '',
+            ],
+    ],
+    unit: 'thí sinh',
+  );
+}
+
 /// The grading sheet the judges fill in at the exam ("Danh sách thi đai", the clubs' own form):
 /// candidates by level from the lowest belt up, then club, then entry order, with empty columns for
 /// the marks and "Giám khảo 1" / "Giám khảo 2" under the table. The site keeps no birthplace, so
@@ -791,46 +833,16 @@ ExportTable tournamentReportExport(AppState s, Tournament t) {
 /// Medal label of a place as the organisers' results sheet writes it: 3 and 4 are both bronze.
 String _placeMedal(int place) => switch (place) { 1 => 'Huy chương vàng', 2 => 'Huy chương bạc', _ => 'Huy chương đồng' };
 
-/// [t]'s categories in the order their results came in: a category takes the time its first result
-/// was entered, so fixing a place later does not move it. Categories with entries but no results yet
-/// follow, in the tournament's own order. The results sheet and the certificate print run use it.
-List<String> resultCategoryOrder(AppState s, Tournament t) {
-  final results = s.resultsOf(t.id);
-  final own = t.inCategoryOrder(t.categories);
-  final first = <String, DateTime>{};
-  for (final r in results) {
-    final at = r.enteredAt;
-    if (at == null) continue;
-    final was = first[r.category];
-    if (was == null || at.isBefore(was)) first[r.category] = at;
-  }
-  int rank(String c) {
-    final i = own.indexOf(c);
-    return i < 0 ? own.length : i;
-  }
+/// [t]'s categories that have a result, in the tournament's own order (age group, then weight
+/// class): the sheet read out at a medal ceremony lists what was decided so far (the user,
+/// 2027-01-01, instead of the order results came in). The results sheet and the certificate
+/// print run use it.
+List<String> resultCategoryOrder(AppState s, Tournament t) => t.inCategoryOrder({for (final r in s.resultsOf(t.id)) r.category});
 
-  final withResults = {for (final r in results) r.category}.toList()
-    ..sort((a, b) {
-      final ta = first[a], tb = first[b];
-      final byTime = ta == null || tb == null ? (ta == null ? (tb == null ? 0 : 1) : -1) : ta.compareTo(tb);
-      return byTime != 0 ? byTime : rank(a).compareTo(rank(b));
-    });
-  final entered = {
-    for (final r in s.registrations)
-      if (r.tournamentId == t.id && !r.isCoach) r.category,
-  };
-  return [
-    ...withResults,
-    for (final c in own)
-      if (entered.contains(c) && !withResults.contains(c)) c,
-  ];
-}
-
-/// Results of [t] as the organisers' sheet lays them out: a numbered heading per category, in the
-/// order results came in ([resultCategoryOrder]), then the four places (vàng, bạc, đồng, đồng),
-/// left empty while not entered. A team lists each member on a row of their own, as each gets a
-/// certificate, with the medal and the unit printed once over them. Categories nobody entered are
-/// left out.
+/// Results of [t] as the organisers' sheet lays them out: a numbered heading per category with a
+/// result ([resultCategoryOrder]), then the four places (vàng, bạc, đồng, đồng), left empty while
+/// not entered. A team lists each member on a row of their own, as each gets a certificate, with
+/// the medal and the unit printed once over them.
 /// The results sheet; with [clubId] only that unit's medals, in the categories it won one.
 ExportTable tournamentResultsExport(AppState s, Tournament t, {String? clubId}) {
   final results = s.resultsOf(t.id).where((r) => clubId == null || r.clubId == clubId).toList();

@@ -106,12 +106,16 @@ class WeighInConfirmation {
   final Uint8List signature;
   final DateTime? confirmedAt;
 
+  /// The signer's position in the unit, when their card was scanned at the scales; null: name typed.
+  final String? signerRole;
+
   const WeighInConfirmation({
     required this.tournamentId,
     required this.clubId,
     required this.signerName,
     required this.signature,
     this.confirmedAt,
+    this.signerRole,
   });
 
   factory WeighInConfirmation.fromJson(Map<String, dynamic> j) => WeighInConfirmation(
@@ -120,6 +124,7 @@ class WeighInConfirmation {
         signerName: '${j['signer_name'] ?? ''}',
         signature: base64Decode('${j['signature_png'] ?? ''}'),
         confirmedAt: DateTime.tryParse('${j['confirmed_at']}')?.toLocal(),
+        signerRole: j['signer_role'] as String?,
       );
 
   Map<String, dynamic> toJson() => {

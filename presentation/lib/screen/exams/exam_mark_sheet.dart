@@ -1,5 +1,8 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/exams/exam_groups.dart';
+import 'package:presentation/screen/exams/exam_judging.dart';
+import 'package:presentation/screen/exams/exam_result_screen.dart';
 import 'package:presentation/screen/exams/exams_page.dart' show ResultPill;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
@@ -40,6 +43,17 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
   final Set<ExamPart> _verdicts = {};
   final _search = TextEditingController();
   bool _onlyMissing = false;
+  ExamGrouping _groups = const ExamGrouping();
+
+  /// The group shown; 0 = every candidate.
+  int _group = 0;
+
+  /// The results on the big screen; goes on while marks are typed here.
+  ExamProjector? _projector;
+
+  /// Candidates all the judges finished and agree on, and those they still mark or are split on.
+  Set<String> _finished = const {};
+  Set<String> _judging = const {};
   bool _busy = false;
   String? _error;
 
@@ -54,16 +68,21 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
     for (final c in _texts.values) {
       c.dispose();
     }
+    _projector?.dispose();
     _search.dispose();
     super.dispose();
   }
 
   Future<void> _load({bool first = false}) async {
     try {
-      final sheet = await AppScope.read(context).loadExamMarks(widget.exam.id!);
+      final state = AppScope.read(context);
+      final sheet = await state.loadExamMarks(widget.exam.id!);
+      // the marks matter more: without the groups the sheet reads as before
+      final groups = await state.repo.examGrouping(widget.exam.id!).catchError((_) => const ExamGrouping());
       if (!mounted) return;
       setState(() {
         _sheet = sheet;
+        _groups = groups;
         _error = null;
         if (first) {
           for (final p in ExamPart.values) {
@@ -110,6 +129,137 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
           _texts[key]?.clear();
         }
       });
+
+  /// Fills the sheet with the judges' average, for the club to check and save.
+  Future<void> _pullJudges() async {
+    final state = AppScope.read(context);
+    final Map<String, Map<int, Map<ExamPart, ExamMark>>> marks;
+    final Map<String, Map<int, bool>> verdicts;
+    try {
+      marks = await state.repo.examJudgeMarks(widget.exam.id!);
+      verdicts = await state.repo.examJudgeVerdicts(widget.exam.id!);
+    } catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e).message);
+      return;
+    }
+    if (!mounted) return;
+    final ids = {...marks.keys, ...verdicts.keys};
+    if (ids.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Giám khảo chưa chấm thí sinh nào.')));
+      return;
+    }
+    final ok = await confirmDialog(
+      context,
+      title: 'Lấy điểm giám khảo',
+      message: 'Điểm của ${ids.length} thí sinh sẽ là trung bình các giám khảo đã chấm, thay điểm đang có trong bảng. '
+          'Kết quả là Đạt hoặc Không đạt theo số đông giám khảo; hòa hoặc chưa ai kết luận thì tính theo điểm. Xem lại rồi bấm "Lưu tạm".',
+      confirmLabel: 'Lấy điểm',
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      for (final p in ExamPart.values) {
+        final all = [for (final byJudge in marks.values) for (final m in byJudge.values) ?m[p]];
+        if (all.isEmpty) continue;
+        if (all.every((m) => m.score == null)) {
+          _verdicts.add(p);
+        } else {
+          _verdicts.remove(p);
+        }
+      }
+      for (final id in ids) {
+        final avg = averageJudgeMarks(marks[id]?.values ?? const []);
+        final chosen = judgesVerdict(verdicts[id]?.values ?? const []);
+        final row = ExamMarks(entryId: id, examId: widget.exam.id!, marks: avg, chosen: chosen, note: _row(id).note);
+        if (row.sameAs(_saved(id))) {
+          _draft.remove(id);
+        } else {
+          _draft[id] = row;
+        }
+        for (final p in ExamPart.values) {
+          final key = '$id|${p.name}';
+          _wrong.remove(key);
+          final s = avg[p]?.score;
+          _texts[key]?.text = s == null ? '' : ExamMark.scoreText(s);
+        }
+      }
+    });
+  }
+
+  Future<void> _divide(BeltExam exam, List<BeltExamEntry> entries) async {
+    final saved = await showExamGroups(context, exam, entries);
+    if (saved != null && mounted) {
+      setState(() {
+        _groups = saved;
+        _group = 0;
+      });
+    }
+  }
+
+  List<BeltExamEntry> get _entries =>
+      [for (final e in AppScope.read(context).examEntries) if (e.examId == widget.exam.id && e.id != null) e];
+
+  Future<void> _project({required bool canEdit}) {
+    final projector = _projector ??= ExamProjector(
+      state: AppScope.read(context),
+      exam: widget.exam,
+      entries: () => mounted ? _entries : const [],
+      groups: () => _groups.synced(_entries),
+      resultOf: (id) => _row(id).result,
+      readyOf: _ready,
+      pull: canEdit ? _pullFinished : null,
+    );
+    return showDialog<void>(
+      context: context,
+      builder: (_) => ExamResultControl(
+        key: const ValueKey('result-control-root'),
+        projector: projector,
+        averageOf: (id) => _row(id).average,
+        // kept with the other changes until "Lưu tạm"
+        onHonor: canEdit ? (id, honor) {
+                final row = _row(id);
+                // without the honour it is "Đạt" again, also when only the verdicts said so
+                _set(row.withChosen(honor ?? (row.computed == ExamResult.passed ? null : ExamResult.passed)));
+              } : null,
+      ),
+    );
+  }
+
+  /// A row goes to the screen by itself once it is whole: all the judges finished, or it was typed in
+  /// full and saved.
+  bool _ready(String id) {
+    final row = _row(id);
+    if (!row.graded) return false;
+    if (_finished.contains(id)) return true;
+    if (_draft.containsKey(id)) return false;
+    return row.chosen != null || (!_judging.contains(id) && ExamPart.values.every((p) => row.marks[p] != null));
+  }
+
+  /// Fills the rows still blank with the average of the judges, for candidates all of them finished.
+  /// Rows with marks or a result stay as the club left them.
+  Future<void> _pullFinished() async {
+    final repo = AppScope.read(context).repo, id = widget.exam.id!;
+    final (marks, verdicts, links) = await (repo.examJudgeMarks(id), repo.examJudgeVerdicts(id), repo.examJudgeLinks(id)).wait;
+    if (!mounted) return;
+    // judges who disagree evenly leave the result to the board
+    final finished = {
+      for (final entry in examJudgesFinished(marks, verdicts, links.length))
+        if (judgesVerdict(verdicts[entry]!.values) != null) entry,
+    };
+    setState(() {
+      _finished = finished;
+      _judging = {for (final entry in {...marks.keys, ...verdicts.keys}) if (!finished.contains(entry)) entry};
+      for (final entry in finished) {
+        final row = _row(entry);
+        if (row.marks.isNotEmpty || row.chosen != null) continue;
+        final avg = averageJudgeMarks(marks[entry]!.values);
+        _draft[entry] = ExamMarks(entryId: entry, examId: id, marks: avg, chosen: judgesVerdict(verdicts[entry]!.values), note: row.note);
+        for (final p in ExamPart.values) {
+          final s = avg[p]?.score;
+          _texts['$entry|${p.name}']?.text = s == null ? '' : ExamMark.scoreText(s);
+        }
+      }
+    });
+  }
 
   Future<bool> _save({bool quiet = false}) async {
     if (_wrong.isNotEmpty) {
@@ -330,13 +480,20 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
     final exam = state.examById(widget.exam.id) ?? widget.exam;
     final sheet = _sheet;
     final canEdit = sheet != null && !sheet.submitted && state.canMarkExam(exam);
-    final all = examSheetOrder([for (final e in state.examEntries) if (e.examId == exam.id && e.id != null) e]);
+    final entries = [for (final e in state.examEntries) if (e.examId == exam.id && e.id != null) e];
+    final groups = _groups.synced(entries);
+    final numbered = examCallOrder(groups, entries);
+    final all = [for (final (_, e) in numbered) e];
+    final holds = state.ownsExamMarks(exam) && exam.status == ExamStatus.confirmed;
     final graded = all.where((e) => _row(e.id!).graded).length;
     final missing = all.length - graded;
     final showClub = {for (final e in all) e.clubId}.length > 1;
     final shown = [
-      for (final (i, e) in all.indexed)
-        if (searchMatches(e.fullName, _search.text) && (!_onlyMissing || !_row(e.id!).graded)) (i + 1, e),
+      for (final (n, e) in numbered)
+        if (searchMatches(e.fullName, _search.text) &&
+            (!_onlyMissing || !_row(e.id!).graded) &&
+            (_group == 0 || groups.isEmpty || groups.groupOf(e.id)?.no == _group))
+          (n, e),
     ];
     final phone = isPhone(context);
     final dirty = _draft.isNotEmpty || _wrong.isNotEmpty;
@@ -368,7 +525,7 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
               )
             : LayoutBuilder(builder: (context, c) {
                 final wide = c.maxWidth >= 760;
-                String? level;
+                String? heading;
                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   AppNotice(notice!),
                   if (canEdit) ...[const SizedBox(height: 14), _modes()],
@@ -383,6 +540,19 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
                         onChanged: (_) => setState(() {}),
                       ),
                     ),
+                    if (!groups.isEmpty)
+                      SizedBox(
+                        width: phone ? double.infinity : 230,
+                        child: AppDropdown<int>(
+                          key: const ValueKey('mark-group'),
+                          value: _group,
+                          items: [
+                            (0, 'Tất cả các nhóm'),
+                            for (final g in groups.groups) if (g.seats.isNotEmpty) (g.no, examGroupLabel(groups, g)),
+                          ],
+                          onChanged: (g) => setState(() => _group = g ?? 0),
+                        ),
+                      ),
                     Text('Đã chấm $graded/${all.length} thí sinh', key: const ValueKey('mark-count'), style: AppTextStyle.bodyStrong),
                     if (missing > 0 || _onlyMissing)
                       AppOutlineButton(
@@ -391,6 +561,38 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
                         compact: true,
                         onPressed: () => setState(() => _onlyMissing = !_onlyMissing),
                       ),
+                    if (holds && all.isNotEmpty) ...[
+                      AppOutlineButton(
+                        key: const ValueKey('mark-groups'),
+                        label: 'Chia nhóm thi',
+                        icon: Icons.groups_2_outlined,
+                        compact: true,
+                        onPressed: _busy ? null : () => _divide(exam, entries),
+                      ),
+                      AppOutlineButton(
+                        key: const ValueKey('mark-project'),
+                        label: groups.isEmpty ? 'Chiếu kết quả (chia nhóm trước)' : 'Chiếu kết quả',
+                        icon: Icons.connected_tv_outlined,
+                        compact: true,
+                        onPressed: _busy || groups.isEmpty ? null : () => _project(canEdit: canEdit),
+                      ),
+                    ],
+                    if (canEdit && all.isNotEmpty) ...[
+                      AppOutlineButton(
+                        key: const ValueKey('mark-judge-links'),
+                        label: 'Link cho giám khảo',
+                        icon: Icons.qr_code_2_rounded,
+                        compact: true,
+                        onPressed: _busy ? null : () => showDialog<void>(context: context, builder: (_) => ExamJudgeLinksDialog(exam: exam)),
+                      ),
+                      AppOutlineButton(
+                        key: const ValueKey('mark-judge-pull'),
+                        label: 'Lấy điểm giám khảo',
+                        icon: Icons.download_rounded,
+                        compact: true,
+                        onPressed: _busy ? null : _pullJudges,
+                      ),
+                    ],
                     if (all.isNotEmpty && !dirty)
                       ExportButtons(
                         table: () => examGradingSheet(state, exam, all, marks: sheet.rows),
@@ -407,11 +609,8 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
                       ),
                     ),
                   for (final (n, e) in shown) ...[
-                    if (level != e.targetBelt)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18),
-                        child: Text(examLevelName(level = e.targetBelt), style: AppTextStyle.h3),
-                      ),
+                    if (examHeading(groups, e) case final h when h != heading)
+                      Padding(padding: const EdgeInsets.only(top: 18), child: Text(heading = h, style: AppTextStyle.h3)),
                     _candidate(state, e, n, canEdit: canEdit, showClub: showClub, wide: wide),
                   ],
                   if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],

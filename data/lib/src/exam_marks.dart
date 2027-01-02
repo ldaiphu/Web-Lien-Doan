@@ -85,6 +85,12 @@ class ExamMarks {
   ExamResult get result => chosen ?? computed;
   bool get graded => result != ExamResult.pending;
 
+  /// Average of the parts marked with a score; null without any.
+  double? get average {
+    final scores = [for (final m in marks.values) ?m.score];
+    return scores.isEmpty ? null : scores.reduce((a, b) => a + b) / scores.length;
+  }
+
   /// "Kata 7 · Kumite Đạt · Ghi chú: …", empty when nothing was typed.
   String get summary => [
         for (final p in ExamPart.values)

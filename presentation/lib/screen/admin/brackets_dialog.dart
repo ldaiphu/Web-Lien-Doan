@@ -1,5 +1,6 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/admin/bracket_board.dart';
 import 'package:presentation/screen/admin/entry_seeds_dialog.dart';
 import 'package:presentation/screen/admin/set_draws_import.dart';
 import 'package:presentation/screen/scoreboard/scoreboard_control.dart' show openScoreboard;
@@ -327,6 +328,13 @@ class _BracketsDialogState extends State<BracketsDialog> {
             onPressed: busy ? null : () => showBracketOnScreen(context, t, b),
           ),
           AppOutlineButton(
+            key: ValueKey('bracket-board-open:$category'),
+            label: 'Sơ đồ điều khiển',
+            icon: Icons.account_tree_outlined,
+            compact: true,
+            onPressed: busy ? null : () => showBracketBoard(context, t, category),
+          ),
+          AppOutlineButton(
             key: ValueKey('bracket-bouts:$category'),
             label: 'Nhập kết quả trận',
             icon: Icons.sports_martial_arts_rounded,
@@ -366,7 +374,8 @@ class _BracketBoutsDialogState extends State<BracketBoutsDialog> {
     final state = AppScope.read(context);
     setState(() => _busy = bout.key);
     try {
-      await state.setBracketBout(b, bout.key, r);
+      final kept = await state.setBracketBout(b, bout.key, r);
+      if (mounted) await reportKeptPodium(context, b, kept);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));

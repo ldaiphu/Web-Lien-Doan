@@ -30,6 +30,9 @@ import '../../test/fake_repository.dart';
 
 /// Screens are taken at 390 × 844 (a phone) at 2×; pages are 1920 × 1080.
 const guidePhone = Size(390, 844);
+
+/// Picture guides for tablets: an upright tablet (768 × 1024, the tablet layout of the site) at 1.5×.
+const guideTablet = Size(768, 1024);
 const guidePageSize = Size(1920, 1080);
 const guideSite = 'karatelamdong.com';
 
@@ -122,7 +125,7 @@ class _Page {
 
 /// Drives the app and collects the pages.
 class Guide<R extends FakeRepository> {
-  Guide(this.tester, this.repo, this.book, {required this.files, required this.login, GuideLayout? layout})
+  Guide(this.tester, this.repo, this.book, {required this.files, required this.login, GuideLayout? layout, this.tablet = false})
       : video = layout != null,
         layout = layout ?? GuideLayout.phone;
 
@@ -135,9 +138,12 @@ class Guide<R extends FakeRepository> {
   final bool video;
   bool get phone => layout == GuideLayout.phone;
 
+  /// A picture guide shot on an upright tablet instead of a phone.
+  final bool tablet;
+
   /// The site's size in logical pixels, and the scale it is taken at.
-  Size get view => phone ? guidePhone : guideDesktop;
-  double get _ratio => phone ? 2 : _desktopRatio;
+  Size get view => tablet ? guideTablet : (phone ? guidePhone : guideDesktop);
+  double get _ratio => tablet ? 1.5 : (phone ? 2 : _desktopRatio);
 
   /// The list of pages: the drawer on phones, the sidebar on desktops.
   Finder get nav => phone ? find.byType(Drawer) : guidePanel('Sidebar');
@@ -167,13 +173,14 @@ class Guide<R extends FakeRepository> {
 
   void part(int i) => _part = i;
 
-  Future<void> open() async {
+  /// Opens the site; [location] opens a stand-alone page such as a judge's link.
+  Future<void> open({Uri? location}) async {
     tester.view.devicePixelRatio = _ratio;
     tester.view.physicalSize = view * _ratio;
     addTearDown(tester.view.reset);
     debugNetworkImageHttpClientProvider = () => GuideHttp(files);
     state = AppState(repo);
-    await tester.pumpWidget(RepaintBoundary(key: _shotKey, child: LienDoanApp(state: state)));
+    await tester.pumpWidget(RepaintBoundary(key: _shotKey, child: LienDoanApp(state: state, location: location)));
     await state.init();
     await settle();
   }
@@ -332,7 +339,7 @@ class Guide<R extends FakeRepository> {
     final label = book.separate ? book.parts[_part].$1 : 'PHẦN ${_part + 1}  ·  ${book.parts[_part].$1}';
     final png = (await tester.runAsync(() async {
       final pictures = [for (final (r, bytes) in over) (r, await decodeGuidePng(bytes))];
-      return _stepPage(book.heading, label, steps.length, title, text, screen, boxes, pictures);
+      return _stepPage(book.heading, label, steps.length, title, text, screen, boxes, pictures, device: view);
     }))!;
     screen.dispose();
     _pages.add(_Page(_part, png));
@@ -520,28 +527,30 @@ Future<Uint8List> _stepPage(
   String text,
   ui.Image screen,
   List<Rect> boxes,
-  List<(Rect, ui.Image)> insets,
-) async {
+  List<(Rect, ui.Image)> insets, {
+  Size device = guidePhone,
+}) async {
   final rec = ui.PictureRecorder();
   final c = Canvas(rec);
   _frame(c, heading, label);
 
-  // the phone, on a soft panel at the right
-  const panel = Rect.fromLTWH(1160, 0, 760, 1080);
+  // the phone (or tablet), on a soft panel at the right
+  final pad = device.width > 500;
+  final panel = pad ? const Rect.fromLTWH(1000, 0, 920, 1080) : const Rect.fromLTWH(1160, 0, 760, 1080);
   c.drawRect(panel, Paint()..color = UIColor.page);
-  const height = 940.0;
-  final width = height * guidePhone.width / guidePhone.height;
+  final height = pad ? 960.0 : 940.0;
+  final width = height * device.width / device.height;
   final glass = Rect.fromLTWH(panel.center.dx - width / 2, (guidePageSize.height - height) / 2, width, height);
-  final body = RRect.fromRectAndRadius(glass.inflate(14), const Radius.circular(54));
+  final body = RRect.fromRectAndRadius(glass.inflate(pad ? 22 : 14), Radius.circular(pad ? 40 : 54));
   c.drawRRect(body.shift(const Offset(0, 16)), Paint()
     ..color = UIColor.shadow
     ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28));
   c.drawRRect(body, Paint()..color = UIColor.boardBlack);
   c.save();
-  c.clipRRect(RRect.fromRectAndRadius(glass, const Radius.circular(40)));
+  c.clipRRect(RRect.fromRectAndRadius(glass, Radius.circular(pad ? 16 : 40)));
   c.drawImageRect(screen, Offset.zero & Size(screen.width.toDouble(), screen.height.toDouble()), glass,
       Paint()..filterQuality = FilterQuality.high);
-  final k = width / guidePhone.width;
+  final k = width / device.width;
   // a picture over its widget: as wide as the widget, from the top of the page
   for (final (r, picture) in insets) {
     final at = Rect.fromLTWH(glass.left + r.left * k, glass.top + r.top * k, r.width * k, r.height * k);
@@ -563,8 +572,8 @@ Future<Uint8List> _stepPage(
     final r = Rect.fromLTRB(
       glass.left + math.max(b.left, 2) * k,
       glass.top + math.max(b.top, 2) * k,
-      glass.left + math.min(b.right, guidePhone.width - 2) * k,
-      glass.top + math.min(b.bottom, guidePhone.height - 2) * k,
+      glass.left + math.min(b.right, device.width - 2) * k,
+      glass.top + math.min(b.bottom, device.height - 2) * k,
     );
     if (r.width <= 0 || r.height <= 0) continue;
     final rr = RRect.fromRectAndRadius(r, const Radius.circular(12));
@@ -580,7 +589,8 @@ Future<Uint8List> _stepPage(
   }
 
   // the step number, the title and the text
-  const left = 110.0, textWidth = 960.0;
+  const left = 110.0;
+  final textWidth = pad ? 820.0 : 960.0;
   c.drawCircle(const Offset(left + 52, 300), 52, Paint()..color = UIColor.red);
   final number = guideLine('$step', AppTextStyle.display(56, UIColor.white));
   number.paint(c, Offset(left + 52 - number.width / 2, 300 - number.height / 2));

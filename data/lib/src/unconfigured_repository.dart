@@ -10,6 +10,8 @@ import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
+import 'package:data/src/exam_groups.dart';
+import 'package:data/src/exam_judging.dart';
 import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
@@ -25,6 +27,7 @@ import 'package:data/src/tournament_request.dart';
 import 'package:data/src/web_payment.dart';
 import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
+import 'package:data/src/weigh_station.dart';
 
 /// Used when the build has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY: the static pages
 /// still render, every server call fails with a clear message.
@@ -163,6 +166,24 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> submitExamMarks(String examId) => _fail();
   @override
+  Future<List<ExamJudgeLink>> examJudgeLinks(String examId) => _fail();
+  @override
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) => _fail();
+  @override
+  Future<void> closeExamJudgeLinks(String examId) => _fail();
+  @override
+  Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId) => _fail();
+  @override
+  Future<ExamGrouping> examGrouping(String examId) => _fail();
+  @override
+  Future<void> saveExamGrouping(String examId, ExamGrouping groups) => _fail();
+  @override
+  Future<ExamJudgeSheet?> examJudgeSheet(String token) => _fail();
+  @override
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks, {bool? verdict}) => _fail();
+  @override
+  Future<Map<String, Map<int, bool>>> examJudgeVerdicts(String examId) => _fail();
+  @override
   Future<void> reopenExamMarks(String examId) => _fail();
   @override
   Future<List<TournamentResult>> tournamentResults() async => const [];
@@ -198,6 +219,21 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> deleteBracket(String bracketId) => _fail();
   @override
   Future<void> setBracketsPublished(String tournamentId, bool published) => _fail();
+
+  @override
+  Future<List<int>> syncBracketPodium(String bracketId, Map<int, int> places, {bool force = false}) => _fail();
+
+  @override
+  Future<List<MatAccount>> matAccounts(String tournamentId) => _fail();
+
+  @override
+  Future<String> createMatAccount(String tournamentId, int mat, String password) => _fail();
+
+  @override
+  Future<void> resetMatAccountPassword(String userId, String password) => _fail();
+
+  @override
+  Future<void> removeMatAccount(String userId) => _fail();
   @override
   Future<void> resetPassword(String userId, String password) => _fail();
   @override
@@ -626,6 +662,20 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<SetExportSnapshot?> setExport(String tournamentId) => _fail();
   @override
   Future<void> saveSetExport(String tournamentId, List<List<String>> lines) => _fail();
+  @override
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId) => _fail();
+  @override
+  Future<WeighLink?> weighLink(String tournamentId) => _fail();
+  @override
+  Future<WeighLink> openWeighLink(String tournamentId, int days) => _fail();
+  @override
+  Future<void> closeWeighLink(String tournamentId) => _fail();
+  @override
+  Future<WeighStation?> weighStation(String token) => _fail();
+  @override
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result) => _fail();
+  @override
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card}) => _fail();
   @override
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) => _fail();
   @override

@@ -94,6 +94,18 @@ void main() {
       expect(formatBoutTime(60000), '1:00');
       expect(formatBoutTime(14200), '0:15');
       expect(formatBoutTime(0), '0:00');
+      expect(formatBoutTimeFine(14237), ('0:14', '.23'));
+      expect(formatBoutTimeFine(120000), ('2:00', '.00'));
+      expect(formatBoutTimeFine(-5), ('0:00', '.00'));
+      expect(parseBoutTime('1:23'), 83000);
+      expect(parseBoutTime(' 1:23.45 '), 83450);
+      expect(parseBoutTime('0:14,5'), 14500);
+      expect(parseBoutTime('45'), 45000);
+      expect(parseBoutTime('90'), 90000);
+      expect(parseBoutTime('1:75'), isNull);
+      expect(parseBoutTime('21:00'), isNull);
+      expect(parseBoutTime('abc'), isNull);
+      expect(parseBoutTime(''), isNull);
     });
 
     test('a big screen keeps counting from when the control window sent the time', () {

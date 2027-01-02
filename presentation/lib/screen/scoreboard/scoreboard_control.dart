@@ -5,10 +5,10 @@ import 'dart:math';
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:presentation/screen/admin/bracket_board.dart' show reportKeptPodium;
 import 'package:presentation/screen/scoreboard/scoreboard_display.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart' show siteOrigin;
-import 'package:presentation/utils/files.dart' show openUrl;
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/utils/web_frame.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -35,9 +35,13 @@ const kBoutLengths = [60, 90, 120, 180];
 const _storeKey = 'karatelamdong.scoreboard';
 const _kataLogKey = 'karatelamdong.kataLog';
 const _kataRulesKey = 'karatelamdong.kataRules';
+const _sidesKey = 'karatelamdong.scoreboardSides';
 
 /// Opens the control window of the mat scoreboard in a new tab.
-void openScoreboard([String? tournamentId, String? bracketId, String? boutKey]) => openUrl(scoreboardUrl(tournamentId, bracketId, boutKey));
+/// Always the same tab, so a bout opened from a bracket replaces the one before instead of
+/// leaving one tab per bout.
+void openScoreboard([String? tournamentId, String? bracketId, String? boutKey]) =>
+    openTab(scoreboardUrl(tournamentId, bracketId, boutKey), 'karate-scoreboard-control');
 
 /// The mat's control window (`/bang-diem?giai=<id>`): the scorekeeper's laptop. It keeps the bout,
 /// runs the clock and the buzzer, and sends every change to the big screens of this browser
@@ -76,6 +80,47 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   String? _bracketId;
   String? _boutKey;
   bool _bracketsAsked = false;
+
+  /// The category of the bout last written to its bracket, so "Trận kế tiếp" stays in it.
+  String? _lastBracketId;
+
+  /// AO on the left of this control window, to match where the person at the table sees the
+  /// referee's corners; the big screens keep their own side.
+  bool _flipped = false;
+
+  /// Screen 2 with AKA on the left after all (it opens with AO on the left, for the far side of
+  /// the mat). Both choices are remembered for the next bouts.
+  bool _screen2Aka = false;
+
+  /// The length of the next break, in minutes, typed in its box.
+  final _breakMinutes = TextEditingController(text: '5');
+
+  /// Tournaments whose "Lịch thi đấu" was asked for, to show the bout's mat.
+  final Set<String> _scheduleAsked = {};
+
+  /// The corners from left to right on this window.
+  void _flip() {
+    setState(() => _flipped = !_flipped);
+    _saveSides();
+  }
+
+  void _flipScreen2() {
+    setState(() => _screen2Aka = !_screen2Aka);
+    _saveSides();
+    _broadcast();
+  }
+
+  void _saveSides() => keepLocal(_sidesKey, jsonEncode({'bang': _flipped, 'mh2': _screen2Aka}));
+
+  void _restoreSides() {
+    try {
+      final j = jsonDecode(readLocal(_sidesKey) ?? '{}') as Map<String, dynamic>;
+      _flipped = j['bang'] == true;
+      _screen2Aka = j['mh2'] == true;
+    } catch (_) {}
+  }
+
+  List<Side> get _sides => _flipped ? const [Side.ao, Side.aka] : const [Side.aka, Side.ao];
   bool _savingBracket = false;
 
   /// Kata performed, per tournament, category and competitor ([_logKey]), oldest first.
@@ -89,6 +134,12 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   final _names = {for (final s in Side.values) s: TextEditingController()};
   final _units = {for (final s in Side.values) s: TextEditingController()};
   final _katas = {for (final s in Side.values) s: TextEditingController()};
+  final _kataFocus = {for (final s in Side.values) s: FocusNode()};
+
+  /// What the big screens show now. In kata it waits until both kata are named (the user,
+  /// 2027-01-01: "nhập tên kata rồi mới chiếu lên màn hình 2"), so the screens keep the bout
+  /// before meanwhile.
+  ScoreboardFrame? _shown;
   final _members = {for (final s in Side.values) s: TextEditingController()};
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
@@ -99,12 +150,21 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
     _tournamentId = widget.tournamentId;
     _restore();
     _restoreKata();
+    _restoreSides();
     if (_boutId.isEmpty) _boutId = _newId();
     _syncFields();
     // the kata picker writes its text itself (a pick from the list, or typing)
     for (final s in Side.values) {
       _katas[s]!.addListener(() {
         if (!_syncing && _katas[s]!.text.trim() != _f.competitor(s).kata) _typed(s);
+      });
+    }
+    for (final s in Side.values) {
+      // a kata typed by hand counts once the field is left
+      _kataFocus[s]!.addListener(() {
+        if (!mounted) return;
+        setState(() {});
+        _broadcast();
       });
     }
     _stopListen = listenScoreboard((m) {
@@ -131,7 +191,7 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   Future<void> _askBrackets() async {
     final state = _state;
     final id = _tournamentId;
-    if (state == null || id == null || _bracketsAsked || !state.canViewTournament(id)) return;
+    if (state == null || id == null || _bracketsAsked || !(state.canViewTournament(id) || state.canScoreBrackets(id))) return;
     _bracketsAsked = true;
     try {
       await state.loadBrackets(id);
@@ -152,6 +212,32 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
       _bracketId == null ? null : _state?.brackets[_tournamentId]?.where((b) => b.id == _bracketId).firstOrNull;
 
   BracketBout? get _bracketBout => _bracket?.play.bout(_boutKey ?? '');
+
+  /// The bout after this one, as "Sơ đồ điều khiển" marks it: the first bout of the same
+  /// category with both corners known, then one of another category.
+  (TournamentBracket, BracketBout)? get _nextBout {
+    final list = _state?.brackets[_tournamentId] ?? const <TournamentBracket>[];
+    final here = _bracketId ?? _lastBracketId;
+    (TournamentBracket, BracketBout)? first(Iterable<TournamentBracket> bs) {
+      for (final b in bs) {
+        for (final bout in b.play.readyBouts) {
+          if (!(b.id == _bracketId && bout.key == _boutKey)) return (b, bout);
+        }
+      }
+      return null;
+    }
+    return first(list.where((b) => b.id == here)) ?? first(list.where((b) => b.id != here));
+  }
+
+  /// "Trận kế tiếp": writes the decided bout to its bracket first, then loads the next one.
+  Future<void> _goNext() async {
+    if (_bracketBout != null && _decided != null) {
+      await _saveToBracket();
+      if (!mounted || _bracketId != null) return; // not saved: the message says why
+    }
+    final next = _nextBout;
+    if (next != null) _loadBracketBout(next.$1, next.$2);
+  }
 
   /// A new bout set up from bout [bout] of [b]: its category, round, AKA and AO.
   void _loadBracketBout(TournamentBracket b, BracketBout bout) {
@@ -202,15 +288,19 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
     final loser = side == Side.aka ? bout.b : bout.a;
     setState(() => _savingBracket = true);
     try {
-      await state.setBracketBout(b, bout.key, BoutResult(winner: winner, loser: loser, score: _score));
+      final kept = await state.setBracketBout(b, bout.key, BoutResult(winner: winner, loser: loser, score: _score));
+      // the control bracket in the admin window reads it again
+      broadcastBracketChange(b.tournamentId);
       if (!mounted) return;
       setState(() {
+        _lastBracketId = b.id;
         _bracketId = null;
         _boutKey = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã ghi vào sơ đồ: ${b.entrants[winner].name} thắng ($_score).')),
       );
+      await reportKeptPodium(context, b, kept);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));
@@ -226,8 +316,11 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
     _tick?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _state?.removeListener(_broadcast);
-    for (final c in [_title, _round, ..._names.values, ..._units.values, ..._katas.values, ..._members.values]) {
+    for (final c in [_title, _round, _breakMinutes, ..._names.values, ..._units.values, ..._katas.values, ..._members.values]) {
       c.dispose();
+    }
+    for (final f in _kataFocus.values) {
+      f.dispose();
     }
     super.dispose();
   }
@@ -237,13 +330,46 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   Tournament? get _tournament => _state?.tournamentById(_tournamentId);
 
   /// The frame as the big screens get it: the tournament's name as title.
-  ScoreboardFrame get _outgoing => _f.copyWith(title: _tournament?.name ?? _title.text.trim());
+  ScoreboardFrame get _outgoing => _f.copyWith(title: _tournament?.name ?? _title.text.trim(), mat: _mat);
+
+  /// The mat "Lịch thi đấu" puts the category on; a mat account's own mat.
+  int get _mat {
+    final state = _state;
+    if (state == null) return 0;
+    if (state.isMat) return state.session.mat ?? 0;
+    for (final s in state.scheduleOf(_tournamentId)?.slots ?? const <ScheduleSlot>[]) {
+      if (s.category == _category) return s.mat;
+    }
+    return 0;
+  }
 
   // the time alone could repeat (a fixed clock in tests), so a random part is added
   String _newId() => '${_now().microsecondsSinceEpoch}-${Random().nextInt(1 << 30).toRadixString(36)}';
 
+  /// A kata is named once picked from the WKF list, or typed and the field left.
+  bool _kataNamed(Side s) {
+    final k = _f.competitor(s).kata;
+    return k.isNotEmpty && (kWkfKataLabels.contains(k) || !_kataFocus[s]!.hasFocus);
+  }
+
+  /// Both kata named, or the bout needs none (kumite, or a corner out by Kiken / Shikkaku).
+  bool get _readyToShow => !_f.kata || _f.kataBout.disqualified != null || Side.values.every(_kataNamed);
+
+  /// What the big screens show: the bout once it is ready. A kata bout waiting for its kata names
+  /// keeps the last kata bout, or, coming from kumite, shows the kata board without kata names (it
+  /// used to keep the kumite board); a countdown shows either way.
+  ScoreboardFrame get _onScreen {
+    if (_readyToShow) return _outgoing;
+    final s = _shown;
+    if (s != null && s.kata) return s.copyWith(countdown: _f.countdown);
+    final o = _outgoing;
+    return o.copyWith(aka: o.aka.copyWith(kata: ''), ao: o.ao.copyWith(kata: ''));
+  }
+
   void _broadcast() {
-    broadcastScoreboard(jsonEncode(_outgoing.toJson(_now())));
+    final f = _onScreen;
+    if (_readyToShow) _shown = f;
+    broadcastScoreboard(jsonEncode({...f.toJson(_now()), 'mh2Aka': _screen2Aka}));
   }
 
   void _save() => keepLocal(
@@ -328,7 +454,17 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   }
 
   void _onTick() {
-    if (!_f.clock.running || !mounted) return;
+    if (!mounted) return;
+    final count = _f.countdown;
+    if (count != null && count.clock.running) {
+      if (count.clock.left(_now()) <= 0) {
+        beep(count: 3, ms: 420);
+        _apply(_f.copyWith(countdown: count.withClock(count.clock.stop(_now()))), undoable: false);
+        return;
+      }
+      if (!_f.clock.running) return setState(() {});
+    }
+    if (!_f.clock.running) return;
     final left = _f.clock.left(_now());
     if (!_warned && left <= 15000 && left > 0) {
       _warned = true;
@@ -346,8 +482,30 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
     if (_f.kata || _f.kumite.finished || _f.teamMatch?.finished == true) return;
     final now = _now();
     final c = _f.clock;
-    _apply(_f.copyWith(clock: c.running ? c.stop(now) : c.start(now)), undoable: false);
+    // starting the bout ends a countdown
+    _apply(c.running ? _f.copyWith(clock: c.stop(now)) : _f.copyWith(clock: c.start(now), countdown: null), undoable: false);
   }
+
+  /// The 35 seconds of a kata call, or [kataMs] (a team's kata and Bunkai), or a break of
+  /// [_breakMinutes]; each starts at once.
+  void _startCountdown({required bool pause, int kataMs = BoardCountdown.kataCallMs}) {
+    final minutes = (int.tryParse(_breakMinutes.text.trim()) ?? 5).clamp(1, 60);
+    _breakMinutes.text = '$minutes';
+    final ms = pause ? minutes * 60000 : kataMs;
+    _apply(_f.copyWith(countdown: BoardCountdown(pause: pause, clock: BoutClock(durationMs: ms).start(_now()))), undoable: false);
+  }
+
+  void _toggleCountdown() {
+    final c = _f.countdown;
+    if (c == null) return;
+    final now = _now();
+    _apply(_f.copyWith(countdown: c.withClock(c.clock.running ? c.clock.stop(now) : c.clock.start(now))), undoable: false);
+  }
+
+  void _endCountdown() => _apply(_f.copyWith(countdown: null), undoable: false);
+
+  /// A new bout or its result ends the kata call; a break goes on.
+  BoardCountdown? get _breakOnly => _f.countdown?.pause == true ? _f.countdown : null;
 
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent || !mounted || (ModalRoute.of(context)?.isCurrent == false)) return false;
@@ -374,7 +532,7 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   void _setMode(bool kata) {
     if (kata == _f.kata) return;
     if (_f.clock.running) _f = _f.copyWith(clock: _f.clock.stop(_now()));
-    _apply(_f.copyWith(kata: kata));
+    _apply(_f.copyWith(kata: kata, countdown: _breakOnly));
   }
 
   void _pickTournament(String? id) {
@@ -470,6 +628,7 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
         kataBout: KataBout(judges: _f.kataBout.judges),
         clock: _f.clock.reset(),
         team: team,
+        countdown: _breakOnly,
       ),
       sync: true,
     );
@@ -552,6 +711,7 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
 
   /// Shows the decision and writes both kata into the log.
   void _announceKata() {
+    if (_f.countdown?.pause == false) _f = _f.copyWith(countdown: null);
     _kata((b) => b.announce());
     setState(() {
       for (final s in Side.values) {
@@ -588,6 +748,13 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    // the bout's mat comes from "Lịch thi đấu"
+    final tid = _tournamentId;
+    if (tid != null && !state.isMat && !state.scheduleLoaded(tid) && _scheduleAsked.add(tid)) {
+      state.loadSchedule(tid).then((_) {
+        if (mounted) _broadcast();
+      }, onError: (_) {});
+    }
     return Scaffold(
       backgroundColor: UIColor.page,
       body: SafeArea(
@@ -601,8 +768,13 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
             ],
             _SetupPanel(control: this, state: state),
           ]);
-          final bout = _f.kata ? _KataPanel(control: this) : _KumitePanel(control: this);
-          final preview = _PreviewPanel(frame: _outgoing, now: _now());
+          // the countdowns sit with the scoring, where the operator's hands are
+          final bout = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _f.kata ? _KataPanel(control: this) : _KumitePanel(control: this),
+            const SizedBox(height: 16),
+            _CountdownPanel(control: this),
+          ]);
+          final preview = _PreviewPanel(frame: _onScreen, now: _now(), waiting: !_readyToShow);
           return SingleChildScrollView(
             padding: EdgeInsets.all(pad),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -647,9 +819,21 @@ class _Header extends StatelessWidget {
       ),
       AppOutlineButton(
         key: const ValueKey('sb-open-screen-2'),
-        label: 'Màn hình 2 (đổi bên)',
-        icon: Icons.swap_horiz_rounded,
+        label: 'Mở màn hình 2',
+        icon: Icons.tv_rounded,
         onPressed: () => openWindow(scoreboardScreenUrl(swap: true), 'karate-scoreboard-2'),
+      ),
+      AppOutlineButton(
+        key: const ValueKey('sb-screen2-side'),
+        label: control._screen2Aka ? 'Màn hình 2: AKA bên trái' : 'Màn hình 2: AO bên trái',
+        icon: Icons.swap_horiz_rounded,
+        onPressed: control._flipScreen2,
+      ),
+      AppOutlineButton(
+        key: const ValueKey('sb-flip'),
+        label: control._flipped ? 'Bảng này: AO bên trái' : 'Bảng này: AKA bên trái',
+        icon: Icons.compare_arrows_rounded,
+        onPressed: control._flip,
       ),
     ]);
     return Wrap(
@@ -667,7 +851,7 @@ class _Header extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               'Mở màn hình lớn, kéo cửa sổ đó sang máy chiếu hoặc TV rồi bấm đúp để toàn màn hình. '
-              'Màn hình 2 đặt AO bên trái, cho phía bên kia thảm. Phím cách: chạy / dừng giờ; Ctrl+Z: hoàn tác. '
+              'Màn hình 2 cho phía bên kia thảm, mở ra với AO bên trái. Hai nút "Màn hình 2" và "Bảng này" đổi bên ngay, không cần mở lại cửa sổ, và được nhớ cho các trận sau. Phím cách: chạy / dừng giờ; Ctrl+Z: hoàn tác. '
               'Không cần internet khi đang thi đấu.',
               style: AppTextStyle.body,
             ),
@@ -742,6 +926,99 @@ class _BracketPanel extends StatelessWidget {
   }
 }
 
+/// The countdowns on the big screens: the 35 seconds of a kata call, and a break of a chosen
+/// length between categories (kata and kumite).
+class _CountdownPanel extends StatelessWidget {
+  final _ScoreboardControlState control;
+
+  const _CountdownPanel({required this.control});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = control._f.countdown;
+    final now = control._now();
+    final left = c?.clock.left(now) ?? 0;
+    return AppPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Đếm ngược trên màn hình', style: AppTextStyle.h2),
+        const SizedBox(height: 12),
+        if (c != null) ...[
+          Row(children: [
+            Expanded(
+              child: Text(
+                c.pause
+                    ? 'Nghỉ giải lao'
+                    : (c.clock.durationMs == BoardCountdown.teamMedalMs ? 'Kata và Bunkai đồng đội (5 phút)' : 'Chuẩn bị kata (35 giây)'),
+                style: AppTextStyle.bodyStrong,
+              ),
+            ),
+            Text(
+              c.clock.durationMs > 60000 ? formatBoutTime(left) : '${(left / 1000).ceil()} giây',
+              key: const ValueKey('sb-countdown-left'),
+              style: AppTextStyle.h2.copyWith(color: left <= 0 ? UIColor.red : (c.clock.running ? UIColor.warning : UIColor.ink)),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            AppOutlineButton(
+              key: const ValueKey('sb-countdown-pause'),
+              label: c.clock.running ? 'Tạm dừng' : 'Chạy tiếp',
+              icon: c.clock.running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              onPressed: left <= 0 ? null : control._toggleCountdown,
+            ),
+            AppOutlineButton(
+              key: const ValueKey('sb-countdown-off'),
+              label: 'Tắt đếm ngược',
+              icon: Icons.close_rounded,
+              onPressed: control._endCountdown,
+            ),
+          ]),
+          const SizedBox(height: 14),
+        ],
+        if (control._f.kata) ...[
+          AppOutlineButton(
+            key: const ValueKey('sb-kata-call'),
+            label: 'Gọi VĐV: đếm 35 giây',
+            icon: Icons.campaign_rounded,
+            onPressed: () => control._startCountdown(pause: false),
+          ),
+          const SizedBox(height: 8),
+          // WKF: in team medal bouts the kata and its Bunkai have 5 minutes in all
+          AppOutlineButton(
+            key: const ValueKey('sb-kata-team'),
+            label: 'Đồng đội tranh huy chương: 5 phút',
+            icon: Icons.groups_rounded,
+            onPressed: () => control._startCountdown(pause: false, kataMs: BoardCountdown.teamMedalMs),
+          ),
+          const SizedBox(height: 10),
+        ],
+        Row(children: [
+          SizedBox(
+            width: 120,
+            child: AppTextField(
+              key: const ValueKey('sb-break-minutes'),
+              label: 'Nghỉ (phút)',
+              controller: control._breakMinutes,
+              keyboardType: TextInputType.number,
+              onSubmitted: (_) => control._startCountdown(pause: true),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: AppButton(
+              key: const ValueKey('sb-break'),
+              label: 'Nghỉ giải lao',
+              icon: Icons.free_breakfast_rounded,
+              expand: true,
+              onPressed: () => control._startCountdown(pause: true),
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
 class _SetupPanel extends StatelessWidget {
   final _ScoreboardControlState control;
   final AppState state;
@@ -751,7 +1028,7 @@ class _SetupPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = control._f;
-    final tournaments = [for (final t in state.tournaments) if (t.id != null && state.canManageTournament(t.id)) t];
+    final tournaments = [for (final t in state.tournaments) if (t.id != null && state.canScoreBrackets(t.id)) t];
     final t = control._tournament;
     final entries = _entriesOf(state, t, control._category);
     return AppPanel(
@@ -924,7 +1201,7 @@ class _CompetitorFields extends StatelessWidget {
         ),
         if (control._f.kata) ...[
           const SizedBox(height: 8),
-          _KataPicker(key: ValueKey('sb-kata:${side.value}'), controller: control._katas[side]!),
+          _KataPicker(key: ValueKey('sb-kata:${side.value}'), controller: control._katas[side]!, focusNode: control._kataFocus[side]!),
         ],
         if (control._f.teamMatch != null) ...[
           const SizedBox(height: 10),
@@ -969,8 +1246,8 @@ class _KumitePanel extends StatelessWidget {
       child: LayoutBuilder(builder: (context, c) {
         final row = c.maxWidth >= 760;
         final clock = _ClockPanel(control: control);
-        final aka = _KumiteSidePanel(control: control, side: Side.aka);
-        final ao = _KumiteSidePanel(control: control, side: Side.ao);
+        final aka = _KumiteSidePanel(control: control, side: control._sides.first);
+        final ao = _KumiteSidePanel(control: control, side: control._sides.last);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (team != null) ...[
             _TeamPanel(control: control),
@@ -1159,13 +1436,21 @@ class _ClockPanel extends StatelessWidget {
     final c = f.clock;
     final now = control._now();
     final left = c.left(now);
-    final colour = left <= 0 ? UIColor.red : (left <= 15000 ? UIColor.warning : UIColor.ink);
+    // as on the big screen: dark while stopped, amber while running, red in the last 15 s
+    final colour = left < 15000 ? UIColor.red : (c.running ? UIColor.warning : UIColor.ink);
     final b = f.kumite;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: UIColor.iconBg, borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Center(child: Text(formatBoutTime(left), key: const ValueKey('sb-time'), style: AppTextStyle.scoreDigits(58, colour))),
+        Center(
+          child: _TimeField(
+            left: left,
+            colour: colour,
+            editable: !c.running,
+            onSet: (ms) => control._setClock(c.setLeft(ms, now)),
+          ),
+        ),
         Center(
           child: Text(
             c.running ? 'Đang chạy' : (left <= 0 ? 'Hết giờ' : 'Đang dừng'),
@@ -1328,7 +1613,22 @@ class _BoutActions extends StatelessWidget {
   const _BoutActions({required this.control});
 
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
+  Widget build(BuildContext context) {
+    final next = control._nextBout;
+    final unsaved = control._bracketBout != null && control._decided != null;
+    String who(TournamentBracket b, int i) => i >= 0 && i < b.entrants.length ? b.entrants[i].name : '…';
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+        if (next != null || unsaved)
+          AppButton(
+            key: const ValueKey('sb-next-bout'),
+            label: next == null
+                ? 'Ghi kết quả vào sơ đồ'
+                : '${unsaved ? 'Ghi kết quả, sang' : 'Trận kế tiếp:'} Trận ${next.$2.number} · ${who(next.$1, next.$2.a)} – ${who(next.$1, next.$2.b)}',
+            icon: Icons.skip_next_rounded,
+            loading: control._savingBracket,
+            // a bout of the bracket still on: finish it first
+            onPressed: control._savingBracket || (control._bracketBout != null && control._decided == null) ? null : control._goNext,
+          ),
         AppOutlineButton(
           key: const ValueKey('sb-undo'),
           label: 'Hoàn tác (Ctrl+Z)',
@@ -1341,13 +1641,14 @@ class _BoutActions extends StatelessWidget {
           icon: Icons.replay_rounded,
           onPressed: control._rematch,
         ),
-        AppButton(
+        AppOutlineButton(
           key: const ValueKey('sb-new'),
           label: control._f.teamMatch != null ? 'Trận đồng đội mới' : 'Trận mới',
-          icon: Icons.skip_next_rounded,
+          icon: Icons.add_rounded,
           onPressed: control._newBout,
         ),
       ]);
+  }
 }
 
 class _SideButton extends StatelessWidget {
@@ -1423,7 +1724,7 @@ class _KataPanel extends StatelessWidget {
         const SizedBox(height: 14),
         _KataRuleBox(control: control),
         const SizedBox(height: 10),
-        for (final s in Side.values) _KataHistory(control: control, side: s),
+        for (final s in control._sides) _KataHistory(control: control, side: s),
         const SizedBox(height: 14),
         Text('Số trọng tài', style: AppTextStyle.label),
         const SizedBox(height: 6),
@@ -1537,13 +1838,24 @@ class _PreviewPanel extends StatelessWidget {
   final ScoreboardFrame frame;
   final DateTime now;
 
-  const _PreviewPanel({required this.frame, required this.now});
+  /// A kata bout not on the screens yet: a kata name is missing.
+  final bool waiting;
+
+  const _PreviewPanel({required this.frame, required this.now, this.waiting = false});
 
   @override
   Widget build(BuildContext context) => AppPanel(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Màn hình lớn đang hiện', style: AppTextStyle.h3),
+          if (waiting) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Chưa chiếu trận này: chọn hoặc nhập tên bài kata của cả AKA và AO, màn hình lớn sẽ tự chuyển sang.',
+              key: const ValueKey('sb-kata-waiting'),
+              style: AppTextStyle.small.copyWith(color: UIColor.redText),
+            ),
+          ],
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
@@ -1831,13 +2143,15 @@ class _TeamPanel extends StatelessWidget {
 /// The kata field: the WKF official list to pick from, filtered as one types; any other name may be typed.
 class _KataPicker extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
 
-  const _KataPicker({super.key, required this.controller});
+  const _KataPicker({super.key, required this.controller, required this.focusNode});
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, c) => DropdownMenu<String>(
           controller: controller,
+          focusNode: focusNode,
           width: c.maxWidth,
           menuHeight: 320,
           enableFilter: true,
@@ -2037,4 +2351,118 @@ class _KataRuleDialogState extends State<_KataRuleDialog> {
           ),
         ]),
       );
+}
+
+/// The time left on the control window, with hundredths. While the clock is stopped a tap turns
+/// it into a field: type `1:23`, `1:23.45` or `45` and press Enter; Esc or a tap elsewhere keeps
+/// the time as it was.
+class _TimeField extends StatefulWidget {
+  final int left;
+  final Color colour;
+  final bool editable;
+  final ValueChanged<int> onSet;
+
+  const _TimeField({required this.left, required this.colour, required this.editable, required this.onSet});
+
+  @override
+  State<_TimeField> createState() => _TimeFieldState();
+}
+
+class _TimeFieldState extends State<_TimeField> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+  bool _editing = false;
+  bool _bad = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _editing) setState(() => _editing = false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(_TimeField old) {
+    super.didUpdateWidget(old);
+    if (!widget.editable && _editing) _editing = false;
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    final (time, hundredths) = formatBoutTimeFine(widget.left);
+    _text.text = '$time$hundredths';
+    _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+    setState(() {
+      _editing = true;
+      _bad = false;
+    });
+    _focus.requestFocus();
+  }
+
+  void _submit() {
+    final ms = parseBoutTime(_text.text);
+    if (ms == null) {
+      setState(() => _bad = true);
+      _focus.requestFocus();
+      return;
+    }
+    setState(() => _editing = false);
+    widget.onSet(ms);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_editing) {
+      return SizedBox(
+        width: 230,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          CallbackShortcuts(
+            bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => setState(() => _editing = false)},
+            child: TextField(
+              key: const ValueKey('sb-time-edit'),
+              controller: _text,
+              focusNode: _focus,
+              textAlign: TextAlign.center,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: AppTextStyle.scoreDigits(40, UIColor.ink),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: UIColor.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(9)),
+                errorText: _bad ? 'Gõ dạng 1:23 hoặc 1:23.45' : null,
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text('Enter: dùng giờ này · Esc: hủy', style: AppTextStyle.small),
+        ]),
+      );
+    }
+    final (time, hundredths) = formatBoutTimeFine(widget.left);
+    final digits = FittedBox(
+      child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        SteadyTime(time, key: const ValueKey('sb-time'), style: AppTextStyle.scoreDigits(58, widget.colour)),
+        SteadyTime(hundredths, key: const ValueKey('sb-time-ms'), style: AppTextStyle.scoreDigits(30, widget.colour)),
+      ]),
+    );
+    if (!widget.editable) return digits;
+    return Tooltip(
+      message: 'Bấm để sửa giờ',
+      child: InkWell(
+        key: const ValueKey('sb-time-tap'),
+        borderRadius: BorderRadius.circular(9),
+        onTap: _start,
+        child: digits,
+      ),
+    );
+  }
 }

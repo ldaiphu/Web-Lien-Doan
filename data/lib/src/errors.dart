@@ -14,6 +14,11 @@ class AppException implements Exception {
     if (error is AppException) return error;
     if (error is AuthException) {
       final m = error.message.toLowerCase();
+      if (m.contains('weigh_link_closed')) return const AppException('Link cân đã đóng hoặc hết hạn. Xin thư ký giải link mới.');
+      if (m.contains('weigh_entry_changed')) return const AppException('Nội dung của VĐV vừa được thay đổi. Chờ danh sách cập nhật rồi cân lại.');
+      if (m.contains('weigh_unit_confirmed')) return const AppException('Đơn vị đã ký xác nhận. Cần sửa: báo thư ký giải.');
+      if (m.contains('weigh_signer_card')) return const AppException('Thẻ không phải của trưởng đoàn hay huấn luyện viên đơn vị này.');
+      if (m.contains('weigh_weight_invalid')) return const AppException('Số ký không hợp lệ: nhập từ 10 đến 250.');
       if (m.contains('invalid login')) return const AppException('Tên đăng nhập / email hoặc mật khẩu không đúng.');
       if (m.contains('same') && m.contains('password')) {
         return const AppException('Mật khẩu mới phải khác mật khẩu cũ.');
@@ -141,6 +146,12 @@ class AppException implements Exception {
         return const AppException('Câu lạc bộ đã gửi bảng chấm thi, không bổ sung thí sinh được nữa. Nhờ Văn phòng Liên đoàn mở lại bảng chấm.');
       }
       if (m.contains('exam_marks_missing')) return const AppException('Còn thí sinh chưa có điểm hoặc kết quả.');
+      if (m.contains('exam_judge_link_closed')) return const AppException('Link chấm thi đã đóng hoặc hết hạn. Xin câu lạc bộ link mới.');
+      if (m.contains('exam_judge_sheet_closed')) {
+        return const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
+      }
+      if (m.contains('exam_judges_count')) return const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
+      if (m.contains('exam_marks_invalid')) return const AppException('Điểm chưa đúng: nhập số từ 0 đến 10, ví dụ 7 hoặc 7,5.');
       if (m.contains('exam_paper_sheet_missing')) {
         return const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');
       }
@@ -334,6 +345,8 @@ String _functionMessage(FunctionException e) {
     'head_not_found' => _headNotFound,
     'head_already_registered' => _headAlreadyRegistered,
     'invalid_position' => 'Vui lòng chọn chức vụ: Huấn luyện viên hoặc Trợ giảng.',
+    'mat_taken' => 'Sàn này đã có tài khoản thư ký sàn.',
+    'invalid_mat' => 'Số sàn phải từ 1 đến 12.',
     'position_taken' => 'Câu lạc bộ đã có tài khoản cho chức vụ này (mỗi câu lạc bộ 1 HLV và 1 trợ giảng).',
     'club_not_yours' => 'Câu lạc bộ này chưa được liên đoàn xác thực cho tài khoản Trưởng CLB của bạn.',
     'not_club_staff' => 'Tài khoản này không phải HLV hoặc trợ giảng của câu lạc bộ bạn.',
