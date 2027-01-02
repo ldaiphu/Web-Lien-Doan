@@ -1,4 +1,4 @@
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +20,7 @@ import 'package:presentation/widgets/fee_payment.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 import '../fake_repository.dart';
+import 'account.dart';
 import 'exams.dart';
 import 'prices.dart';
 import 'store.dart';
@@ -130,6 +131,7 @@ class _RentalHomeState extends State<RentalHome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.store.onOver = _remindOver;
     _start();
   }
 
@@ -160,6 +162,19 @@ class _RentalHomeState extends State<RentalHome> with WidgetsBindingObserver {
     if (!_history.hasPrevious) return _history.back();
     setState(() => _place = _placeAt(location));
     _useAccount();
+  }
+
+  /// Students just added, by hand or from Excel, went over the plan: they are kept.
+  void _remindOver() {
+    final mine = widget.store.mine;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text('Đã có ${mine.students}/${mine.plan.maxStudents} võ sinh, vượt mức ${mine.plan.label}. Dữ liệu vẫn lưu đủ.'),
+        action: SnackBarAction(label: 'Xem gói', textColor: UIColor.boardGold, onPressed: () => _open(Section.plan)),
+      ));
   }
 
   void _go(_Place to) {
@@ -248,12 +263,20 @@ class _RentalHomeState extends State<RentalHome> with WidgetsBindingObserver {
     if (waiting && section != Section.tournaments) return const Center(child: CircularProgressIndicator());
     final store = widget.store;
     final expired = store.mine.expired;
+    final wide = isWide(context);
     final page = Column(children: [
+      if (!wide)
+        Container(
+          width: double.infinity,
+          color: UIColor.white,
+          padding: EdgeInsets.symmetric(horizontal: contentPadding(context), vertical: 2),
+          child: Align(alignment: Alignment.centerLeft, child: ClubPicker(color: UIColor.ink, onChanged: () => _open(section))),
+        ),
       if (expired) _ExpiredBar(onRenew: () => _open(Section.plan)),
       Expanded(
         child: KeyedSubtree(
           // fresh widgets each time it is opened; those of a page come back to take what they kept
-          key: ValueKey((section, _history.visit)),
+          key: ValueKey((section, _history.visit, state.activeClubId)),
           child: switch (section) {
             Section.overview => ClubOverview(store: store, onOpen: _open),
             Section.members => const AthletesPage(),
@@ -272,7 +295,7 @@ class _RentalHomeState extends State<RentalHome> with WidgetsBindingObserver {
         ),
       ),
     ]);
-    if (!isWide(context)) return page;
+    if (!wide) return page;
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _Sidebar(store: store, section: section, onOpen: _open),
       Expanded(child: page),
@@ -383,8 +406,7 @@ class _Sidebar extends StatelessWidget {
           const Spacer(),
           const Divider(color: UIColor.sidebarLine),
           const SizedBox(height: 8),
-          Text(store.mine.name, style: AppTextStyle.brand),
-          const SizedBox(height: 3),
+          ClubPicker(color: UIColor.white, onChanged: () => onOpen(section)),
           Text(_status(store.mine), style: AppTextStyle.brandSub),
         ]),
       );
@@ -661,7 +683,8 @@ class _ClubOverviewState extends State<ClubOverview> {
   @override
   void initState() {
     super.initState();
-    AppScope.read(context).loadClubBook('c1').then((b) {
+    final state = AppScope.read(context);
+    state.loadClubBook(state.activeClubId!).then((b) {
       if (mounted) setState(() => _book = b);
     });
   }
@@ -683,8 +706,9 @@ class _ClubOverviewState extends State<ClubOverview> {
     }
     final owed = debts.fold(0, (sum, d) => sum + d.amount);
     return PageBody(children: [
-      AppPageHeader(eyebrow: kProductName, title: mine.name, subtitle: _status(mine)),
+      AppPageHeader(eyebrow: kProductName, title: state.clubName(state.activeClubId), subtitle: _status(mine)),
       const SizedBox(height: 20),
+      PlanNotice(onPlans: () => widget.onOpen(Section.plan)),
       AppStatRow(stats: [
         AppStatCard(label: 'Võ sinh', value: '${students.length}', icon: Icons.people_outline_rounded),
         AppStatCard(
@@ -757,7 +781,8 @@ class PlanPage extends StatefulWidget {
 }
 
 class _PlanPageState extends State<PlanPage> {
-  late Plan _plan = widget.store.mine.plan;
+  /// The plan in use, or the one with room for everyone.
+  late Plan _plan = Plan.values[max(widget.store.mine.plan.index, Plan.fitting(widget.store.mine.students).index)];
   int _months = 6;
 
   Widget _choice({required Key key, required bool selected, required VoidCallback onTap, required String title, required String line}) => Material(
@@ -785,9 +810,9 @@ class _PlanPageState extends State<PlanPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final store = widget.store, mine = store.mine, prices = store.prices;
-    final students = state.visibleAthletes.where((a) => a.position == MemberPosition.student).length;
+    final students = mine.students;
     final pending = mine.pending;
-    final tooSmall = _plan.maxStudents != null && students > _plan.maxStudents!;
+    final tooSmall = !_plan.holds(students);
     final columns = isPhone(context) ? 1 : 3;
     return PageBody(children: [
       const AppPageHeader(eyebrow: kProductName, title: 'Gói dịch vụ'),
@@ -795,9 +820,18 @@ class _PlanPageState extends State<PlanPage> {
       AppStatRow(stats: [
         AppStatCard(label: 'Đang dùng', value: mine.trial ? 'Dùng thử' : mine.plan.label, textValue: true, icon: Icons.workspace_premium_outlined),
         AppStatCard(label: mine.expired ? 'Đã hết hạn' : 'Hết hạn', value: formatDate(mine.expires), textValue: true, icon: Icons.event_outlined, red: mine.expired),
-        AppStatCard(label: 'Võ sinh', value: '$students', textValue: true, icon: Icons.people_outline_rounded),
+        AppStatCard(
+          label: 'Võ sinh, tất cả CLB',
+          value: mine.plan.maxStudents == null ? '$students' : '$students/${mine.plan.maxStudents}',
+          textValue: true,
+          icon: Icons.people_outline_rounded,
+          red: mine.over,
+        ),
       ]),
-      const SizedBox(height: 24),
+      const SizedBox(height: 20),
+      const PlanNotice(),
+      Text('Một gói dùng chung cho mọi câu lạc bộ của tài khoản.${mine.over && !mine.expired ? '' : ' ${planAdvice(state as RentalState)}'}', key: const ValueKey('plan-advice'), style: AppTextStyle.body),
+      const SizedBox(height: 16),
       if (pending != null)
         AppPanel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -805,7 +839,7 @@ class _PlanPageState extends State<PlanPage> {
             const SizedBox(height: 8),
             Text(
               '${pending.label} · ${formatVnd(pending.amount)}. Bên cung cấp kiểm tra tài khoản rồi xác nhận'
-              '${pending.plan == null ? '.' : ', gói được cộng thêm ngay lúc đó.'}',
+              '${pending.plan == null ? '.' : pending.upgrade ? ', gói đổi ngay lúc đó, ngày hết hạn giữ nguyên.' : ', gói được cộng thêm ngay lúc đó.'}',
               style: AppTextStyle.body,
             ),
             const SizedBox(height: 16),
@@ -823,6 +857,25 @@ class _PlanPageState extends State<PlanPage> {
             Text('Gia hạn hoặc đổi gói', style: AppTextStyle.h2),
             const SizedBox(height: 4),
             Text('Giá minh họa, chưa phải giá chính thức.', style: AppTextStyle.small),
+            if (mine.canUpgrade) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Gói mua ở đây bắt đầu khi gói đang dùng hết hạn (${formatDate(mine.expires)}). Cần gói lớn hơn ngay thì nâng gói, chỉ trả phần chênh lệch.',
+                style: AppTextStyle.body,
+              ),
+              // over the plan, the notice above has the button
+              if (!mine.over) const SizedBox(height: 10),
+              if (!mine.over) Align(
+                alignment: Alignment.centerLeft,
+                child: AppOutlineButton(
+                  key: const ValueKey('upgrade-open'),
+                  label: 'Nâng gói ngay',
+                  icon: Icons.trending_up_rounded,
+                  compact: true,
+                  onPressed: () => showUpgradeDialog(context, store),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             ResponsiveGrid(columns: columns, spacing: 10, children: [
               for (final p in Plan.values)
@@ -847,12 +900,12 @@ class _PlanPageState extends State<PlanPage> {
             ]),
             const SizedBox(height: 22),
             if (tooSmall)
-              AppNotice('CLB có $students võ sinh, vượt mức của ${_plan.label}. Hãy chọn gói lớn hơn.', error: true)
+              AppNotice('Tài khoản có $students võ sinh, vượt mức của ${_plan.label}. Hãy chọn gói lớn hơn.', error: true)
             else ...[
               TransferQrView(
                 account: kDemoAccount,
                 amount: prices.price(_plan, _months),
-                content: 'SVD ${_plan.code} ${_months}T VO DUONG MAU',
+                content: 'VDS ${_plan.code} ${_months}T VO DUONG MAU',
                 fileName: 'qr goi dich vu',
               ),
               const SizedBox(height: 18),
@@ -872,11 +925,11 @@ class _PlanPageState extends State<PlanPage> {
       const SizedBox(height: 24),
       AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Dữ liệu của câu lạc bộ', style: AppTextStyle.h2),
+          Text('Dữ liệu của ${state.clubName(state.activeClubId)}', style: AppTextStyle.h2),
           const SizedBox(height: 4),
           Text('Tải về bất cứ lúc nào, kể cả khi gói đã hết hạn.', style: AppTextStyle.body),
           const SizedBox(height: 12),
-          ExportButtons(table: () => athletesExport(state, clubId: 'c1'), fileName: 'ho_so_thanh_vien'),
+          ExportButtons(table: () => athletesExport(state, clubId: state.activeClubId), fileName: 'ho_so_thanh_vien'),
         ]),
       ),
       const SizedBox(height: 16),
@@ -905,7 +958,8 @@ class AdminView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    store.mine.students = state.athletes.where((a) => a.position == MemberPosition.student).length;
+    // what the account is called by: all its clubs
+    String nameOf(RentalClub c) => c == store.mine ? [for (final o in (state as RentalState).ownClubs) o.name].join(', ') : c.name;
     final month = monthOf(DateTime.now());
     final waiting = [for (final c in store.clubs) if (c.pending != null) c];
     final income = store.receipts.where((r) => monthOf(r.confirmed) == month).fold(0, (sum, r) => sum + r.order.amount);
@@ -958,9 +1012,13 @@ class AdminView extends StatelessWidget {
                   label: 'Đã nhận tiền',
                   icon: Icons.check_rounded,
                   onPressed: () {
-                    final plan = c.pending!.plan != null;
+                    final order = c.pending!;
                     store.confirm(c);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plan ? '${c.name}: gia hạn đến ${formatDate(c.expires)}.' : '${c.name}: đã thu phí giải đấu.')));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(order.plan == null
+                        ? '${c.name}: đã thu phí giải đấu.'
+                        : order.upgrade
+                            ? '${c.name}: đã đổi sang ${c.plan.label}, vẫn hết hạn ${formatDate(c.expires)}.'
+                            : '${c.name}: gia hạn đến ${formatDate(c.expires)}.')));
                   },
                 ),
               ]),
@@ -979,12 +1037,12 @@ class AdminView extends StatelessWidget {
               for (final c in store.clubs)
                 [
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(c.name, style: AppTextStyle.bodyStrong),
+                    Text(nameOf(c), style: AppTextStyle.bodyStrong),
                     Text(c.place, style: AppTextStyle.small),
                   ]),
                   Text(c.owner),
                   Text(c.trial ? 'Dùng thử' : c.plan.label),
-                  Text('${c.students}${c.plan.maxStudents == null ? '' : ' / ${c.plan.maxStudents}'}'),
+                  Text('${c.students}${c.plan.maxStudents == null ? '' : ' / ${c.plan.maxStudents}'}', style: c.over ? AppTextStyle.bodyStrong.copyWith(color: UIColor.redText) : null),
                   Text(formatDate(c.expires)),
                   Align(
                     alignment: Alignment.centerLeft,

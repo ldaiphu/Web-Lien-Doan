@@ -144,7 +144,7 @@ class VerifyPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final unit = store.unit;
-    final issued = [for (final c in state.certificates) if (c.clubId == store.mine.id) c]
+    final issued = [for (final c in state.certificates) if (c.clubId == state.activeClubId) c]
       ..sort((a, b) => (b.issuedOn ?? DateTime(0)).compareTo(a.issuedOn ?? DateTime(0)));
     return PageBody(children: [
       const AppPageHeader(

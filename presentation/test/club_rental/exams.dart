@@ -46,7 +46,8 @@ class _ExamsViewState extends State<ExamsView> {
   @override
   void initState() {
     super.initState();
-    AppScope.read(context).loadClubBook('c1').then((b) {
+    final state = AppScope.read(context);
+    state.loadClubBook(state.activeClubId!).then((b) {
       if (mounted) setState(() => _book = b);
     });
   }
@@ -59,7 +60,8 @@ class _ExamsViewState extends State<ExamsView> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context) as RentalState;
-    final exam = state.examById(widget.open);
+    // the address may name an exam of another club of the account
+    final exam = state.clubExams.where((e) => e.id == widget.open).firstOrNull;
     if (exam != null) {
       return _ExamDetail(key: ValueKey(exam.id), exam: exam, book: _book, onBack: () => widget.onOpen(null), onEdit: () => _edit(exam));
     }
@@ -653,7 +655,7 @@ class _FeeDialogState extends State<_FeeDialog> {
   @override
   void initState() {
     super.initState();
-    _state.loadClubBook('c1').then((b) {
+    _state.loadClubBook(widget.exam.clubId!).then((b) {
       if (mounted) setState(() => _account = b.account);
     });
   }

@@ -39,6 +39,11 @@ enum Plan {
   const Plan(this.label, this.code, this.maxStudents, this.monthly);
 
   String get limit => maxStudents == null ? 'Không giới hạn võ sinh' : 'Đến $maxStudents võ sinh';
+
+  bool holds(int students) => maxStudents == null || students <= maxStudents!;
+
+  /// The smallest plan with room for [students].
+  static Plan fitting(int students) => values.firstWhere((p) => p.holds(students));
 }
 
 const kTerms = [1, 6, 12];
@@ -80,9 +85,16 @@ class RentalPrices {
   List<String> get tiers => ['Đến ${limits[0]} VĐV', '${limits[0] + 1} đến ${limits[1]} VĐV', 'Trên ${limits[1]} VĐV'];
 }
 
-/// What a club pays for: a plan, or ([plan] null) one tournament. It keeps the price it was sent with.
+/// What is left to pay for a larger plan until the one in use ends: [next] for the new plan, less
+/// [credit], the part of the old one already paid and not used. [due] = [next] - [credit].
+typedef Upgrade = ({Plan plan, int next, int credit, int due});
+
+/// What a club pays for: a plan, a larger plan for the time left ([upgrade]), or ([plan] null) one
+/// tournament. It keeps the price it was sent with.
 class Order {
   final Plan? plan;
+
+  /// Months added; none for an upgrade.
   final int months;
   final String label;
   final int amount;
@@ -92,36 +104,114 @@ class Order {
       : plan = null,
         months = 0;
 
+  Order.upgrade(Upgrade u, this.at)
+      : plan = u.plan,
+        months = 0,
+        label = 'Nâng lên ${u.plan.label}',
+        amount = u.due;
+
+  bool get upgrade => plan != null && months == 0;
+
   Order.plan(Plan this.plan, this.months, this.at, {RentalPrices? prices})
       : label = '${plan.label} · $months tháng',
         amount = (prices ?? RentalPrices.standard).price(plan, months);
 }
 
+/// The same day [months] later, or the last day of a shorter month, until midnight.
+DateTime _monthsAfter(DateTime from, int months) {
+  final last = DateTime(from.year, from.month + months + 1, 0).day;
+  return DateTime(from.year, from.month + months, min(from.day, last), 23, 59);
+}
+
+/// A time paid for: what an upgrade counts with.
+class PaidTerm {
+  final Plan plan;
+  final int months;
+
+  /// For the whole term, in the price of [plan].
+  final int paid;
+  final DateTime from;
+  final DateTime to;
+
+  const PaidTerm({required this.plan, required this.months, required this.paid, required this.from, required this.to});
+
+  PaidTerm.of(Order o, this.from)
+      : plan = o.plan!,
+        months = o.months,
+        paid = o.amount,
+        to = _monthsAfter(from, o.months);
+
+  /// The part of the term still to come, from 0 to 1.
+  double get left {
+    final today = dayOf(DateTime.now()), start = dayOf(from), end = dayOf(to);
+    final total = end.difference(start).inDays, rest = end.difference(today.isAfter(start) ? today : start).inDays;
+    return total <= 0 ? 0 : (rest / total).clamp(0, 1).toDouble();
+  }
+}
+
+/// An account that rents the service. Its plan covers all its clubs: [students] is their total.
 class RentalClub {
   final String id;
   String name;
   final String owner;
   final String place;
-  Plan plan;
   int students;
-  bool trial;
-  DateTime expires;
   Order? pending;
+
+  /// The try-out, until the first payment.
+  DateTime? trialEnds;
+
+  /// The terms paid for, one after the other.
+  final List<PaidTerm> terms;
+
+  /// Demo switch: shows what an account expired then sees.
+  DateTime? shownExpired;
 
   RentalClub({
     required this.id,
     required this.name,
     required this.owner,
     required this.place,
-    required this.plan,
     required this.students,
-    required this.expires,
-    this.trial = false,
+    this.trialEnds,
+    List<PaidTerm> terms = const [],
     this.pending,
-  });
+  }) : terms = [...terms];
 
+  bool get trial => terms.isEmpty;
+
+  /// The plan in force today; the last one once it ended.
+  Plan get plan {
+    final now = DateTime.now();
+    return (terms.where((t) => t.to.isAfter(now)).firstOrNull ?? terms.lastOrNull)?.plan ?? Plan.small;
+  }
+
+  DateTime get expires => shownExpired ?? terms.lastOrNull?.to ?? trialEnds!;
   bool get expired => !expires.isAfter(DateTime.now());
   int get daysLeft => dayOf(expires).difference(dayOf(DateTime.now())).inDays;
+
+  bool get over => !plan.holds(students);
+
+  /// From 80% of the plan's students on.
+  bool get nearlyFull => !over && plan.maxStudents != null && students * 10 >= plan.maxStudents! * 8;
+
+  /// A paid plan runs and a larger one exists. During the try-out nothing was paid that could be taken off.
+  bool get canUpgrade => !trial && !expired && plan != Plan.values.last;
+
+  /// The larger plan an upgrade starts from: the one with room for everyone, or the next one.
+  Plan get nextPlan => Plan.values[max(Plan.fitting(students).index, min(plan.index + 1, Plan.values.length - 1))];
+
+  /// What changing to [to] costs: the same months at the new plan's price, for the days left only.
+  Upgrade upgradeTo(Plan to, RentalPrices prices) {
+    int thousands(double v) => (v / 1000).round() * 1000;
+    var next = 0.0, credit = 0.0;
+    for (final t in terms.where((t) => t.plan.index < to.index)) {
+      next += prices.price(to, t.months) * t.left;
+      credit += t.paid * t.left;
+    }
+    final due = max(0, thousands(next - credit)), price = max(due, thousands(next));
+    return (plan: to, next: price, credit: price - due, due: due);
+  }
 }
 
 typedef Receipt = ({String club, Order order, DateTime confirmed});
@@ -136,13 +226,14 @@ class RentalStore extends ChangeNotifier {
 
   RentalStore() {
     DateTime d(int days) => dayOf(DateTime.now()).add(Duration(days: days, hours: 23, minutes: 59));
+    List<PaidTerm> paid(Plan plan, int months, int day) => [PaidTerm.of(Order.plan(plan, months, d(day)), dayOf(d(day)))];
     clubs = [
-      RentalClub(id: 'c1', name: 'Võ đường Mẫu', owner: 'Trần Văn Mẫu', place: 'Tỉnh A', plan: Plan.small, students: 0, expires: d(12), trial: true),
-      RentalClub(id: 'r2', name: 'CLB Karate Mẫu Hai', owner: 'Lê Thị Mẫu', place: 'Tỉnh B', plan: Plan.medium, students: 96, expires: d(143)),
-      RentalClub(id: 'r3', name: 'CLB Karate Mẫu Ba', owner: 'Phạm Văn Mẫu', place: 'Tỉnh C', plan: Plan.small, students: 41, expires: d(5),
+      RentalClub(id: 'c1', name: 'Võ đường Mẫu', owner: 'Trần Văn Mẫu', place: 'Tỉnh A', students: 0, terms: paid(Plan.small, 6, -91)),
+      RentalClub(id: 'r2', name: 'CLB Karate Mẫu Hai', owner: 'Lê Thị Mẫu', place: 'Tỉnh B', students: 96, terms: paid(Plan.medium, 6, -38)),
+      RentalClub(id: 'r3', name: 'CLB Karate Mẫu Ba', owner: 'Phạm Văn Mẫu', place: 'Tỉnh C', students: 41, terms: paid(Plan.small, 1, -25),
           pending: Order.plan(Plan.small, 6, DateTime.now().subtract(const Duration(hours: 3)))),
-      RentalClub(id: 'r4', name: 'CLB Karate Mẫu Bốn', owner: 'Hoàng Thị Mẫu', place: 'Tỉnh A', plan: Plan.large, students: 212, expires: d(301)),
-      RentalClub(id: 'r5', name: 'CLB Karate Mẫu Năm', owner: 'Võ Văn Mẫu', place: 'Tỉnh D', plan: Plan.small, students: 28, expires: d(-4)),
+      RentalClub(id: 'r4', name: 'CLB Karate Mẫu Bốn', owner: 'Hoàng Thị Mẫu', place: 'Tỉnh A', students: 212, terms: paid(Plan.large, 12, -64)),
+      RentalClub(id: 'r5', name: 'CLB Karate Mẫu Năm', owner: 'Võ Văn Mẫu', place: 'Tỉnh D', students: 28, trialEnds: d(-4)),
     ];
     receipts.addAll([
       (club: 'CLB Karate Mẫu Bốn', order: Order.plan(Plan.large, 12, d(-65)), confirmed: d(-64)),
@@ -197,7 +288,8 @@ class RentalStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The money arrived: a plan's new period starts when the current one ends, or today.
+  /// The money arrived: a plan's new term starts when the current one ends, or today; an upgrade
+  /// changes the terms not over yet and adds no time.
   void confirm(RentalClub c) {
     final o = c.pending;
     if (o == null) return;
@@ -206,21 +298,29 @@ class RentalStore extends ChangeNotifier {
     c.pending = null;
     final plan = o.plan;
     if (plan == null) return notifyListeners();
-    final from = c.expires.isAfter(now) ? c.expires : now;
-    // the last day of a shorter month, not the first days of the next one
-    final last = DateTime(from.year, from.month + o.months + 1, 0).day;
-    c
-      ..plan = plan
-      ..trial = false
-      ..expires = DateTime(from.year, from.month + o.months, from.day > last ? last : from.day, 23, 59);
+    if (o.upgrade) {
+      for (final (i, t) in c.terms.indexed) {
+        if (!t.to.isAfter(now) || t.plan.index >= plan.index) continue;
+        c.terms[i] = PaidTerm(plan: plan, months: t.months, paid: prices.price(plan, t.months), from: t.from, to: t.to);
+      }
+    } else {
+      final from = c.expired ? now : c.expires;
+      if (c.shownExpired != null) c.terms.clear();
+      c
+        ..shownExpired = null
+        ..terms.add(PaidTerm.of(o, from));
+    }
     notifyListeners();
   }
 
   /// Demo switch: shows what an expired club sees.
   void setMineExpired(bool expired) {
-    mine.expires = DateTime.now().add(expired ? const Duration(minutes: -1) : const Duration(days: 12));
+    mine.shownExpired = expired ? DateTime.now().subtract(const Duration(minutes: 1)) : null;
     notifyListeners();
   }
+
+  /// Students just added went over the plan: the page on screen says so once.
+  VoidCallback? onOver;
 }
 
 /// The club's own pages: read-only once the rental has ended.
@@ -236,6 +336,42 @@ class RentalState extends AppState {
   @override
   bool get canEdit => super.canEdit && !store.mine.expired;
 
+  // ------------------------------------------------------------ the account's clubs
+
+  /// The clubs of the account, whoever is signed in, with their students.
+  List<({String id, String name, int students})> get ownClubs => [
+        for (final h in _demo.headLinks)
+          if (h.userId == loginToEmail(kOwnerLogin))
+            (
+              id: h.clubId!,
+              name: h.clubName,
+              students: _demo.athleteList.where((a) => a.clubId == h.clubId && a.position == MemberPosition.student).length,
+            ),
+      ]..sort((a, b) => a.id.compareTo(b.id));
+
+  /// A new club of the account; its pages open at once.
+  Future<void> addClub(String name) async {
+    final id = 'own${_demo.headLinks.length + 1}';
+    _demo
+      ..clubList.add(Club(id: id, name: name))
+      ..contactList.add(ClubContact(id: id, name: name))
+      ..addClubHead(kOwnerLogin, id, store.mine.owner);
+    await switchHeadClub(id);
+  }
+
+  /// The students as last counted; none before the first time.
+  int? _counted;
+
+  @override
+  Future<void> refresh({bool quiet = false}) async {
+    await super.refresh(quiet: quiet);
+    final before = _counted, mine = store.mine;
+    final now = _counted = mine.students = ownClubs.fold(0, (sum, c) => sum + c.students);
+    if (before == null || now == before) return;
+    notifyListeners();
+    if (now > before && mine.over) store.onOver?.call();
+  }
+
   // the federation's own papers and guides are not part of the rental
   @override
   bool get canRequestTournament => false;
@@ -250,7 +386,7 @@ class RentalState extends AppState {
 
   // ------------------------------------------------------------ belt exams
 
-  List<BeltExam> get clubExams => [for (final e in beltExams) if (e.clubId == store.mine.id) e]..sort((a, b) => b.examDate.compareTo(a.examDate));
+  List<BeltExam> get clubExams => [for (final e in beltExams) if (e.clubId == activeClubId) e]..sort((a, b) => b.examDate.compareTo(a.examDate));
   List<BeltExamEntry> candidatesOf(BeltExam exam) => [for (final e in examEntries) if (e.examId == exam.id) e]
     ..sort((a, b) {
       final belt = beltIndex(a.targetBelt).compareTo(beltIndex(b.targetBelt));
@@ -282,7 +418,7 @@ class RentalState extends AppState {
       name: name,
       examDate: day,
       location: place,
-      clubId: store.mine.id,
+      clubId: activeClubId!,
       status: ExamStatus.confirmed,
       resultsDue: DateTime(2099),
     ));
@@ -460,7 +596,7 @@ class RentalState extends AppState {
       fullName: a.fullName,
       gender: a.gender,
       birthYear: a.birthYear,
-      clubName: store.mine.name,
+      clubName: clubName(a.clubId),
       eventName: event,
       eventDate: day,
       detail: detail,
@@ -526,7 +662,8 @@ void unpackVerify(String text, RentalStore store, FakeRepository repo) {
     ..addAll([for (final c in j['certificates'] as List) Certificate.fromJson(c as Map<String, dynamic>)]);
 }
 
-/// A made-up club: 24 members, attendance since last month, tuition with some months unpaid.
+/// Made-up clubs of one owner: 24 members, attendance since last month, tuition with some months
+/// unpaid; and a second one that takes the account over its plan.
 FakeRepository demoRepository([FakeRepository? base]) {
   const club = 'c1';
   final repo = base ?? FakeRepository();
@@ -543,6 +680,8 @@ FakeRepository demoRepository([FakeRepository? base]) {
   repo.tournamentList.clear();
   repo.examList.clear();
   repo.athleteList.clear();
+  _addSecondClub(repo, now);
+  // last: the club the owner's pages open on
   repo.addClubHead(kOwnerLogin, club, 'Trần Văn Mẫu');
   repo.vips['u-${loginToEmail(kOwnerLogin)}'] = DateTime(2099);
 
@@ -596,6 +735,32 @@ FakeRepository demoRepository([FakeRepository? base]) {
     repo.clubPhotoFiles[clubPhotoThumb('$club/p$i.jpg')] = (photo.fitted(PictureKind.thumbnail).bytes, at, null);
   }
   return repo;
+}
+
+/// "Võ đường Mẫu 2": 33 students, Tuesdays, Thursdays and Saturdays, one in six behind this month.
+void _addSecondClub(FakeRepository repo, DateTime now) {
+  const club = 'own2', name = 'Võ đường Mẫu 2';
+  const surnames = ['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Vũ', 'Đặng', 'Bùi', 'Đỗ', 'Ngô', 'Dương'];
+  const given = [('Minh Khang', 'Nam'), ('Thảo Vy', 'Nữ'), ('Gia Hưng', 'Nam')];
+  final month = monthOf(now);
+  repo.clubList.add(const Club(id: club, name: name));
+  repo.contactList.add(ClubContact(id: club, name: name, scheduleSlots: [TrainingSlot(days: const [2, 4, 6], start: 18 * 60, end: 19 * 60 + 30)]));
+  repo.addClubHead(kOwnerLogin, club, 'Trần Văn Mẫu');
+  repo.athleteList.add(const Athlete(id: 'w', clubId: club, fullName: 'Đỗ Văn Mẫu', birthYear: 1992, gender: 'Nam', beltRank: 'Huyền đai Nhất đẳng', position: MemberPosition.coach));
+  repo.rateRows.add(TuitionRate(clubId: club, fromMonth: month, mode: TuitionMode.month, amount: 250000));
+  repo.clubAccounts[club] = kDemoAccount;
+  for (var i = 0; i < 33; i++) {
+    final (first, gender) = given[i % 3];
+    final id = 'w$i', surname = surnames[i % 11];
+    repo.athleteList.add(Athlete(id: id, clubId: club, fullName: '$surname $first', birthYear: 2010 + i % 9, gender: gender, beltRank: kBeltRanks[i % 4],
+        parentName: '$surname Văn Mẫu', parentPhone: '09000001${'$i'.padLeft(2, '0')}'));
+    repo.termRows.add(StudentTerm(athleteId: id, clubId: club, startMonth: month));
+    if (i % 6 != 1) repo.paymentRows.add(TuitionPayment(id: 'q$i', clubId: club, athleteId: id, fromMonth: month, months: 1, amount: 250000, paidOn: month));
+    for (var d = month; d.isBefore(now); d = DateTime(d.year, d.month, d.day + 1)) {
+      if (!const {2, 4, 6}.contains(d.weekday)) continue;
+      repo.attendanceRows.add(AttendanceEntry(clubId: club, athleteId: id, day: d, mark: (i + d.day) % 11 == 0 ? AttendanceMark.excused : AttendanceMark.present));
+    }
+  }
 }
 
 /// One exam already closed, with the certificates to look up, and one held today.

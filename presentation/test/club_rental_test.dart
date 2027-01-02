@@ -67,7 +67,43 @@ class _Site {
   }
 }
 
+/// A Gói Nhỏ account with one 6-month term that began [daysAgo] days ago.
+RentalClub _small(int daysAgo) {
+  final from = dayOf(DateTime.now()).subtract(Duration(days: daysAgo));
+  return RentalClub(id: 'x', name: 'X', owner: 'X', place: 'X', students: 55, terms: [PaidTerm.of(Order.plan(Plan.small, 6, from), from)]);
+}
+
 void main() {
+  test('an upgrade costs the difference for the days left, in thousands', () {
+    final prices = RentalPrices.standard;
+    final fresh = _small(0).upgradeTo(Plan.medium, prices);
+    expect((fresh.next, fresh.credit, fresh.due), (1075000, 535000, 540000));
+    final c = _small(91), u = c.upgradeTo(Plan.medium, prices);
+    final total = dayOf(c.expires).difference(dayOf(c.terms.single.from)).inDays;
+    expect(u.due, (540000 * c.daysLeft / total / 1000).round() * 1000);
+    expect(u.due, closeTo(270000, 5000));
+    expect(u.next - u.credit, u.due);
+    // a second upgrade counts from the plan already upgraded to
+    final store = RentalStore(), mine = store.mine, ends = mine.expires;
+    store.order(Order.upgrade(mine.upgradeTo(Plan.medium, prices), DateTime.now()));
+    store.confirm(mine);
+    expect((mine.plan, mine.expires), (Plan.medium, ends));
+    final again = mine.upgradeTo(Plan.large, prices);
+    expect(again.due, closeTo((prices.price(Plan.large, 6) - prices.price(Plan.medium, 6)) * mine.terms.single.left, 1000));
+    // a renewal bought meanwhile begins when this term ends
+    store.order(Order.plan(Plan.small, 1, DateTime.now()));
+    store.confirm(mine);
+    expect((mine.plan, mine.terms.last.from), (Plan.medium, ends));
+  });
+
+  test('the plan that fits, and the warnings from 80 %', () {
+    expect([for (final n in [0, 50, 51, 150, 151]) Plan.fitting(n)], [Plan.small, Plan.small, Plan.medium, Plan.medium, Plan.large]);
+    final c = _small(0);
+    expect([for (final n in [39, 40, 50, 51]) ((c..students = n).nearlyFull, c.over)], [(false, false), (true, false), (true, false), (false, true)]);
+    final trial = RentalClub(id: 'x', name: 'X', owner: 'X', place: 'X', students: 60, trialEnds: DateTime(2099));
+    expect((trial.trial, trial.over, trial.canUpgrade), (true, true, false));
+  });
+
   // the real font: the test font hides or invents overflows
   setUpAll(() async {
     final loader = FontLoader('packages/ui_kit/be_vietnam_pro');
@@ -403,6 +439,59 @@ void main() {
       await open(Section.overview);
       await tapKey('owes:v3');
       expect(find.text('Gửi phụ huynh: Lê Văn Khác · 0900000003'), findsOneWidget);
+    });
+
+    testWidgets('one account, two clubs, over its plan, at $width', (tester) async {
+      final site = await _Site.start(tester, width);
+      final _Site(:state, :store, :open, :tapKey, :type) = site;
+      // the overview says so, and how it is counted
+      expect(find.text('Vượt mức Gói Nhỏ: 55/50 võ sinh'), findsOneWidget);
+      const sum = 'Võ đường Mẫu 22 em + Võ đường Mẫu 2 33 em = 55 em, nên dùng Gói Vừa.';
+      expect(find.textContaining(sum), findsOneWidget);
+      // the other club: its own members, attendance, tuition and exams
+      await tapKey('club-picker');
+      await tapKey('club-pick:own2');
+      expect(state.activeClubId, 'own2');
+      expect(find.byKey(const ValueKey('owes:w1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('owes:v3')), findsNothing);
+      await open(Section.members);
+      expect(state.visibleAthletes, hasLength(34));
+      await open(Section.management);
+      if (width >= 700) await site.tap(find.text('Theo buổi'));
+      expect(find.byKey(const ValueKey('session:v3')), findsNothing);
+      await open(Section.exams);
+      expect(state.clubExams, isEmpty);
+      // over the limit members are still added, with a reminder
+      await state.saveAthlete(const Athlete(clubId: 'own2', fullName: 'Mới Văn Mẫu', birthYear: 2015));
+      await site.settle();
+      expect(store.mine.students, 56);
+      expect(find.textContaining('Đã có 56/50 võ sinh'), findsOneWidget);
+      // a third club
+      await tapKey('club-picker');
+      await tapKey('club-add');
+      await type('club-name', 'Võ đường Mẫu 3');
+      await tapKey('club-save');
+      expect(state.clubName(state.activeClubId), 'Võ đường Mẫu 3');
+      expect(state.visibleAthletes, isEmpty);
+      expect(state.ownClubs, hasLength(3));
+      await tapKey('club-picker');
+      await tapKey('club-pick:c1');
+      expect(state.clubExams, isNotEmpty);
+      // upgrade: the sum shown, the operator confirms it, no time added
+      await open(Section.plan);
+      expect(find.textContaining('iên đoàn'), findsNothing);
+      final ends = store.mine.expires, u = store.mine.upgradeTo(Plan.medium, store.prices);
+      await tapKey('plan-upgrade');
+      expect(find.textContaining('VDS NANG VUA'), findsWidgets);
+      expect(find.text(formatVnd(u.due)), findsWidgets);
+      await tapKey('upgrade-paid');
+      expect((store.mine.pending!.amount, store.mine.plan), (u.due, Plan.small));
+      await tapKey('go-admin');
+      await tapKey('confirm:c1');
+      expect((store.mine.plan, store.mine.expires), (Plan.medium, ends));
+      expect(store.receipts.first.order.amount, u.due);
+      await site.back();
+      expect(find.byKey(const ValueKey('plan-notice')), findsNothing);
     });
 
     testWidgets('attendance by session, at $width', (tester) async {

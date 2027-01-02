@@ -200,7 +200,7 @@ class _TournamentFeePanelState extends State<TournamentFeePanel> {
           Text('Nhập tên giải để hiện mã QR.', style: AppTextStyle.small),
         ] else if (tier != null) ...[
           const SizedBox(height: 20),
-          TransferQrView(account: kDemoAccount, amount: prices.fees[tier], content: 'SVD GIAI VO DUONG MAU', fileName: 'qr phi giai dau'),
+          TransferQrView(account: kDemoAccount, amount: prices.fees[tier], content: 'VDS GIAI VO DUONG MAU', fileName: 'qr phi giai dau'),
           const SizedBox(height: 18),
           Align(
             alignment: Alignment.centerLeft,
