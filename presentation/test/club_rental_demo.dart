@@ -8,12 +8,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/shell/app_shell.dart';
+import 'package:presentation/screen/verify/certificate_page.dart' show VerifyingUnitScope;
 import 'package:web/web.dart' as web;
 
 import 'club_rental/pages.dart';
 import 'club_rental/store.dart';
 import 'fake_repository.dart';
 import 'weigh_station_demo.dart' show offerDemoCards;
+
+const _verifyKey = 'rental-verify';
 
 Future<void> main() async {
   usePathUrlStrategy();
@@ -24,7 +27,18 @@ Future<void> main() async {
   offerDemoCards(repo);
   final store = RentalStore();
   final state = RentalState(repo, store);
-  runApp(window ? LienDoanApp(state: state, location: Uri.base) : RentalApp(state: state, store: store));
+  // what the unit changes here shows in the windows its QR codes open, in this browser only
+  final saved = window ? web.window.localStorage.getItem(_verifyKey) : null;
+  if (saved != null) unpackVerify(saved, store, repo);
+  if (!window) {
+    void save() => web.window.localStorage.setItem(_verifyKey, packVerify(store, repo));
+    store.addListener(save);
+    state.addListener(save);
+    save();
+  }
+  runApp(window
+      ? VerifyingUnitScope(unit: store.unit, child: LienDoanApp(state: state, location: Uri.base))
+      : RentalApp(state: state, store: store));
   await state.init();
   if (!window) {
     await state.signIn(kOwnerLogin, 'secret123');

@@ -133,6 +133,7 @@ void addDemoTournaments(FakeRepository repo, {required PaymentAccount account}) 
     }
   }
 
+  repo.feeList.add(FeeConfirmation(kind: FeeKind.tournament, eventId: kReadyTournament, clubId: 'c1', confirmedAt: d(-4)));
   for (final id in [kOpenTournament, kReadyTournament, kDoneTournament]) {
     repo.accountList.add(PaymentAccount(tournamentId: id, bankBin: account.bankBin, accountNo: account.accountNo, accountName: account.accountName));
   }

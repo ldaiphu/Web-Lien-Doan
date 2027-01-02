@@ -6,6 +6,7 @@ import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/screen/athletes/athletes_page.dart';
 import 'package:presentation/screen/athletes/management_page.dart';
 import 'package:presentation/screen/tournaments/tournaments_page.dart';
+import 'package:presentation/screen/verify/certificate_page.dart' show VerifyingUnit, VerifyingUnitScope;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
@@ -16,12 +17,14 @@ import 'package:ui_kit/ui_kit.dart';
 
 import '../fake_repository.dart';
 import 'store.dart';
+import 'verify.dart';
 
 enum Section {
   overview('Tổng quan', Icons.grid_view_outlined),
   members('Hồ sơ thành viên', Icons.people_outline_rounded),
   management('Điểm danh & học phí', Icons.fact_check_outlined),
   tournaments('Giải đấu', Icons.emoji_events_outlined),
+  verify('Xác thực', Icons.verified_outlined),
   plan('Gói dịch vụ', Icons.workspace_premium_outlined);
 
   final String label;
@@ -39,7 +42,7 @@ class RentalApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppScope(
         state: state,
-        child: MaterialApp(
+        child: ListenableBuilder(listenable: store, builder: (_, app) => VerifyingUnitScope(unit: store.unit, child: app!), child: MaterialApp(
           title: '$kProductName (bản chạy thử)',
           debugShowCheckedModeBanner: false,
           locale: const Locale('vi'),
@@ -54,7 +57,7 @@ class RentalApp extends StatelessWidget {
             tooltipTheme: TooltipThemeData(textStyle: AppTextStyle.small.copyWith(color: UIColor.white)),
           ),
           home: ListenableBuilder(listenable: store, builder: (_, _) => RentalHome(store: store)),
-        ),
+        )),
       );
 }
 
@@ -132,6 +135,7 @@ class _RentalHomeState extends State<RentalHome> {
                   (Section.members, 'Hồ sơ'),
                   (Section.management, 'Điểm danh'),
                   (Section.tournaments, 'Giải đấu'),
+                  (Section.verify, 'Xác thực'),
                   (Section.plan, 'Gói phí'),
                 ])
                   NavigationDestination(icon: Icon(s.icon, size: 21), label: label),
@@ -163,6 +167,7 @@ class _RentalHomeState extends State<RentalHome> {
                   )
                 : ClubManagementView(onBack: () {}),
             Section.tournaments => _TournamentDesk(desk: _desk, expired: expired, onDesk: _openDesk, onRenew: () => _open(Section.plan)),
+            Section.verify => VerifyPage(store: store),
             Section.plan => PlanPage(store: store, onAdmin: () => setState(() => _view = _View.admin)),
           },
         ),
@@ -469,6 +474,12 @@ class LandingPage extends StatelessWidget {
         band(
           color: UIColor.white,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Xác thực giấy chứng nhận, thẻ', style: AppTextStyle.h1),
+            const SizedBox(height: 6),
+            Text('Không cần tài khoản: nhập mã hoặc quét mã QR để biết giấy có thật không và đơn vị nào xác thực.', style: AppTextStyle.body),
+            const SizedBox(height: 18),
+            const VerifyLookup(),
+            const SizedBox(height: 44),
             Text('Bảng giá', style: AppTextStyle.h1),
             const SizedBox(height: 6),
             Text('Giá minh họa, chưa phải giá chính thức. Trả 6 tháng giảm 10%, 12 tháng giảm 20%.', style: AppTextStyle.body),
@@ -778,6 +789,25 @@ class AdminView extends StatelessWidget {
         AppStatCard(label: 'Thu tháng này', value: formatVnd(income), textValue: true, icon: Icons.payments_outlined),
       ]),
       const SizedBox(height: 24),
+      if (!store.unit.checked) ...[
+        AppPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppSectionHeader(
+              title: 'Đơn vị xác thực chờ kiểm tra (1)',
+              note: '${store.unit.name} · ${store.unit.title}: ${store.unit.representative} · ${store.unit.phone}',
+              trailing: AppButton(
+                key: const ValueKey('unit-check'),
+                label: 'Đã kiểm tra',
+                icon: Icons.verified_outlined,
+                onPressed: () => store.saveUnit(VerifyingUnit.fromJson({...store.unit.toJson(), 'checked': true})),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text('Gọi hoặc xem giấy tờ thành lập của đơn vị trước khi bấm, để không ai mượn tên đơn vị khác.', style: AppTextStyle.small),
+          ]),
+        ),
+        const SizedBox(height: 18),
+      ],
       AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Thanh toán chờ xác nhận (${waiting.length})', style: AppTextStyle.h2),

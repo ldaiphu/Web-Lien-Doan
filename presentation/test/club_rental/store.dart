@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:data/data.dart';
 import 'package:flutter/foundation.dart';
+import 'package:presentation/screen/verify/certificate_page.dart' show VerifyingUnit;
 import 'package:presentation/state/app_state.dart';
 
 import '../club_photos_demo.dart';
@@ -8,6 +12,16 @@ import 'tournaments_demo.dart';
 
 const kProductName = 'Sổ Võ Đường';
 const kOwnerLogin = 'chu.clb';
+const kSampleCertificate = 'SVD2026A';
+const kSampleRevoked = 'SVD2026B';
+
+/// Made-up codes to try the look-up with; the cards are of the tournaments in [demoRepository].
+const kSampleCodes = [
+  ('Giấy hợp lệ', kSampleCertificate),
+  ('Giấy đã thu hồi', kSampleRevoked),
+  ('Thẻ hợp lệ', 'TD1001'),
+  ('Thẻ chưa đóng lệ phí', 'HLV2001'),
+];
 const kDemoAccount = PaymentAccount(bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU');
 
 /// Plans by number of students. The prices are only examples: the user has not set any.
@@ -93,6 +107,21 @@ class RentalStore extends ChangeNotifier {
     ]);
   }
 
+  /// Who stands behind the club's certificates and the cards of its tournaments.
+  VerifyingUnit unit = const VerifyingUnit(
+    name: 'Võ đường Mẫu',
+    representative: 'Trần Văn Mẫu',
+    title: 'Chủ nhiệm',
+    phone: '0900 000 000',
+    address: 'Số 1 đường Mẫu, Tỉnh A',
+    checked: true,
+  );
+
+  void saveUnit(VerifyingUnit u) {
+    unit = u;
+    notifyListeners();
+  }
+
   RentalClub get mine => clubs.first;
   int get waiting => clubs.where((c) => c.pending != null).length;
 
@@ -148,9 +177,83 @@ class RentalState extends AppState {
   bool get canViewDecisionBook => false;
   @override
   bool get canManageGuideVideos => false;
+
+  FakeRepository get _demo => repo as FakeRepository;
+
+  /// A certificate of the unit, with a code nobody can guess from another one.
+  Future<Certificate> issueCertificate(Athlete a, {required bool belt, required String detail, required String event, required DateTime day}) async {
+    if (!canEdit) throw const AppException('Gói dịch vụ đã hết hạn: gia hạn để cấp giấy chứng nhận.');
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final random = Random.secure();
+    final c = Certificate(
+      code: [for (var i = 0; i < 12; i++) letters[random.nextInt(letters.length)]].join(),
+      forBelt: belt,
+      athleteId: a.id,
+      clubId: a.clubId,
+      fullName: a.fullName,
+      gender: a.gender,
+      birthYear: a.birthYear,
+      clubName: store.mine.name,
+      eventName: event,
+      eventDate: day,
+      detail: detail,
+      issuer: store.unit.name,
+      issuedOn: day,
+      signerName: store.unit.representative,
+      signerTitle: store.unit.title,
+    );
+    _demo.certificateList.add(c);
+    await refresh();
+    return c;
+  }
+
+  Future<void> revokeCertificate(String code) async {
+    if (!canEdit) throw const AppException('Gói dịch vụ đã hết hạn: gia hạn để thu hồi giấy chứng nhận.');
+    final i = _demo.certificateList.indexWhere((c) => c.code == code);
+    _demo.certificateList[i] = Certificate.fromJson({..._demo.certificateList[i].toJson(), 'revoked': true});
+    await refresh();
+  }
+
   // one organisers' account in the demo: nobody else to give rights to
   @override
   bool canGrantTournament(String? tournamentId) => false;
+}
+
+extension on Certificate {
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'kind': forBelt ? 'belt' : 'result',
+        'source_id': sourceId,
+        'result_id': resultId,
+        'athlete_id': athleteId,
+        'club_id': clubId,
+        'full_name': fullName,
+        'gender': gender,
+        'birth_year': birthYear,
+        'club_name': clubName,
+        'event_name': eventName,
+        'event_date': eventDate?.toIso8601String(),
+        'detail': detail,
+        'issuer': issuer,
+        'issued_on': issuedOn?.toIso8601String(),
+        'signer_name': signerName,
+        'signer_title': signerTitle,
+        'revoked': revoked,
+      };
+}
+
+/// The unit and its certificates as text, for the windows the QR codes open (see the entry file).
+String packVerify(RentalStore store, FakeRepository repo) => jsonEncode({
+      'unit': store.unit.toJson(),
+      'certificates': [for (final c in repo.certificateList) c.toJson()],
+    });
+
+void unpackVerify(String text, RentalStore store, FakeRepository repo) {
+  final j = jsonDecode(text) as Map<String, dynamic>;
+  store.unit = VerifyingUnit.fromJson(j['unit'] as Map<String, dynamic>);
+  repo.certificateList
+    ..clear()
+    ..addAll([for (final c in j['certificates'] as List) Certificate.fromJson(c as Map<String, dynamic>)]);
 }
 
 /// A made-up club: 24 members, attendance since last month, tuition with some months unpaid.
@@ -165,6 +268,7 @@ FakeRepository demoRepository([FakeRepository? base]) {
     ..clear()
     ..add(ClubContact(id: club, name: 'Võ đường Mẫu', scheduleSlots: [TrainingSlot(days: const [1, 3, 5], start: 17 * 60 + 30, end: 19 * 60)]));
   repo.achievementList.clear();
+  repo.certificateList.clear();
   repo.postList.clear();
   repo.tournamentList.clear();
   repo.examList.clear();
@@ -212,6 +316,28 @@ FakeRepository demoRepository([FakeRepository? base]) {
     }
   }
   addDemoTournaments(repo, account: kDemoAccount);
+  for (final (i, (code, revoked)) in const [(kSampleCertificate, false), (kSampleRevoked, true)].indexed) {
+    final a = repo.athleteList.firstWhere((a) => a.id == 'v$i');
+    final day = DateTime(now.year, now.month, now.day - 40);
+    repo.certificateList.add(Certificate(
+      code: code,
+      forBelt: true,
+      athleteId: a.id,
+      clubId: club,
+      fullName: a.fullName,
+      gender: a.gender,
+      birthYear: a.birthYear,
+      clubName: 'Võ đường Mẫu',
+      eventName: 'Kỳ thi thăng đai Mẫu',
+      eventDate: day,
+      detail: 'Đạt ${kBeltRanks[1]}',
+      issuer: 'Võ đường Mẫu',
+      issuedOn: day,
+      signerName: 'Trần Văn Mẫu',
+      signerTitle: 'Chủ nhiệm',
+      revoked: revoked,
+    ));
+  }
   // "Kho ảnh": drawn pictures, no real photos
   for (var i = 0; i < 9; i++) {
     final photo = drawnPhoto(i), at = DateTime.now().subtract(Duration(days: i * 4));

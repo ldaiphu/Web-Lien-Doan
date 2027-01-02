@@ -1142,7 +1142,8 @@ class _IssuedCertificate extends StatelessWidget {
               tooltip: 'Tải giấy chứng nhận (bản điện tử)',
               onPressed: () => showECertificate(context, c),
             )
-          else
+          // clubs of the rental make the paper themselves: no electronic copy to view
+          else if (entry != null)
             AppIconButton(
               key: ValueKey('ecert-view:${c.code}'),
               icon: Icons.visibility_outlined,

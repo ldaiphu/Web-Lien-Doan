@@ -5,6 +5,85 @@ import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:ui_kit/ui_kit.dart';
 
+/// The club or organiser that stands behind the certificates and cards, shown on their pages.
+class VerifyingUnit {
+  final String name;
+  final String representative;
+  final String title;
+  final String phone;
+  final String address;
+
+  /// The service provider has looked at who the unit is.
+  final bool checked;
+
+  const VerifyingUnit({
+    required this.name,
+    required this.representative,
+    required this.title,
+    this.phone = '',
+    this.address = '',
+    this.checked = false,
+  });
+
+  factory VerifyingUnit.fromJson(Map<String, dynamic> j) => VerifyingUnit(
+        name: j['name'] as String,
+        representative: j['representative'] as String,
+        title: j['title'] as String,
+        phone: j['phone'] as String? ?? '',
+        address: j['address'] as String? ?? '',
+        checked: j['checked'] as bool? ?? false,
+      );
+
+  Map<String, dynamic> toJson() =>
+      {'name': name, 'representative': representative, 'title': title, 'phone': phone, 'address': address, 'checked': checked};
+}
+
+/// Gives the pages below the unit to show.
+class VerifyingUnitScope extends InheritedWidget {
+  final VerifyingUnit unit;
+
+  const VerifyingUnitScope({super.key, required this.unit, required super.child});
+
+  static VerifyingUnit? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<VerifyingUnitScope>()?.unit;
+
+  @override
+  bool updateShouldNotify(VerifyingUnitScope old) => old.unit != unit;
+}
+
+class _UnitSection extends StatelessWidget {
+  const _UnitSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final u = VerifyingUnitScope.of(context);
+    if (u == null) return const SizedBox.shrink();
+    return _Section(
+      title: 'ĐƠN VỊ XÁC THỰC',
+      color: UIColor.white,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(u.name.toUpperCase(), style: AppTextStyle.h3.copyWith(color: UIColor.verifyNavy, letterSpacing: 0.4)),
+        const SizedBox(height: 6),
+        _line(u.title, u.representative),
+        if (u.phone.isNotEmpty) _line('Điện thoại', u.phone),
+        if (u.address.isNotEmpty) _line('Địa chỉ', u.address),
+        const SizedBox(height: 10),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(u.checked ? Icons.verified_rounded : Icons.info_outline_rounded, size: 18, color: u.checked ? UIColor.verifyGreen : UIColor.red),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              u.checked ? 'Sổ Võ Đường đã kiểm tra thông tin đơn vị này.' : 'Sổ Võ Đường chưa kiểm tra thông tin đơn vị này.',
+              style: AppTextStyle.body.copyWith(color: u.checked ? UIColor.ink : UIColor.redText),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Text('Đơn vị xác thực chịu trách nhiệm về nội dung. Cần đối chiếu thêm, hãy liên hệ đơn vị.', style: AppTextStyle.small),
+      ]),
+    );
+  }
+}
+
 /// Public page a certificate's QR code opens (`/xac-nhan/<code>`): whether the
 /// certificate is valid, who holds it, for which tournament / exam, and who issued it.
 class CertificatePage extends StatefulWidget {
@@ -49,7 +128,7 @@ class _CertificatePageState extends State<CertificatePage> {
             status = const _StatusPill(text: 'Giấy chứng nhận hợp lệ', ok: true, icon: Icons.check_rounded);
           }
           return VerifyScaffold(
-            issuer: c?.issuer ?? kFederationName,
+            issuer: VerifyingUnitScope.of(context)?.name ?? c?.issuer ?? kFederationName,
             status: status,
             footer: 'Mã giấy chứng nhận: ${widget.code.toUpperCase()}',
             body: loading
@@ -278,7 +357,7 @@ class _Details extends StatelessWidget {
         color: UIColor.verifySlateSoft,
         check: !c.revoked && !c.feePending,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Cơ quan cấp:', style: AppTextStyle.body.copyWith(color: UIColor.textLabel)),
+          Text('Đơn vị cấp:', style: AppTextStyle.body.copyWith(color: UIColor.textLabel)),
           Text(c.issuer.toUpperCase(), style: AppTextStyle.bodyStrong.copyWith(color: UIColor.ink)),
           _line('Ngày cấp', formatDate(c.issuedOn)),
           _line('Người ký', c.signerName?.toUpperCase()),
@@ -293,6 +372,7 @@ class _Details extends StatelessWidget {
           ],
         ]),
       ),
+      const _UnitSection(),
     ]);
   }
 }
@@ -315,9 +395,9 @@ class _Missing extends StatelessWidget {
                 ? 'Không kiểm tra được mã lúc này. Kiểm tra kết nối mạng rồi thử lại.'
                 : card
                     ? 'Không có thẻ nào mang mã "${code.toUpperCase()}". Thẻ có thể là giả, đã bị hủy đăng ký, '
-                        'hoặc mã QR bị hỏng. Liên hệ Ban tổ chức giải để được xác minh.'
+                        'hoặc mã QR bị hỏng. Liên hệ đơn vị ghi trên giấy để được xác minh.'
                     : 'Không có giấy chứng nhận nào mang mã "${code.toUpperCase()}". '
-                        'Giấy chứng nhận có thể là giả, hoặc mã QR bị hỏng. Liên hệ Ban tổ chức giải để được xác minh.',
+                        'Giấy chứng nhận có thể là giả, hoặc mã QR bị hỏng. Liên hệ đơn vị ghi trên giấy để được xác minh.',
             style: AppTextStyle.body,
           ),
           if (failed) ...[
@@ -370,7 +450,7 @@ class _CardCheckPageState extends State<CardCheckPage> {
             status = _StatusPill(text: c.official ? 'Thẻ cán bộ hợp lệ' : 'Thẻ vận động viên hợp lệ', ok: true, icon: Icons.check_rounded);
           }
           return VerifyScaffold(
-            issuer: kFederationName,
+            issuer: VerifyingUnitScope.of(context)?.name ?? kFederationName,
             heading: 'XÁC NHẬN THẺ',
             status: status,
             footer: 'Mã thẻ: ${widget.code.toUpperCase()}',
@@ -426,5 +506,6 @@ class _CardDetails extends StatelessWidget {
             style: AppTextStyle.body.copyWith(color: c.feeConfirmed ? UIColor.ink : UIColor.redText),
           ),
         ),
+        const _UnitSection(),
       ]);
 }
