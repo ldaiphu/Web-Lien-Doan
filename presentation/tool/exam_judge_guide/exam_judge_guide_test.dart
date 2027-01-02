@@ -63,6 +63,7 @@ FakeRepository _demo() {
     guestClubIds: const ['c2'],
     status: ExamStatus.confirmed,
     resultsDue: DateTime.now().add(const Duration(days: 10)),
+    judgeLinks: true,
     judges: const [
       ExamJudge(name: 'Nguyễn Văn Mẫu', role: 'Trưởng ban'),
       ExamJudge(salutation: 'Bà', name: 'Trần Thị Thử', role: 'Phó ban'),

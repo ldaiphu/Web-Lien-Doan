@@ -1687,6 +1687,7 @@ class AppState extends ChangeNotifier {
   Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _run(() => repo.cancelFee(kind, eventId, clubId));
 
   Future<void> saveExamEntryFee(String examId, int fee) => _run(() => repo.saveExamEntryFee(examId, fee));
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed) => _run(() => repo.setExamJudgeLinksAllowed(examId, allowed));
   Future<void> savePaymentAccount(PaymentAccount account) => _run(() => repo.savePaymentAccount(account));
 
   /// Belt exam fee of [clubId]: every candidate it entered times the exam's fee.

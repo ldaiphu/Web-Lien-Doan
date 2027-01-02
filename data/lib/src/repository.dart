@@ -495,7 +495,11 @@ abstract class LienDoanRepository {
   Future<List<ExamJudgeLink>> examJudgeLinks(String examId);
 
   /// New links for [names] (judge 1, 2 …), valid [days] days counting today; the links before stop.
-  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days);
+  /// [parts] gives each judge's parts, in the same order (null: every part).
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days, {List<Set<ExamPart>>? parts});
+
+  /// Changes the parts of one judge's link; the marks of parts taken away go.
+  Future<ExamJudgeLink> setExamJudgeParts(String token, Set<ExamPart> parts);
   Future<void> closeExamJudgeLinks(String examId);
 
   /// Every judge's marks of the exam: entry id → judge → marks.
@@ -535,6 +539,9 @@ abstract class LienDoanRepository {
 
   /// Fee per candidate of a belt exam (kế toán and masters).
   Future<void> saveExamEntryFee(String examId, int fee);
+
+  /// A master lets the club of [examId] use "Link cho giám khảo", or stops it (the links stop working).
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed);
 
   /// Bank accounts fees are transferred to: the office's (no tournament) and each tournament's.
   Future<List<PaymentAccount>> paymentAccounts();
@@ -2188,9 +2195,21 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) => _guard(() async {
-        final rows = await _db.rpc('open_exam_judge_links', params: {'p_exam': examId, 'p_names': names, 'p_days': days});
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days, {List<Set<ExamPart>>? parts}) =>
+      _guard(() async {
+        final rows = await _db.rpc('open_exam_judge_links', params: {
+          'p_exam': examId,
+          'p_names': names,
+          'p_days': days,
+          'p_parts': parts == null ? null : [for (final p in parts) examPartsToJson(p)],
+        });
         return [for (final r in rows as List) ExamJudgeLink.fromJson((r as Map).cast<String, dynamic>())]..sort((a, b) => a.judge.compareTo(b.judge));
+      });
+
+  @override
+  Future<ExamJudgeLink> setExamJudgeParts(String token, Set<ExamPart> parts) => _guard(() async {
+        final row = await _db.rpc('set_exam_judge_parts', params: {'p_token': token, 'p_parts': examPartsToJson(parts)});
+        return ExamJudgeLink.fromJson((row as Map).cast<String, dynamic>());
       });
 
   @override
@@ -2296,6 +2315,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       .eq('kind', kind.value)
       .eq('event_id', eventId)
       .eq('club_id', clubId));
+
+  @override
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed) => _guard(() async {
+        final rows = await _db.from('belt_exams').update({'judge_links': allowed}).eq('id', examId).select('judge_links');
+        if (rows.isEmpty || rows.first['judge_links'] != allowed) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
 
   @override
   Future<void> saveExamEntryFee(String examId, int fee) => _guard(() async {

@@ -151,6 +151,13 @@ class AppException implements Exception {
         return const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
       }
       if (m.contains('exam_judges_count')) return const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
+      if (m.contains('exam_judge_links_off')) {
+        return const AppException('Kỳ thi này chưa được admin Liên đoàn cho phép chấm bằng link giám khảo.');
+      }
+      if (m.contains('exam_judge_parts_invalid')) return const AppException('Mỗi giám khảo chấm ít nhất một phần thi.');
+      if (m.contains('exam_judge_part_not_given')) {
+        return const AppException('Phần này đã được giao cho giám khảo khác. Tải lại trang để thấy các phần của bạn.');
+      }
       if (m.contains('exam_marks_invalid')) return const AppException('Điểm chưa đúng: nhập số từ 0 đến 10, ví dụ 7 hoặc 7,5.');
       if (m.contains('exam_paper_sheet_missing')) {
         return const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');

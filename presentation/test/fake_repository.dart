@@ -1939,6 +1939,13 @@ class FakeRepository implements LienDoanRepository {
   static const _denied = AppException('Bạn không có quyền thực hiện thao tác này.');
 
   @override
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed) async {
+    if (session.staffRole != StaffRole.master) throw _denied;
+    final i = examList.indexWhere((e) => e.id == examId);
+    examList[i] = examList[i].copyWith(judgeLinks: allowed);
+  }
+
+  @override
   Future<void> saveExamEntryFee(String examId, int fee) async {
     if (!_office) throw _denied;
     final i = examList.indexWhere((e) => e.id == examId);
@@ -2076,8 +2083,11 @@ class FakeRepository implements LienDoanRepository {
   Future<List<ExamJudgeLink>> examJudgeLinks(String examId) async => [for (final l in judgeLinkList) if (l.examId == examId) l];
 
   @override
-  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) async {
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days, {List<Set<ExamPart>>? parts}) async {
     if (!_marksExam(examId)) throw _notAllowed;
+    if (!examList.any((e) => e.id == examId && e.judgeLinks)) {
+      throw const AppException('Kỳ thi này chưa được admin Liên đoàn cho phép chấm bằng link giám khảo.');
+    }
     if (names.isEmpty || names.length > 7) throw const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
     judgeLinkList.removeWhere((l) => l.examId == examId);
     for (final m in judgeMarkRows.values) {
@@ -2094,10 +2104,22 @@ class FakeRepository implements LienDoanRepository {
             judge: i + 1,
             judgeName: names[i].trim(),
             token: _next('judge'),
-            expiresAt: DateTime(today.year, today.month, today.day + days.clamp(1, 3))),
+            expiresAt: DateTime(today.year, today.month, today.day + days.clamp(1, 3)),
+            parts: parts == null || parts[i].isEmpty ? kAllExamParts : {...parts[i]}),
     ];
     judgeLinkList.addAll(links);
     return links;
+  }
+
+  @override
+  Future<ExamJudgeLink> setExamJudgeParts(String token, Set<ExamPart> parts) async {
+    final i = judgeLinkList.indexWhere((l) => l.token == token);
+    if (i < 0 || !_marksExam(judgeLinkList[i].examId)) throw _notAllowed;
+    final link = judgeLinkList[i] = judgeLinkList[i].copyWith(parts: parts.isEmpty ? kAllExamParts : {...parts});
+    for (final m in judgeMarkRows.values) {
+      m[link.judge]?.removeWhere((p, _) => !link.parts.contains(p));
+    }
+    return link;
   }
 
   @override
@@ -2123,7 +2145,9 @@ class FakeRepository implements LienDoanRepository {
     groupings[examId] = groups;
   }
 
-  ExamJudgeLink? _judgeLink(String token) => judgeLinkList.where((l) => l.token == token && l.active).firstOrNull;
+  ExamJudgeLink? _judgeLink(String token) => judgeLinkList
+      .where((l) => l.token == token && l.active && examList.any((e) => e.id == l.examId && e.judgeLinks))
+      .firstOrNull;
 
   @override
   Future<ExamJudgeSheet?> examJudgeSheet(String token) async {
@@ -2146,6 +2170,7 @@ class FakeRepository implements LienDoanRepository {
       marks: {for (final e in entries) if (judgeMarkRows[e.id]?[link.judge] != null) e.id!: judgeMarkRows[e.id]![link.judge]!},
       groups: groupings[exam.id] ?? const ExamGrouping(),
       verdicts: {for (final e in entries) if (judgeVerdictRows[e.id]?[link.judge] != null) e.id!: judgeVerdictRows[e.id]![link.judge]!},
+      parts: link.parts,
     );
   }
 
@@ -2163,6 +2188,9 @@ class FakeRepository implements LienDoanRepository {
       throw const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
     }
     if (!entryList.any((e) => e.id == entryId && e.examId == exam.id)) throw _notAllowed;
+    if (marks.keys.any((p) => !link.parts.contains(p))) {
+      throw const AppException('Phần này đã được giao cho giám khảo khác. Tải lại trang để thấy các phần của bạn.');
+    }
     final row = judgeMarkRows.putIfAbsent(entryId, () => {});
     if (marks.isEmpty) {
       row.remove(link.judge);

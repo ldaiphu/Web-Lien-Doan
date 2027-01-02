@@ -168,7 +168,10 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<ExamJudgeLink>> examJudgeLinks(String examId) => _fail();
   @override
-  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) => _fail();
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days, {List<Set<ExamPart>>? parts}) => _fail();
+
+  @override
+  Future<ExamJudgeLink> setExamJudgeParts(String token, Set<ExamPart> parts) => _fail();
   @override
   Future<void> closeExamJudgeLinks(String examId) => _fail();
   @override
@@ -266,6 +269,9 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _fail();
   @override
   Future<void> saveExamEntryFee(String examId, int fee) => _fail();
+
+  @override
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed) => _fail();
   @override
   Future<List<PaymentAccount>> paymentAccounts() async => const [];
   @override
