@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:presentation/screen/athletes/management_page.dart' show dayTitle;
 import 'package:presentation/state/page_history.dart';
 
 import 'club_rental/pages.dart';
@@ -331,6 +333,56 @@ void main() {
       await back();
       expect(state.isMaster, isFalse);
       expect(site.history.location, '/giai-dau');
+    });
+
+    testWidgets('attendance by session, at $width', (tester) async {
+      final site = await _Site.start(tester, width);
+      final _Site(:state, :open, :tapKey) = site;
+      await open(Section.management);
+      // first on phones, one tap away elsewhere
+      final bySession = find.byKey(const ValueKey('attendance-all'));
+      expect(bySession, width < 700 ? findsOneWidget : findsNothing);
+      if (width >= 700) await site.tap(find.text('Theo buổi'));
+      final today = dayOf(DateTime.now());
+      final marks = (state.repo as FakeRepository).attendanceRows;
+      AttendanceMark? of(String id, DateTime d) => marks.where((m) => m.athleteId == id && m.day == d).firstOrNull?.mark;
+      var d = today;
+      while (!const {1, 3, 5}.contains(d.weekday)) {
+        d = DateTime(d.year, d.month, d.day - 1);
+      }
+      expect(find.text(dayTitle(d)), findsOneWidget);
+      expect(find.textContaining('đây là buổi gần nhất'), d == today ? findsNothing : findsOneWidget);
+      // back over the month's edge, each session by its date, and forward again
+      var steps = 0;
+      while (d.month == today.month || steps == 0) {
+        await site.tap(find.byTooltip('Trước'));
+        steps++;
+        do {
+          d = DateTime(d.year, d.month, d.day - 1);
+        } while (!const {1, 3, 5}.contains(d.weekday));
+        expect(find.text(dayTitle(d)), findsOneWidget);
+      }
+      // a day outside the schedule: nobody marked, then the whole class present but one
+      marks.removeWhere((m) => m.day == d);
+      await open(Section.members);
+      await open(Section.management);
+      if (width >= 700) await site.tap(find.text('Theo buổi'));
+      for (; steps > 0; steps--) {
+        await site.tap(find.byTooltip('Trước'));
+      }
+      expect(find.textContaining('Chưa điểm danh'), findsOneWidget);
+      await tapKey('attendance-all');
+      expect([for (var i = 0; i < 22; i++) of('v$i', d)], everyElement(AttendanceMark.present));
+      await tapKey('session:v3:excused');
+      await tapKey('session:v4:absent');
+      expect([of('v3', d), of('v4', d)], [AttendanceMark.excused, null]);
+      expect(find.textContaining('Có mặt 20 · Có phép 1 · Không phép 1'), findsOneWidget);
+      // whole names, in the month's table too
+      expect(tester.renderObject<RenderParagraph>(find.text('Đặng Ngọc Hân')).didExceedMaxLines, isFalse);
+      await site.tap(find.text('Cả tháng'));
+      expect(find.text('Tháng ${monthLabel(monthOf(d))}'), findsOneWidget);
+      expect(tester.renderObject<RenderParagraph>(find.text('Đặng Ngọc Hân')).didExceedMaxLines, isFalse);
+      expect(find.descendant(of: find.byKey(ValueKey('attendance:v3:${toSqlDate(d)}')), matching: find.text('x')), findsOneWidget);
     });
   }
 }

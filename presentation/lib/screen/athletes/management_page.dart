@@ -119,7 +119,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
       if (tabs.length > 1) ...[
         Align(
           alignment: Alignment.centerLeft,
-          child: _TabSwitch(tabs: tabs, selected: tab, onChanged: (v) => setState(() => _tab = v)),
+          child: _TabSwitch(tabs: [for (final t in tabs) (t, t.icon, t.label)], selected: tab, onChanged: (v) => setState(() => _tab = v)),
         ),
         const SizedBox(height: 16),
       ],
@@ -161,18 +161,19 @@ class _ClubManagementViewState extends State<ClubManagementView> {
 bool _sameSlots(List<TrainingSlot> a, List<TrainingSlot> b) =>
     a.length == b.length && Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
 
-/// "Điểm danh | Học phí | Kho ảnh".
-class _TabSwitch extends StatelessWidget {
-  final List<_Tab> tabs;
-  final _Tab selected;
-  final ValueChanged<_Tab> onChanged;
+/// "Điểm danh | Học phí | Kho ảnh", "Theo buổi | Cả tháng".
+class _TabSwitch<T> extends StatelessWidget {
+  final List<(T, IconData, String)> tabs;
+  final T selected;
+  final ValueChanged<T> onChanged;
 
-  const _TabSwitch({required this.tabs, required this.selected, required this.onChanged});
+  const _TabSwitch({super.key, required this.tabs, required this.selected, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     final phone = isPhone(context);
-    Widget option(_Tab value) {
+    Widget option((T, IconData, String) tab) {
+      final (value, icon, label) = tab;
       final selected = this.selected == value;
       return Material(
         color: selected ? UIColor.white : UIColor.transparent,
@@ -185,9 +186,9 @@ class _TabSwitch extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: phone ? 9 : 14, vertical: 9),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(value.icon, size: 17, color: selected ? UIColor.red : UIColor.iconMuted),
+              Icon(icon, size: 17, color: selected ? UIColor.red : UIColor.iconMuted),
               SizedBox(width: phone ? 5 : 7),
-              Text(value.label, style: AppTextStyle.label.copyWith(color: selected ? UIColor.ink : UIColor.textMuted)),
+              Text(label, style: AppTextStyle.label.copyWith(color: selected ? UIColor.ink : UIColor.textMuted)),
             ]),
           ),
         ),
@@ -205,10 +206,10 @@ class _TabSwitch extends StatelessWidget {
 /// "Thứ 4, 09/12/2026".
 String dayTitle(DateTime d) => '${weekdayLabel(d.weekday)}, ${formatDate(d)}';
 
-/// "‹ Tháng 12/2026 ›" / "‹ Năm 2026 ›"; a null [onNext] disables the step forward.
+/// "‹ Tháng 12/2026 ›" / "‹ Năm 2026 ›"; a null [onPrevious] or [onNext] disables that step.
 class MonthStepper extends StatelessWidget {
   final String label;
-  final VoidCallback onPrevious;
+  final VoidCallback? onPrevious;
   final VoidCallback? onNext;
 
   const MonthStepper({super.key, required this.label, required this.onPrevious, required this.onNext});
@@ -222,6 +223,7 @@ class MonthStepper extends StatelessWidget {
             onPressed: onPrevious,
             icon: const Icon(Icons.chevron_left_rounded, size: 20),
             color: UIColor.textBody,
+            disabledColor: UIColor.fieldLineDisabled,
             visualDensity: VisualDensity.compact,
           ),
           Text(label, style: AppTextStyle.h3),
@@ -289,8 +291,9 @@ const List<Widget> kAttendanceLegend = [
 /// Width of one day of the attendance sheet.
 const double _cellW = 38;
 
-/// Monthly attendance sheet: students × training days. A tap on a cell cycles blank → v → x;
-/// a tap on a day marks the whole class present or the day as a club off day.
+/// Attendance two ways. "Theo buổi" (first on phones): one session, a line with three buttons per
+/// student. "Cả tháng": students × training days, where a tap on a cell cycles blank → v → x and a tap
+/// on a day marks the whole class present or the day as a club off day.
 class AttendanceSheet extends StatefulWidget {
   final ClubBook book;
   final ValueChanged<ClubBook> onChanged;
@@ -304,6 +307,16 @@ class AttendanceSheet extends StatefulWidget {
 class _AttendanceSheetState extends State<AttendanceSheet> {
   late DateTime _month = widget.book.currentMonth;
   final _extra = <DateTime>{};
+
+  /// "Theo buổi" or "Cả tháng"; null: what suits the screen.
+  bool? _bySession;
+
+  /// The session shown by "Theo buổi"; null: today's, else the latest.
+  DateTime? _day;
+
+  /// Sessions without a mark yet where a student was called absent: the others show as absent too.
+  final _begun = <DateTime>{};
+  bool _help = false;
 
   /// Students ticked for the export; none ticked exports everyone.
   final _picked = <String>{};
@@ -340,10 +353,37 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
     _showDay();
   }
 
-  Future<void> _tap(Athlete a, DateTime d) async {
+  /// Training days of [month] up to today.
+  List<DateTime> _sessions(DateTime month) => [for (final d in _book.sheetDays(month, extra: _extra)) if (!d.isAfter(_book.today)) d];
+
+  DateTime? _sessionBefore(DateTime d) {
+    for (var m = monthOf(d), i = 0; i < 12; i++, m = addMonths(m, -1)) {
+      final days = _sessions(m).where((x) => x.isBefore(d));
+      if (days.isNotEmpty) return days.last;
+    }
+    return null;
+  }
+
+  DateTime? _sessionAfter(DateTime d) {
+    for (var m = monthOf(d); !m.isAfter(_book.currentMonth); m = addMonths(m, 1)) {
+      final days = _sessions(m).where((x) => x.isAfter(d));
+      if (days.isNotEmpty) return days.first;
+    }
+    return null;
+  }
+
+  void _openDay(DateTime d) => setState(() {
+        _day = d;
+        _month = monthOf(d);
+      });
+
+  Future<void> _tap(Athlete a, DateTime d) => _mark(a, d, AttendanceMark.next(_book.markOf(a.id!, d)));
+
+  Future<void> _mark(Athlete a, DateTime d, AttendanceMark? next) async {
     final id = a.id!;
     final old = _book.markOf(id, d);
-    final next = AttendanceMark.next(old);
+    if (next == null) setState(() => _begun.add(d));
+    if (next == old) return;
     final state = AppScope.read(context);
     widget.onChanged(_book.withMark(id, d, next));
     final ok = await runWithFeedback(context, () => state.setAttendance(_book.clubId, [id], d, next));
@@ -376,9 +416,10 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
   }
 
   Future<void> _addDay() async {
-    final first = _month;
+    final session = _bySession ?? isPhone(context);
+    final first = session ? addMonths(_book.currentMonth, -11) : _month;
     final monthEnd = DateTime(_month.year, _month.month + 1, 0);
-    final last = monthEnd.isAfter(_book.today) ? _book.today : monthEnd;
+    final last = session || monthEnd.isAfter(_book.today) ? _book.today : monthEnd;
     if (last.isBefore(first)) return;
     final d = await showDatePicker(
       context: context,
@@ -389,7 +430,9 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
       cancelText: 'Hủy',
       confirmText: 'Thêm',
     );
-    if (d != null) setState(() => _extra.add(dayOf(d)));
+    if (d == null || !mounted) return;
+    _extra.add(dayOf(d));
+    _openDay(dayOf(d));
   }
 
   @override
@@ -397,7 +440,7 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
     final state = AppScope.of(context);
     final students = state.studentsOf(_book.clubId);
     final days = _book.sheetDays(_month, extra: _extra);
-    final counted = [for (final d in days) if (!d.isAfter(_book.today) && !_book.isOff(d)) d];
+    final counted = [for (final d in _sessions(_month)) if (!_book.isOff(d)) d];
     final offCount = days.where(_book.isOff).length;
     final canNext = _month.isBefore(_book.currentMonth);
     // the schedule is set right here by those who edit the club's contact details
@@ -405,6 +448,33 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
     final noSchedule = contact == null
         ? 'Đặt lịch tập ở trang Liên hệ để các buổi tập hiện sẵn.'
         : 'Bấm “Đặt lịch tập” để các buổi tập hiện sẵn.';
+    final session = _bySession ?? isPhone(context);
+    final modes = _TabSwitch<bool>(
+      key: const ValueKey('attendance-mode'),
+      tabs: const [(true, Icons.checklist_rounded, 'Theo buổi'), (false, Icons.calendar_month_outlined, 'Cả tháng')],
+      selected: session,
+      onChanged: (v) {
+        setState(() => _bySession = v);
+        if (!v) _showDay();
+      },
+    );
+    final scheduleButton = contact == null
+        ? null
+        : AppOutlineButton(
+            key: const ValueKey('attendance-schedule'),
+            label: _book.slots.isEmpty ? 'Đặt lịch tập' : 'Sửa lịch tập',
+            icon: Icons.event_repeat_rounded,
+            compact: true,
+            onPressed: () => showClubScheduleDialog(context, contact),
+          );
+    final addButton = AppOutlineButton(
+      key: const ValueKey('attendance-add'),
+      label: 'Thêm buổi tập',
+      icon: Icons.add_rounded,
+      compact: true,
+      onPressed: _addDay,
+    );
+    if (session) return _session(context, students, modes, [if (_book.slots.isEmpty) ?scheduleButton, addButton], noSchedule);
 
     return AppPanel(
       padding: EdgeInsets.zero,
@@ -418,21 +488,17 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                MonthStepper(
-                  label: 'Tháng ${monthLabel(_month)}',
-                  onPrevious: () => _step(-1),
-                  onNext: canNext ? () => _step(1) : null,
-                ),
+                Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  modes,
+                  MonthStepper(
+                    label: 'Tháng ${monthLabel(_month)}',
+                    onPrevious: () => _step(-1),
+                    onNext: canNext ? () => _step(1) : null,
+                  ),
+                ]),
                 Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (contact != null)
-                    AppOutlineButton(
-                      key: const ValueKey('attendance-schedule'),
-                      label: _book.slots.isEmpty ? 'Đặt lịch tập' : 'Sửa lịch tập',
-                      icon: Icons.event_repeat_rounded,
-                      compact: true,
-                      onPressed: () => showClubScheduleDialog(context, contact),
-                    ),
-                  AppOutlineButton(label: 'Thêm buổi tập', icon: Icons.add_rounded, compact: true, onPressed: _addDay),
+                  ?scheduleButton,
+                  addButton,
                   ExportButtons(
                     table: () => attendanceExport(state, _book, _month, only: _picked.isEmpty ? null : _picked),
                     fileName: exportFileName(['diem danh', state.clubName(_book.clubId), 'thang ${_month.month} ${_month.year}']),
@@ -441,9 +507,18 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
               ],
             ),
             const SizedBox(height: 14),
-            Wrap(spacing: 16, runSpacing: 8, children: kAttendanceLegend),
-            const SizedBox(height: 8),
-            Text(
+            Wrap(spacing: 16, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              ...kAttendanceLegend,
+              InkWell(
+                key: const ValueKey('attendance-help'),
+                onTap: () => setState(() => _help = !_help),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(_help ? 'Ẩn cách dùng' : 'Cách dùng', style: AppTextStyle.label.copyWith(color: UIColor.redText)),
+                ),
+              ),
+            ]),
+            if (_help) Text(
               'Chạm vào ô để đổi lần lượt: có mặt (v), vắng có phép (x), vắng không phép (o). '
               'Chạm vào ngày để điểm danh cả lớp có mặt hoặc đánh dấu câu lạc bộ nghỉ. '
               'Bấm vào tên võ sinh để xem hoặc xuất ảnh điểm danh của võ sinh đó; tick ô trước tên để chỉ xuất file những võ sinh đã chọn. '
@@ -498,10 +573,110 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
     );
   }
 
+  /// "Theo buổi": the whole class present with one button, then a tap on who is absent.
+  Widget _session(BuildContext context, List<Athlete> students, Widget modes, List<Widget> buttons, String noSchedule) {
+    final today = _book.today;
+    final latest = _sessions(monthOf(today)).contains(today) ? today : _sessionBefore(today);
+    final d = _day ?? latest;
+    final before = d == null ? null : _sessionBefore(d), after = d == null ? null : _sessionAfter(d);
+    final off = d != null && _book.isOff(d);
+    final inClass = d == null ? const <Athlete>[] : [for (final a in students) if (off || _book.canMarkFor(a.id!, d)) a];
+    AttendanceMark? markOf(Athlete a) => _book.markOf(a.id!, d!);
+    final begun = d != null && (_begun.contains(d) || inClass.any((a) => markOf(a) != null));
+    bool absent(Athlete a) => begun && markOf(a) == null && _book.counts(a.id!, d);
+    int count(bool Function(Athlete) test) => inClass.where(test).length;
+
+    return AppPanel(
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              modes,
+              if (d != null)
+                MonthStepper(
+                  key: const ValueKey('attendance-session'),
+                  label: dayTitle(d),
+                  onPrevious: before == null ? null : () => _openDay(before),
+                  onNext: after == null ? null : () => _openDay(after),
+                ),
+              if (d == null || !isPhone(context)) ...buttons,
+            ]),
+            if (_book.slots.isEmpty) ...[
+              const SizedBox(height: 12),
+              AppNotice('Câu lạc bộ chưa có lịch tập. $noSchedule Trong lúc chờ, dùng “Thêm buổi tập”.', error: true),
+            ],
+            if (d != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                off
+                    ? 'Câu lạc bộ nghỉ ngày này, không tính buổi tập.'
+                    : [
+                        if (d == today) 'Buổi hôm nay' else if (d == latest) 'Hôm nay không có lịch tập, đây là buổi gần nhất',
+                        if (begun)
+                          'Có mặt ${count((a) => markOf(a) == AttendanceMark.present)} · Có phép ${count((a) => markOf(a) == AttendanceMark.excused)} · Không phép ${count(absent)}'
+                        else
+                          'Chưa điểm danh',
+                      ].join('. '),
+                key: const ValueKey('attendance-count'),
+                style: AppTextStyle.body,
+              ),
+              if (!off && inClass.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                AppButton(
+                  key: const ValueKey('attendance-all'),
+                  label: 'Cả lớp có mặt',
+                  icon: Icons.done_all_rounded,
+                  expand: true,
+                  onPressed: inClass.every((a) => markOf(a) != null) ? null : () => _allPresent(d, inClass),
+                ),
+              ],
+            ],
+          ]),
+        ),
+        const Divider(height: 1, color: UIColor.line),
+        if (students.isEmpty)
+          const AppEmptyState(
+            icon: Icons.groups_outlined,
+            title: 'Chưa có võ sinh',
+            message: 'Thêm hồ sơ với chức vụ “Võ sinh” ở trang Hồ sơ thành viên để điểm danh.',
+          )
+        else if (d == null)
+          AppEmptyState(icon: Icons.event_busy_outlined, title: 'Chưa có buổi tập', message: '$noSchedule Hoặc dùng “Thêm buổi tập”.')
+        else ...[
+          if (!off)
+            for (final a in inClass)
+              _SessionRow(
+                key: ValueKey('session:${a.id}'),
+                athlete: a,
+                mark: markOf(a),
+                absent: absent(a),
+                onName: () => showStudentAttendance(context, _book, a, monthOf(d)),
+                onMark: (m) => _mark(a, d, m),
+              ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              AppOutlineButton(
+                key: const ValueKey('attendance-off'),
+                label: off ? 'Bỏ đánh dấu nghỉ' : 'Câu lạc bộ nghỉ ngày này',
+                icon: off ? Icons.undo_rounded : Icons.event_busy_outlined,
+                compact: true,
+                onPressed: () => _toggleOff(d),
+              ),
+              if (isPhone(context)) ...buttons,
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+
   Widget _grid(BuildContext context, List<Athlete> students, List<DateTime> days) {
     final phone = isPhone(context);
-    final nameW = phone ? 150.0 : 230.0;
-    const rowH = 42.0, headH = 50.0, cellW = _cellW, sumW = 64.0;
+    final nameW = phone ? 168.0 : 230.0;
+    const rowH = 44.0, headH = 50.0, cellW = _cellW, sumW = 64.0;
     const line = BorderSide(color: UIColor.lineSoft);
     final today = _book.today;
 
@@ -620,12 +795,12 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
                 borderRadius: BorderRadius.circular(6),
                 onTap: () => showStudentAttendance(context, _book, a, _month),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Text(
                     a.fullName,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.bodyStrong.copyWith(decoration: TextDecoration.underline, decorationColor: UIColor.line),
+                    style: AppTextStyle.bodyStrong.copyWith(height: 1.3, decoration: TextDecoration.underline, decorationColor: UIColor.line),
                   ),
                 ),
               ),
@@ -672,6 +847,67 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
         ),
       ]);
     });
+  }
+}
+
+/// One student on "Theo buổi": the whole name, and the three marks.
+class _SessionRow extends StatelessWidget {
+  final Athlete athlete;
+  final AttendanceMark? mark;
+
+  /// Without a mark once the session began: absent without leave.
+  final bool absent;
+  final VoidCallback onName;
+  final ValueChanged<AttendanceMark?> onMark;
+
+  const _SessionRow({super.key, required this.athlete, required this.mark, required this.absent, required this.onName, required this.onMark});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button(String name, String label, bool on, Color fill, AttendanceMark? value) => Padding(
+          padding: const EdgeInsets.only(left: 5),
+          child: Semantics(
+            selected: on,
+            button: true,
+            child: Material(
+              color: on ? fill : UIColor.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: on ? fill : UIColor.inputLine)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: ValueKey('session:${athlete.id}:$name'),
+                onTap: () => onMark(value),
+                child: SizedBox(
+                  width: 50,
+                  height: 44,
+                  child: Center(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyle.small.copyWith(color: on ? UIColor.white : UIColor.textBody, fontWeight: FontWeight.w600, height: 1.25),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: UIColor.lineSoft))),
+      child: Row(children: [
+        Expanded(
+          child: InkWell(
+            key: ValueKey('attendance-name:${athlete.id}'),
+            onTap: onName,
+            child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(athlete.fullName, style: AppTextStyle.bodyStrong)),
+          ),
+        ),
+        button('present', 'Có\nmặt', mark == AttendanceMark.present, UIColor.attendPresent, AttendanceMark.present),
+        button('excused', 'Có\nphép', mark == AttendanceMark.excused, UIColor.attendExcused, AttendanceMark.excused),
+        button('absent', 'Không\nphép', absent, UIColor.attendAbsent, null),
+      ]),
+    );
   }
 }
 
