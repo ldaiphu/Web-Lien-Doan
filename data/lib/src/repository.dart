@@ -12,6 +12,7 @@ import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
+import 'package:data/src/exam_judging.dart';
 import 'package:data/src/exam_marks.dart';
 import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
@@ -32,7 +33,8 @@ import 'package:data/src/weigh_station.dart';
 /// Who the current browser session is.
 /// - club: a coach (HLV) account or an access-code session, acting for one club;
 /// - staff: a federation account with a [StaffRole].
-enum SessionRole { none, club, staff }
+/// [mat]: a "Thư ký sàn" account of one tournament's mat (20270108090000_mat_secretaries.sql).
+enum SessionRole { none, club, staff, mat }
 
 class SessionInfo {
   final SessionRole role;
@@ -53,6 +55,10 @@ class SessionInfo {
   /// Phone a club account gave at sign-up; its own profile starts with it.
   final String? memberPhone;
 
+  /// A [SessionRole.mat] account: its tournament and mat.
+  final String? matTournamentId;
+  final int? mat;
+
   const SessionInfo({
     required this.role,
     this.club,
@@ -62,6 +68,8 @@ class SessionInfo {
     this.clubless = false,
     this.memberName,
     this.memberPhone,
+    this.matTournamentId,
+    this.mat,
   });
 
   static const none = SessionInfo(role: SessionRole.none);
@@ -303,6 +311,19 @@ abstract class LienDoanRepository {
   /// "Công bố sơ đồ" / "Ẩn sơ đồ": shows every bracket of [tournamentId] to its units, or hides them.
   Future<void> setBracketsPublished(String tournamentId, bool published);
 
+  /// Writes the podium of a decided bracket (place → entrant index; empty clears what the
+  /// bracket wrote) into its category's results. Places entered by hand stay unless [force]
+  /// (managers only); returns those kept.
+  Future<List<int>> syncBracketPodium(String bracketId, Map<int, int> places, {bool force = false});
+
+  /// The "Thư ký sàn" accounts of [tournamentId] (its managers).
+  Future<List<MatAccount>> matAccounts(String tournamentId);
+
+  /// Makes the account of [mat]; returns its username.
+  Future<String> createMatAccount(String tournamentId, int mat, String password);
+  Future<void> resetMatAccountPassword(String userId, String password);
+  Future<void> removeMatAccount(String userId);
+
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
   Future<void> deleteRegistration(Registration registration);
@@ -467,6 +488,20 @@ abstract class LienDoanRepository {
 
   /// The federation gives the marks back to the club for corrections.
   Future<void> reopenExamMarks(String examId);
+
+  /// "Link cho giám khảo": the organizing club's links, one per judge.
+  Future<List<ExamJudgeLink>> examJudgeLinks(String examId);
+
+  /// New links for [names] (judge 1, 2 …), valid [days] days counting today; the links before stop.
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days);
+  Future<void> closeExamJudgeLinks(String examId);
+
+  /// Every judge's marks of the exam: entry id → judge → marks.
+  Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId);
+
+  /// A judge's tablet, by the token of the link (no account); null once the link is closed or past its time.
+  Future<ExamJudgeSheet?> examJudgeSheet(String token);
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks);
   Future<ExamStats> examStats(String examId);
 
   /// Writes the new belt of passed members, issues certificates and completes the exam.
@@ -910,6 +945,19 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             position: full ? MemberPosition.parse(c['position']) : null,
             fullAccess: full,
           ),
+        );
+      }
+    }
+    if (!user.isAnonymous) {
+      // a "Thư ký sàn" account, while its tournament lasts
+      final mat = await _db.rpc('my_mat_account') as List;
+      if (mat.isNotEmpty) {
+        final m = (mat.first as Map).cast<String, dynamic>();
+        return SessionInfo(
+          role: SessionRole.mat,
+          email: user.email,
+          matTournamentId: m['tournament_id'] as String,
+          mat: (m['mat'] as num).toInt(),
         );
       }
     }
@@ -1511,6 +1559,38 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       _guard(() => _db.rpc('set_bracket_mode', params: {'p_bracket': bracketId, 'p_mode': mode.value}));
 
   @override
+  Future<List<int>> syncBracketPodium(String bracketId, Map<int, int> places, {bool force = false}) => _guard(() async {
+        final kept = await _db.rpc('sync_bracket_podium', params: {
+          'p_bracket': bracketId,
+          'p_places': {for (final e in places.entries) '${e.key}': e.value},
+          'p_force': force,
+        });
+        return [for (final p in (kept as List?) ?? const []) (p as num).toInt()];
+      });
+
+  @override
+  Future<List<MatAccount>> matAccounts(String tournamentId) => _guard(() async {
+        final rows = await _db.from('tournament_mat_accounts').select('user_id, tournament_id, mat, login').eq('tournament_id', tournamentId);
+        return [for (final r in rows) MatAccount.fromJson(r)]..sort((a, b) => a.mat.compareTo(b.mat));
+      });
+
+  Future<Map<String, dynamic>> _matAccounts(Map<String, dynamic> body) => _guard(() async {
+        final r = await _db.functions.invoke('mat-accounts', body: body);
+        return ((r.data as Map?) ?? const {}).cast<String, dynamic>();
+      });
+
+  @override
+  Future<String> createMatAccount(String tournamentId, int mat, String password) async =>
+      (await _matAccounts({'action': 'create', 'tournament_id': tournamentId, 'mat': mat, 'password': password}))['login'] as String;
+
+  @override
+  Future<void> resetMatAccountPassword(String userId, String password) =>
+      _matAccounts({'action': 'reset_password', 'user_id': userId, 'password': password});
+
+  @override
+  Future<void> removeMatAccount(String userId) => _matAccounts({'action': 'remove', 'user_id': userId});
+
+  @override
   Future<void> deleteBracket(String bracketId) => _guard(() => _db.rpc('delete_bracket', params: {'p_bracket': bracketId}));
 
   @override
@@ -2070,6 +2150,41 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<void> reopenExamMarks(String examId) => _guard(() => _db.rpc('reopen_exam_marks', params: {'p_exam': examId}));
+
+  @override
+  Future<List<ExamJudgeLink>> examJudgeLinks(String examId) => _guard(() async {
+        final rows = await _db.from('exam_judge_links').select().eq('exam_id', examId).order('judge');
+        return rows.map(ExamJudgeLink.fromJson).toList();
+      });
+
+  @override
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) => _guard(() async {
+        final rows = await _db.rpc('open_exam_judge_links', params: {'p_exam': examId, 'p_names': names, 'p_days': days});
+        return [for (final r in rows as List) ExamJudgeLink.fromJson((r as Map).cast<String, dynamic>())]..sort((a, b) => a.judge.compareTo(b.judge));
+      });
+
+  @override
+  Future<void> closeExamJudgeLinks(String examId) => _guard(() => _db.from('exam_judge_links').delete().eq('exam_id', examId));
+
+  @override
+  Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId) => _guard(() async {
+        final rows = await _db.from('exam_judge_marks').select('entry_id, judge, marks').eq('exam_id', examId);
+        final out = <String, Map<int, Map<ExamPart, ExamMark>>>{};
+        for (final r in rows) {
+          (out[r['entry_id'] as String] ??= {})[(r['judge'] as num).toInt()] = examMarksFromJson(r['marks']);
+        }
+        return out;
+      });
+
+  @override
+  Future<ExamJudgeSheet?> examJudgeSheet(String token) => _guard(() async {
+        final j = await _db.rpc('exam_judge_sheet', params: {'p_token': token});
+        return j is Map ? ExamJudgeSheet.fromJson(j.cast<String, dynamic>()) : null;
+      });
+
+  @override
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) => _guard(() => _db.rpc('exam_judge_save',
+      params: {'p_token': token, 'p_entry': entryId, 'p_marks': examMarksToJson(marks)}));
 
   @override
   Future<ExamStats> examStats(String examId) => _guard(() async {

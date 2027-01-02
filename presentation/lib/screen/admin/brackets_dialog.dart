@@ -374,7 +374,8 @@ class _BracketBoutsDialogState extends State<BracketBoutsDialog> {
     final state = AppScope.read(context);
     setState(() => _busy = bout.key);
     try {
-      await state.setBracketBout(b, bout.key, r);
+      final kept = await state.setBracketBout(b, bout.key, r);
+      if (mounted) await reportKeptPodium(context, b, kept);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));

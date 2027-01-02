@@ -40,7 +40,7 @@ The user asked for this on every machine (2026-12-29). This file is loaded into 
 - **Supabase:** project `wigcgsiyotfsrdvewlaw`.
   - On the **Pro plan** since 2027-01-01 (100 GB storage, 8 GB database, daily backups). "Tình trạng web" counts against 100 GB.
   - The MCP server is configured in `.mcp.json` and signs in with OAuth.
-  - Edge Functions `register-coach` (v8), `manage-staff` (v6) and `club-staff` (v1), all with `verify_jwt` false.
+  - Edge Functions `register-coach` (v8), `manage-staff` (v6), `club-staff` (v1) and `mat-accounts` (v1), all with `verify_jwt` false.
   - `deploy_edge_function` through the MCP works; send the whole `index.ts`.
 - **Migrations:**
   - The Supabase MCP declines `apply_migration`, `DROP POLICY` and data `DELETE`/`UPDATE`. Don't retry them. This is so on both the Mac and the Windows machine.
@@ -85,7 +85,9 @@ Details are in `docs/claude-history.md`.
   - Proposed, in order: (1) the medal standings, done (`docs/claude-history.md`); (2) a kumite scoreboard and flag-judged kata on one computer (control window + big-screen window synced like the podium screen, so it works without internet); (3) draws and brackets with results filling "Kết quả & trao huy chương" by themselves; (4) kata judges scoring on their phones (needs Wi-Fi or 4G, Supabase Realtime). Saving bouts needs a migration: ask first.
   - Before step 2, ask the user: plain WKF rules or the federation's own adaptations (bout length per age group, kata by flags or by points), and how many computers and screens each mat has.
 - "Màn hình tổ cân" (weigh-in tablets by link, signer's card checked): live since 2027-01-02, details in `docs/claude-history.md`. Live scanning was not confirmed on a real iPhone or Android; "Chụp ảnh mã QR" is the fallback.
+- "Link cho giám khảo" (belt exams marked by each judge on a phone, averaged into "Bảng chấm thi"): live since 2027-01-02, details in `docs/claude-history.md`. A picture guide PDF for it is due.
 - Draws and brackets and the scoreboard: **live since 2026-12-30** (migration `20261229100000_tournament_brackets.sql` applied by Claude with `execute_sql` at the user's "làm thay tôi"). Details in `docs/claude-history.md`. Each tournament chooses "Bốc thăm bằng SET" (default; SET's sheets are the official ones, the animation on screen 2 is only for show) or drawing on the site.
+  - "Thư ký sàn" and the SET-style scoreboard: live since 2027-01-02 (migration `20270108090000_mat_secretaries.sql`, Edge Function `mat-accounts`). Medals from a bracket never replace a hand-entered result without a manager's yes (`tournament_results.from_bracket`).
 - **Queued, in this order.** The user asked to be reminded once the decision template is done ("nhắc lại tôi sau khi việc này xong"); the decision shipped on 2026-12-13 (`docs/claude-history.md`) and the user was reminded then. Report when each item is done and wait for the user's confirmation before starting the next ("mỗi gạch đầu dòng xong thì báo tôi để confirm").
   - **Remind the user on Thursday 2026-12-17** ("các việc này hãy nhắc tôi vào thứ 5 tuần này", said on Sunday 2026-12-13): quick fixes 1–8 and suggestions 9–15 of item 1 are live (12 since 2026-12-14); item 2 is not started. A session-only reminder was also set, which is lost if that session ends.
   1. Use the site as a user would ("vào vai trò User", every role: visitor, Trưởng CLB, HLV, the staff roles) and give suggestions that would make it easier to use.

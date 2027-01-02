@@ -417,6 +417,22 @@ class AppState extends ChangeNotifier {
   List<HeadClub> get approvedHeadClubs => [for (final h in headClubs) if (h.approved && h.clubId != null) h];
   bool get hasDataAccess => isStaff || isClub;
 
+  /// A "Thư ký sàn" account: it sees only the brackets of its mat ([matCategories]).
+  bool get isMat => session.role == SessionRole.mat;
+
+  /// The categories "Lịch thi đấu" puts on the mat account's mat, in their order there.
+  List<String> get matCategories {
+    final slots = [
+      for (final s in scheduleOf(session.matTournamentId)?.slots ?? const <ScheduleSlot>[])
+        if (s.mat == session.mat) s,
+    ]..sort((a, b) => a.order.compareTo(b.order));
+    return [for (final s in slots) s.category];
+  }
+
+  /// May record the bouts of [tournamentId]'s brackets: its managers, and its mat accounts (the
+  /// server allows each only its mat's categories, until the results go into profiles).
+  bool canScoreBrackets(String? tournamentId) => canManageTournament(tournamentId) || (isMat && session.matTournamentId == tournamentId);
+
   /// May add / edit / delete club member data.
   bool get canEdit => clubFullAccess || isMaster;
 
@@ -1097,6 +1113,12 @@ class AppState extends ChangeNotifier {
       } else {
         _clearPrivate();
         await loadImageUrls([for (final r in results) ?r.portraitPath]);
+        // a "Thư ký sàn" account: its mat's schedule and brackets
+        final matTournament = session.matTournamentId;
+        if (isMat && matTournament != null) {
+          await loadSchedule(matTournament).catchError((_) => null);
+          await loadBrackets(matTournament).catchError((_) => <TournamentBracket>[]);
+        }
       }
     } catch (e) {
       if (!quiet) loadError = AppException.from(e).message;
@@ -1827,9 +1849,25 @@ class AppState extends ChangeNotifier {
     return done;
   }
 
-  Future<void> setBracketBout(TournamentBracket b, String bout, BoutResult? result) async {
+  /// Records bout [bout] (null clears it). Returns the medal places the bracket did not write
+  /// because they were entered by hand ([forceBracketPodium] replaces them).
+  Future<List<int>> setBracketBout(TournamentBracket b, String bout, BoutResult? result) async {
     await repo.setBracketBout(b.id, bout, result);
-    await _afterBracketChange(b.tournamentId, b.category, b);
+    return _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  /// "Thư ký sàn" accounts of [tournamentId], for those who manage it.
+  Future<List<MatAccount>> matAccounts(String tournamentId) => repo.matAccounts(tournamentId);
+  Future<String> createMatAccount(String tournamentId, int mat, String password) => repo.createMatAccount(tournamentId, mat, password);
+  Future<void> resetMatAccountPassword(String userId, String password) => repo.resetMatAccountPassword(userId, password);
+  Future<void> removeMatAccount(String userId) => repo.removeMatAccount(userId);
+
+  /// Replaces results entered by hand with the medals of [b]'s bracket (its managers).
+  Future<void> forceBracketPodium(TournamentBracket b) async {
+    final now = bracketOf(b.tournamentId, b.category) ?? b;
+    await repo.syncBracketPodium(now.id, _podiumOf(now), force: true);
+    results = await repo.tournamentResults().catchError((_) => results);
+    notifyListeners();
   }
 
   /// A master's own first-round positions; null goes back to the draw.
@@ -1856,61 +1894,46 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> deleteBracket(TournamentBracket b) async {
+    // the medals it wrote go first, while the bracket is still there
+    if (b.play.finalDecided) {
+      await repo.syncBracketPodium(b.id, const {});
+      results = await repo.tournamentResults().catchError((_) => results);
+    }
     await repo.deleteBracket(b.id);
-    await _afterBracketChange(b.tournamentId, b.category, b);
+    await loadBrackets(b.tournamentId);
+    bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+    notifyListeners();
   }
 
-  Future<void> _afterBracketChange(String tournamentId, String category, TournamentBracket? before) async {
+  Future<List<int>> _afterBracketChange(String tournamentId, String category, TournamentBracket? before) async {
     await loadBrackets(tournamentId);
     bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
     try {
-      await _syncPodium(tournamentId, category, before, bracketOf(tournamentId, category));
+      return await _syncPodium(tournamentId, category, before, bracketOf(tournamentId, category));
     } finally {
       notifyListeners();
     }
   }
 
-  /// Writes the medals of a bracket into its category's results once the final has a winner, and
-  /// takes them out when the final is undone or the bracket drawn again. Results of a category
-  /// whose final was never decided are left alone (entered by hand).
-  Future<void> _syncPodium(String tournamentId, String category, TournamentBracket? before, TournamentBracket? after) async {
-    final play = after?.play;
-    final decided = play?.finalDecided ?? false;
-    if (!decided && !(before?.play.finalDecided ?? false)) return;
-    final current = {
-      for (final r in results)
-        if (r.tournamentId == tournamentId && r.category == category) r.place: r,
+  /// Place → entrant index of a decided bracket's podium; empty while the final is not decided.
+  Map<int, int> _podiumOf(TournamentBracket b) {
+    final play = b.play;
+    if (!play.finalDecided) return const {};
+    return {
+      for (var place = 1; place <= 4; place++) place: ?play.podium[place],
     };
-    final known = {for (final r in registrations) ?r.id};
-    var changed = false;
-    for (var place = 1; place <= 4; place++) {
-      final index = decided ? play!.podium[place] : null;
-      final cur = current[place];
-      if (index == null) {
-        if (cur?.id != null) {
-          await repo.deleteTournamentResult(cur!.id!);
-          changed = true;
-        }
-        continue;
-      }
-      final e = after!.entrants[index];
-      // a registration deleted since the draw cannot be linked: the name is kept instead
-      final reg = [?e.registrationId, ...e.registrationIds].where(known.contains).firstOrNull;
-      if (cur != null && reg != null && cur.registrationId == reg) continue;
-      await repo.saveTournamentResult(
-        TournamentResult(
-          tournamentId: tournamentId,
-          category: category,
-          place: place,
-          registrationId: reg,
-          clubId: e.clubId,
-          fullName: e.name,
-        ),
-        id: cur?.id,
-      );
-      changed = true;
-    }
-    if (changed) results = await repo.tournamentResults().catchError((_) => results);
+  }
+
+  /// Writes the medals of a bracket into its category's results once the final has a winner, and
+  /// takes them out when the final is undone or the bracket drawn again (the server,
+  /// sync_bracket_podium, so a mat account's final writes them too). Results entered by hand stay:
+  /// the places kept are returned. Categories whose final was never decided are left alone.
+  Future<List<int>> _syncPodium(String tournamentId, String category, TournamentBracket? before, TournamentBracket? after) async {
+    final decided = after?.play.finalDecided ?? false;
+    if (after == null || (!decided && !(before?.play.finalDecided ?? false))) return const [];
+    final kept = await repo.syncBracketPodium(after.id, _podiumOf(after));
+    results = await repo.tournamentResults().catchError((_) => results);
+    return kept;
   }
 
   /// Writes medals into member profiles and issues QR certificates; returns how many.

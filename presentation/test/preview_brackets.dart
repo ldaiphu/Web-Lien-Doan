@@ -21,7 +21,11 @@ const _note = 'BẢN XEM TRƯỚC · dữ liệu mẫu · đã đăng nhập Mas
     'Nội dung từ 5 VĐV có seed mẫu: in ra thấy "(*1)", "(*2)"… như SET; "Gắn số seed" để đổi rồi bốc lại\n'
     '"Mở màn hình 2 (hoạt ảnh bốc thăm)" → kéo cửa sổ sang màn hình khác → "Chiếu lên màn hình 2" (nút loa bật/tắt tiếng)\n'
     '"Sơ đồ điều khiển": bấm vào một trận → "Mở bảng điểm" (chấm xong bấm "Ghi kết quả vào sơ đồ", sơ đồ tự cập nhật) hoặc "AKA/AO thắng"; "Trận kế tiếp"\n'
-    '"Công bố sơ đồ cho đơn vị", rồi Đăng xuất và đăng nhập ${FakeRepository.coachEmail} / ${FakeRepository.password}: trang Giải đấu → "Sơ đồ thi đấu"';
+    '"Công bố sơ đồ cho đơn vị", rồi Đăng xuất và đăng nhập ${FakeRepository.coachEmail} / ${FakeRepository.password}: trang Giải đấu → "Sơ đồ thi đấu"\n'
+    'Thư ký sàn: "Lịch thi đấu" → "Tài khoản thư ký sàn"; tài khoản mẫu $_matLogin / $_matPassword (Thảm 1) chỉ thấy các nội dung của thảm 1';
+
+const _matLogin = 'san1-t9';
+const _matPassword = 'thumat01';
 
 Future<void> main() async {
   usePathUrlStrategy();
@@ -41,6 +45,15 @@ Future<void> main() async {
       repo.entrySeedList.add(EntrySeed(registrationId: regs[i].id!, tournamentId: 't9', category: c, seed: i + 1));
     }
   }
+  // a saved schedule: the categories with entries over 3 mats, and the account of mat 1
+  final scheduled = t.inCategoryOrder(t.categories).where((c) => repo.registrationList.any((r) => r.tournamentId == 't9' && r.category == c)).toList();
+  repo.schedules['t9'] = TournamentSchedule(
+    tournamentId: 't9',
+    settings: const ScheduleSettings(mats: 3),
+    slots: [for (final (i, c) in scheduled.indexed) ScheduleSlot(category: c, mat: i % 3 + 1, order: i ~/ 3)],
+  );
+  repo.matAccountList.add(const MatAccount(userId: 'mat-demo', tournamentId: 't9', mat: 1, login: _matLogin));
+  repo.matPasswords['mat-demo'] = _matPassword;
   final state = AppState(repo);
   runApp(Directionality(
     textDirection: TextDirection.ltr,

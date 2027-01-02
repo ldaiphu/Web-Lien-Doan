@@ -130,6 +130,12 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<SessionInfo> signIn(String login, String password) async {
     final email = loginToEmail(login);
+    // a "Thư ký sàn" account (made by createMatAccount, password as given there)
+    final mat = matAccountList.where((m) => loginToEmail(m.login) == email).firstOrNull;
+    if (mat != null) {
+      if (password != matPasswords[mat.userId]) throw const AppException('Tên đăng nhập / email hoặc mật khẩu không đúng.');
+      return session = SessionInfo(role: SessionRole.mat, email: email, matTournamentId: mat.tournamentId, mat: mat.mat);
+    }
     final user = users[email];
     if (user == null || password != FakeRepository.password) {
       throw const AppException('Tên đăng nhập / email hoặc mật khẩu không đúng.');
@@ -449,7 +455,7 @@ class FakeRepository implements LienDoanRepository {
     final s = schedules[tournamentId];
     if (s == null) return null;
     // like the server: published, or read by the tournament's staff
-    return s.published || _managesTournament(tournamentId) || _grant(tournamentId) != null ? s : null;
+    return s.published || _managesTournament(tournamentId) || _grant(tournamentId) != null || session.matTournamentId == tournamentId ? s : null;
   }
 
   @override
@@ -811,6 +817,7 @@ class FakeRepository implements LienDoanRepository {
   Future<void> saveTournamentResult(TournamentResult r, {String? id}) async {
     // like entered_at: set on insert, kept when the row is changed
     final was = id == null ? null : resultList.where((x) => x.id == id).firstOrNull;
+    if (id != null) bracketResultIds.remove(id);
     resultList.removeWhere((x) => x.id == id || (x.tournamentId == r.tournamentId && x.category == r.category && x.place == r.place));
     resultList.add(TournamentResult(
       id: id ?? _next('res'),
@@ -984,6 +991,7 @@ class FakeRepository implements LienDoanRepository {
   /// of a unit with entries in it. Visitors never.
   bool _readsBracket(TournamentBracket b) =>
       (_staff && _viewsTournament(b.tournamentId)) ||
+      _matCategories(b.tournamentId).contains(b.category) ||
       (b.publishedAt != null && _club != null && registrationList.any((r) => r.tournamentId == b.tournamentId && r.clubId == _club));
 
   @override
@@ -1078,10 +1086,104 @@ class FakeRepository implements LienDoanRepository {
     ));
   }
 
+  // ------------------------------------------------------------ Thư ký sàn
+
+  final matAccountList = <MatAccount>[];
+  final matPasswords = <String, String>{};
+
+  /// Results written by syncBracketPodium (from_bracket); the others were entered by hand.
+  final bracketResultIds = <String>{};
+
+  /// Like my_mat_categories: the categories the schedule puts on the signed-in mat account's mat.
+  Set<String> _matCategories(String? tournamentId) {
+    if (session.role != SessionRole.mat || session.matTournamentId != tournamentId) return const {};
+    return {for (final s in schedules[tournamentId]?.slots ?? const <ScheduleSlot>[]) if (s.mat == session.mat) s.category};
+  }
+
+  /// Like can_score_bracket.
+  bool _scores(String tournamentId, String category) =>
+      _managesTournament(tournamentId) ||
+      (_matCategories(tournamentId).contains(category) &&
+          tournamentList.firstWhere((t) => t.id == tournamentId).resultsPublishedAt == null);
+
+  @override
+  Future<List<MatAccount>> matAccounts(String tournamentId) async {
+    if (!_managesTournament(tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    return matAccountList.where((m) => m.tournamentId == tournamentId).toList()..sort((a, b) => a.mat.compareTo(b.mat));
+  }
+
+  @override
+  Future<String> createMatAccount(String tournamentId, int mat, String password) async {
+    if (!_managesTournament(tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (mat < 1 || mat > 12) throw AppException.from(Exception('invalid_mat'));
+    if (password.length < 8) throw AppException.from(Exception('weak_password'));
+    if (matAccountList.any((m) => m.tournamentId == tournamentId && m.mat == mat)) throw AppException.from(Exception('mat_taken'));
+    final login = 'san$mat-${tournamentId.length > 6 ? tournamentId.substring(0, 6) : tournamentId}';
+    final id = _next('mat');
+    matAccountList.add(MatAccount(userId: id, tournamentId: tournamentId, mat: mat, login: login));
+    matPasswords[id] = password;
+    return login;
+  }
+
+  @override
+  Future<void> resetMatAccountPassword(String userId, String password) async {
+    final m = matAccountList.firstWhere((m) => m.userId == userId);
+    if (!_managesTournament(m.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (password.length < 8) throw AppException.from(Exception('weak_password'));
+    matPasswords[userId] = password;
+  }
+
+  @override
+  Future<void> removeMatAccount(String userId) async {
+    final m = matAccountList.firstWhere((m) => m.userId == userId);
+    if (!_managesTournament(m.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    matAccountList.remove(m);
+    matPasswords.remove(userId);
+  }
+
+  @override
+  Future<List<int>> syncBracketPodium(String bracketId, Map<int, int> places, {bool force = false}) async {
+    final b = _bracket(bracketId);
+    if (!_scores(b.tournamentId, b.category)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final forced = force && _managesTournament(b.tournamentId);
+    final known = {for (final r in registrationList) ?r.id};
+    final kept = <int>[];
+    for (var place = 1; place <= 4; place++) {
+      final cur = resultList.where((r) => r.tournamentId == b.tournamentId && r.category == b.category && r.place == place).firstOrNull;
+      final byBracket = cur != null && bracketResultIds.contains(cur.id);
+      final index = places[place];
+      if (index == null) {
+        if (cur != null && (byBracket || forced)) resultList.remove(cur);
+        continue;
+      }
+      final e = b.entrants[index];
+      final reg = [?e.registrationId, ...e.registrationIds].where(known.contains).firstOrNull;
+      if (cur != null && !byBracket && !forced) {
+        if (cur.registrationId != reg) kept.add(place);
+        continue;
+      }
+      final id = cur?.id ?? _next('res');
+      resultList.remove(cur);
+      resultList.add(TournamentResult(
+        id: id,
+        tournamentId: b.tournamentId,
+        category: b.category,
+        place: place,
+        registrationId: reg,
+        clubId: e.clubId,
+        fullName: e.name,
+        clubName: e.clubId == null ? null : clubList.where((c) => c.id == e.clubId).firstOrNull?.name,
+        enteredAt: cur?.enteredAt ?? DateTime.now(),
+      ));
+      bracketResultIds.add(id);
+    }
+    return kept;
+  }
+
   @override
   Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) async {
     final b = _bracket(bracketId);
-    if (!_managesTournament(b.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    if (!_scores(b.tournamentId, b.category)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     final results = {...b.results};
     if (result == null) {
       results.remove(bout);
@@ -1958,6 +2060,88 @@ class FakeRepository implements LienDoanRepository {
   Future<void> reopenExamMarks(String examId) async {
     if (!_managesExams) throw _notAllowed;
     marksSentAt.remove(examId);
+  }
+
+  final judgeLinkList = <ExamJudgeLink>[];
+
+  /// Judges' own marks: entry id → judge → marks.
+  final judgeMarkRows = <String, Map<int, Map<ExamPart, ExamMark>>>{};
+
+  @override
+  Future<List<ExamJudgeLink>> examJudgeLinks(String examId) async => [for (final l in judgeLinkList) if (l.examId == examId) l];
+
+  @override
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) async {
+    if (!_marksExam(examId)) throw _notAllowed;
+    if (names.isEmpty || names.length > 7) throw const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
+    judgeLinkList.removeWhere((l) => l.examId == examId);
+    for (final m in judgeMarkRows.values) {
+      m.removeWhere((j, _) => j > names.length);
+    }
+    final today = DateTime.now();
+    final links = [
+      for (var i = 0; i < names.length; i++)
+        ExamJudgeLink(
+            examId: examId,
+            judge: i + 1,
+            judgeName: names[i].trim(),
+            token: _next('judge'),
+            expiresAt: DateTime(today.year, today.month, today.day + days.clamp(1, 3))),
+    ];
+    judgeLinkList.addAll(links);
+    return links;
+  }
+
+  @override
+  Future<void> closeExamJudgeLinks(String examId) async {
+    if (!_marksExam(examId)) throw _notAllowed;
+    judgeLinkList.removeWhere((l) => l.examId == examId);
+  }
+
+  @override
+  Future<Map<String, Map<int, Map<ExamPart, ExamMark>>>> examJudgeMarks(String examId) async => {
+        for (final e in entryList)
+          if (e.examId == examId && (judgeMarkRows[e.id]?.isNotEmpty ?? false)) e.id!: {...judgeMarkRows[e.id]!},
+      };
+
+  ExamJudgeLink? _judgeLink(String token) => judgeLinkList.where((l) => l.token == token && l.active).firstOrNull;
+
+  @override
+  Future<ExamJudgeSheet?> examJudgeSheet(String token) async {
+    final link = _judgeLink(token);
+    if (link == null) return null;
+    final exam = examList.firstWhere((x) => x.id == link.examId);
+    final entries = [for (final e in entryList) if (e.examId == exam.id) e];
+    return ExamJudgeSheet(
+      judge: link.judge,
+      judgeName: link.judgeName,
+      judges: judgeLinkList.where((l) => l.examId == exam.id).length,
+      expiresAt: link.expiresAt,
+      open: exam.resultsOpen && marksSentAt[exam.id] == null,
+      examId: exam.id!,
+      examName: exam.name,
+      examDate: exam.examDate,
+      location: exam.location ?? '',
+      entries: entries,
+      clubs: {for (final c in clubList) if (entries.any((e) => e.clubId == c.id)) c.id: c.name},
+      marks: {for (final e in entries) if (judgeMarkRows[e.id]?[link.judge] != null) e.id!: judgeMarkRows[e.id]![link.judge]!},
+    );
+  }
+
+  @override
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) async {
+    final link = _judgeLink(token) ?? (throw const AppException('Link chấm thi đã đóng hoặc hết hạn. Xin câu lạc bộ link mới.'));
+    final exam = examList.firstWhere((x) => x.id == link.examId);
+    if (!exam.resultsOpen || marksSentAt[exam.id] != null) {
+      throw const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
+    }
+    if (!entryList.any((e) => e.id == entryId && e.examId == exam.id)) throw _notAllowed;
+    final row = judgeMarkRows.putIfAbsent(entryId, () => {});
+    if (marks.isEmpty) {
+      row.remove(link.judge);
+    } else {
+      row[link.judge] = {...marks};
+    }
   }
 
   @override

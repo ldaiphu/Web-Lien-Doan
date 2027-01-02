@@ -146,6 +146,12 @@ class AppException implements Exception {
         return const AppException('Câu lạc bộ đã gửi bảng chấm thi, không bổ sung thí sinh được nữa. Nhờ ban tổ chức mở lại bảng chấm.');
       }
       if (m.contains('exam_marks_missing')) return const AppException('Còn thí sinh chưa có điểm hoặc kết quả.');
+      if (m.contains('exam_judge_link_closed')) return const AppException('Link chấm thi đã đóng hoặc hết hạn. Xin câu lạc bộ link mới.');
+      if (m.contains('exam_judge_sheet_closed')) {
+        return const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
+      }
+      if (m.contains('exam_judges_count')) return const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
+      if (m.contains('exam_marks_invalid')) return const AppException('Điểm chưa đúng: nhập số từ 0 đến 10, ví dụ 7 hoặc 7,5.');
       if (m.contains('exam_paper_sheet_missing')) {
         return const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');
       }
@@ -322,6 +328,8 @@ String _functionMessage(FunctionException e) {
     'head_not_found' => _headNotFound,
     'head_already_registered' => _headAlreadyRegistered,
     'invalid_position' => 'Vui lòng chọn chức vụ: Huấn luyện viên hoặc Trợ giảng.',
+    'mat_taken' => 'Sàn này đã có tài khoản thư ký sàn.',
+    'invalid_mat' => 'Số sàn phải từ 1 đến 12.',
     'position_taken' => 'Câu lạc bộ đã có tài khoản cho chức vụ này (mỗi câu lạc bộ 1 HLV và 1 trợ giảng).',
     'club_not_yours' => 'Câu lạc bộ này chưa được ban tổ chức xác thực cho tài khoản Trưởng CLB của bạn.',
     'not_club_staff' => 'Tài khoản này không phải HLV hoặc trợ giảng của câu lạc bộ bạn.',
