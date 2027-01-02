@@ -207,8 +207,7 @@ class _ClubPhotosSheetState extends State<ClubPhotosSheet> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Ảnh riêng của câu lạc bộ, khách vào web và câu lạc bộ khác không xem được. '
-          'Dung lượng tính chung cho các câu lạc bộ của cùng một Trưởng CLB.',
+          'Ảnh riêng của câu lạc bộ, khách vào web và câu lạc bộ khác không xem được.',
           style: AppTextStyle.small,
         ),
         if (box.full && state.canOpenManagement) ...[
