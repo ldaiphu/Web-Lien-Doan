@@ -221,11 +221,42 @@ void main() {
       await open(Section.verify);
       expect(find.byKey(const ValueKey('cert-issue')), findsNothing);
 
+      // the operator changes the prices and turns the tournament fee off and on; the club pays one
+      await tap(find.byKey(const ValueKey('view:admin')));
+      await tap(find.byKey(const ValueKey('prices-edit')));
+      await type('price-plan:medium', '210.000');
+      await type('price-limit:2', '90');
+      await tap(find.byKey(const ValueKey('prices-save')));
+      expect(find.text('Phải lớn hơn mức 1.'), findsOneWidget);
+      await type('price-limit:2', '250');
+      await type('price-fee:1', '250.000');
+      await tap(find.byKey(const ValueKey('prices-save')));
+      expect(store.prices.monthly[Plan.medium], 210000);
+      await tap(find.byKey(const ValueKey('tournaments-open')));
+      await tap(find.byKey(const ValueKey('view:club')));
+      await open(Section.plan);
+      expect(find.byKey(const ValueKey('tournament-name')), findsNothing);
+      await tap(find.byKey(const ValueKey('view:admin')));
+      await tap(find.byKey(const ValueKey('tournaments-open')));
+      await tap(find.byKey(const ValueKey('view:club')));
+      await open(Section.plan);
+      expect(find.textContaining('iên đoàn'), findsNothing);
+      await type('tournament-name', 'Giải thử');
+      await tap(find.byKey(const ValueKey('tier:0')));
+      await tap(find.byKey(const ValueKey('tournament-paid')));
+      expect(store.mine.pending!.amount, 250000);
+      final ends = store.mine.expires;
+      await tap(find.byKey(const ValueKey('go-admin')));
+      await tap(find.byKey(const ValueKey('confirm:c1')));
+      expect(store.receipts.first.order.label, 'Giải thử · Đến 100 VĐV');
+      expect(store.mine.expires, ends);
+      await tap(find.byKey(const ValueKey('view:club')));
+
       await open(Section.plan);
       await tap(find.byKey(const ValueKey('plan:medium')));
       await tap(find.byKey(const ValueKey('months:12')));
       await tap(find.byKey(const ValueKey('paid')));
-      expect(store.mine.pending!.amount, 199000 * 12 * 80 ~/ 100);
+      expect(store.mine.pending!.amount, 210000 * 12 * 80 ~/ 100);
       await tap(find.byKey(const ValueKey('go-admin')));
       await tap(find.byKey(const ValueKey('unit-check')));
       expect(store.unit.checked, isTrue);

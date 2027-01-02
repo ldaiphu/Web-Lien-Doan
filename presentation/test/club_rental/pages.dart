@@ -19,6 +19,7 @@ import 'package:ui_kit/ui_kit.dart';
 
 import '../fake_repository.dart';
 import 'exams.dart';
+import 'prices.dart';
 import 'store.dart';
 import 'verify.dart';
 
@@ -140,7 +141,7 @@ class _RentalHomeState extends State<RentalHome> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final body = switch (_view) {
-      _View.landing => LandingPage(onTry: () => _open(Section.overview), onPlan: () => _open(Section.plan)),
+      _View.landing => LandingPage(prices: store.prices, onTry: () => _open(Section.overview), onPlan: () => _open(Section.plan)),
       _View.admin => AdminView(store: store),
       _View.club => _club(context),
     };
@@ -442,10 +443,11 @@ class _TournamentDesk extends StatelessWidget {
 // ------------------------------------------------------------------ landing
 
 class LandingPage extends StatelessWidget {
+  final RentalPrices prices;
   final VoidCallback onTry;
   final VoidCallback onPlan;
 
-  const LandingPage({super.key, required this.onTry, required this.onPlan});
+  const LandingPage({super.key, required this.prices, required this.onTry, required this.onPlan});
 
   @override
   Widget build(BuildContext context) {
@@ -507,7 +509,7 @@ class LandingPage extends StatelessWidget {
             const SizedBox(height: 44),
             Text('Bảng giá', style: AppTextStyle.h1),
             const SizedBox(height: 6),
-            Text('Giá minh họa, chưa phải giá chính thức. Trả 6 tháng giảm 10%, 12 tháng giảm 20%.', style: AppTextStyle.body),
+            Text('Giá minh họa, chưa phải giá chính thức. Trả 6 tháng giảm ${prices.discountOf(6)}%, 12 tháng giảm ${prices.discountOf(12)}%.', style: AppTextStyle.body),
             const SizedBox(height: 22),
             ResponsiveGrid(columns: wide ? 3 : 1, children: [
               for (final p in Plan.values)
@@ -517,12 +519,16 @@ class LandingPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(p.limit, style: AppTextStyle.body),
                     const SizedBox(height: 14),
-                    Text('${formatVnd(p.monthly)} / tháng', style: AppTextStyle.statText),
+                    Text('${formatVnd(prices.monthly[p]!)} / tháng', style: AppTextStyle.statText),
                     const SizedBox(height: 16),
                     AppOutlineButton(label: 'Xem cách đăng ký', onPressed: onPlan),
                   ]),
                 ),
             ]),
+            if (prices.tournamentsOpen) ...[
+              const SizedBox(height: 18),
+              Text('Tổ chức giải, mỗi giải: ${feeTiers(prices)}.', style: AppTextStyle.body),
+            ],
           ]),
         ),
         band(
@@ -683,7 +689,7 @@ class _PlanPageState extends State<PlanPage> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final store = widget.store, mine = store.mine;
+    final store = widget.store, mine = store.mine, prices = store.prices;
     final students = state.visibleAthletes.where((a) => a.position == MemberPosition.student).length;
     final pending = mine.pending;
     final tooSmall = _plan.maxStudents != null && students > _plan.maxStudents!;
@@ -703,8 +709,8 @@ class _PlanPageState extends State<PlanPage> {
             Text('Đang chờ xác nhận thanh toán', style: AppTextStyle.h2),
             const SizedBox(height: 8),
             Text(
-              '${pending.plan.label} · ${pending.months} tháng · ${formatVnd(pending.amount)}. '
-              'Bên cung cấp kiểm tra tài khoản rồi xác nhận, gói được cộng thêm ngay lúc đó.',
+              '${pending.label} · ${formatVnd(pending.amount)}. Bên cung cấp kiểm tra tài khoản rồi xác nhận'
+              '${pending.plan == null ? '.' : ', gói được cộng thêm ngay lúc đó.'}',
               style: AppTextStyle.body,
             ),
             const SizedBox(height: 16),
@@ -714,6 +720,8 @@ class _PlanPageState extends State<PlanPage> {
             ]),
           ]),
         )
+      else if (!prices.plansOpen)
+        const AppPanel(child: AppNotice('Đang tạm ngừng nhận đăng ký gói trên web. Hãy liên hệ bên cung cấp để gia hạn.'))
       else
         AppPanel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -727,7 +735,7 @@ class _PlanPageState extends State<PlanPage> {
                   key: ValueKey('plan:${p.name}'),
                   selected: p == _plan,
                   onTap: () => setState(() => _plan = p),
-                  title: '${p.label} · ${formatVnd(p.monthly)}/tháng',
+                  title: '${p.label} · ${formatVnd(prices.monthly[p]!)}/tháng',
                   line: p.limit,
                 ),
             ]),
@@ -738,8 +746,8 @@ class _PlanPageState extends State<PlanPage> {
                   key: ValueKey('months:$m'),
                   selected: m == _months,
                   onTap: () => setState(() => _months = m),
-                  title: '$m tháng · ${formatVnd(_plan.price(m))}',
-                  line: discountOf(m) == 0 ? 'Giá gốc' : 'Giảm ${discountOf(m)}%',
+                  title: '$m tháng · ${formatVnd(prices.price(_plan, m))}',
+                  line: prices.discountOf(m) == 0 ? 'Giá gốc' : 'Giảm ${prices.discountOf(m)}%',
                 ),
             ]),
             const SizedBox(height: 22),
@@ -748,7 +756,7 @@ class _PlanPageState extends State<PlanPage> {
             else ...[
               TransferQrView(
                 account: kDemoAccount,
-                amount: _plan.price(_months),
+                amount: prices.price(_plan, _months),
                 content: 'SVD ${_plan.code} ${_months}T VO DUONG MAU',
                 fileName: 'qr goi dich vu',
               ),
@@ -759,12 +767,13 @@ class _PlanPageState extends State<PlanPage> {
                   key: const ValueKey('paid'),
                   label: 'Tôi đã chuyển khoản',
                   icon: Icons.check_rounded,
-                  onPressed: () => store.order(_plan, _months),
+                  onPressed: () => store.order(Order.plan(_plan, _months, DateTime.now(), prices: prices)),
                 ),
               ),
             ],
           ]),
         ),
+      if (pending == null && prices.tournamentsOpen) ...[const SizedBox(height: 24), TournamentFeePanel(store: store)],
       const SizedBox(height: 24),
       AppPanel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -814,6 +823,8 @@ class AdminView extends StatelessWidget {
         AppStatCard(label: 'Thu tháng này', value: formatVnd(income), textValue: true, icon: Icons.payments_outlined),
       ]),
       const SizedBox(height: 24),
+      PricesPanel(store: store),
+      const SizedBox(height: 24),
       if (!store.unit.checked) ...[
         AppPanel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -844,7 +855,7 @@ class AdminView extends StatelessWidget {
               child: Wrap(spacing: 14, runSpacing: 8, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(c.name, style: AppTextStyle.h3),
-                  Text('${c.pending!.plan.label} · ${c.pending!.months} tháng · ${formatVnd(c.pending!.amount)}', style: AppTextStyle.body),
+                  Text('${c.pending!.label} · ${formatVnd(c.pending!.amount)}', style: AppTextStyle.body),
                   Text('Báo đã chuyển lúc ${formatDateTime(c.pending!.at)}', style: AppTextStyle.small),
                 ]),
                 AppButton(
@@ -852,8 +863,9 @@ class AdminView extends StatelessWidget {
                   label: 'Đã nhận tiền',
                   icon: Icons.check_rounded,
                   onPressed: () {
+                    final plan = c.pending!.plan != null;
                     store.confirm(c);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${c.name}: gia hạn đến ${formatDate(c.expires)}.')));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plan ? '${c.name}: gia hạn đến ${formatDate(c.expires)}.' : '${c.name}: đã thu phí giải đấu.')));
                   },
                 ),
               ]),
@@ -897,7 +909,7 @@ class AdminView extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 7),
               child: Row(children: [
-                Expanded(child: Text('${r.club} · ${r.order.plan.label}, ${r.order.months} tháng', style: AppTextStyle.body)),
+                Expanded(child: Text('${r.club} · ${r.order.label}', style: AppTextStyle.body)),
                 Text(formatDate(r.confirmed), style: AppTextStyle.small),
                 const SizedBox(width: 14),
                 Text(formatVnd(r.order.amount), style: AppTextStyle.bodyStrong),

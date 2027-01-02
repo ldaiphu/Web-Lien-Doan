@@ -25,7 +25,7 @@ const kSampleCodes = [
 ];
 const kDemoAccount = PaymentAccount(bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU');
 
-/// Plans by number of students. The prices are only examples: the user has not set any.
+/// Plans by number of students. The prices to start from are only examples; the operator changes them ([RentalPrices]).
 enum Plan {
   small('Gói Nhỏ', 'NHO', 50, 99000),
   medium('Gói Vừa', 'VUA', 150, 199000),
@@ -39,23 +39,62 @@ enum Plan {
   const Plan(this.label, this.code, this.maxStudents, this.monthly);
 
   String get limit => maxStudents == null ? 'Không giới hạn võ sinh' : 'Đến $maxStudents võ sinh';
-
-  int price(int months) => monthly * months * (100 - discountOf(months)) ~/ 100;
 }
 
 const kTerms = [1, 6, 12];
 
-/// Percent off for paying several months at once.
-int discountOf(int months) => switch (months) { 12 => 20, 6 => 10, _ => 0 };
+/// The operator's price list: the plans, and what running one tournament costs by its number of athletes.
+class RentalPrices {
+  /// Whether clubs may buy by themselves.
+  final bool plansOpen;
+  final bool tournamentsOpen;
+  final Map<Plan, int> monthly;
 
+  /// Percent off for paying 6 or 12 months at once.
+  final Map<int, int> discounts;
+
+  /// The first fee up to the first limit, the second up to the second one, the third above it.
+  final List<int> limits;
+  final List<int> fees;
+
+  const RentalPrices({this.plansOpen = true, this.tournamentsOpen = true, required this.monthly, required this.discounts, required this.limits, required this.fees});
+
+  static final standard = RentalPrices(
+    monthly: {for (final p in Plan.values) p: p.monthly},
+    discounts: const {6: 10, 12: 20},
+    limits: const [100, 300],
+    fees: const [200000, 500000, 1000000],
+  );
+
+  RentalPrices copyWith({bool? plansOpen, bool? tournamentsOpen}) => RentalPrices(
+        plansOpen: plansOpen ?? this.plansOpen,
+        tournamentsOpen: tournamentsOpen ?? this.tournamentsOpen,
+        monthly: monthly,
+        discounts: discounts,
+        limits: limits,
+        fees: fees,
+      );
+
+  int discountOf(int months) => discounts[months] ?? 0;
+  int price(Plan plan, int months) => monthly[plan]! * months * (100 - discountOf(months)) ~/ 100;
+  List<String> get tiers => ['Đến ${limits[0]} VĐV', '${limits[0] + 1} đến ${limits[1]} VĐV', 'Trên ${limits[1]} VĐV'];
+}
+
+/// What a club pays for: a plan, or ([plan] null) one tournament. It keeps the price it was sent with.
 class Order {
-  final Plan plan;
+  final Plan? plan;
   final int months;
+  final String label;
+  final int amount;
   final DateTime at;
 
-  const Order(this.plan, this.months, this.at);
+  const Order.tournament(this.label, this.amount, this.at)
+      : plan = null,
+        months = 0;
 
-  int get amount => plan.price(months);
+  Order.plan(Plan this.plan, this.months, this.at, {RentalPrices? prices})
+      : label = '${plan.label} · $months tháng',
+        amount = (prices ?? RentalPrices.standard).price(plan, months);
 }
 
 class RentalClub {
@@ -101,13 +140,13 @@ class RentalStore extends ChangeNotifier {
       RentalClub(id: 'c1', name: 'Võ đường Mẫu', owner: 'Trần Văn Mẫu', place: 'Tỉnh A', plan: Plan.small, students: 0, expires: d(12), trial: true),
       RentalClub(id: 'r2', name: 'CLB Karate Mẫu Hai', owner: 'Lê Thị Mẫu', place: 'Tỉnh B', plan: Plan.medium, students: 96, expires: d(143)),
       RentalClub(id: 'r3', name: 'CLB Karate Mẫu Ba', owner: 'Phạm Văn Mẫu', place: 'Tỉnh C', plan: Plan.small, students: 41, expires: d(5),
-          pending: Order(Plan.small, 6, DateTime.now().subtract(const Duration(hours: 3)))),
+          pending: Order.plan(Plan.small, 6, DateTime.now().subtract(const Duration(hours: 3)))),
       RentalClub(id: 'r4', name: 'CLB Karate Mẫu Bốn', owner: 'Hoàng Thị Mẫu', place: 'Tỉnh A', plan: Plan.large, students: 212, expires: d(301)),
       RentalClub(id: 'r5', name: 'CLB Karate Mẫu Năm', owner: 'Võ Văn Mẫu', place: 'Tỉnh D', plan: Plan.small, students: 28, expires: d(-4)),
     ];
     receipts.addAll([
-      (club: 'CLB Karate Mẫu Bốn', order: Order(Plan.large, 12, d(-65)), confirmed: d(-64)),
-      (club: 'CLB Karate Mẫu Hai', order: Order(Plan.medium, 6, d(-38)), confirmed: d(-38)),
+      (club: 'CLB Karate Mẫu Bốn', order: Order.plan(Plan.large, 12, d(-65)), confirmed: d(-64)),
+      (club: 'CLB Karate Mẫu Hai', order: Order.plan(Plan.medium, 6, d(-38)), confirmed: d(-38)),
     ]);
     // the exams of [_addDemoExams]: the past one all paid, today's with a free and a reduced fee
     for (var i = 0; i < 5; i++) {
@@ -141,8 +180,15 @@ class RentalStore extends ChangeNotifier {
   RentalClub get mine => clubs.first;
   int get waiting => clubs.where((c) => c.pending != null).length;
 
-  void order(Plan plan, int months) {
-    mine.pending = Order(plan, months, DateTime.now());
+  RentalPrices prices = RentalPrices.standard;
+
+  void savePrices(RentalPrices p) {
+    prices = p;
+    notifyListeners();
+  }
+
+  void order(Order o) {
+    mine.pending = o;
     notifyListeners();
   }
 
@@ -151,20 +197,22 @@ class RentalStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The money arrived: the new period starts when the current one ends, or today.
+  /// The money arrived: a plan's new period starts when the current one ends, or today.
   void confirm(RentalClub c) {
     final o = c.pending;
     if (o == null) return;
     final now = DateTime.now();
+    receipts.insert(0, (club: c.name, order: o, confirmed: now));
+    c.pending = null;
+    final plan = o.plan;
+    if (plan == null) return notifyListeners();
     final from = c.expires.isAfter(now) ? c.expires : now;
     // the last day of a shorter month, not the first days of the next one
     final last = DateTime(from.year, from.month + o.months + 1, 0).day;
     c
-      ..plan = o.plan
+      ..plan = plan
       ..trial = false
-      ..expires = DateTime(from.year, from.month + o.months, from.day > last ? last : from.day, 23, 59)
-      ..pending = null;
-    receipts.insert(0, (club: c.name, order: o, confirmed: now));
+      ..expires = DateTime(from.year, from.month + o.months, from.day > last ? last : from.day, 23, 59);
     notifyListeners();
   }
 
