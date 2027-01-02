@@ -167,13 +167,14 @@ class Guide<R extends FakeRepository> {
 
   void part(int i) => _part = i;
 
-  Future<void> open() async {
+  /// Opens the site; [location] opens a stand-alone page such as a judge's link.
+  Future<void> open({Uri? location}) async {
     tester.view.devicePixelRatio = _ratio;
     tester.view.physicalSize = view * _ratio;
     addTearDown(tester.view.reset);
     debugNetworkImageHttpClientProvider = () => GuideHttp(files);
     state = AppState(repo);
-    await tester.pumpWidget(RepaintBoundary(key: _shotKey, child: LienDoanApp(state: state)));
+    await tester.pumpWidget(RepaintBoundary(key: _shotKey, child: LienDoanApp(state: state, location: location)));
     await state.init();
     await settle();
   }
