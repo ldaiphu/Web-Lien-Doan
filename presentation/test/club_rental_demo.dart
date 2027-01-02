@@ -81,6 +81,10 @@ class _SharedBrackets extends FakeRepository {
           {'exam_id': l.examId, 'judge': l.judge, 'judge_name': l.judgeName, 'token': l.token, 'expires_at': l.expiresAt.toUtc().toIso8601String()},
       ],
       'groups': {for (final MapEntry(:key, :value) in groupings.entries) key: value.toJson()},
+      'verdicts': {
+        for (final MapEntry(key: entry, value: byJudge) in judgeVerdictRows.entries)
+          entry: {for (final MapEntry(key: judge, value: v) in byJudge.entries) '$judge': v},
+      },
       'marks': {
         for (final MapEntry(key: entry, value: byJudge) in judgeMarkRows.entries)
           entry: {for (final MapEntry(key: judge, value: m) in byJudge.entries) '$judge': examMarksToJson(m)},
@@ -99,6 +103,12 @@ class _SharedBrackets extends FakeRepository {
       ..addAll({
         for (final MapEntry(key: entry, value: byJudge) in (j['marks'] as Map).entries)
           entry as String: {for (final MapEntry(key: judge, value: m) in (byJudge as Map).entries) int.parse(judge as String): examMarksFromJson(m)},
+      });
+    judgeVerdictRows
+      ..clear()
+      ..addAll({
+        for (final MapEntry(key: entry, value: byJudge) in ((j['verdicts'] as Map?) ?? const {}).entries)
+          entry as String: {for (final MapEntry(key: judge, value: v) in (byJudge as Map).entries) int.parse(judge as String): v as bool},
       });
     if (marksOnly) return;
     groupings.addAll({for (final MapEntry(:key, :value) in ((j['groups'] as Map?) ?? const {}).entries) key as String: ExamGrouping.fromJson(value)});
@@ -136,15 +146,21 @@ class _SharedBrackets extends FakeRepository {
   }
 
   @override
+  Future<Map<String, Map<int, bool>>> examJudgeVerdicts(String examId) {
+    _loadExams(marksOnly: true);
+    return super.examJudgeVerdicts(examId);
+  }
+
+  @override
   Future<ExamJudgeSheet?> examJudgeSheet(String token) {
     _loadExams(marksOnly: false);
     return super.examJudgeSheet(token);
   }
 
   @override
-  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks) async {
+  Future<void> saveExamJudgeMarks(String token, String entryId, Map<ExamPart, ExamMark> marks, {bool? verdict}) async {
     _loadExams(marksOnly: false);
-    await super.saveExamJudgeMarks(token, entryId, marks);
+    await super.saveExamJudgeMarks(token, entryId, marks, verdict: verdict);
     _saveExams();
   }
 

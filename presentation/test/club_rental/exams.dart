@@ -182,17 +182,39 @@ class _ExamDetailState extends State<_ExamDetail> {
     if (await runWithFeedback(context, () => state.removeExam(widget.exam), success: 'Đã xóa kỳ thi.')) widget.onBack();
   }
 
-  Future<void> _project(RentalState state, BeltExam exam, ExamGrouping groups, {required bool canEdit}) {
-    BeltExamEntry entry(String id) => state.candidatesOf(exam).firstWhere((e) => e.id == id);
+  /// The results on the big screen; goes on while this exam stays open.
+  ExamProjector? _projector;
+
+  /// Candidates the judges still mark or are split on.
+  Set<String> _held = const {};
+
+  @override
+  void dispose() {
+    _projector?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _project(RentalState state, {required bool canEdit}) {
+    final exam = widget.exam;
+    BeltExamEntry? entry(String id) => state.candidatesOf(exam).where((e) => e.id == id).firstOrNull;
+    final projector = _projector ??= ExamProjector(
+      state: state,
+      exam: exam,
+      entries: () => state.candidatesOf(exam),
+      groups: () => state.groupsOf(exam),
+      resultOf: (id) => entry(id)?.result ?? ExamResult.pending,
+      readyOf: (id) {
+        final e = entry(id);
+        return e != null && e.result != ExamResult.pending && (!_held.contains(id) || state.marksOf(e).marks.isEmpty);
+      },
+      pull: canEdit ? () async => _held = await state.pullFinished(exam) : null,
+    );
     return showDialog<void>(
       context: context,
       builder: (_) => ExamResultControl(
-        exam: exam,
-        entries: state.candidatesOf(exam),
-        groups: groups,
-        resultOf: (id) => entry(id).result,
-        averageOf: (id) => state.marksOf(entry(id)).average,
-        onHonor: canEdit ? (id, honor) => state.setResult(entry(id), honor ?? ExamResult.passed) : null,
+        projector: projector,
+        averageOf: (id) => entry(id) == null ? null : state.marksOf(entry(id)!).average,
+        onHonor: canEdit ? (id, honor) => state.setResult(entry(id)!, honor ?? ExamResult.passed) : null,
       ),
     );
   }
@@ -281,7 +303,7 @@ class _ExamDetailState extends State<_ExamDetail> {
                 key: const ValueKey('exam-project'),
                 label: groups.isEmpty ? 'Chiếu kết quả (chia nhóm trước)' : 'Chiếu kết quả',
                 icon: Icons.connected_tv_outlined,
-                onPressed: groups.isEmpty ? null : () => _project(state, exam, groups, canEdit: canEdit),
+                onPressed: groups.isEmpty ? null : () => _project(state, canEdit: canEdit),
               ),
             if (closed && state.canEdit)
               AppOutlineButton(key: const ValueKey('exam-reopen'), label: 'Mở lại', icon: Icons.lock_open_rounded, onPressed: () => _reopen(state)),

@@ -66,6 +66,81 @@ void main() {
     });
   }
 
+  testWidgets('groups go up by themselves once every judge finished them, and go round', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = examGroupsDemo();
+    repo.markRows.clear();
+    repo.judgeLinkList.add(ExamJudgeLink(examId: 'e2', judge: 2, token: 'gk2', expiresAt: DateTime.now().add(const Duration(days: 1))));
+    final g = repo.groupings['e2'] = ExamGrouping.divide(repo.entryList.where((e) => e.examId == 'e2').toList());
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    state.openExam('e2');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(_k('exam-marks'), 300, scrollable: find.byType(Scrollable).first);
+    await _tap(tester, _k('exam-marks'));
+    await _tap(tester, _k('mark-project'));
+    final p = tester.widget<ExamResultControl>(_k('result-control-root')).projector;
+    Future<void> marks(int group, int judge, {bool whole = true}) async {
+      for (final s in g.groups[group - 1].seats) {
+        await repo.saveExamJudgeMarks('gk$judge', s.entryId, {for (final x in ExamPart.values) x: const ExamMark.score(7)},
+            verdict: whole ? true : null);
+      }
+    }
+
+    Future<void> turn() async {
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+    }
+
+    await _tap(tester, _k('result-auto'));
+    expect((p.current, p.frame.kind), (null, ExamScreenKind.waiting));
+    // one judge of two, then a judge without a verdict yet: nothing goes up
+    await marks(1, 1);
+    await marks(2, 1);
+    await marks(2, 2, whole: false);
+    await turn();
+    expect(p.current, isNull);
+    await marks(1, 2);
+    await turn();
+    expect((p.current, p.frame.people.length, p.frame.next), (1, 6, 'Nhóm 2 · Đai vàng'));
+    await turn();
+    expect(p.current, 1);
+    await marks(3, 1);
+    await marks(3, 2);
+    // an even split waits for the board
+    final split = g.groups[2].seats.first.entryId;
+    repo.judgeVerdictRows[split]![2] = false;
+    await turn();
+    expect(p.current, 1);
+    repo.judgeVerdictRows[split]![2] = true;
+    await turn();
+    expect(p.current, 3);
+    await turn();
+    expect(p.current, 1);
+    // the newest group first, before the round goes on
+    await marks(2, 2);
+    await turn();
+    expect(p.current, 2);
+    await turn();
+    expect(p.current, 3);
+    // goes on with the window closed; the honours stop it
+    await tester.tap(find.text('Đóng').last);
+    await tester.pumpAndSettle();
+    await turn();
+    expect(p.current, 1);
+    p.hold(ExamScreenKind.top);
+    await turn();
+    expect((p.auto, p.frame.kind), (false, ExamScreenKind.top));
+    // nothing was saved by itself
+    expect(repo.markRows, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a judge sees the group being examined and goes on to the next', (tester) async {
     tester.view.physicalSize = const Size(390, 3000);
     tester.view.devicePixelRatio = 1;

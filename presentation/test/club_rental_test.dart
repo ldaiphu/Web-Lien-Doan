@@ -117,6 +117,22 @@ void main() {
       await tap(find.text('Lấy điểm'));
       expect(state.marksOf(of('v12')).marks[ExamPart.kata]!.score, 4.5);
       expect(of('v12').result, ExamResult.failed);
+      // the result screen takes only who every judge finished and agrees on
+      Future<void> judged(List<bool> verdicts) async {
+        for (final (i, l) in links.indexed) {
+          await state.repo.saveExamJudgeMarks(l.token, of('v12').id!, {for (final p in ExamPart.values) p: const ExamMark.score(4)}, verdict: verdicts[i]);
+        }
+      }
+
+      await state.repo.saveExamMarks([ExamMarks(entryId: of('v12').id!, examId: exam.id!)]);
+      await state.setResult(of('v12'), ExamResult.pending);
+      expect(await state.pullFinished(exam), {of('v12').id});
+      await judged([true, false]);
+      expect(await state.pullFinished(exam), {of('v12').id});
+      expect(of('v12').result, ExamResult.pending);
+      await judged([false, false]);
+      expect(await state.pullFinished(exam), isEmpty);
+      expect(of('v12').result, ExamResult.failed);
       // groups, and the honours given from the result screen's window
       await tap(find.byKey(const ValueKey('exam-groups')));
       await tap(find.byKey(const ValueKey('exam-group-divide')));

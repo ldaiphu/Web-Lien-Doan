@@ -57,6 +57,12 @@ FakeRepository _demo() {
       repo.judgeMarkRows.putIfAbsent(entry, () => {})[judge] = {for (final (i, p) in ExamPart.values.indexed) p: ExamMark.score(scores[i])};
     }
   }
+  // judge 1 and 2 also concluded: Khoa fails with both, the others pass
+  for (final judge in [1, 2]) {
+    for (final entry in ['m1', 'm2', 'm3']) {
+      repo.judgeVerdictRows.putIfAbsent(entry, () => {})[judge] = entry != 'm2';
+    }
+  }
   return repo;
 }
 

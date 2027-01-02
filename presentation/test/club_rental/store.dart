@@ -293,17 +293,37 @@ class RentalState extends AppState {
   Future<int> pullJudgeMarks(BeltExam exam) async {
     _mustBeOpen(exam.id);
     final judged = await repo.examJudgeMarks(exam.id!);
-    if (judged.isEmpty) return 0;
+    final verdicts = await repo.examJudgeVerdicts(exam.id!);
+    return _takeJudged(exam, judged, verdicts, {...judged.keys, ...verdicts.keys});
+  }
+
+  Future<int> _takeJudged(BeltExam exam, Map<String, Map<int, Map<ExamPart, ExamMark>>> judged, Map<String, Map<int, bool>> verdicts, Set<String> ids) async {
     final results = <BeltExamEntry, ExamResult>{};
     for (final e in candidatesOf(exam)) {
-      final byJudge = judged[e.id];
-      if (byJudge == null) continue;
-      final row = ExamMarks(entryId: e.id!, examId: exam.id!, marks: averageJudgeMarks(byJudge.values), note: marksOf(e).note);
+      if (!ids.contains(e.id)) continue;
+      final row = ExamMarks(entryId: e.id!, examId: exam.id!, marks: averageJudgeMarks(judged[e.id]?.values ?? const []), note: marksOf(e).note);
       await repo.saveExamMarks([row]);
-      results[e] = _keepHonor(e, row.computed);
+      results[e] = _keepHonor(e, judgesVerdict(verdicts[e.id]?.values ?? const []) ?? row.computed);
     }
-    await setExamResults(results);
+    if (results.isNotEmpty) await setExamResults(results);
     return results.length;
+  }
+
+  /// Takes the candidates every judge finished and agrees on, where the club has written nothing yet.
+  /// Returns those the judges still mark or are split on.
+  Future<Set<String>> pullFinished(BeltExam exam) async {
+    _mustBeOpen(exam.id);
+    final judged = await repo.examJudgeMarks(exam.id!);
+    final verdicts = await repo.examJudgeVerdicts(exam.id!);
+    final links = await repo.examJudgeLinks(exam.id!);
+    final finished = {
+      for (final id in examJudgesFinished(judged, verdicts, links.length))
+        if (judgesVerdict(verdicts[id]!.values) != null) id,
+    };
+    await _takeJudged(exam, judged, verdicts, {
+      for (final e in candidatesOf(exam)) if (finished.contains(e.id) && e.result == ExamResult.pending && marksOf(e).marks.isEmpty) e.id!,
+    });
+    return {...judged.keys, ...verdicts.keys}.difference(finished);
   }
 
   /// A fee already paid keeps its amount, whatever the exam's own fee becomes.
