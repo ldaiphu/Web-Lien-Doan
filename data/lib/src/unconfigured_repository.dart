@@ -24,6 +24,7 @@ import 'package:data/src/sponsors.dart';
 import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
+import 'package:data/src/web_payment.dart';
 import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:data/src/weigh_station.dart';
@@ -167,7 +168,10 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<ExamJudgeLink>> examJudgeLinks(String examId) => _fail();
   @override
-  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) => _fail();
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days, {List<Set<ExamPart>>? parts}) => _fail();
+
+  @override
+  Future<ExamJudgeLink> setExamJudgeParts(String token, Set<ExamPart> parts) => _fail();
   @override
   Future<void> closeExamJudgeLinks(String examId) => _fail();
   @override
@@ -265,6 +269,9 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> cancelFee(FeeKind kind, String eventId, String clubId) => _fail();
   @override
   Future<void> saveExamEntryFee(String examId, int fee) => _fail();
+
+  @override
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed) => _fail();
   @override
   Future<List<PaymentAccount>> paymentAccounts() async => const [];
   @override
@@ -582,7 +589,36 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<ClubVip>> clubVips() async => const [];
   @override
-  Future<DateTime?> setClubVip(String userId, int months) => _fail();
+  Future<VipPlan?> clubVipPlan(String clubId) async => null;
+  @override
+  Future<DateTime?> setClubVip(String userId, int months, {VipPlan plan = VipPlan.basic}) => _fail();
+  @override
+  Future<PaymentAccount?> webPaymentAccount() => _fail();
+
+  @override
+  Future<void> saveWebPaymentAccount(PaymentAccount account) => _fail();
+
+  @override
+  Future<WebPrices> webPrices() => _fail();
+
+  @override
+  Future<void> saveWebPrices(WebPrices prices) => _fail();
+
+  @override
+  Future<List<WebPayment>> webPayments() => _fail();
+
+  @override
+  Future<void> sendWebPayment(WebPaymentKind kind, {required String clubId, required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId}) => _fail();
+
+  @override
+  Future<void> recordWebPayment(WebPaymentKind kind, {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note}) => _fail();
+
+  @override
+  Future<void> decideWebPayment(String id, {required bool confirm, String? reason}) => _fail();
+
+  @override
+  Future<Uint8List> webBillBytes(String path) => _fail();
+
   @override
   Future<ClubPhotoBox> clubPhotos(String clubId) => _fail();
   @override

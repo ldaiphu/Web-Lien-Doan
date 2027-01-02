@@ -55,5 +55,20 @@ void main() {
     expect(examMarksToJson(s.marks['e1']!), {'kata': 7.5, 'kumite': 'dat'});
     final l = ExamJudgeLink.fromJson({'exam_id': 'x1', 'judge': 1, 'judge_name': '', 'token': 't', 'expires_at': '2027-01-03T17:00:00Z'});
     expect(l.label, 'Giám khảo 1');
+    expect(l.parts, kAllExamParts, reason: 'links from before the parts mark everything');
+  });
+
+  test('judge parts read and write in the usual order, none meaning every part', () {
+    expect(examPartsFromJson(['the_luc', 'kata']), {ExamPart.kata, ExamPart.fitness});
+    expect(examPartsFromJson(const []), kAllExamParts);
+    expect(examPartsFromJson(null), kAllExamParts);
+    expect(examPartsToJson({ExamPart.fitness, ExamPart.kata}), ['kata', 'the_luc']);
+    final s = ExamJudgeSheet.fromJson({
+      'judge': 2,
+      'expires_at': '2027-01-03T17:00:00Z',
+      'parts': ['kumite'],
+      'exam': {'id': 'x1', 'name': 'Thi'},
+    });
+    expect(s.parts, {ExamPart.kumite});
   });
 }

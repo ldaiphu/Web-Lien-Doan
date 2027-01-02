@@ -151,6 +151,13 @@ class AppException implements Exception {
         return const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
       }
       if (m.contains('exam_judges_count')) return const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
+      if (m.contains('exam_judge_links_off')) {
+        return const AppException('Kỳ thi này chưa được admin Liên đoàn cho phép chấm bằng link giám khảo.');
+      }
+      if (m.contains('exam_judge_parts_invalid')) return const AppException('Mỗi giám khảo chấm ít nhất một phần thi.');
+      if (m.contains('exam_judge_part_not_given')) {
+        return const AppException('Phần này đã được giao cho giám khảo khác. Tải lại trang để thấy các phần của bạn.');
+      }
       if (m.contains('exam_marks_invalid')) return const AppException('Điểm chưa đúng: nhập số từ 0 đến 10, ví dụ 7 hoặc 7,5.');
       if (m.contains('exam_paper_sheet_missing')) {
         return const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');
@@ -179,6 +186,23 @@ class AppException implements Exception {
         return const AppException('Đội đã đủ số người tối đa của nội dung đồng đội này. Hãy tạo đội mới.');
       }
       if (m.contains('invalid_vip_months')) return const AppException('Số tháng VIP phải từ 0 đến 12.');
+      if (m.contains('invalid_vip_plan')) return const AppException('Chọn Gói 1 hoặc Gói 2.');
+      if (m.contains('web_sales_off')) {
+        return const AppException('Chức năng này đang tắt. Nếu đã chuyển khoản, gửi ảnh bill cho admin Liên đoàn qua Zalo.');
+      }
+      if (m.contains('web_fee_athletes')) return const AppException('Nhập số VĐV dự kiến để tính phí web.');
+      if (m.contains('web_bill_missing')) return const AppException('Chưa nhận được ảnh bill. Vui lòng chọn lại ảnh.');
+      if (m.contains('web_plan_change')) return const AppException('Muốn đổi gói khi VIP còn hạn: liên hệ admin Liên đoàn.');
+      if (m.contains('web_payment_exists')) return const AppException('Bill của khoản này đã được gửi, không cần gửi lại.');
+      if (m.contains('web_payment_waiting')) {
+        return const AppException('Câu lạc bộ đã gửi bill hoặc đã đóng khoản này: xem ở tab "VIP & phí web".');
+      }
+      if (m.contains('web_payment_request')) {
+        return const AppException('Tờ trình không còn, không được duyệt, hoặc không chọn sử dụng web Liên đoàn.');
+      }
+      if (m.contains('web_payment_decided')) return const AppException('Khoản này đã được xử lý. Vui lòng tải lại trang.');
+      if (m.contains('web_payment_reason')) return const AppException('Nhập lý do để câu lạc bộ biết.');
+      if (m.contains('invalid_web_amount')) return const AppException('Số tiền không hợp lệ.');
       if (m.contains('vip_not_head')) return const AppException('Chỉ tài khoản Trưởng CLB mới được kích hoạt VIP.');
       if (m.contains('fees_owner_only')) {
         return const AppException('Chỉ admin Liên đoàn và thư ký giải mới thay đổi được lệ phí của giải đấu.');

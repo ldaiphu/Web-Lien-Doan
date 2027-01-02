@@ -37,6 +37,9 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
   Map<String, Map<int, bool>> _verdicts = const {};
   late int _count = widget.exam.judges.isEmpty ? 3 : widget.exam.judges.length.clamp(1, 7);
   int _days = 1;
+
+  /// The parts of judge 1, 2 … for new links; an open link's own parts show on its card.
+  final List<Set<ExamPart>> _plan = List.generate(7, (_) => {...kAllExamParts});
   bool _busy = true;
   String? _error;
 
@@ -51,6 +54,9 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
 
   Future<void> _reload() async {
     _links = [for (final l in await _repo.examJudgeLinks(_id)) if (l.active) l]..sort((a, b) => a.judge.compareTo(b.judge));
+    for (final l in _links) {
+      if (l.judge <= 7) _plan[l.judge - 1] = {...l.parts};
+    }
     _marks = await _repo.examJudgeMarks(_id);
     _verdicts = await _repo.examJudgeVerdicts(_id);
   }
@@ -86,9 +92,58 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
       if (!ok || !mounted) return;
     }
     await _run(() async {
-      await _repo.openExamJudgeLinks(_id, _names, _days);
+      await _repo.openExamJudgeLinks(_id, _names, _days, parts: [for (var i = 0; i < _count; i++) _plan[i]]);
       await _reload();
     });
+  }
+
+  /// Taps a part of judge [judge]; the last part of a judge stays. An open link saves it at once.
+  Future<void> _togglePart(int judge, ExamPart p) async {
+    final now = {..._plan[judge - 1]};
+    if (!now.remove(p)) now.add(p);
+    if (now.isEmpty) return;
+    final link = _links.where((l) => l.judge == judge).firstOrNull;
+    if (link == null) {
+      setState(() => _plan[judge - 1] = now);
+      return;
+    }
+    if (now.length < link.parts.length && _marks.values.any((m) => m[judge]?[p] != null)) {
+      final ok = await confirmDialog(
+        context,
+        title: 'Bỏ phần ${p.label}',
+        message: 'Điểm ${p.label} mà ${link.label} đã chấm sẽ bị xóa.',
+        confirmLabel: 'Bỏ phần này',
+      );
+      if (!ok || !mounted) return;
+    }
+    await _run(() async {
+      await _repo.setExamJudgeParts(link.token, now);
+      await _reload();
+    });
+  }
+
+  /// One chip per part for judge [judge].
+  Widget _partChips(int judge, {required bool enabled}) => Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final p in ExamPart.values)
+          FilterChip(
+            key: ValueKey('judge-part:$judge:${p.name}'),
+            label: Text(p.label),
+            selected: _plan[judge - 1].contains(p),
+            onSelected: enabled ? (_) => _togglePart(judge, p) : null,
+          ),
+      ]);
+
+  /// The parts no judge marks, among [judges] judges.
+  List<ExamPart> _unmarked(int judges) =>
+      [for (final p in ExamPart.values) if (!Iterable.generate(judges).any((i) => _plan[i].contains(p))) p];
+
+  Widget? _unmarkedNotice(int judges) {
+    final left = _unmarked(judges);
+    if (left.isEmpty) return null;
+    return AppNotice(
+      'Chưa có giám khảo chấm ${left.map((p) => p.label).join(', ')}: câu lạc bộ tự nhập điểm phần này ở Bảng chấm thi.',
+      key: const ValueKey('judge-parts-unmarked'),
+    );
   }
 
   /// Candidates this judge gave marks or a verdict.
@@ -124,6 +179,10 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
             Text('Đã chấm ${_done(link.judge)}/$total thí sinh', key: ValueKey('judge-link-done:${link.judge}'), style: AppTextStyle.body),
             Text('Dùng đến ${formatDateTime(link.expiresAt)}', style: AppTextStyle.small),
             const SizedBox(height: 8),
+            Text('Chấm các phần', style: AppTextStyle.label),
+            const SizedBox(height: 4),
+            _partChips(link.judge, enabled: !_busy),
+            const SizedBox(height: 8),
             AppOutlineButton(
               key: ValueKey('judge-link-copy:${link.judge}'),
               label: 'Sao chép link',
@@ -151,14 +210,15 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
       maxWidth: 640,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
-          'Mỗi giám khảo mở link hoặc quét mã QR của mình trên điện thoại, không cần tài khoản, và chấm đủ các phần cho mọi thí sinh. '
-          'Xong, bấm "Lấy điểm giám khảo" ở Bảng chấm thi: điểm mỗi phần là trung bình của các giám khảo, kết luận Đạt / Không đạt '
-          'theo số đông giám khảo. Không dùng link thì câu lạc bộ tự nhập điểm cuối cùng như trước.',
+          'Mỗi giám khảo mở link hoặc quét mã QR của mình trên điện thoại, không cần tài khoản, và chấm các phần được giao cho mọi thí sinh '
+          '(mặc định chấm cả 5 phần). Xong, bấm "Lấy điểm giám khảo" ở Bảng chấm thi: điểm mỗi phần là trung bình của các giám khảo chấm phần đó, '
+          'kết luận Đạt / Không đạt theo số đông giám khảo. Không dùng link thì câu lạc bộ tự nhập điểm cuối cùng như trước.',
           style: AppTextStyle.body,
         ),
         const SizedBox(height: 14),
         if (_links.isNotEmpty) ...[
           for (final l in _links) ...[_linkCard(l, total), const SizedBox(height: 10)],
+          if (_unmarkedNotice(_links.length) case final n?) ...[n, const SizedBox(height: 10)],
           Text('Ai có link đều chấm được: chỉ đưa cho đúng giám khảo.', style: AppTextStyle.small),
           const Divider(height: 28),
         ],
@@ -176,6 +236,22 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
         if (widget.exam.judges.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text('Tên lấy theo thứ tự Ban giám khảo của kỳ thi.', style: AppTextStyle.small),
+        ],
+        if (_links.isEmpty) ...[
+          const SizedBox(height: 12),
+          Text('Phân công chấm', style: AppTextStyle.label),
+          const SizedBox(height: 6),
+          for (var j = 1; j <= _count; j++)
+            Padding(
+              key: ValueKey('judge-plan:$j'),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(['Giám khảo $j', if (_names[j - 1].isNotEmpty) _names[j - 1]].join(' · '), style: AppTextStyle.bodyStrong),
+                const SizedBox(height: 4),
+                _partChips(j, enabled: !_busy),
+              ]),
+            ),
+          ?_unmarkedNotice(_count),
         ],
         const SizedBox(height: 12),
         Text('Link dùng trong', style: AppTextStyle.label),
@@ -298,7 +374,10 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
     }
   }
 
-  bool _done(String? entry) => _verdictOf[entry] != null && ExamPart.values.every((p) => _marks[entry]?[p] != null);
+  /// This judge's parts, in the usual order.
+  List<ExamPart> get _parts => [for (final p in ExamPart.values) if (_sheet?.parts.contains(p) ?? true) p];
+
+  bool _done(String? entry) => _verdictOf[entry] != null && _parts.every((p) => _marks[entry]?[p] != null);
 
   void _change(String entry, ExamPart p, ExamMark? mark) {
     setState(() {
@@ -464,7 +543,7 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 8),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final p in ExamPart.values) _cell(e, p, sheet.open)]),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final p in _parts) _cell(e, p, sheet.open)]),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text('Kết luận:', style: AppTextStyle.label),
@@ -545,7 +624,8 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
                 constraints: const BoxConstraints(maxWidth: 760),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   AppNotice(sheet.open
-                      ? 'Chấm đủ 5 phần cho từng thí sinh: chạm vào ô rồi chọn điểm (từ 5 là đạt), rồi chọn kết luận Đạt hoặc Không đạt. Điểm tự lưu sau mỗi lần nhập'
+                      ? '${_parts.length == ExamPart.values.length ? 'Chấm đủ 5 phần' : 'Bạn chấm ${_parts.map((p) => p.label).join(', ')}'} cho từng thí sinh: '
+                          'chạm vào ô rồi chọn điểm (từ 5 là đạt), rồi chọn kết luận Đạt hoặc Không đạt. Điểm tự lưu sau mỗi lần nhập'
                           '${_savedAt == null ? '' : ', lần cuối lúc ${formatDateTime(_savedAt)}'}.'
                       : 'Câu lạc bộ đã gửi bảng chấm hoặc đã hết hạn nhận kết quả: chỉ xem được điểm đã chấm.'),
                   if (_error != null) ...[const SizedBox(height: 10), AppNotice(_error!, error: true, key: const ValueKey('judge-page-error'))],
@@ -553,7 +633,7 @@ class _ExamJudgePageState extends State<ExamJudgePage> {
                     const SizedBox(height: 12),
                     Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                       Text('Cách ghi:', style: AppTextStyle.label),
-                      for (final p in ExamPart.values)
+                      for (final p in _parts)
                         AppOutlineButton(
                           key: ValueKey('judge-mode:${p.name}'),
                           label: '${p.label}: ${_verdicts.contains(p) ? 'Đạt / Không đạt' : 'điểm số'}',

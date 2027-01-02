@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
+import 'package:presentation/screen/admin/admin_todo.dart';
 import 'package:presentation/state/app_state.dart';
 
 import 'fake_repository.dart';
@@ -15,6 +16,7 @@ FakeRepository _repo() {
     clubId: 'c1',
     status: ExamStatus.confirmed,
     resultsDue: DateTime(2099, 3, 22),
+    judgeLinks: true,
     judges: const [ExamJudge(name: 'Nguyễn Văn Một', role: 'Trưởng ban'), ExamJudge(salutation: 'Bà', name: 'Trần Thị Hai')],
   ));
   for (final (i, name) in const ['Võ Sinh Một', 'Võ Sinh Hai'].indexed) {
@@ -129,6 +131,126 @@ void main() {
       expect(repo.judgeMarkRows['m1']![1], {ExamPart.kihon: const ExamMark.verdict(true)});
     });
   }
+
+  for (final size in const [Size(390, 1600), Size(1440, 1600)]) {
+    testWidgets('the club gives each judge their parts, and changes them on an open link (${size.width.toInt()} px)', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _repo();
+      final state = AppState(repo);
+      await tester.pumpWidget(LienDoanApp(state: state));
+      await state.init();
+      await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+      await tester.pumpAndSettle();
+      state.openExam('e2');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(_k('exam-marks'), 300, scrollable: find.byType(Scrollable).first);
+      await _tap(tester, _k('exam-marks'));
+      await _tap(tester, _k('mark-judge-links'));
+
+      // judge 1 marks Kata and Waza, judge 2 Kumite and Kihon: nobody has Thể lực
+      for (final p in const ['kumite', 'kihon', 'fitness']) {
+        await _tap(tester, _k('judge-part:1:$p'));
+      }
+      for (final p in const ['kata', 'waza', 'fitness']) {
+        await _tap(tester, _k('judge-part:2:$p'));
+      }
+      expect(_k('judge-parts-unmarked'), findsOneWidget);
+      expect(find.textContaining('Chưa có giám khảo chấm Thể lực'), findsOneWidget);
+      await _tap(tester, _k('judge-links-open'));
+      final [one, two] = repo.judgeLinkList;
+      expect(one.parts, {ExamPart.kata, ExamPart.waza});
+      expect(two.parts, {ExamPart.kumite, ExamPart.kihon});
+      await expectLater(repo.saveExamJudgeMarks(one.token, 'm0', {ExamPart.kumite: const ExamMark.score(7)}), throwsA(isA<AppException>()));
+
+      // on the open link: give judge 2 Thể lực too, and take Waza from judge 1 after a mark
+      await repo.saveExamJudgeMarks(one.token, 'm0', {ExamPart.kata: const ExamMark.score(7), ExamPart.waza: const ExamMark.score(6)});
+      await _tap(tester, _k('judge-part:2:fitness'));
+      expect(repo.judgeLinkList[1].parts, contains(ExamPart.fitness));
+      expect(_k('judge-parts-unmarked'), findsNothing);
+      await _tap(tester, _k('judge-part:1:waza'));
+      await _tap(tester, find.text('Bỏ phần này'));
+      expect(repo.judgeLinkList[0].parts, {ExamPart.kata});
+      expect(repo.judgeMarkRows['m0']![1], {ExamPart.kata: const ExamMark.score(7)});
+      // the last part of a judge stays
+      await _tap(tester, _k('judge-part:1:kata'));
+      expect(repo.judgeLinkList[0].parts, {ExamPart.kata});
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a judge sees and marks only the parts given to them', (tester) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _repo()..judgeLinkList.add(_link('tok1', 1).copyWith(parts: {ExamPart.kata, ExamPart.kumite}));
+    final state = AppState(repo);
+    await state.init();
+    await tester.pumpWidget(LienDoanApp(state: state, location: Uri.parse('https://x.test/cham-thi/tok1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bạn chấm Kata, Kumite'), findsOneWidget);
+    expect(_k('judge-mark:m0|waza'), findsNothing);
+    expect(_k('judge-mode:waza'), findsNothing);
+    for (final p in const ['kata', 'kumite']) {
+      await _tap(tester, _k('judge-mark:m0|$p'));
+      await _tap(tester, _k('judge-score:8'));
+    }
+    await _tap(tester, _k('judge-verdict:m0:true'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('1/2'), findsOneWidget, reason: 'done with the two parts given and the verdict');
+    expect(repo.judgeMarkRows['m0']![1], {ExamPart.kata: const ExamMark.score(8), ExamPart.kumite: const ExamMark.score(8)});
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('only a master allows judges\' links for an exam; off, the club types its marks and the links stop', (tester) async {
+    tester.view.physicalSize = const Size(1440, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _repo()..judgeLinkList.add(_link('tok1', 1));
+    repo.examList.last = repo.examList.last.copyWith(judgeLinks: false);
+    expect(await repo.examJudgeSheet('tok1'), isNull, reason: 'a link works only while the exam is allowed');
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+
+    // the club sees no judges' buttons yet, and cannot open links itself
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    state.openExam('e2');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(_k('exam-marks'), 300, scrollable: find.byType(Scrollable).first);
+    await _tap(tester, _k('exam-marks'));
+    expect(_k('mark-judge-links'), findsNothing);
+    expect(_k('mark-judge-pull'), findsNothing);
+    await expectLater(repo.openExamJudgeLinks('e2', ['A'], 1), throwsA(isA<AppException>()));
+    await expectLater(repo.setExamJudgeLinksAllowed('e2', true), throwsA(isA<AppException>()));
+    await _tap(tester, find.text('Đóng').last);
+    await state.signOut();
+    await tester.pumpAndSettle();
+
+    // the master allows it from the exam's menu
+    await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    state.go(AppPage.admin);
+    await tester.pumpAndSettle();
+    await _tap(tester, _k('admin-tab:$kAdminTabExams'));
+    await tester.scrollUntilVisible(_k('exam-menu:e2'), 300, scrollable: find.byType(Scrollable).first);
+    await _tap(tester, _k('exam-menu:e2'));
+    await _tap(tester, _k('menu:Cho phép link giám khảo'));
+    expect(repo.examList.last.judgeLinks, isTrue);
+    expect(_k('exam-judge-links-on:e2'), findsOneWidget);
+    expect(await repo.examJudgeSheet('tok1'), isNotNull);
+
+    // and turns it off again, after a question
+    await _tap(tester, _k('exam-menu:e2'));
+    await _tap(tester, _k('menu:Tắt link giám khảo'));
+    await _tap(tester, find.text('Tắt'));
+    expect(repo.examList.last.judgeLinks, isFalse);
+    expect(await repo.examJudgeSheet('tok1'), isNull);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a closed or unknown link says so', (tester) async {
     final state = AppState(_repo());

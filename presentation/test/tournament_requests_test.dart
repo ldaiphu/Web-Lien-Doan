@@ -21,7 +21,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final repo = FakeRepository();
+    final repo = FakeRepository()..webPriceList = WebPrices.standard.copyWith(tournamentOpen: true);
     repo.users[loginToEmail('tk.giai')] = (StaffRole.tournamentSecretary, null, null);
     repo.users[loginToEmail('ketoan')] = (StaffRole.accountant, null, null);
     final state = AppState(repo);
@@ -40,6 +40,14 @@ void main() {
     await tester.enterText(_field('treq-location'), 'Nhà thi đấu Mẫu');
     await tester.enterText(_field('treq-athletes'), '150');
     await _tap(tester, 'treq-save');
+    expect(find.text('Chọn có hoặc không.'), findsOneWidget, reason: 'the website costs money: the club must choose');
+    await _tap(tester, 'treq-web:true');
+    await _tap(tester, 'treq-save');
+    // the fee's QR code follows at once; the club may pay later
+    expect(find.byKey(const ValueKey('web-fee-dialog')), findsOneWidget);
+    await tester.tap(find.text('Để sau'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('phí 500.000 đ/giải'), findsWidgets);
     expect(find.byKey(const ValueKey('treq-dialog')), findsNothing);
     final sent = repo.tournamentRequestList.single;
     expect((sent.clubId, sent.name, sent.days, sent.expectedAthletes, sent.pending), ('c1', 'Giải Karate mở rộng mẫu', 2, 150, true));

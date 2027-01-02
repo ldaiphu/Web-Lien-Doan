@@ -7,6 +7,7 @@ import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_message.dart';
 import 'package:ui_kit/ui_kit.dart';
 
@@ -156,6 +157,10 @@ class ExamAdminRow extends StatelessWidget {
       if (edit && p.resultsLate && e.isClubExam)
         ('Nhắn CLB gửi kết quả', Icons.chat_outlined, () => showExamReminder(context, e, results: true), false),
       if (p.completed) ('Giấy chứng nhận (QR)', Icons.qr_code_2_rounded, () => showExamCertificates(context, e), false),
+      if (state.isMaster && e.isClubExam && !p.completed)
+        e.judgeLinks
+            ? ('Tắt link giám khảo', Icons.link_off_rounded, () => _judgeLinks(context, e, false), true)
+            : ('Cho phép link giám khảo', Icons.qr_code_2_rounded, () => _judgeLinks(context, e, true), false),
       if (edit && !p.completed) ('Sửa', Icons.edit_outlined, () => showExamFormDialog(context, exam: e), false),
       if (edit && e.status == ExamStatus.proposed) ('Không duyệt', Icons.block_rounded, () => rejectExam(context, e), true),
       if (edit) ('Xóa', Icons.delete_outline_rounded, onDelete, true),
@@ -225,6 +230,12 @@ class ExamAdminRow extends StatelessWidget {
                   key: ValueKey('exam-proposal:${e.id}'),
                   style: AppTextStyle.small,
                 ),
+              if (e.judgeLinks)
+                Text(
+                  'Đã cho phép CLB chấm bằng link giám khảo',
+                  key: ValueKey('exam-judge-links-on:${e.id}'),
+                  style: AppTextStyle.small.copyWith(color: UIColor.success),
+                ),
               if (e.note != null) Text('Ghi chú của CLB: ${e.note}', style: AppTextStyle.small),
               if (e.adminNote != null) Text('Liên đoàn ghi chú: ${e.adminNote}', style: AppTextStyle.small),
             ]),
@@ -248,4 +259,23 @@ class ExamAdminRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A master lets the club mark [e] through "Link cho giám khảo", or stops it; stopping asks first.
+Future<void> _judgeLinks(BuildContext context, BeltExam e, bool allowed) async {
+  if (!allowed) {
+    final ok = await confirmDialog(
+      context,
+      title: 'Tắt link giám khảo',
+      message: 'Link của giám khảo kỳ thi "${e.name}" sẽ ngừng chấm ngay. Điểm giám khảo đã chấm vẫn giữ; '
+          'câu lạc bộ tự nhập điểm cuối cùng ở Bảng chấm thi.',
+      confirmLabel: 'Tắt',
+    );
+    if (!ok || !context.mounted) return;
+  }
+  await runWithFeedback(
+    context,
+    () => AppScope.read(context).setExamJudgeLinksAllowed(e.id!, allowed),
+    success: allowed ? 'Đã cho phép chấm bằng link giám khảo.' : 'Đã tắt link giám khảo.',
+  );
 }

@@ -577,7 +577,8 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
                         onPressed: _busy || groups.isEmpty ? null : () => _project(canEdit: canEdit),
                       ),
                     ],
-                    if (canEdit && all.isNotEmpty) ...[
+                    // only once a master allowed judges' links for this exam
+                    if (canEdit && all.isNotEmpty && exam.judgeLinks) ...[
                       AppOutlineButton(
                         key: const ValueKey('mark-judge-links'),
                         label: 'Link cho giám khảo',

@@ -2075,7 +2075,7 @@ void main() {
     state.go(AppPage.admin); // phones keep the menu in a drawer
     await tester.pumpAndSettle();
     final tabs = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('admin-tab:'));
-    expect(tabs, findsNWidgets(12)); // a master has every tab
+    expect(tabs, findsNWidgets(13)); // a master has every tab
     final rows = <double>{};
     for (final rect in tabs.evaluate().map((e) => tester.getRect(find.byWidget(e.widget)))) {
       expect(rect.left, greaterThanOrEqualTo(0));
@@ -3562,8 +3562,8 @@ void main() {
     await _openNav(tester, 'Hồ sơ thành viên');
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý · VIP'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('liên hệ admin Liên đoàn'), findsOneWidget);
-    await tester.tap(_button('Đã hiểu'));
+    expect(find.byKey(const ValueKey('vip-closed')), findsOneWidget);
+    await tester.tap(_button('Đóng'));
     await tester.pumpAndSettle();
     await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
     await tester.pumpAndSettle();
@@ -3578,15 +3578,20 @@ void main() {
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await tester.pumpAndSettle();
     await _openNav(tester, 'Quản trị viên');
-    await _accountAction(tester, 'u-${loginToEmail('truong.clb')}', 'Kích hoạt VIP 1 tháng');
+    await _accountAction(tester, 'u-${loginToEmail('truong.clb')}', 'Kích hoạt VIP');
+    expect(find.textContaining('119.000 đ'), findsWidgets);
+    await tapKey('vip-save');
     expect(repo.vips.keys, ['u-${loginToEmail('truong.clb')}']);
-    expect(find.textContaining('VIP đến'), findsOneWidget);
+    expect(find.textContaining('VIP Gói 1 đến'), findsOneWidget);
     await tester.tap(find.byKey(ValueKey('account-menu:u-${loginToEmail('truong.clb')}')));
     await tester.pumpAndSettle();
-    expect(find.text('Gia hạn VIP 1 tháng'), findsOneWidget);
-    await tester.tap(find.text('Gia hạn VIP 1 tháng'));
+    await tester.tap(find.text('Gia hạn VIP'));
     await tester.pumpAndSettle();
+    await tapKey('vip-months:6');
+    await tapKey('vip-save');
     expect(repo.vips, hasLength(1));
+    // 1 month, then 6 more
+    expect(repo.vips.values.single.difference(DateTime.now()).inDays, greaterThan(200));
 
     // The Trưởng CLB: attendance, tap by tap, then the whole class present.
     await state.signIn('truong.clb', FakeRepository.password);
@@ -3598,7 +3603,7 @@ void main() {
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Quản lý'));
     await tester.pumpAndSettle();
     expect(find.text('Quản lý câu lạc bộ'), findsOneWidget);
-    expect(find.textContaining('Câu lạc bộ VIP đến'), findsOneWidget);
+    expect(find.textContaining('Câu lạc bộ VIP Gói 1 đến'), findsOneWidget);
     expect(find.text('VÕ SINH (2)'), findsOneWidget);
     expect(find.text('Điểm danh'), findsWidgets); // the tab, no longer "Quản lý võ sinh"
     // the schedule is set right here, in a dialog of its own

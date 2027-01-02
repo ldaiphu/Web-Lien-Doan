@@ -22,7 +22,7 @@ Future<List<PickedImage>> _pickPhotos() async {
   return [for (final f in files) PickedImage(await f.readAsBytes(), f.mimeType ?? 'image/jpeg')];
 }
 
-/// "Kho ảnh" of [clubId]: the space used, the photos, uploading (while VIP runs), downloading and
+/// "Kho ảnh" of [clubId]: the space used, the photos, uploading (while VIP with the album runs), downloading and
 /// deleting (the Trưởng CLB and masters any photo, HLV and trợ giảng their own).
 class ClubPhotosSheet extends StatefulWidget {
   final String clubId;
@@ -181,7 +181,7 @@ class _ClubPhotosSheetState extends State<ClubPhotosSheet> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 10, children: [
           Text('Kho ảnh câu lạc bộ', style: AppTextStyle.h3),
-          if (state.canOpenManagement)
+          if (state.canAddPhotos)
             AppButton(
               key: const ValueKey('club-photos-upload'),
               label: 'Tải ảnh lên',
@@ -189,6 +189,14 @@ class _ClubPhotosSheetState extends State<ClubPhotosSheet> {
               onPressed: idle && !box.full ? _upload : null,
             ),
         ]),
+        // VIP running on the plan without the album
+        if (state.canOpenManagement && !state.canAddPhotos) ...[
+          const SizedBox(height: 10),
+          const AppNotice(
+            key: ValueKey('club-photos-no-album'),
+            'Gói VIP hiện tại không có kho ảnh: ảnh cũ vẫn xem, tải về và xóa được. Cần tải thêm ảnh thì đăng ký Gói 2.',
+          ),
+        ],
         const SizedBox(height: 12),
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
@@ -211,7 +219,7 @@ class _ClubPhotosSheetState extends State<ClubPhotosSheet> {
           'Dung lượng tính chung cho các câu lạc bộ của cùng một Trưởng CLB.',
           style: AppTextStyle.small,
         ),
-        if (box.full && state.canOpenManagement) ...[
+        if (box.full && state.canAddPhotos) ...[
           const SizedBox(height: 10),
           const AppNotice('Kho ảnh đã đầy. Tải về rồi xóa bớt ảnh cũ để tải thêm.', error: true),
         ],

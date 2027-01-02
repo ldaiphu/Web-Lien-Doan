@@ -546,13 +546,16 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<void> saveTournamentRequest(TournamentRequest r) async {
     if (!_requestsFor || r.clubId != _club) throw _notAllowed;
+    final fee = r.useWeb == true ? webPriceList.tournamentFee(r.expectedAthletes!) : null;
     if (r.id == null) {
-      tournamentRequestList.insert(0, r.copyWith(id: _next('treq'), createdAt: DateTime.now()));
+      tournamentRequestList.insert(0, r.copyWith(id: _next('treq'), webFee: fee, createdAt: DateTime.now()));
       return;
     }
     final i = tournamentRequestList.indexWhere((x) => x.id == r.id);
     if (!tournamentRequestList[i].pending) throw const AppException('Tờ trình này đã được liên đoàn xử lý, không sửa được nữa.');
-    tournamentRequestList[i] = r.copyWith(createdAt: tournamentRequestList[i].createdAt);
+    final old = tournamentRequestList[i];
+    tournamentRequestList[i] = r.copyWith(
+        webFee: old.webFee != null && old.expectedAthletes == r.expectedAthletes ? old.webFee : fee, createdAt: old.createdAt);
   }
 
   @override
@@ -1939,6 +1942,13 @@ class FakeRepository implements LienDoanRepository {
   static const _denied = AppException('Bạn không có quyền thực hiện thao tác này.');
 
   @override
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed) async {
+    if (session.staffRole != StaffRole.master) throw _denied;
+    final i = examList.indexWhere((e) => e.id == examId);
+    examList[i] = examList[i].copyWith(judgeLinks: allowed);
+  }
+
+  @override
   Future<void> saveExamEntryFee(String examId, int fee) async {
     if (!_office) throw _denied;
     final i = examList.indexWhere((e) => e.id == examId);
@@ -2076,8 +2086,11 @@ class FakeRepository implements LienDoanRepository {
   Future<List<ExamJudgeLink>> examJudgeLinks(String examId) async => [for (final l in judgeLinkList) if (l.examId == examId) l];
 
   @override
-  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) async {
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days, {List<Set<ExamPart>>? parts}) async {
     if (!_marksExam(examId)) throw _notAllowed;
+    if (!examList.any((e) => e.id == examId && e.judgeLinks)) {
+      throw const AppException('Kỳ thi này chưa được admin Liên đoàn cho phép chấm bằng link giám khảo.');
+    }
     if (names.isEmpty || names.length > 7) throw const AppException('Mỗi kỳ thi có từ 1 đến 7 giám khảo.');
     judgeLinkList.removeWhere((l) => l.examId == examId);
     for (final m in judgeMarkRows.values) {
@@ -2094,10 +2107,22 @@ class FakeRepository implements LienDoanRepository {
             judge: i + 1,
             judgeName: names[i].trim(),
             token: _next('judge'),
-            expiresAt: DateTime(today.year, today.month, today.day + days.clamp(1, 3))),
+            expiresAt: DateTime(today.year, today.month, today.day + days.clamp(1, 3)),
+            parts: parts == null || parts[i].isEmpty ? kAllExamParts : {...parts[i]}),
     ];
     judgeLinkList.addAll(links);
     return links;
+  }
+
+  @override
+  Future<ExamJudgeLink> setExamJudgeParts(String token, Set<ExamPart> parts) async {
+    final i = judgeLinkList.indexWhere((l) => l.token == token);
+    if (i < 0 || !_marksExam(judgeLinkList[i].examId)) throw _notAllowed;
+    final link = judgeLinkList[i] = judgeLinkList[i].copyWith(parts: parts.isEmpty ? kAllExamParts : {...parts});
+    for (final m in judgeMarkRows.values) {
+      m[link.judge]?.removeWhere((p, _) => !link.parts.contains(p));
+    }
+    return link;
   }
 
   @override
@@ -2123,7 +2148,9 @@ class FakeRepository implements LienDoanRepository {
     groupings[examId] = groups;
   }
 
-  ExamJudgeLink? _judgeLink(String token) => judgeLinkList.where((l) => l.token == token && l.active).firstOrNull;
+  ExamJudgeLink? _judgeLink(String token) => judgeLinkList
+      .where((l) => l.token == token && l.active && examList.any((e) => e.id == l.examId && e.judgeLinks))
+      .firstOrNull;
 
   @override
   Future<ExamJudgeSheet?> examJudgeSheet(String token) async {
@@ -2146,6 +2173,7 @@ class FakeRepository implements LienDoanRepository {
       marks: {for (final e in entries) if (judgeMarkRows[e.id]?[link.judge] != null) e.id!: judgeMarkRows[e.id]![link.judge]!},
       groups: groupings[exam.id] ?? const ExamGrouping(),
       verdicts: {for (final e in entries) if (judgeVerdictRows[e.id]?[link.judge] != null) e.id!: judgeVerdictRows[e.id]![link.judge]!},
+      parts: link.parts,
     );
   }
 
@@ -2163,6 +2191,9 @@ class FakeRepository implements LienDoanRepository {
       throw const AppException('Bảng chấm đã gửi Liên đoàn hoặc đã hết hạn nhận kết quả: không chấm thêm được.');
     }
     if (!entryList.any((e) => e.id == entryId && e.examId == exam.id)) throw _notAllowed;
+    if (marks.keys.any((p) => !link.parts.contains(p))) {
+      throw const AppException('Phần này đã được giao cho giám khảo khác. Tải lại trang để thấy các phần của bạn.');
+    }
     final row = judgeMarkRows.putIfAbsent(entryId, () => {});
     if (marks.isEmpty) {
       row.remove(link.judge);
@@ -2570,6 +2601,9 @@ class FakeRepository implements LienDoanRepository {
 
   /// Coach user id (`u-` + email) of a Trưởng CLB → end of VIP.
   final vips = <String, DateTime>{};
+
+  /// The same id → plan; [VipPlan.basic] when missing.
+  final vipPlans = <String, VipPlan>{};
   final attendanceRows = <AttendanceEntry>[];
   final offDayRows = <(String, DateTime)>[];
   final termRows = <StudentTerm>[];
@@ -2588,6 +2622,14 @@ class FakeRepository implements LienDoanRepository {
       if (v != null && v.isAfter(DateTime.now()) && (best == null || v.isAfter(best))) best = v;
     }
     return best;
+  }
+
+  /// Like SQL club_vip_plan.
+  VipPlan? _planOf(String clubId) {
+    if (_vipOf(clubId) == null) return null;
+    final album = headLinks.any((h) =>
+        h.clubId == clubId && h.approved && vipPlans['u-${h.userId}'] == VipPlan.album && (vips['u-${h.userId}']?.isAfter(DateTime.now()) ?? false));
+    return album ? VipPlan.album : VipPlan.basic;
   }
 
   bool _attends(String clubId) {
@@ -2626,8 +2668,8 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb}) async {
-    if (!_attends(clubId) || _photosUsed(clubId) >= clubPhotoQuota) {
-      throw const AppException('Kho ảnh đã đầy hoặc VIP của câu lạc bộ đã hết hạn.');
+    if (!_attends(clubId) || !(_admin || _planOf(clubId) == VipPlan.album) || _photosUsed(clubId) >= clubPhotoQuota) {
+      throw const AppException('Kho ảnh đã đầy, hoặc câu lạc bộ không còn VIP Gói 2.');
     }
     final path = '$clubId/new${clubPhotoFiles.length}.jpg';
     clubPhotoFiles[path] = (photo.bytes, DateTime.now(), session.email);
@@ -2658,12 +2700,16 @@ class FakeRepository implements LienDoanRepository {
   Future<DateTime?> clubVipUntil(String clubId) async => _vipOf(clubId);
 
   @override
-  Future<List<ClubVip>> clubVips() async =>
-      _admin ? [for (final MapEntry(:key, :value) in vips.entries) ClubVip(userId: key, expiresAt: value)] : [];
+  Future<VipPlan?> clubVipPlan(String clubId) async => _planOf(clubId);
 
   @override
-  Future<DateTime?> setClubVip(String userId, int months) async {
+  Future<List<ClubVip>> clubVips() async =>
+      _admin ? [for (final MapEntry(:key, :value) in vips.entries) ClubVip(userId: key, expiresAt: value, plan: vipPlans[key] ?? VipPlan.basic)] : [];
+
+  @override
+  Future<DateTime?> setClubVip(String userId, int months, {VipPlan plan = VipPlan.basic}) async {
     if (!_admin) throw const AppException('Chỉ tài khoản admin Liên đoàn mới thực hiện được thao tác này.');
+    vipPlans[userId] = plan;
     if (months == 0) {
       vips.remove(userId);
       return null;
@@ -2673,6 +2719,106 @@ class FakeRepository implements LienDoanRepository {
     final base = old != null && old.isAfter(now) ? old : now;
     return vips[userId] = DateTime(base.year, base.month + months, base.day, base.hour, base.minute);
   }
+
+  PaymentAccount? webAccount;
+  WebPrices webPriceList = WebPrices.standard;
+  final webPaymentList = <WebPayment>[];
+
+  @override
+  Future<WebPrices> webPrices() async => webPriceList;
+
+  @override
+  Future<void> saveWebPrices(WebPrices prices) async {
+    if (!_admin) throw _denied;
+    webPriceList = prices;
+  }
+
+  final webBills = <String, Uint8List>{};
+
+  @override
+  Future<PaymentAccount?> webPaymentAccount() async => webAccount;
+
+  @override
+  Future<void> saveWebPaymentAccount(PaymentAccount account) async {
+    if (!_admin) throw _denied;
+    webAccount = account;
+  }
+
+  @override
+  Future<List<WebPayment>> webPayments() async => [
+        for (final p in webPaymentList)
+          if (_admin || (session.club != null ? p.clubId == session.club!.clubId : p.kind == WebPaymentKind.tournament)) p,
+      ];
+
+  WebPayment _webPayment(WebPaymentKind kind, int amount, String? clubId, String? userId, VipPlan? plan, int? months, String? requestId,
+          {String? bill, String? note, bool confirmed = false}) =>
+      WebPayment(
+        id: _next('wp'),
+        kind: kind,
+        clubId: clubId,
+        clubName: clubList.firstWhere((c) => c.id == clubId).name,
+        userId: userId,
+        plan: plan,
+        months: months,
+        requestId: requestId,
+        label: kind == WebPaymentKind.vip
+            ? 'VIP ${plan!.label} · $months tháng'
+            : tournamentRequestList.firstWhere((r) => r.id == requestId).name,
+        amount: amount,
+        billPath: bill,
+        note: note,
+        status: confirmed ? WebPaymentStatus.confirmed : WebPaymentStatus.pending,
+        createdAt: DateTime.now(),
+        decidedAt: confirmed ? DateTime.now() : null,
+      );
+
+  @override
+  Future<void> sendWebPayment(WebPaymentKind kind,
+      {required String clubId, required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId}) async {
+    final path = '$clubId/${_next('bill')}.jpg';
+    webBills[path] = bill.bytes;
+    webPaymentList.insert(0, _webPayment(kind, amount, clubId, 'u-${session.email}', plan, months, requestId, bill: path));
+  }
+
+  @override
+  Future<void> recordWebPayment(WebPaymentKind kind,
+      {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note}) async {
+    if (!_admin) throw _denied;
+    if (kind == WebPaymentKind.vip) await setClubVip(userId!, months!, plan: plan!);
+    final club = kind == WebPaymentKind.vip
+        ? users[userId!.substring(2)]!.$2
+        : tournamentRequestList.firstWhere((r) => r.id == requestId).clubId;
+    webPaymentList.insert(0, _webPayment(kind, amount, club, userId, plan, months, requestId, note: note, confirmed: true));
+  }
+
+  @override
+  Future<void> decideWebPayment(String id, {required bool confirm, String? reason}) async {
+    if (!_admin) throw _denied;
+    final i = webPaymentList.indexWhere((p) => p.id == id);
+    final p = webPaymentList[i];
+    if (confirm && p.kind == WebPaymentKind.vip) await setClubVip(p.userId!, p.months!, plan: p.plan!);
+    webPaymentList[i] = WebPayment(
+      id: p.id,
+      kind: p.kind,
+      clubId: p.clubId,
+      clubName: p.clubName,
+      userId: p.userId,
+      plan: p.plan,
+      months: p.months,
+      requestId: p.requestId,
+      label: p.label,
+      amount: p.amount,
+      billPath: p.billPath,
+      note: p.note,
+      status: confirm ? WebPaymentStatus.confirmed : WebPaymentStatus.rejected,
+      rejectReason: reason,
+      createdAt: p.createdAt,
+      decidedAt: DateTime.now(),
+    );
+  }
+
+  @override
+  Future<Uint8List> webBillBytes(String path) async => webBills[path]!;
 
   @override
   Future<List<AttendanceEntry>> attendance(String clubId) async {

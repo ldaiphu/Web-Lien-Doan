@@ -26,6 +26,7 @@ import 'package:data/src/paged_rows.dart';
 import 'package:data/src/referees.dart';
 import 'package:data/src/tournament_report.dart';
 import 'package:data/src/tournament_request.dart';
+import 'package:data/src/web_payment.dart';
 import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -494,7 +495,11 @@ abstract class LienDoanRepository {
   Future<List<ExamJudgeLink>> examJudgeLinks(String examId);
 
   /// New links for [names] (judge 1, 2 …), valid [days] days counting today; the links before stop.
-  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days);
+  /// [parts] gives each judge's parts, in the same order (null: every part).
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days, {List<Set<ExamPart>>? parts});
+
+  /// Changes the parts of one judge's link; the marks of parts taken away go.
+  Future<ExamJudgeLink> setExamJudgeParts(String token, Set<ExamPart> parts);
   Future<void> closeExamJudgeLinks(String examId);
 
   /// Every judge's marks of the exam: entry id → judge → marks.
@@ -534,6 +539,9 @@ abstract class LienDoanRepository {
 
   /// Fee per candidate of a belt exam (kế toán and masters).
   Future<void> saveExamEntryFee(String examId, int fee);
+
+  /// A master lets the club of [examId] use "Link cho giám khảo", or stops it (the links stop working).
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed);
 
   /// Bank accounts fees are transferred to: the office's (no tournament) and each tournament's.
   Future<List<PaymentAccount>> paymentAccounts();
@@ -736,8 +744,29 @@ abstract class LienDoanRepository {
   /// VIP periods of every Trưởng CLB account (masters).
   Future<List<ClubVip>> clubVips();
 
+  /// Plan of [clubId]'s running VIP, null when not VIP.
+  Future<VipPlan?> clubVipPlan(String clubId);
+
   /// Masters: adds [months] months to a Trưởng CLB's VIP (from now or from its end); 0 ends it.
-  Future<DateTime?> setClubVip(String userId, int months);
+  /// [plan] holds from now on, for the time left too.
+  Future<DateTime?> setClubVip(String userId, int months, {VipPlan plan = VipPlan.basic});
+
+  /// The account receiving VIP and website fees, entered by a master.
+  Future<PaymentAccount?> webPaymentAccount();
+  Future<void> saveWebPaymentAccount(PaymentAccount account);
+
+  /// The price list of VIP plans and tournaments, changed by masters.
+  Future<WebPrices> webPrices();
+  Future<void> saveWebPrices(WebPrices prices);
+  /// Payments of the own club, or all for masters, newest first.
+  Future<List<WebPayment>> webPayments();
+  /// The own club's bill: a VIP plan, or a tournament request's website fee.
+  Future<void> sendWebPayment(WebPaymentKind kind, {required String clubId, required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId});
+  /// Masters: a direct sale, confirmed at once; a VIP starts with it.
+  Future<void> recordWebPayment(WebPaymentKind kind, {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note});
+  /// Masters: confirms a bill (a VIP starts) or refuses it, also one confirmed by mistake.
+  Future<void> decideWebPayment(String id, {required bool confirm, String? reason});
+  Future<Uint8List> webBillBytes(String path);
 
   /// "Kho ảnh" of a club: its photos and the space its VIP account uses.
   Future<ClubPhotoBox> clubPhotos(String clubId);
@@ -2169,9 +2198,21 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days) => _guard(() async {
-        final rows = await _db.rpc('open_exam_judge_links', params: {'p_exam': examId, 'p_names': names, 'p_days': days});
+  Future<List<ExamJudgeLink>> openExamJudgeLinks(String examId, List<String> names, int days, {List<Set<ExamPart>>? parts}) =>
+      _guard(() async {
+        final rows = await _db.rpc('open_exam_judge_links', params: {
+          'p_exam': examId,
+          'p_names': names,
+          'p_days': days,
+          'p_parts': parts == null ? null : [for (final p in parts) examPartsToJson(p)],
+        });
         return [for (final r in rows as List) ExamJudgeLink.fromJson((r as Map).cast<String, dynamic>())]..sort((a, b) => a.judge.compareTo(b.judge));
+      });
+
+  @override
+  Future<ExamJudgeLink> setExamJudgeParts(String token, Set<ExamPart> parts) => _guard(() async {
+        final row = await _db.rpc('set_exam_judge_parts', params: {'p_token': token, 'p_parts': examPartsToJson(parts)});
+        return ExamJudgeLink.fromJson((row as Map).cast<String, dynamic>());
       });
 
   @override
@@ -2277,6 +2318,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       .eq('kind', kind.value)
       .eq('event_id', eventId)
       .eq('club_id', clubId));
+
+  @override
+  Future<void> setExamJudgeLinksAllowed(String examId, bool allowed) => _guard(() async {
+        final rows = await _db.from('belt_exams').update({'judge_links': allowed}).eq('id', examId).select('judge_links');
+        if (rows.isEmpty || rows.first['judge_links'] != allowed) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
 
   @override
   Future<void> saveExamEntryFee(String examId, int fee) => _guard(() async {
@@ -2808,15 +2855,85 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<ClubVip>> clubVips() => _guard(() async {
-        final rows = await _db.from('club_vip').select('user_id, expires_at');
+        final rows = await _db.from('club_vip').select('user_id, expires_at, plan');
         return rows.map(ClubVip.fromJson).toList();
       });
 
   @override
-  Future<DateTime?> setClubVip(String userId, int months) => _guard(() async {
-        final v = await _db.rpc('set_club_vip', params: {'p_user': userId, 'p_months': months});
+  Future<VipPlan?> clubVipPlan(String clubId) => _guard(() async {
+        final v = await _db.rpc('club_vip_plan', params: {'p_club': clubId});
+        return v == null ? null : VipPlan.of(v);
+      });
+
+  @override
+  Future<DateTime?> setClubVip(String userId, int months, {VipPlan plan = VipPlan.basic}) => _guard(() async {
+        final v = await _db.rpc('set_club_vip', params: {'p_user': userId, 'p_months': months, 'p_plan': plan.id});
         return v == null ? null : DateTime.parse(v as String);
       });
+
+  static const webBillBucket = 'web-bills';
+
+  @override
+  Future<PaymentAccount?> webPaymentAccount() => _guard(() async {
+        final row = await _db.from('web_payment_account').select().maybeSingle();
+        return row == null ? null : PaymentAccount.fromJson(row);
+      });
+
+  @override
+  Future<void> saveWebPaymentAccount(PaymentAccount a) =>
+      _guard(() => _db.from('web_payment_account').upsert({...a.toJson()..remove('tournament_id'), 'id': true}));
+
+  @override
+  Future<WebPrices> webPrices() => _guard(() async => WebPrices.fromJson(await _db.from('web_prices').select().single()));
+
+  // `select` makes a change that RLS let nothing through an error
+  @override
+  Future<void> saveWebPrices(WebPrices p) => _guard(() => _db.from('web_prices').update(p.toJson()).eq('id', true).select().single());
+
+  @override
+  Future<List<WebPayment>> webPayments() => _guard(() async {
+        final rows = await readAllRows(
+            (from, to) => _db.from('web_payments').select().order('created_at', ascending: false).order('id').range(from, to));
+        return rows.map(WebPayment.fromJson).toList();
+      });
+
+  @override
+  Future<void> sendWebPayment(WebPaymentKind kind,
+          {required String clubId, required PickedFile bill, required int amount, VipPlan? plan, int? months, String? requestId}) =>
+      _guard(() async {
+        final id = List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+        final path = '$clubId/$id.${bill.mimeType == 'image/png' ? 'png' : bill.mimeType == 'image/webp' ? 'webp' : 'jpg'}';
+        final files = _db.storage.from(webBillBucket);
+        await files.uploadBinary(path, bill.bytes, fileOptions: FileOptions(contentType: bill.mimeType));
+        try {
+          await _db.rpc('send_web_payment',
+              params: {'p_kind': kind.name, 'p_bill': path, 'p_amount': amount, 'p_plan': plan?.id, 'p_months': months, 'p_request': requestId});
+        } catch (_) {
+          // the server keeps the picture when the payment did get through
+          await files.remove([path]).catchError((_) => <FileObject>[]);
+          rethrow;
+        }
+      });
+
+  @override
+  Future<void> recordWebPayment(WebPaymentKind kind,
+          {required int amount, String? userId, VipPlan? plan, int? months, String? requestId, String? note}) =>
+      _guard(() => _db.rpc('record_web_payment', params: {
+            'p_kind': kind.name,
+            'p_amount': amount,
+            'p_user': userId,
+            'p_plan': plan?.id,
+            'p_months': months,
+            'p_request': requestId,
+            'p_note': note,
+          }));
+
+  @override
+  Future<void> decideWebPayment(String id, {required bool confirm, String? reason}) =>
+      _guard(() => _db.rpc('decide_web_payment', params: {'p_id': id, 'p_confirm': confirm, 'p_reason': reason}));
+
+  @override
+  Future<Uint8List> webBillBytes(String path) => _guard(() => _db.storage.from(webBillBucket).download(path));
 
   static const clubPhotoBucket = 'club-photos';
 
@@ -2839,7 +2956,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
           }
         } on StorageException catch (e) {
           if (e.message.contains('row-level security')) {
-            throw const AppException('Kho ảnh đã đầy hoặc VIP của câu lạc bộ đã hết hạn.');
+            throw const AppException('Kho ảnh đã đầy, hoặc câu lạc bộ không còn VIP Gói 2.');
           }
           rethrow;
         }

@@ -31,10 +31,13 @@ const String kSiteOrigin = 'https://karatelamdong.com';
 
 /// Site address for links and QR codes printed on paper: always the public domain, whichever
 /// address the page was opened from, so printed cards and certificates keep working.
-/// A local run (localhost) links to itself for testing.
+/// A local run (localhost, or this computer's Wi-Fi address from a tablet) links to itself for testing.
 String siteOrigin() {
   final b = Uri.base;
-  final local = (b.scheme == 'http' || b.scheme == 'https') && (b.host == 'localhost' || b.host == '127.0.0.1');
+  final h = b.host;
+  // a preview on this computer, or on another device of the same Wi-Fi (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+  final lan = RegExp(r'^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)\d').hasMatch(h);
+  final local = (b.scheme == 'http' || b.scheme == 'https') && (h == 'localhost' || h == '127.0.0.1' || lan);
   return local ? b.origin : kSiteOrigin;
 }
 
@@ -1389,6 +1392,37 @@ ExportTable financeExport(AppState s, FinanceReport r, {required bool summary}) 
     portrait: summary,
     signers: ['Người lập biểu', s.federation.signerTitle ?? 'Chủ tịch'],
     signerNames: ['', signer],
+  );
+}
+
+/// The confirmed VIP plans and website fees of [year], oldest first.
+ExportTable webFeesExport(AppState s, int year) {
+  final paid = [for (final p in s.webPayments) if (p.confirmed && p.day.year == year) p]..sort((a, b) => a.day.compareTo(b.day));
+  return ExportTable(
+    title: 'Sổ thu VIP và phí sử dụng web năm $year',
+    columns: const [
+      ExportColumn('STT', width: 6, center: true),
+      ExportColumn('Ngày', width: 14, center: true),
+      ExportColumn('Câu lạc bộ', width: 28),
+      ExportColumn('Nội dung', width: 30),
+      ExportColumn('Người nộp', width: 22),
+      ExportColumn('Số tiền (đ)', width: 16, money: true),
+      ExportColumn('Ghi chú', width: 20),
+    ],
+    rows: [
+      for (final (i, p) in paid.indexed)
+        [
+          i + 1,
+          formatDate(p.day),
+          p.clubName,
+          p.kind == WebPaymentKind.vip ? p.label : 'Phí web cho giải: ${p.label}',
+          p.payerName ?? '',
+          p.amount,
+          p.note ?? '',
+        ],
+    ],
+    totalRow: ['', '', 'Cộng', '', '', paid.fold<int>(0, (n, p) => n + p.amount), ''],
+    unit: 'khoản',
   );
 }
 

@@ -8,6 +8,7 @@ import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/web_payments.dart';
 import 'package:presentation/widgets/officials_export_dialog.dart';
 import 'package:presentation/widgets/paged_table.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
@@ -116,7 +117,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
       ]);
     }
 
-    if (_manageFor != null && _manageFor == (state.session.email ?? '') && state.canOpenPhotos) {
+    if (_manageFor != null && _manageFor == (state.session.email ?? '') && (state.canOpenManagement || state.canOpenPhotos)) {
       return ClubManagementView(onBack: () => setState(() => _manageFor = null));
     }
 
@@ -167,7 +168,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                 if (canEdit && state.canOpenManagement)
                   AppOutlineButton(label: 'Quản lý', icon: Icons.fact_check_outlined, onPressed: () => setState(() => _manageFor = state.session.email ?? ''))
                 else if (canEdit && state.isClubHead)
-                  AppOutlineButton(label: 'Quản lý · VIP', icon: Icons.lock_outline_rounded, onPressed: () => showVipInfoDialog(context)),
+                  AppOutlineButton(label: 'Quản lý · VIP', icon: Icons.lock_outline_rounded, onPressed: () => showVipOrderDialog(context)),
                 // VIP ended, photos left
                 if (!state.canOpenManagement && state.canOpenPhotos)
                   AppOutlineButton(

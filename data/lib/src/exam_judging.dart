@@ -16,7 +16,17 @@ class ExamJudgeLink {
   final String token;
   final DateTime expiresAt;
 
-  const ExamJudgeLink({required this.examId, required this.judge, this.judgeName = '', required this.token, required this.expiresAt});
+  /// The parts this judge marks; every part unless the club gave fewer.
+  final Set<ExamPart> parts;
+
+  const ExamJudgeLink({
+    required this.examId,
+    required this.judge,
+    this.judgeName = '',
+    required this.token,
+    required this.expiresAt,
+    this.parts = kAllExamParts,
+  });
 
   bool get active => expiresAt.isAfter(DateTime.now());
 
@@ -29,8 +39,24 @@ class ExamJudgeLink {
         judgeName: (j['judge_name'] as String?) ?? '',
         token: j['token'] as String,
         expiresAt: DateTime.parse(j['expires_at'] as String).toLocal(),
+        parts: examPartsFromJson(j['parts']),
       );
+
+  ExamJudgeLink copyWith({Set<ExamPart>? parts}) =>
+      ExamJudgeLink(examId: examId, judge: judge, judgeName: judgeName, token: token, expiresAt: expiresAt, parts: parts ?? this.parts);
 }
+
+const kAllExamParts = {ExamPart.kata, ExamPart.waza, ExamPart.kumite, ExamPart.kihon, ExamPart.fitness};
+
+/// Parts from ["kata", "the_luc"]; none or nothing known gives every part.
+Set<ExamPart> examPartsFromJson(Object? j) {
+  final names = j is List ? {for (final x in j) '$x'} : const <String>{};
+  final parts = {for (final p in ExamPart.values) if (names.contains(p.value)) p};
+  return parts.isEmpty ? kAllExamParts : parts;
+}
+
+/// In the order of ExamPart.values.
+List<String> examPartsToJson(Set<ExamPart> parts) => [for (final p in ExamPart.values) if (parts.contains(p)) p.value];
 
 /// Parsed marks of one candidate ({"kata": 7.5, "kumite": "dat"}).
 Map<ExamPart, ExamMark> examMarksFromJson(Object? j) {
@@ -69,6 +95,9 @@ class ExamJudgeSheet {
   /// This judge's verdict, "Đạt" (true) or "Không đạt", by entry id.
   final Map<String, bool> verdicts;
 
+  /// The parts this judge marks.
+  final Set<ExamPart> parts;
+
   const ExamJudgeSheet({
     required this.judge,
     this.judgeName = '',
@@ -84,6 +113,7 @@ class ExamJudgeSheet {
     this.marks = const {},
     this.groups = const ExamGrouping(),
     this.verdicts = const {},
+    this.parts = kAllExamParts,
   });
 
   String get judgeLabel => ['Giám khảo $judge', if (judgeName.trim().isNotEmpty) judgeName.trim()].join(' · ');
@@ -104,6 +134,7 @@ class ExamJudgeSheet {
       clubs: {for (final MapEntry(:key, :value) in ((j['clubs'] as Map?) ?? const {}).entries) '$key': '$value'},
       marks: {for (final MapEntry(:key, :value) in ((j['marks'] as Map?) ?? const {}).entries) '$key': examMarksFromJson(value)},
       groups: ExamGrouping.fromJson(j['groups']),
+      parts: examPartsFromJson(j['parts']),
       verdicts: {
         for (final MapEntry(:key, :value) in ((j['verdicts'] as Map?) ?? const {}).entries)
           if (value is bool) '$key': value,

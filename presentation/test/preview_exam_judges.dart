@@ -38,6 +38,7 @@ FakeRepository _demo() {
     guestClubIds: const ['c2'],
     status: ExamStatus.confirmed,
     resultsDue: DateTime(2099, 3, 22, 23, 59),
+    judgeLinks: true,
     judges: const [
       ExamJudge(name: 'Nguyễn Văn Mẫu', role: 'Trưởng ban'),
       ExamJudge(salutation: 'Bà', name: 'Trần Thị Thử', role: 'Phó ban'),
@@ -50,11 +51,22 @@ FakeRepository _demo() {
   }
   final end = DateTime.now().add(const Duration(days: 1));
   for (final (i, name) in const ['Ông Nguyễn Văn Mẫu', 'Bà Trần Thị Thử', 'Ông Lê Văn Demo'].indexed) {
-    repo.judgeLinkList.add(ExamJudgeLink(examId: 'e2', judge: i + 1, judgeName: name, token: 'gk${i + 1}', expiresAt: end));
+    // judge 3 was given Kumite, Kihon and Thể lực only
+    repo.judgeLinkList.add(ExamJudgeLink(
+        examId: 'e2',
+        judge: i + 1,
+        judgeName: name,
+        token: 'gk${i + 1}',
+        expiresAt: end,
+        parts: i == 2 ? const {ExamPart.kumite, ExamPart.kihon, ExamPart.fitness} : kAllExamParts));
   }
   for (final MapEntry(key: judge, value: byEntry) in _marks.entries) {
     for (final MapEntry(key: entry, value: scores) in byEntry.entries) {
-      repo.judgeMarkRows.putIfAbsent(entry, () => {})[judge] = {for (final (i, p) in ExamPart.values.indexed) p: ExamMark.score(scores[i])};
+      final parts = repo.judgeLinkList[judge - 1].parts;
+      repo.judgeMarkRows.putIfAbsent(entry, () => {})[judge] = {
+        for (final (i, p) in ExamPart.values.indexed)
+          if (parts.contains(p)) p: ExamMark.score(scores[i]),
+      };
     }
   }
   // judge 1 and 2 also concluded: Khoa fails with both, the others pass
@@ -68,7 +80,8 @@ FakeRepository _demo() {
 
 /// Demo sign-ins, shown at the bottom left of the preview.
 const _accounts = 'BẢN XEM TRƯỚC · dữ liệu mẫu · mật khẩu ${FakeRepository.password}\n'
-    'HLV CLB Quang Trung: ${FakeRepository.coachEmail}  ·  Trang giám khảo: /cham-thi/gk1, gk2, gk3';
+    'HLV CLB Quang Trung: ${FakeRepository.coachEmail}  ·  Admin (bật/tắt link giám khảo): ${FakeRepository.masterEmail}\n'
+    'Trang giám khảo: /cham-thi/gk1, gk2, gk3';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

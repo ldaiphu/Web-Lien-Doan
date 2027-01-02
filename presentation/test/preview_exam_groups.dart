@@ -33,6 +33,7 @@ FakeRepository examGroupsDemo() {
     guestClubIds: const ['c2'],
     status: ExamStatus.confirmed,
     resultsDue: DateTime(2099, 3, 22, 23, 59),
+    judgeLinks: true,
     judges: const [ExamJudge(name: 'Nguyễn Văn Mẫu', role: 'Trưởng ban')],
   ));
   for (final (i, name) in _names.indexed) {
