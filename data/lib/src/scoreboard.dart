@@ -572,6 +572,30 @@ class KataRule {
 /// A kata name compared without case, spaces, punctuation or the list number ("068 Papuren").
 String kataKey(String name) => name.toLowerCase().replaceAll(RegExp(r'^\s*\d+[\s.·-]*'), '').replaceAll(RegExp(r'[^a-z0-9]'), '');
 
+// ------------------------------------------------------------------ countdown
+
+/// A countdown on the big screens, apart from the bout clock: the 35 seconds a kata competitor has
+/// from the call to the first move (WKF Kata rules 2026), or a break between categories.
+class BoardCountdown {
+  /// A break covers the whole board; the kata call shows over it.
+  final bool pause;
+  final BoutClock clock;
+
+  const BoardCountdown({required this.pause, required this.clock});
+
+  /// WKF: 35 seconds from the call to the start of the kata.
+  static const kataCallMs = 35000;
+
+  String get label => pause ? 'NGHỈ GIẢI LAO' : 'CHUẨN BỊ KATA';
+
+  BoardCountdown withClock(BoutClock c) => BoardCountdown(pause: pause, clock: c);
+
+  Map<String, dynamic> toJson(DateTime now) => {'pause': pause, 'clock': clock.toJson(now)};
+
+  factory BoardCountdown.fromJson(Map<String, dynamic> j) =>
+      BoardCountdown(pause: j['pause'] == true, clock: BoutClock.fromJson(j['clock'] as Map<String, dynamic>?));
+}
+
 // ------------------------------------------------------------------ frame
 
 const _keep = Object();
@@ -591,6 +615,12 @@ class ScoreboardFrame {
   /// A team kumite match (null: individual bouts).
   final TeamMatch? team;
 
+  /// The mat of the bout, from "Lịch thi đấu" (0: not known).
+  final int mat;
+
+  /// The kata call or a break, while one is on.
+  final BoardCountdown? countdown;
+
   const ScoreboardFrame({
     this.kata = false,
     this.title = '',
@@ -602,6 +632,8 @@ class ScoreboardFrame {
     this.kataBout = const KataBout(),
     this.clock = const BoutClock(durationMs: 120000),
     this.team,
+    this.mat = 0,
+    this.countdown,
   });
 
   BoardCompetitor competitor(Side s) => s == Side.aka ? aka : ao;
@@ -620,6 +652,8 @@ class ScoreboardFrame {
     KataBout? kataBout,
     BoutClock? clock,
     Object? team = _keep,
+    int? mat,
+    Object? countdown = _keep,
   }) =>
       ScoreboardFrame(
         kata: kata ?? this.kata,
@@ -632,6 +666,8 @@ class ScoreboardFrame {
         kataBout: kataBout ?? this.kataBout,
         clock: clock ?? this.clock,
         team: identical(team, _keep) ? this.team : team as TeamMatch?,
+        mat: mat ?? this.mat,
+        countdown: identical(countdown, _keep) ? this.countdown : countdown as BoardCountdown?,
       );
 
   ScoreboardFrame withCompetitor(Side s, BoardCompetitor c) => s == Side.aka ? copyWith(aka: c) : copyWith(ao: c);
@@ -648,6 +684,8 @@ class ScoreboardFrame {
         'kata': kataBout.toJson(),
         'clock': clock.toJson(now),
         if (team != null) 'team': team!.toJson(),
+        if (mat > 0) 'mat': mat,
+        if (countdown != null) 'count': countdown!.toJson(now),
       };
 
   factory ScoreboardFrame.fromJson(Map<String, dynamic> j) => ScoreboardFrame(
@@ -661,5 +699,7 @@ class ScoreboardFrame {
         kataBout: KataBout.fromJson(j['kata'] as Map<String, dynamic>?),
         clock: BoutClock.fromJson(j['clock'] as Map<String, dynamic>?),
         team: j['team'] is Map<String, dynamic> ? TeamMatch.fromJson(j['team'] as Map<String, dynamic>) : null,
+        mat: (j['mat'] as num?)?.toInt() ?? 0,
+        countdown: j['count'] is Map<String, dynamic> ? BoardCountdown.fromJson(j['count'] as Map<String, dynamic>) : null,
       );
 }

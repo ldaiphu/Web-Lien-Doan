@@ -54,7 +54,7 @@ class _ScoreboardDisplayState extends State<ScoreboardDisplay> {
     // the clock runs here between messages
     // often enough for the hundredths to run smoothly
     _tick = Timer.periodic(const Duration(milliseconds: 40), (_) {
-      if (_frame?.clock.running == true && mounted) setState(() {});
+      if ((_frame?.clock.running == true || _frame?.countdown?.clock.running == true) && mounted) setState(() {});
     });
     _showTools();
   }
@@ -151,7 +151,43 @@ class ScoreboardView extends StatelessWidget {
         final kumite = !frame.kata;
         final team = frame.teamMatch;
         final matchOver = team?.finished == true;
-        return ColoredBox(
+        final board = kumite ? _kumiteBoard(left, u, team, matchOver) : _kataBoard(left, u, sub);
+        final count = frame.countdown;
+        if (count == null) return board;
+        return Stack(fit: StackFit.expand, children: [
+          board,
+          if (count.pause) _BreakCover(frame: frame, now: now, u: u) else Center(child: _KataCall(count: count, now: now, u: u)),
+        ]);
+      });
+
+  /// SET's kumite screen: the AKA band over the AO band, each with its name, unit, warnings and
+  /// score, and a black strip under them with the mat, the logo, the clock and the category.
+  Widget _kumiteBoard(Side top, double u, TeamMatch? team, bool matchOver) => ColoredBox(
+        color: UIColor.scoreBg,
+        child: Column(children: [
+          if (team != null) _TeamStrip(team: team, left: top, u: u),
+          Expanded(
+            child: Stack(children: [
+              Column(children: [
+                Expanded(child: _Band(frame: frame, side: top, u: u)),
+                SizedBox(height: 6 * u),
+                Expanded(child: _Band(frame: frame, side: top.other, u: u)),
+              ]),
+              if (_centreNote(frame) case final note?)
+                Center(
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 34 * u, vertical: 14 * u),
+                    decoration: BoxDecoration(color: UIColor.scoreWarn, borderRadius: BorderRadius.circular(14 * u)),
+                    child: Text(note, style: AppTextStyle.display(46 * u, UIColor.boardBlack)),
+                  ),
+                ),
+            ]),
+          ),
+          _BottomStrip(frame: frame, now: now, u: u, toolsRoom: toolsRoom, clock: !matchOver),
+        ]),
+      );
+
+  Widget _kataBoard(Side left, double u, String sub) => ColoredBox(
           color: UIColor.scoreBg,
           child: Column(children: [
             // title bar
@@ -179,31 +215,21 @@ class ScoreboardView extends StatelessWidget {
                       ),
                   ]),
                 ),
-                Text(kumite ? 'KUMITE' : 'KATA', style: AppTextStyle.display(30 * u, UIColor.scoreDim)),
+                if (frame.mat > 0) ...[
+                  Text('THẢM ${frame.mat}', style: AppTextStyle.display(30 * u, UIColor.scoreWarn)),
+                  SizedBox(width: 18 * u),
+                ],
+                Text('KATA', style: AppTextStyle.display(30 * u, UIColor.scoreDim)),
               ]),
             ),
-            if (team != null) _TeamStrip(team: team, left: left, u: u),
             Expanded(
-              child: Stack(children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(child: _Half(frame: frame, side: left, u: u, outerLeft: true)),
-                  Expanded(child: _Half(frame: frame, side: left.other, u: u, outerLeft: false)),
-                ]),
-                if (kumite && !matchOver) Align(alignment: Alignment.bottomCenter, child: _Clock(frame: frame, now: now, u: u)),
-                if (_centreNote(frame) case final note?)
-                  Align(
-                    alignment: kumite ? const Alignment(0, -0.2) : Alignment.center,
-                    child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: 34 * u, vertical: 14 * u),
-                      decoration: BoxDecoration(color: UIColor.scoreWarn, borderRadius: BorderRadius.circular(14 * u)),
-                      child: Text(note, style: AppTextStyle.display(46 * u, UIColor.boardBlack)),
-                    ),
-                  ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: _Half(frame: frame, side: left, u: u, outerLeft: true)),
+                Expanded(child: _Half(frame: frame, side: left.other, u: u, outerLeft: false)),
               ]),
             ),
           ]),
         );
-      });
 
   /// HANTEI awaited, or a draw: said across the middle.
   static String? _centreNote(ScoreboardFrame f) {
@@ -214,7 +240,7 @@ class ScoreboardView extends StatelessWidget {
   }
 }
 
-/// One corner: name, unit, score or flags, SENSHU and warnings; lit up when it wins.
+/// One kata corner: name, unit, kata and flags; lit up when it wins.
 class _Half extends StatelessWidget {
   final ScoreboardFrame frame;
   final Side side;
@@ -229,22 +255,12 @@ class _Half extends StatelessWidget {
   Widget build(BuildContext context) {
     final aka = side == Side.aka;
     final who = frame.competitor(side);
-    final team = frame.teamMatch;
-    // once a team match is decided, the corners show the match, not the last bout
-    final matchOver = team?.finished == true;
-    final winner = frame.kata
-        ? (frame.kataBout.announced ? frame.kataBout.winner : null)
-        : (matchOver ? team!.winner : frame.kumite.winner);
-    final decided = frame.kata ? frame.kataBout.announced : (matchOver || frame.kumite.finished);
-    final lost = decided && winner != null && winner != side;
+    final winner = frame.kataBout.announced ? frame.kataBout.winner : null;
+    final lost = frame.kataBout.announced && winner != null && winner != side;
     final align = outerLeft ? CrossAxisAlignment.start : CrossAxisAlignment.end;
     final textAlign = outerLeft ? TextAlign.left : TextAlign.right;
-    final k = frame.kumite.side(side);
-    // in a team bout: the member big, the team under it
-    final member = team != null && !matchOver && who.member.isNotEmpty;
-    final line1 = member ? who.member : who.name;
-    final line2 = member ? who.name : who.unit;
-    final senshu = !frame.kata && !matchOver && frame.kumite.senshu == side;
+    final line1 = who.name;
+    final line2 = who.unit;
     return Opacity(
       opacity: lost ? 0.38 : 1,
       child: Container(
@@ -258,11 +274,7 @@ class _Half extends StatelessWidget {
         ),
         padding: EdgeInsets.fromLTRB(30 * u, 22 * u, 30 * u, 22 * u),
         child: Column(crossAxisAlignment: align, children: [
-          Row(mainAxisAlignment: outerLeft ? MainAxisAlignment.start : MainAxisAlignment.end, children: [
-            if (!outerLeft && senshu) ...[_senshu(), SizedBox(width: 14 * u)],
-            Text(side.label, style: AppTextStyle.display(40 * u, UIColor.white)),
-            if (outerLeft && senshu) ...[SizedBox(width: 14 * u), _senshu()],
-          ]),
+          Text(side.label, style: AppTextStyle.display(40 * u, UIColor.white)),
           SizedBox(height: 6 * u),
           Text(
             line1.isEmpty ? '—' : line1.toUpperCase(),
@@ -279,7 +291,7 @@ class _Half extends StatelessWidget {
               textAlign: textAlign,
               style: AppTextStyle.h2.copyWith(color: UIColor.scoreDim, fontSize: 26 * u),
             ),
-          if (frame.kata && who.kata.isNotEmpty) ...[
+          if (who.kata.isNotEmpty) ...[
             SizedBox(height: 8 * u),
             Text(
               'Kata: ${who.kata}',
@@ -294,67 +306,11 @@ class _Half extends StatelessWidget {
             // a narrow half (the control's small preview) shrinks the banner instead of cutting it
             FittedBox(fit: BoxFit.scaleDown, alignment: outerLeft ? Alignment.centerLeft : Alignment.centerRight, child: _winBanner()),
           ],
-          Expanded(
-            child: Align(
-              alignment: frame.kata ? Alignment.center : (outerLeft ? Alignment.centerLeft : Alignment.centerRight),
-              child: frame.kata ? _flags() : (matchOver ? _matchWins(team!.wins(side)) : _score(k.points)),
-            ),
-          ),
-          if (!frame.kata && !matchOver)
-            Row(mainAxisAlignment: outerLeft ? MainAxisAlignment.start : MainAxisAlignment.end, children: [
-              for (var i = 0; i < kKumitePenalties.length; i++) ...[
-                if (i > 0) SizedBox(width: 8 * u),
-                _penalty(kKumitePenalties[i], i + 1 <= k.penalty, last: i == kKumitePenalties.length - 1),
-              ],
-            ]),
+          Expanded(child: Center(child: _flags())),
         ]),
       ),
     );
   }
-
-  Widget _score(int points) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20 * u),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text('$points', style: AppTextStyle.scoreDigits(250 * u, UIColor.white)),
-        ),
-      );
-
-  /// Bouts won, once the team match is decided.
-  Widget _matchWins(int wins) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20 * u),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: outerLeft ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
-            Text('$wins', style: AppTextStyle.scoreDigits(250 * u, UIColor.white)),
-            Text('TRẬN THẮNG', style: AppTextStyle.display(30 * u, UIColor.scoreDim)),
-          ]),
-        ),
-      );
-
-  Widget _senshu() => Container(
-        padding: EdgeInsets.symmetric(horizontal: 14 * u, vertical: 4 * u),
-        decoration: BoxDecoration(color: UIColor.scoreWarn, borderRadius: BorderRadius.circular(8 * u)),
-        child: Text('SENSHU', style: AppTextStyle.display(26 * u, UIColor.boardBlack)),
-      );
-
-  Widget _penalty(String label, bool on, {required bool last}) => Container(
-        width: 66 * u,
-        height: 46 * u,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: on ? (last ? UIColor.white : UIColor.scoreWarn) : UIColor.transparent,
-          borderRadius: BorderRadius.circular(8 * u),
-          border: Border.all(color: on ? UIColor.transparent : UIColor.scoreOff, width: 2 * u),
-        ),
-        child: Text(
-          label,
-          style: AppTextStyle.h2.copyWith(
-            fontSize: 22 * u,
-            color: on ? (last ? UIColor.scoreAka : UIColor.boardBlack) : UIColor.scoreOff,
-          ),
-        ),
-      );
 
   Widget _flags() {
     final b = frame.kataBout;
@@ -373,26 +329,7 @@ class _Half extends StatelessWidget {
   }
 
   Widget _winBanner() {
-    final team = frame.teamMatch;
-    if (team != null && team.finished) {
-      // the team match: the title on one line, how it was won under it
-      return Container(
-        key: const ValueKey('scoreboard-team-winner'),
-        padding: EdgeInsets.symmetric(horizontal: 22 * u, vertical: 10 * u),
-        decoration: BoxDecoration(color: UIColor.scoreWarn, borderRadius: BorderRadius.circular(12 * u)),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: outerLeft ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.emoji_events_rounded, size: 40 * u, color: UIColor.boardBlack),
-            SizedBox(width: 10 * u),
-            Text('THẮNG CHUNG CUỘC', style: AppTextStyle.display(38 * u, UIColor.boardBlack)),
-          ]),
-          Text(team.reason ?? '', style: AppTextStyle.h2.copyWith(color: UIColor.boardBlack, fontSize: 22 * u)),
-        ]),
-      );
-    }
-    final how = frame.kata
-        ? (frame.kataBout.disqualified != null ? 'Đối thủ bị loại' : 'Thắng cờ')
-        : (frame.kumite.win?.label ?? '');
+    final how = frame.kataBout.disqualified != null ? 'Đối thủ bị loại' : '';
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 22 * u, vertical: 10 * u),
       decoration: BoxDecoration(color: UIColor.scoreWarn, borderRadius: BorderRadius.circular(12 * u)),
@@ -409,14 +346,156 @@ class _Half extends StatelessWidget {
   }
 }
 
-/// The bout clock between the two corners, with hundredths of a second: white while stopped,
-/// yellow while running, red in the last 15 seconds (the user, 2027-01-01).
-class _Clock extends StatelessWidget {
+/// One corner in SET's kumite layout: a band with the corner's block, the name and unit, the
+/// warnings and the score; lit up when it wins, dimmed when it lost.
+class _Band extends StatelessWidget {
+  final ScoreboardFrame frame;
+  final Side side;
+  final double u;
+
+  const _Band({required this.frame, required this.side, required this.u});
+
+  @override
+  Widget build(BuildContext context) {
+    final aka = side == Side.aka;
+    final who = frame.competitor(side);
+    final team = frame.teamMatch;
+    final matchOver = team?.finished == true;
+    final winner = matchOver ? team!.winner : frame.kumite.winner;
+    final decided = matchOver || frame.kumite.finished;
+    final lost = decided && winner != null && winner != side;
+    final k = frame.kumite.side(side);
+    final member = team != null && !matchOver && who.member.isNotEmpty;
+    final line1 = member ? who.member : who.name;
+    final line2 = member ? who.name : who.unit;
+    final senshu = !matchOver && frame.kumite.senshu == side;
+    final bright = aka ? UIColor.scoreAka : UIColor.scoreAo;
+    final light = aka ? UIColor.scoreAkaLight : UIColor.scoreAoLight;
+    return Opacity(
+      opacity: lost ? 0.38 : 1,
+      child: Container(
+        key: ValueKey('scoreboard-band-${side.name}'),
+        decoration: BoxDecoration(
+          color: aka ? UIColor.scoreAkaDeep : UIColor.scoreAoDeep,
+          border: winner == side ? Border.all(color: UIColor.scoreWarn, width: 8 * u) : null,
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // the corner's block, where SET has the country flag
+          Container(
+            width: 150 * u,
+            color: bright,
+            alignment: Alignment.center,
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(side.label, style: AppTextStyle.display(54 * u, UIColor.white))),
+          ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(28 * u, 14 * u, 20 * u, 14 * u),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Row(children: [
+                  Flexible(
+                    child: Text(
+                      line1.isEmpty ? '—' : line1.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.h1.copyWith(color: UIColor.white, fontSize: 58 * u, height: 1.1),
+                    ),
+                  ),
+                  if (senshu) ...[SizedBox(width: 16 * u), _senshu()],
+                ]),
+                if (line2.isNotEmpty)
+                  Text(
+                    line2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.h2.copyWith(color: UIColor.scoreDim, fontSize: 30 * u),
+                  ),
+                if (!matchOver)
+                  Row(children: [
+                    Text('WARNING', style: AppTextStyle.display(24 * u, UIColor.scoreDim)),
+                    SizedBox(width: 14 * u),
+                    for (var i = 0; i < kKumitePenalties.length; i++) ...[
+                      if (i > 0) SizedBox(width: 8 * u),
+                      _penalty(kKumitePenalties[i], i + 1 <= k.penalty, last: i == kKumitePenalties.length - 1),
+                    ],
+                    if (winner == side) ...[
+                      SizedBox(width: 20 * u),
+                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: _winBanner(null))),
+                    ],
+                  ])
+                else if (winner == side)
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: _winBanner(team)),
+              ]),
+            ),
+          ),
+          // the score, as SET: big coloured digits on black
+          Container(
+            width: 300 * u,
+            color: UIColor.scoreBg,
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: matchOver
+                  ? Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('${team!.wins(side)}', style: AppTextStyle.scoreDigits(170 * u, light)),
+                      Text('TRẬN THẮNG', style: AppTextStyle.display(24 * u, UIColor.scoreDim)),
+                    ])
+                  : Text('${k.points}', key: ValueKey('scoreboard-points-${side.name}'), style: AppTextStyle.scoreDigits(210 * u, light)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _senshu() => Container(
+        padding: EdgeInsets.symmetric(horizontal: 14 * u, vertical: 4 * u),
+        decoration: BoxDecoration(color: UIColor.scoreWarn, borderRadius: BorderRadius.circular(8 * u)),
+        child: Text('SENSHU', style: AppTextStyle.display(26 * u, UIColor.boardBlack)),
+      );
+
+  /// SET writes the warnings 1, 2, 3, HC, H.
+  Widget _penalty(String label, bool on, {required bool last}) => Container(
+        width: 62 * u,
+        height: 44 * u,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? (last ? UIColor.white : UIColor.scoreWarn) : UIColor.transparent,
+          borderRadius: BorderRadius.circular(6 * u),
+          border: Border.all(color: on ? UIColor.transparent : UIColor.scoreOff, width: 2 * u),
+        ),
+        child: Text(
+          label.startsWith('C') ? label.substring(1) : label,
+          style: AppTextStyle.h2.copyWith(fontSize: 22 * u, color: on ? (last ? UIColor.scoreAka : UIColor.boardBlack) : UIColor.scoreOff),
+        ),
+      );
+
+  Widget _winBanner(TeamMatch? team) => Container(
+        key: team != null ? const ValueKey('scoreboard-team-winner') : null,
+        padding: EdgeInsets.symmetric(horizontal: 18 * u, vertical: 6 * u),
+        decoration: BoxDecoration(color: UIColor.scoreWarn, borderRadius: BorderRadius.circular(10 * u)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.emoji_events_rounded, size: 32 * u, color: UIColor.boardBlack),
+          SizedBox(width: 8 * u),
+          Text(team != null ? 'THẮNG CHUNG CUỘC' : 'THẮNG', style: AppTextStyle.display(30 * u, UIColor.boardBlack)),
+          if ((team != null ? team.reason ?? '' : frame.kumite.win?.label ?? '') case final how when how.isNotEmpty) ...[
+            SizedBox(width: 10 * u),
+            Text(how, style: AppTextStyle.h2.copyWith(color: UIColor.boardBlack, fontSize: 20 * u)),
+          ],
+        ]),
+      );
+}
+
+/// The black strip under the kumite bands: the mat, the federation's logo, the clock and the
+/// category with its round. The clock has hundredths of a second: white while stopped, yellow
+/// while running, red in the last 15 seconds (the user, 2027-01-01).
+class _BottomStrip extends StatelessWidget {
   final ScoreboardFrame frame;
   final DateTime now;
   final double u;
+  final bool toolsRoom;
+  final bool clock;
 
-  const _Clock({required this.frame, required this.now, required this.u});
+  const _BottomStrip({required this.frame, required this.now, required this.u, required this.toolsRoom, required this.clock});
 
   @override
   Widget build(BuildContext context) {
@@ -424,26 +503,118 @@ class _Clock extends StatelessWidget {
     final colour = left < 15000 ? UIColor.scoreAlarm : (frame.clock.running ? UIColor.scoreWarn : UIColor.white);
     final (time, hundredths) = formatBoutTimeFine(left);
     return Container(
-      width: 500 * u,
-      margin: EdgeInsets.only(bottom: 20 * u),
-      padding: EdgeInsets.symmetric(vertical: 10 * u),
-      decoration: BoxDecoration(
-        color: UIColor.scoreBg,
-        borderRadius: BorderRadius.circular(18 * u),
-        border: Border.all(color: colour, width: 3 * u),
-      ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        FittedBox(
-          child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-            Text(time, key: const ValueKey('scoreboard-clock'), style: AppTextStyle.scoreDigits(120 * u, colour)),
-            Text(hundredths, key: const ValueKey('scoreboard-clock-ms'), style: AppTextStyle.scoreDigits(64 * u, colour)),
+      height: 150 * u,
+      color: UIColor.boardBlack,
+      padding: EdgeInsets.only(left: 24 * u, right: 24 * u + (toolsRoom ? 40 : 0)),
+      child: Row(children: [
+        if (frame.mat > 0) ...[
+          Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('THẢM', style: AppTextStyle.display(24 * u, UIColor.scoreWarn)),
+            Text('${frame.mat}', key: const ValueKey('scoreboard-mat'), style: AppTextStyle.scoreDigits(80 * u, UIColor.scoreWarn)),
+          ]),
+          SizedBox(width: 24 * u),
+        ],
+        FederationLogo(size: 96 * u),
+        SizedBox(width: 24 * u),
+        Expanded(
+          child: clock
+              ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  FittedBox(
+                    child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                      Text(time, key: const ValueKey('scoreboard-clock'), style: AppTextStyle.scoreDigits(112 * u, colour)),
+                      Text(hundredths, key: const ValueKey('scoreboard-clock-ms'), style: AppTextStyle.scoreDigits(58 * u, colour)),
+                    ]),
+                  ),
+                  Text(
+                    frame.clock.running ? 'ĐANG THI ĐẤU' : (left <= 0 ? 'HẾT GIỜ' : 'TẠM DỪNG'),
+                    style: AppTextStyle.h2.copyWith(color: UIColor.scoreDim, fontSize: 18 * u),
+                  ),
+                ])
+              : Center(child: Text('KẾT THÚC', style: AppTextStyle.display(56 * u, UIColor.scoreWarn))),
+        ),
+        SizedBox(width: 24 * u),
+        SizedBox(
+          width: 440 * u,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (final (text, size, colour) in [
+              (frame.category, 32.0, UIColor.white),
+              (frame.round, 28.0, UIColor.scoreWarn),
+              (frame.title.isEmpty ? 'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG' : frame.title, 18.0, UIColor.scoreDim),
+            ])
+              if (text.trim().isNotEmpty)
+                // a long category shrinks rather than losing its weight class
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(text, maxLines: 1, style: AppTextStyle.h2.copyWith(color: colour, fontSize: size * u)),
+                ),
           ]),
         ),
-        Text(
-          frame.clock.running ? 'ĐANG THI ĐẤU' : (left <= 0 ? 'HẾT GIỜ' : 'TẠM DỪNG'),
-          style: AppTextStyle.h2.copyWith(color: UIColor.scoreDim, fontSize: 18 * u),
-        ),
       ]),
+    );
+  }
+}
+
+/// The 35 seconds from the call to the first move of a kata, over the board.
+class _KataCall extends StatelessWidget {
+  final BoardCountdown count;
+  final DateTime now;
+  final double u;
+
+  const _KataCall({required this.count, required this.now, required this.u});
+
+  @override
+  Widget build(BuildContext context) {
+    final left = count.clock.left(now);
+    final colour = left <= 0 ? UIColor.scoreAlarm : (count.clock.running ? UIColor.scoreWarn : UIColor.white);
+    return Container(
+      key: const ValueKey('scoreboard-kata-call'),
+      padding: EdgeInsets.symmetric(horizontal: 48 * u, vertical: 18 * u),
+      decoration: BoxDecoration(
+        color: UIColor.scoreBg,
+        borderRadius: BorderRadius.circular(20 * u),
+        border: Border.all(color: colour, width: 4 * u),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(count.label, style: AppTextStyle.display(30 * u, UIColor.scoreDim)),
+        Text('${(left / 1000).ceil()}', key: const ValueKey('scoreboard-countdown'), style: AppTextStyle.scoreDigits(150 * u, colour)),
+        Text(left <= 0 ? 'HẾT GIỜ' : 'GIÂY', style: AppTextStyle.h2.copyWith(color: UIColor.scoreDim, fontSize: 22 * u)),
+      ]),
+    );
+  }
+}
+
+/// A break between categories: the whole screen, with the time left.
+class _BreakCover extends StatelessWidget {
+  final ScoreboardFrame frame;
+  final DateTime now;
+  final double u;
+
+  const _BreakCover({required this.frame, required this.now, required this.u});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = frame.countdown!.clock;
+    final left = c.left(now);
+    final colour = left <= 0 ? UIColor.scoreAlarm : (c.running ? UIColor.scoreWarn : UIColor.white);
+    return ColoredBox(
+      key: const ValueKey('scoreboard-break'),
+      color: UIColor.scoreBg,
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            FederationLogo(size: 130 * u),
+            SizedBox(height: 18 * u),
+            Text(frame.title.isEmpty ? 'LIÊN ĐOÀN KARATE TỈNH LÂM ĐỒNG' : frame.title,
+                style: AppTextStyle.h2.copyWith(color: UIColor.white, fontSize: 26 * u)),
+            if (frame.mat > 0) Text('THẢM ${frame.mat}', style: AppTextStyle.display(30 * u, UIColor.scoreWarn)),
+            SizedBox(height: 18 * u),
+            Text('NGHỈ GIẢI LAO', style: AppTextStyle.display(64 * u, UIColor.white)),
+            Text(formatBoutTime(left), key: const ValueKey('scoreboard-countdown'), style: AppTextStyle.scoreDigits(200 * u, colour)),
+          ]),
+        ),
+      ),
     );
   }
 }
