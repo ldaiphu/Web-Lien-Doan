@@ -466,7 +466,7 @@ class LandingPage extends StatelessWidget {
             const _Brand(color: UIColor.white),
             SizedBox(height: phone ? 28 : 44),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: const BoxConstraints(maxWidth: 820),
               child: Text(
                 'Hồ sơ võ sinh, điểm danh, học phí, thi lên đai và giải đấu ở cùng một chỗ',
                 style: AppTextStyle.display(phone ? 29 : 48, UIColor.white, height: 1.3),
