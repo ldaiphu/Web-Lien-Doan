@@ -141,7 +141,7 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
     final left = _unmarked(judges);
     if (left.isEmpty) return null;
     return AppNotice(
-      'Chưa có giám khảo chấm ${left.map((p) => p.label).join(', ')}: câu lạc bộ tự nhập điểm phần này ở Bảng chấm thi.',
+      'Chưa có giám khảo chấm ${left.map((p) => p.label).join(', ')}. Nếu kỳ thi có phần này, câu lạc bộ tự nhập điểm ở Bảng chấm thi.',
       key: const ValueKey('judge-parts-unmarked'),
     );
   }
@@ -212,7 +212,8 @@ class _ExamJudgeLinksDialogState extends State<ExamJudgeLinksDialog> {
         Text(
           'Mỗi giám khảo mở link hoặc quét mã QR của mình trên điện thoại, không cần tài khoản, và chấm các phần được giao cho mọi thí sinh '
           '(mặc định chấm cả 5 phần). Xong, bấm "Lấy điểm giám khảo" ở Bảng chấm thi: điểm mỗi phần là trung bình của các giám khảo chấm phần đó, '
-          'kết luận Đạt / Không đạt theo số đông giám khảo. Không dùng link thì câu lạc bộ tự nhập điểm cuối cùng như trước.',
+          'kết luận Đạt / Không đạt theo số đông giám khảo của từng phần, có phần Không đạt là Không đạt. Không dùng link thì câu lạc bộ tự '
+          'nhập điểm cuối cùng như trước.',
           style: AppTextStyle.body,
         ),
         const SizedBox(height: 14),

@@ -143,32 +143,73 @@ class ExamJudgeSheet {
   }
 }
 
-/// The candidates every judge has finished, with all the parts marked and a verdict: judges 1 to
-/// [judges], at least those who marked somebody, should the links be closed already.
-Set<String> examJudgesFinished(Map<String, Map<int, Map<ExamPart, ExamMark>>> marks, Map<String, Map<int, bool>> verdicts, int judges) {
-  final all = {
-    for (var j = 1; j <= judges; j++) j,
-    for (final m in marks.values) ...m.keys,
-    for (final m in verdicts.values) ...m.keys,
-  };
-  return {
-    for (final MapEntry(key: entry, value: byJudge) in marks.entries)
-      if (all.every((j) => verdicts[entry]?[j] != null && ExamPart.values.every((p) => byJudge[j]?[p] != null))) entry,
-  };
+/// Each judge's parts: those of their link, or, once it is closed, the parts they marked for somebody.
+Map<int, Set<ExamPart>> examJudgeParts(List<ExamJudgeLink> links, Map<String, Map<int, Map<ExamPart, ExamMark>>> marks) {
+  final linked = {for (final l in links) l.judge: l.parts};
+  final closed = <int, Set<ExamPart>>{};
+  for (final byJudge in marks.values) {
+    for (final MapEntry(key: judge, value: m) in byJudge.entries) {
+      if (!linked.containsKey(judge)) closed.putIfAbsent(judge, () => {}).addAll(m.keys);
+    }
+  }
+  return {...linked, ...closed};
+}
+
+/// The parts no judge marks: the club types them itself.
+Set<ExamPart> examOwnParts(Map<int, Set<ExamPart>> judges) => {
+      for (final p in ExamPart.values) if (!judges.values.any((parts) => parts.contains(p))) p,
+    };
+
+/// The candidates every judge has finished: each with the parts given to them ([judges]) and a verdict.
+Set<String> examJudgesFinished(
+  Map<String, Map<int, Map<ExamPart, ExamMark>>> marks,
+  Map<String, Map<int, bool>> verdicts,
+  Map<int, Set<ExamPart>> judges,
+) =>
+    {
+      for (final MapEntry(key: entry, value: byJudge) in marks.entries)
+        if (judges.entries.every((j) => verdicts[entry]?[j.key] != null && j.value.every((p) => byJudge[j.key]?[p] != null))) entry,
+    };
+
+/// The judges' verdicts of a candidate, each for the parts that judge marks ([judges]): "Không đạt" when most
+/// judges of some part say so, else "Đạt". Judges who all mark every part so decide by their majority. Null when
+/// the judges of a part are evenly split or no judge gave a verdict (the result then follows the marks).
+ExamResult? judgesVerdict(Map<int, bool> verdicts, Map<int, Set<ExamPart>> judges) {
+  var split = verdicts.isEmpty;
+  for (final p in ExamPart.values) {
+    final votes = [for (final MapEntry(key: j, value: v) in verdicts.entries) if ((judges[j] ?? kAllExamParts).contains(p)) v];
+    final no = votes.where((v) => !v).length, yes = votes.length - no;
+    if (no > yes) return ExamResult.failed;
+    if (no == yes && no > 0) split = true;
+  }
+  return split ? null : ExamResult.passed;
+}
+
+/// [row] with what the judges gave: their average in the parts they mark, the club's own marks in the others,
+/// and their verdict. Where the club has parts of its own, its marks count too: a verdict that says the same as
+/// the marks is not kept, and "Đạt" gives way to a part the club failed.
+ExamMarks examRowFromJudges(
+  ExamMarks row, {
+  Map<int, Map<ExamPart, ExamMark>> marks = const {},
+  Map<int, bool> verdicts = const {},
+  required Map<int, Set<ExamPart>> judges,
+}) {
+  final own = examOwnParts(judges), average = averageJudgeMarks(marks.values);
+  final filled = ExamMarks(
+    entryId: row.entryId,
+    examId: row.examId,
+    marks: {for (final p in ExamPart.values) p: ?(own.contains(p) ? row.marks[p] : average[p])},
+    note: row.note,
+  );
+  final verdict = judgesVerdict(verdicts, judges);
+  final byMarks = own.isNotEmpty && (verdict == filled.computed || own.any((p) => filled.marks[p]?.passes == false));
+  return byMarks ? filled : filled.withChosen(verdict);
 }
 
 /// The judges' marks of a candidate merged into one per part: the average of the scores, rounded to
 /// two decimals; a part marked only "Đạt" / "Không đạt" passes when more judges say "Đạt" than "Không
 /// đạt" (a tie does not pass). A part with both scores and verdicts takes the scores. Parts no judge
 /// marked stay blank.
-/// The judges' verdicts of a candidate: "Đạt" when more judges say so than not, "Không đạt" the other
-/// way; null on a tie or when no judge gave one (the result then follows the marks).
-ExamResult? judgesVerdict(Iterable<bool> verdicts) {
-  final yes = verdicts.where((v) => v).length;
-  final no = verdicts.length - yes;
-  return yes > no ? ExamResult.passed : (no > yes ? ExamResult.failed : null);
-}
-
 Map<ExamPart, ExamMark> averageJudgeMarks(Iterable<Map<ExamPart, ExamMark>> judges) {
   final out = <ExamPart, ExamMark>{};
   for (final p in ExamPart.values) {

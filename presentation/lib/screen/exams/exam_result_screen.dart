@@ -28,6 +28,9 @@ class ExamProjector extends ChangeNotifier {
   /// The result is final enough to go up without anybody pressing a button.
   final bool Function(String entryId) readyOf;
 
+  /// Parts that neither a judge nor the club marks: the results go up without them.
+  final List<ExamPart> Function()? leftOut;
+
   /// Brings in what the judges finished since; null when nothing more can be marked.
   final Future<void> Function()? pull;
 
@@ -38,6 +41,7 @@ class ExamProjector extends ChangeNotifier {
     required this.groups,
     required this.resultOf,
     required this.readyOf,
+    this.leftOut,
     this.pull,
   }) {
     _stop = listenExamResult((m) {
@@ -418,7 +422,8 @@ class _ExamResultControlState extends State<ExamResultControl> {
               Text('Tự động chiếu', style: AppTextStyle.label),
               Text(
                 'Lần lượt chiếu các nhóm đã có đủ kết quả. Nhóm vừa chấm xong tự lên màn hình, không cần bấm: nhóm chấm bằng link khi mọi '
-                'giám khảo đã chấm đủ và kết luận, nhóm nhập tay khi đã lưu điểm. Giám khảo chia đều Đạt và Không đạt thì ban giám khảo quyết định.',
+                'giám khảo đã chấm đủ phần của mình và kết luận, nhóm nhập tay khi đã lưu điểm. Giám khảo chia đều Đạt và Không đạt thì ban '
+                'giám khảo quyết định.',
                 style: AppTextStyle.small,
               ),
             ]),
@@ -436,6 +441,14 @@ class _ExamResultControlState extends State<ExamResultControl> {
                 onSelected: (_) => _p.seconds = s,
               ),
           ]),
+        ],
+        if (_p.auto && (_p.leftOut?.call() ?? const []).isNotEmpty) ...[
+          const SizedBox(height: 8),
+          AppNotice(
+            'Chưa ai chấm ${_p.leftOut!().map((p) => p.label).join(', ')}, nên kết quả chiếu lên chưa tính phần này. Nếu kỳ thi có phần này, '
+            'tắt tự động chiếu rồi nhập điểm ở Bảng chấm thi trước.',
+            key: const ValueKey('result-left-out'),
+          ),
         ],
         if (_p.auto && _p.offline) ...[
           const SizedBox(height: 8),

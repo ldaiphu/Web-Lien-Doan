@@ -306,8 +306,8 @@ Future<void> _results(Guide<FakeRepository> g) async {
   await g.tap(pull);
   await g.shot(
     'Điểm trung bình, kết luận theo số đông',
-    'Điểm mỗi phần là **trung bình** điểm các giám khảo **chấm phần đó**. Kết quả **Đạt / Không đạt** theo **số đông giám khảo**; nếu hòa, hoặc chưa '
-        'ai kết luận, thì tính theo điểm. Bấm **“Lấy điểm”**.',
+    'Điểm mỗi phần là **trung bình** điểm các giám khảo **chấm phần đó**. Kết quả **Đạt / Không đạt** theo **số đông giám khảo** của từng '
+        'phần, có phần Không đạt là **Không đạt**; nếu hòa, hoặc chưa ai kết luận, thì tính theo điểm. Bấm **“Lấy điểm”**.',
     boxes: [g.rect(guideButton(find.text('Lấy điểm')))],
   );
   await g.tap(guideButton(find.text('Lấy điểm')));

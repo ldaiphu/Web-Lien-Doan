@@ -51,9 +51,13 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
   /// The results on the big screen; goes on while marks are typed here.
   ExamProjector? _projector;
 
-  /// Candidates all the judges finished and agree on, and those they still mark or are split on.
+  /// Candidates all the judges finished and agree on, with the club's own parts marked too, and those the
+  /// judges still mark or are split on.
   Set<String> _finished = const {};
   Set<String> _judging = const {};
+
+  /// Parts of a judged exam that neither a judge nor the club marks.
+  List<ExamPart> _leftOut = const [];
   bool _busy = false;
   String? _error;
 
@@ -135,9 +139,11 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
     final state = AppScope.read(context);
     final Map<String, Map<int, Map<ExamPart, ExamMark>>> marks;
     final Map<String, Map<int, bool>> verdicts;
+    final Map<int, Set<ExamPart>> judges;
     try {
       marks = await state.repo.examJudgeMarks(widget.exam.id!);
       verdicts = await state.repo.examJudgeVerdicts(widget.exam.id!);
+      judges = examJudgeParts(await state.repo.examJudgeLinks(widget.exam.id!), marks);
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
       return;
@@ -148,11 +154,14 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Giám khảo chưa chấm thí sinh nào.')));
       return;
     }
+    final own = [for (final p in ExamPart.values) if (examOwnParts(judges).contains(p)) p.label];
     final ok = await confirmDialog(
       context,
       title: 'Lấy điểm giám khảo',
       message: 'Điểm của ${ids.length} thí sinh sẽ là trung bình các giám khảo đã chấm, thay điểm đang có trong bảng. '
-          'Kết quả là Đạt hoặc Không đạt theo số đông giám khảo; hòa hoặc chưa ai kết luận thì tính theo điểm. Xem lại rồi bấm "Lưu tạm".',
+          '${own.isEmpty ? '' : 'Không giám khảo nào chấm ${own.join(', ')}: giữ điểm câu lạc bộ nhập. '}'
+          'Kết quả theo số đông giám khảo của từng phần, có phần Không đạt là Không đạt; hòa hoặc chưa ai kết luận thì tính theo điểm. '
+          'Xem lại rồi bấm "Lưu tạm".',
       confirmLabel: 'Lấy điểm',
     );
     if (!ok || !mounted) return;
@@ -167,22 +176,25 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
         }
       }
       for (final id in ids) {
-        final avg = averageJudgeMarks(marks[id]?.values ?? const []);
-        final chosen = judgesVerdict(verdicts[id]?.values ?? const []);
-        final row = ExamMarks(entryId: id, examId: widget.exam.id!, marks: avg, chosen: chosen, note: _row(id).note);
+        final row = examRowFromJudges(_row(id), marks: marks[id] ?? const {}, verdicts: verdicts[id] ?? const {}, judges: judges);
         if (row.sameAs(_saved(id))) {
           _draft.remove(id);
         } else {
           _draft[id] = row;
         }
-        for (final p in ExamPart.values) {
-          final key = '$id|${p.name}';
-          _wrong.remove(key);
-          final s = avg[p]?.score;
-          _texts[key]?.text = s == null ? '' : ExamMark.scoreText(s);
-        }
+        _retype(row);
       }
     });
+  }
+
+  /// The score fields of [row] show its marks.
+  void _retype(ExamMarks row) {
+    for (final p in ExamPart.values) {
+      final key = '${row.entryId}|${p.name}';
+      _wrong.remove(key);
+      final s = row.marks[p]?.score;
+      _texts[key]?.text = s == null ? '' : ExamMark.scoreText(s);
+    }
   }
 
   Future<void> _divide(BeltExam exam, List<BeltExamEntry> entries) async {
@@ -206,6 +218,7 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
       groups: () => _groups.synced(_entries),
       resultOf: (id) => _row(id).result,
       readyOf: _ready,
+      leftOut: () => _leftOut,
       pull: canEdit ? _pullFinished : null,
     );
     return showDialog<void>(
@@ -240,23 +253,23 @@ class _ExamMarkSheetDialogState extends State<ExamMarkSheetDialog> {
     final repo = AppScope.read(context).repo, id = widget.exam.id!;
     final (marks, verdicts, links) = await (repo.examJudgeMarks(id), repo.examJudgeVerdicts(id), repo.examJudgeLinks(id)).wait;
     if (!mounted) return;
+    final judges = examJudgeParts(links, marks), own = examOwnParts(judges);
     // judges who disagree evenly leave the result to the board
-    final finished = {
-      for (final entry in examJudgesFinished(marks, verdicts, links.length))
-        if (judgesVerdict(verdicts[entry]!.values) != null) entry,
+    final judged = {
+      for (final entry in examJudgesFinished(marks, verdicts, judges))
+        if (judgesVerdict(verdicts[entry]!, judges) != null) entry,
     };
+    // a part no judge marks waits for the club once it marked somebody there; until then the exam leaves it out
+    final typed = {for (final p in own) if (_entries.any((e) => _row(e.id!).marks[p] != null)) p};
     setState(() {
-      _finished = finished;
-      _judging = {for (final entry in {...marks.keys, ...verdicts.keys}) if (!finished.contains(entry)) entry};
-      for (final entry in finished) {
+      _judging = {...marks.keys, ...verdicts.keys}.difference(judged);
+      _leftOut = judges.isEmpty ? const [] : [for (final p in ExamPart.values) if (own.contains(p) && !typed.contains(p)) p];
+      _finished = {for (final entry in judged) if (typed.every((p) => _row(entry).marks[p] != null)) entry};
+      for (final entry in _finished) {
         final row = _row(entry);
-        if (row.marks.isNotEmpty || row.chosen != null) continue;
-        final avg = averageJudgeMarks(marks[entry]!.values);
-        _draft[entry] = ExamMarks(entryId: entry, examId: id, marks: avg, chosen: judgesVerdict(verdicts[entry]!.values), note: row.note);
-        for (final p in ExamPart.values) {
-          final s = avg[p]?.score;
-          _texts['$entry|${p.name}']?.text = s == null ? '' : ExamMark.scoreText(s);
-        }
+        if (row.chosen != null || row.marks.keys.any((p) => !own.contains(p))) continue;
+        _draft[entry] = examRowFromJudges(row, marks: marks[entry]!, verdicts: verdicts[entry]!, judges: judges);
+        _retype(_draft[entry]!);
       }
     });
   }

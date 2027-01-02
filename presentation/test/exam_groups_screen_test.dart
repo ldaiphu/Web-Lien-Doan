@@ -142,6 +142,107 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('judges who share the parts out: their groups go up by themselves too, and a part failed is not passed', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = examGroupsDemo();
+    repo.markRows.clear();
+    repo.judgeLinkList.clear();
+    const parts = [{ExamPart.kata, ExamPart.waza}, {ExamPart.kumite}, {ExamPart.kihon, ExamPart.fitness}];
+    for (final (i, p) in parts.indexed) {
+      repo.judgeLinkList.add(ExamJudgeLink(
+          examId: 'e2', judge: i + 1, token: 'gk${i + 1}', expiresAt: DateTime.now().add(const Duration(days: 1)), parts: p));
+    }
+    final g = repo.groupings['e2'] = ExamGrouping.divide(repo.entryList.where((e) => e.examId == 'e2').toList());
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    state.openExam('e2');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(_k('exam-marks'), 300, scrollable: find.byType(Scrollable).first);
+    await _tap(tester, _k('exam-marks'));
+    await _tap(tester, _k('mark-project'));
+    final p = tester.widget<ExamResultControl>(_k('result-control-root')).projector;
+    final seats = [for (final s in g.groups.first.seats) s.entryId];
+    Future<void> marks(int judge, {String? fails}) async {
+      for (final id in seats) {
+        final ok = id != fails;
+        await repo.saveExamJudgeMarks('gk$judge', id, {for (final x in parts[judge - 1]) x: ExamMark.score(ok ? 7 : 3)}, verdict: ok);
+      }
+    }
+
+    await _tap(tester, _k('result-auto'));
+    await marks(1);
+    await marks(3);
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pump();
+    expect(p.current, isNull, reason: 'the kumite judge is still marking');
+    // two judges of three say Đạt, but nobody else marks kumite
+    await marks(2, fails: seats.first);
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pump();
+    expect(p.current, 1);
+    expect([for (final id in seats) p.resultOf(id)], [ExamResult.failed, for (final _ in seats.skip(1)) ExamResult.passed]);
+    expect(p.frame.people, hasLength(seats.length - 1), reason: 'the screen names those who passed');
+    p.auto = false;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a part no judge marks is left out with a note, or waited for once the club types it', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = examGroupsDemo();
+    repo.markRows.clear();
+    repo.judgeLinkList.clear();
+    const parts = {ExamPart.kata, ExamPart.waza, ExamPart.kumite, ExamPart.kihon};
+    repo.judgeLinkList.add(
+        ExamJudgeLink(examId: 'e2', judge: 1, token: 'gk1', expiresAt: DateTime.now().add(const Duration(days: 1)), parts: parts));
+    final g = repo.groupings['e2'] = ExamGrouping.divide(repo.entryList.where((e) => e.examId == 'e2').toList());
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    await state.signIn(FakeRepository.coachEmail, FakeRepository.password);
+    await tester.pumpAndSettle();
+    state.openExam('e2');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(_k('exam-marks'), 300, scrollable: find.byType(Scrollable).first);
+    await _tap(tester, _k('exam-marks'));
+    await _tap(tester, _k('mark-project'));
+    final p = tester.widget<ExamResultControl>(_k('result-control-root')).projector;
+    final seats = [for (final s in g.groups.first.seats) s.entryId];
+    for (final id in seats) {
+      await repo.saveExamJudgeMarks('gk1', id, {for (final x in parts) x: const ExamMark.score(7)}, verdict: true);
+    }
+    Future<void> turn() async {
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+    }
+
+    await _tap(tester, _k('result-auto'));
+    expect((p.current, p.frame.people.length), (1, seats.length));
+    expect(find.descendant(of: _k('result-left-out'), matching: find.textContaining('Chưa ai chấm Thể lực')), findsOneWidget);
+    await tester.tap(find.text('Đóng').last);
+    await tester.pumpAndSettle();
+
+    // the exam has that part after all: nobody goes up before the club marked it
+    await tester.enterText(_k('mark:${seats.first}|fitness'), '3');
+    await turn();
+    expect((p.current, p.frame.kind), (null, ExamScreenKind.waiting));
+    for (final id in seats.skip(1)) {
+      await tester.enterText(_k('mark:$id|fitness'), '7');
+    }
+    await turn();
+    expect(p.current, 1);
+    expect([for (final id in seats) p.resultOf(id)], [ExamResult.failed, for (final _ in seats.skip(1)) ExamResult.passed]);
+    expect(p.leftOut!(), isEmpty);
+    p.auto = false;
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the portrait switch of the control window shows once a master allowed it', (tester) async {
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
