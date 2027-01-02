@@ -91,6 +91,7 @@ class AdminMoreMenu extends StatelessWidget {
         itemBuilder: (_) => [
           for (final (i, (label, icon, _, danger)) in items.indexed)
             PopupMenuItem(
+              key: ValueKey('menu:$label'),
               value: i,
               child: Row(children: [
                 Icon(icon, size: 17, color: danger ? UIColor.redText : UIColor.iconMuted),

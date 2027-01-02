@@ -37,6 +37,7 @@ Future<DecisionFonts> decisionFonts() async {
 Future<Uint8List> decisionPdf(ExamDecision d) async => d.toPdf(await decisionFonts());
 Future<Uint8List> requestPdf(ExamRequest r) async => r.toPdf(await decisionFonts());
 Future<Uint8List> boardPdf(ExamBoardDecision d) async => d.toPdf(await decisionFonts());
+Future<Uint8List> letterPdf(OfficialLetter l) async => l.toPdf(await decisionFonts());
 
 CertificatePrintFonts? _printFonts;
 
@@ -266,6 +267,49 @@ Future<void> showExamBoardPreview(
         sendLabel: 'Gửi bản tự tạo',
       ),
     );
+
+/// A one-page paper made by the site (a club's request, a federation decision), with In, Tải Word,
+/// Tải PDF, and [send] when it can be sent.
+Future<void> showLetterPreview(
+  BuildContext context, {
+  required OfficialLetter letter,
+  required String fileName,
+  required String note,
+  String keyPrefix = 'letter',
+  Future<void> Function(Uint8List pdf)? send,
+  String sendLabel = 'Gửi',
+}) =>
+    showDialog(
+      context: context,
+      builder: (_) => _OfficialPreviewDialog(
+        title: 'Xem trước: ${letter.title}',
+        subtitle: letter.subject,
+        note: note,
+        keyPrefix: keyPrefix,
+        fileName: fileName,
+        pdf: (_) => letterPdf(letter),
+        docx: (_) => letter.toDocx(),
+        send: send == null ? null : (pdf, _) => send(pdf),
+        sendLabel: sendLabel,
+      ),
+    );
+
+/// One of the site's papers with made-up data, worded as [wording] says.
+Future<void> showFormSample(BuildContext context, {required OfficialForm form, required FormWording wording, required FederationInfo info}) {
+  final sample = formSample(form, wording, signerTitle: info.signerTitle?.trim() ?? '', signerName: info.signerName?.trim() ?? '');
+  return showDialog(
+    context: context,
+    builder: (_) => _OfficialPreviewDialog(
+      title: 'Xem mẫu: ${form.label}',
+      subtitle: 'Tên người, câu lạc bộ, ngày và số trong bản này là dữ liệu mẫu',
+      note: 'Bản này chỉ để xem câu chữ. Giấy tờ thật được tạo ở: ${form.place}.',
+      keyPrefix: 'form-sample',
+      fileName: 'mau-${form.name}',
+      pdf: (_) async => sample.toPdf(await decisionFonts()),
+      docx: (_) => sample.toDocx(),
+    ),
+  );
+}
 
 /// PDF preview of a document laid out like the federation's paper forms, with In, Tải Word and Tải PDF.
 class _OfficialPreviewDialog extends StatefulWidget {

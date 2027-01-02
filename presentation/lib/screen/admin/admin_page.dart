@@ -1,12 +1,15 @@
 
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_content.dart';
+import 'package:presentation/screen/admin/site_status.dart';
 import 'package:presentation/screen/admin/admin_events.dart';
 import 'package:presentation/screen/admin/admin_todo.dart';
 import 'package:presentation/screen/admin/appearance_admin.dart';
+import 'package:presentation/screen/admin/audit_admin.dart';
 import 'package:presentation/screen/admin/board_admin.dart';
 import 'package:presentation/screen/admin/clubs_admin.dart';
 import 'package:presentation/screen/admin/finance_admin.dart';
+import 'package:presentation/screen/admin/forms_admin.dart';
 import 'package:presentation/screen/admin/head_clubs_admin.dart';
 import 'package:presentation/screen/admin/tournament_admin.dart';
 import 'package:presentation/state/app_state.dart';
@@ -85,10 +88,12 @@ class _AdminPageState extends State<AdminPage> {
           ]),
         ),
       if (state.canManageExams || president) (Icons.workspace_premium_outlined, kAdminTabExams, const ExamsAdmin()),
+      if (state.canViewForms) (Icons.description_outlined, 'Biểu mẫu', const FormsAdmin()),
       if (state.canViewFinance) (Icons.account_balance_wallet_outlined, 'Thu chi', const FinanceAdmin()),
       if (state.canManageNews) (Icons.campaign_outlined, 'Tin tức', const NewsAdmin()),
-      if (state.canExport) (Icons.file_download_outlined, 'Xuất dữ liệu', const ExportAdmin()),
+      if (state.canExport) (Icons.file_download_outlined, kAdminTabExports, const ExportAdmin()),
       if (state.canViewAccounts) (Icons.manage_accounts_outlined, 'Tài khoản quản trị', const StaffAdmin()),
+      if (state.isMaster) (Icons.history_rounded, 'Nhật ký', const AuditAdmin()),
     ];
     if (tabs.isEmpty) {
       return PageBody(children: [
@@ -122,11 +127,12 @@ class _AdminPageState extends State<AdminPage> {
         trailing: AppOutlineButton(label: 'Đăng xuất', icon: Icons.logout_rounded, onPressed: state.signOut),
       ),
       const SizedBox(height: 20),
-      // what waits for this staff member, each with a button to its tab; the page stays where it is
+      // what waits for this staff member, each opening its window, or its tab scrolled into view
       AdminTodoPanel(onOpen: (label) {
-        if (tabs.any((t) => t.$2 == label)) state.pickAdminTab(label);
+        if (tabs.any((t) => t.$2 == label)) state.openAdminTab(label);
       }),
       if (followsAdminTodos(state)) const SizedBox(height: 18),
+      if (state.isMaster) ...[const SiteStatusPanel(), const SizedBox(height: 18)],
       // every tab in sight: they wrap onto more lines instead of scrolling sideways
       KeyedSubtree(key: _tabBar, child: Container(
         key: const ValueKey('admin-tabs'),

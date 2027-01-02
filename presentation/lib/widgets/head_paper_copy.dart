@@ -30,12 +30,13 @@ class HeadPaperCompare extends StatelessWidget {
     final state = AppScope.of(context);
     final sent = head.profile?.files ?? const <ProfileFile, String>{};
     final copy = state.headPaperCopies[head.userId];
+    final lost = {for (final f in ProfileFile.values) if (head.profile?.isLost(f) ?? false) f};
     // the CCCD is a card (landscape), the application and the decision are A4 pages
     (double, double) size(ProfileFile f) => f.imageOnly ? (width * 1.4, width * 0.9) : (width, width * 1.4);
     Widget thumb(ProfileFile f, String? path, String caption, String title) => Column(mainAxisSize: MainAxisSize.min, children: [
           ProfileFileThumb(path: path, title: title, width: size(f).$1, height: size(f).$2),
           const SizedBox(height: 2),
-          Text(caption, style: AppTextStyle.small),
+          SizedBox(width: size(f).$1, child: Text(caption, style: AppTextStyle.small)),
         ]);
     Widget pair(ProfileFile f) => SizedBox(
           key: ValueKey('head-copy-pair:${f.name}'),
@@ -44,7 +45,7 @@ class HeadPaperCompare extends StatelessWidget {
             Text(f.label, style: AppTextStyle.small, maxLines: 2),
             const SizedBox(height: 4),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              thumb(f, sent[f], 'Gửi', '${f.label} · ${head.name} gửi'),
+              thumb(f, sent[f], lost.contains(f) ? 'Thất lạc' : 'Gửi', '${f.label} · ${head.name} gửi'),
               const SizedBox(width: 8),
               thumb(f, copy?.files[f], 'Lưu', '${f.label} · bản liên đoàn lưu'),
             ]),
@@ -65,6 +66,13 @@ class HeadPaperCompare extends StatelessWidget {
             for (final f in group) pair(f),
           ]),
       ]),
+      if (lost.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text(
+          'Trưởng CLB báo thất lạc: ${lost.map((f) => f.label).join(', ')}. Đối chiếu với bản liên đoàn lưu trước khi xác thực.',
+          style: AppTextStyle.bodyStrong.copyWith(color: UIColor.warning),
+        ),
+      ],
       if (copy?.note != null) ...[
         const SizedBox(height: 6),
         Text('Ghi chú đối chiếu: ${copy!.note}', style: AppTextStyle.small),

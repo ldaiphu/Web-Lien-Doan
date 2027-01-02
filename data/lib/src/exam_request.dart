@@ -1,9 +1,5 @@
 part of 'exam_decision.dart';
 
-/// Ground every request quotes: the federation's training and belt exam programme.
-const String kExamProgramGround = 'Căn cứ Quyết định số 05/QĐ-LĐKRT ngày 16/01/2026 của Liên đoàn Karate tỉnh Lâm Đồng '
-    'về việc ban hành Chương trình huấn luyện và thi lên đai.';
-
 /// "7:30", "07:30", "7h30", "7h", "7.30" or "14g" → "07:30" / "14:00"; null when it is not a time of day.
 String? parseExamTime(String text) {
   final m = RegExp(r'^(\d{1,2})\s*(?:[:hg.]\s*(\d{2})?)?$', caseSensitive: false).firstMatch(text.trim());
@@ -61,6 +57,7 @@ class ExamRequest {
   /// sends the request from their own account; null leaves the place to sign by hand.
   final Uint8List? signature;
   final DateTime createdAt;
+  final FormWording wording;
 
   ExamRequest({
     required this.clubName,
@@ -72,6 +69,7 @@ class ExamRequest {
     this.headName = '',
     this.signature,
     this.serial,
+    this.wording = const FormWording(),
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -140,8 +138,7 @@ class ExamRequest {
 
   String get subject => 'Về việc tổ chức kỳ thi lên đai tại $communePhrase';
   String get recipient => 'Kính gửi: Ban chấp hành Liên đoàn Karate tỉnh Lâm Đồng';
-  String get intro => 'Câu lạc bộ Karate $clubShort kính trình Ban chấp hành Liên đoàn về việc tổ chức kỳ thi lên đai '
-      'với các nội dung như sau:';
+  String get intro => wording.fill(FormPassage.examRequestIntro, {'câu lạc bộ': clubShort});
 
   String get timeLine {
     final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(examTime.trim());
@@ -151,9 +148,8 @@ class ExamRequest {
 
   String get placeLine => '- Địa điểm: ${location.trim().isEmpty ? '$_dots$_dots$_dots' : '${location.trim()}.'}';
   String get countLine => '- Số lượng: ${rows.length} võ sinh.';
-  String get closing => 'Câu lạc bộ Karate $clubShort rất mong nhận được sự quan tâm của Ban chấp hành Liên đoàn và cử '
-      'Ban giám khảo chấm thi kỳ thi lên đai do Câu lạc bộ tổ chức.';
-  static const recipients = ['- Như trên;', '- Lưu: CLB.'];
+  String get closing => wording.fill(FormPassage.examRequestClosing, {'câu lạc bộ': clubShort});
+  List<String> get recipients => wording.linesOf(FormPassage.examRequestRecipients);
 
   String get listSubtitle => 'Kèm theo Tờ trình của Câu lạc bộ Karate $clubShort về việc tổ chức kỳ thi lên đai '
       'ngày ${_two(examDate.day)}/${_two(examDate.month)}/${examDate.year}';
@@ -252,7 +248,7 @@ class ExamRequest {
     b.write(ExamDecision._p('TỜ TRÌNH', bold: true, center: true, before: 360));
     b.write(ExamDecision._p(subject, bold: true, center: true, after: 240));
     b.write(ExamDecision._p(recipient, center: true, after: 240));
-    b.write(ExamDecision._para(kExamProgramGround));
+    b.write(ExamDecision._para(wording.fill(FormPassage.programGround)));
     b.write(ExamDecision._para(intro));
     for (final line in [timeLine, placeLine, countLine]) {
       b.write('<w:p><w:pPr><w:spacing w:before="0" w:after="100"/><w:ind w:left="567"/><w:jc w:val="both"/></w:pPr>'
@@ -260,7 +256,7 @@ class ExamRequest {
     }
     b.write(ExamDecision._p('(Kèm theo danh sách đăng ký thi đai)', italic: true, center: true, after: 100));
     b.write(ExamDecision._para(closing));
-    b.write(ExamDecision._para('Trân trọng!'));
+    b.write(ExamDecision._para(wording.fill(FormPassage.examRequestThanks)));
 
     b.write(ExamDecision._grid([4300, pageWidth - 4300], [
       [
@@ -385,13 +381,13 @@ class ExamRequest {
         pw.SizedBox(height: 14),
         centered(recipient),
         pw.SizedBox(height: 14),
-        para(kExamProgramGround),
+        para(wording.fill(FormPassage.programGround)),
         para(intro),
         for (final line in [timeLine, placeLine, countLine]) para(line, firstLine: false),
         centered('(Kèm theo danh sách đăng ký thi đai)', italic: true),
         pw.SizedBox(height: 5),
         para(closing),
-        para('Trân trọng!'),
+        para(wording.fill(FormPassage.examRequestThanks)),
         pw.SizedBox(height: 14),
         pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           pw.Expanded(

@@ -113,6 +113,9 @@ class Athlete {
   final String clubId;
   final String fullName;
   final int birthYear;
+
+  /// Full birth date when known; its year is [birthYear], which ages, certificates and cards use.
+  final DateTime? birthDate;
   final String? phone;
   final String? gender;
   final String? beltRank;
@@ -160,6 +163,7 @@ class Athlete {
     required this.clubId,
     required this.fullName,
     required this.birthYear,
+    this.birthDate,
     this.phone,
     this.gender,
     this.beltRank,
@@ -202,6 +206,7 @@ class Athlete {
       clubId: j['club_id'] as String,
       fullName: j['full_name'] as String,
       birthYear: j['birth_year'] as int,
+      birthDate: _date(j['birth_date']),
       phone: j['phone'] as String?,
       gender: j['gender'] as String?,
       // Older profiles used free text ("Đai cam 7 Kyu"); show and save the new list's name.
@@ -234,6 +239,7 @@ class Athlete {
         'club_id': clubId,
         'full_name': fullName.trim(),
         'birth_year': birthYear,
+        'birth_date': birthDate == null ? null : toSqlDate(birthDate!),
         'phone': _blankToNull(phone),
         'gender': _blankToNull(gender),
         'belt_rank': normalizeBelt(beltRank),
@@ -262,7 +268,13 @@ class Athlete {
         'federation_cert_path': federationCertPath,
       };
 
+  /// "15/03/2012" when the full date is known, else "2012".
+  String get birthLabel => birthDate == null
+      ? '$birthYear'
+      : '${'${birthDate!.day}'.padLeft(2, '0')}/${'${birthDate!.month}'.padLeft(2, '0')}/${birthDate!.year}';
+
   Athlete copyWith({
+    DateTime? birthDate,
     String? beltRank,
     String? portraitPath,
     List<String>? certificatePaths,
@@ -280,6 +292,7 @@ class Athlete {
         clubId: clubId,
         fullName: fullName,
         birthYear: birthYear,
+        birthDate: birthDate ?? this.birthDate,
         phone: phone,
         gender: gender,
         beltRank: beltRank ?? this.beltRank,
@@ -424,6 +437,10 @@ class Tournament {
   /// regulations forbid it).
   final bool allowAgeUp;
 
+  /// The draws are made in SET (licensed) and taken over from its file; off for a tournament
+  /// without SET, whose draws are made on the site.
+  final bool drawsInSet;
+
   /// Fees in VND: an athlete's first and further individual categories, one team of 4 / of 7.
   final int? feeIndividual1;
   final int? feeIndividual2;
@@ -467,9 +484,17 @@ class Tournament {
   final int minCategoryEntries;
   final int minCategoryUnits;
 
-  /// Kilograms an athlete may weigh over the class limit and still pass the weigh-in, set at the
-  /// scales by those who manage the tournament. Saved apart ([toJson] leaves it out).
+  /// Kilograms an athlete may weigh over the class limit, or under the class below, and still pass
+  /// the weigh-in, set at the scales by those who manage the tournament. Saved apart ([toJson]
+  /// leaves it out).
   final double weighTolerance;
+
+  /// The same for women, when the regulation gives them their own (null: [weighTolerance]).
+  final double? weighToleranceFemale;
+
+  /// The tolerance for an athlete of [gender] ("Nữ" takes [weighToleranceFemale] when set).
+  double weighToleranceFor(String? gender) =>
+      gender != null && categoryWords(gender).join(' ') == 'nu' && weighToleranceFemale != null ? weighToleranceFemale! : weighTolerance;
 
   const Tournament({
     this.id,
@@ -490,6 +515,7 @@ class Tournament {
     this.categoryKinds = const {},
     this.categoryGenders = const {},
     this.allowAgeUp = true,
+    this.drawsInSet = true,
     this.feeIndividual1,
     this.feeIndividual2,
     this.feeTeam4,
@@ -508,6 +534,7 @@ class Tournament {
     this.minCategoryEntries = 3,
     this.minCategoryUnits = 3,
     this.weighTolerance = 0,
+    this.weighToleranceFemale,
   });
 
   /// The categories come back in [sortCategories] order, whatever order they were saved in.
@@ -542,6 +569,7 @@ class Tournament {
         categoryKinds: kinds,
         categoryGenders: genders,
         allowAgeUp: j['allow_age_up'] as bool? ?? true,
+        drawsInSet: j['draws_in_set'] as bool? ?? true,
         feeIndividual1: (j['fee_individual_1'] as num?)?.toInt(),
         feeIndividual2: (j['fee_individual_2'] as num?)?.toInt(),
         feeTeam4: (j['fee_team_4'] as num?)?.toInt(),
@@ -560,6 +588,7 @@ class Tournament {
         minCategoryEntries: (j['min_category_entries'] as num?)?.toInt() ?? 3,
         minCategoryUnits: (j['min_category_units'] as num?)?.toInt() ?? 3,
         weighTolerance: (num.tryParse('${j['weigh_tolerance'] ?? ''}') ?? 0).toDouble(),
+        weighToleranceFemale: num.tryParse('${j['weigh_tolerance_female'] ?? ''}')?.toDouble(),
       );
   }
 
@@ -589,6 +618,7 @@ class Tournament {
             if (categories.contains(e.key) && kGenders.contains(e.value)) e.key: e.value,
         },
         'allow_age_up': allowAgeUp,
+        'draws_in_set': drawsInSet,
         'fee_individual_1': feeIndividual1,
         'fee_individual_2': feeIndividual2,
         'fee_team_4': feeTeam4,
@@ -620,9 +650,12 @@ class Tournament {
     DateTime? resultsPublishedAt,
     bool clearResultsPublished = false,
     bool? medalTallyHidden,
+    bool? drawsInSet,
     int? minCategoryEntries,
     int? minCategoryUnits,
     double? weighTolerance,
+    double? weighToleranceFemale,
+    bool clearWeighToleranceFemale = false,
   }) =>
       Tournament(
         id: id,
@@ -643,6 +676,7 @@ class Tournament {
         categoryKinds: categoryKinds,
         categoryGenders: categoryGenders,
         allowAgeUp: allowAgeUp,
+        drawsInSet: drawsInSet ?? this.drawsInSet,
         feeIndividual1: feeIndividual1,
         feeIndividual2: feeIndividual2,
         feeTeam4: feeTeam4,
@@ -661,6 +695,7 @@ class Tournament {
         minCategoryEntries: minCategoryEntries ?? this.minCategoryEntries,
         minCategoryUnits: minCategoryUnits ?? this.minCategoryUnits,
         weighTolerance: weighTolerance ?? this.weighTolerance,
+        weighToleranceFemale: clearWeighToleranceFemale ? null : (weighToleranceFemale ?? this.weighToleranceFemale),
       );
 
   CategoryKind kindOf(String category) => categoryKinds[category] ?? CategoryKind.individual;
@@ -776,6 +811,24 @@ class Tournament {
   bool get isPastDeadline => registrationDeadline != null && DateTime.now().isAfter(registrationDeadline!);
 
   DateTime get endDate => startDate.add(Duration(days: days - 1));
+
+  /// The first day the results are kept from everyone but masters: 7 days after the tournament ended
+  /// (SQL can_read_tournament_results; the same days as the purge job).
+  DateTime get resultsArchivedFrom {
+    final end = startDate.add(Duration(days: (days < 1 ? 1 : days) - 1));
+    return DateTime(end.year, end.month, end.day + 8);
+  }
+
+  bool resultsArchivedAt(DateTime now) => !DateTime(now.year, now.month, now.day).isBefore(resultsArchivedFrom);
+}
+
+/// A stored picture of a unit outside the federation; [kept] while something still shows it.
+class GuestFile {
+  final String path;
+  final int size;
+  final bool kept;
+
+  const GuestFile(this.path, this.size, {this.kept = false});
 }
 
 /// The logo printed at the top left of a card drawn on the default background.

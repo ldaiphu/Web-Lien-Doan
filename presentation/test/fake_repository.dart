@@ -102,6 +102,19 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<SessionInfo> restoreSession() async => session;
 
+  /// Tables a backup could not read, to try the "Không đọc được" part.
+  final backupFailures = <String>{};
+
+  @override
+  Future<List<Map<String, dynamic>>> backupRows(String table) async {
+    if (backupFailures.contains(table)) throw const AppException('Không có quyền đọc bảng này.');
+    return switch (table) {
+      'athletes' => [for (final a in athleteList) a.toJson()],
+      'tournaments' => [for (final t in tournamentList) t.toJson()],
+      _ => const [],
+    };
+  }
+
   @override
   Future<ClubAccess> claimClub(String code) async {
     final club = clubList.where((c) => c.accessCode == code.trim() && c.hasActiveCode).firstOrNull;
@@ -427,12 +440,229 @@ class FakeRepository implements LienDoanRepository {
     tournamentList[i] = tournamentList[i].copyWith(medalTallyHidden: hidden);
   }
 
+  /// "Lịch thi đấu" as saved, by tournament.
+  final schedules = <String, TournamentSchedule>{};
+
+  @override
+  Future<TournamentSchedule?> tournamentSchedule(String tournamentId) async {
+    final s = schedules[tournamentId];
+    if (s == null) return null;
+    // like the server: published, or read by the tournament's staff
+    return s.published || _managesTournament(tournamentId) || _grant(tournamentId) != null ? s : null;
+  }
+
+  @override
+  Future<void> saveTournamentSchedule(TournamentSchedule schedule) async {
+    if (!_managesTournament(schedule.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    schedules[schedule.tournamentId] = TournamentSchedule(
+      tournamentId: schedule.tournamentId,
+      settings: schedule.settings,
+      slots: schedule.slots,
+      publishedAt: schedules[schedule.tournamentId]?.publishedAt,
+    );
+  }
+
+  @override
+  Future<void> setSchedulePublished(String tournamentId, bool published) async {
+    final s = schedules[tournamentId];
+    if (s == null || !_managesTournament(tournamentId)) throw const AppException('Hãy lưu lịch thi đấu trước khi công bố.');
+    schedules[tournamentId] = s.copyWith(publishedAt: published ? DateTime.now() : null, clearPublished: !published);
+  }
+
   @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) async => 'certificate-forms/$tournamentId/${_next('form')}.jpg';
 
   /// The federation's forms as saved, and the next certificate number per year.
   final certificateFormMap = <CertificateFormKind, CertificateFormSetting>{};
   final certificateSeries = <int, int>{};
+
+  // ---- the book of decision numbers and clubs' tournament requests
+  final decisionList = <DecisionNumber>[];
+  final decisionSeries = <int, int>{};
+  final tournamentRequestList = <TournamentRequest>[];
+  bool get _requestsFor => !_staff && (session.club?.fullAccess ?? false);
+
+  @override
+  Future<List<DecisionNumber>> decisionNumbers() async => _viewsExams
+      ? ([...decisionList]..sort((a, b) => a.year != b.year ? b.year.compareTo(a.year) : b.number.compareTo(a.number)))
+      : const [];
+
+  @override
+  Future<int?> decisionSeriesNext(int year) async => _viewsExams ? decisionSeries[year] : null;
+
+  @override
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) async {
+    final own = (kind == DecisionKind.tournamentPlan || kind == DecisionKind.tournamentCommittee) && _ownsTournament(refId);
+    if (!_managesExams && !own) throw _notAllowed;
+    final had = refId == null ? null : decisionList.where((d) => d.kind == kind && d.refId == refId).firstOrNull;
+    if (had != null) return had;
+    var n = decisionSeries[year] ?? 1;
+    while (decisionList.any((d) => d.year == year && d.number == n)) {
+      n++;
+    }
+    final d = DecisionNumber(id: _next('dn'), year: year, number: n, kind: kind, refId: refId, title: title, issuedAt: DateTime.now());
+    decisionList.add(d);
+    decisionSeries[year] = n + 1;
+    return d;
+  }
+
+  @override
+  Future<void> setDecisionSeries(int year, int next) async {
+    if (!_managesExams) throw _notAllowed;
+    final used = decisionList.where((d) => d.year == year).fold(0, (m, d) => d.number > m ? d.number : m);
+    if (next <= used) throw AppException('Số này đã được dùng trong năm (số lớn nhất đã cấp: $used): số tiếp theo phải lớn hơn.');
+    decisionSeries[year] = next;
+  }
+
+  @override
+  Future<DecisionNumber> renumberDecision(String id, int number) async {
+    if (!_managesExams) throw _notAllowed;
+    final i = decisionList.indexWhere((d) => d.id == id);
+    final d = decisionList[i];
+    if (decisionList.any((x) => x.id != id && x.year == d.year && x.number == number)) {
+      throw const AppException('Số quyết định này đã được dùng trong năm: chọn số khác.');
+    }
+    final changed = DecisionNumber(id: d.id, year: d.year, number: number, kind: d.kind, refId: d.refId, title: d.title, issuedAt: d.issuedAt);
+    decisionList[i] = changed;
+    if ((decisionSeries[d.year] ?? 1) <= number) decisionSeries[d.year] = number + 1;
+    for (final (j, r) in tournamentRequestList.indexed.toList()) {
+      if (r.decisionId == id) tournamentRequestList[j] = r.copyWith(decisionNo: number);
+    }
+    return changed;
+  }
+
+  @override
+  Future<List<TournamentRequest>> tournamentRequests() async => [
+        for (final r in tournamentRequestList)
+          if (_viewsExams || session.staffRole == StaffRole.tournamentSecretary || (!_staff && r.clubId == _club)) r,
+      ];
+
+  @override
+  Future<void> saveTournamentRequest(TournamentRequest r) async {
+    if (!_requestsFor || r.clubId != _club) throw _notAllowed;
+    if (r.id == null) {
+      tournamentRequestList.insert(0, r.copyWith(id: _next('treq'), createdAt: DateTime.now()));
+      return;
+    }
+    final i = tournamentRequestList.indexWhere((x) => x.id == r.id);
+    if (!tournamentRequestList[i].pending) throw const AppException('Tờ trình này đã được liên đoàn xử lý, không sửa được nữa.');
+    tournamentRequestList[i] = r.copyWith(createdAt: tournamentRequestList[i].createdAt);
+  }
+
+  @override
+  Future<void> deleteTournamentRequest(String id) async {
+    final r = tournamentRequestList.firstWhere((x) => x.id == id);
+    if (!_requestsFor || r.clubId != _club || !r.pending) throw _notAllowed;
+    tournamentRequestList.remove(r);
+  }
+
+  @override
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date}) async {
+    if (!_managesExams) throw _notAllowed;
+    final i = tournamentRequestList.indexWhere((x) => x.id == id);
+    final r = tournamentRequestList[i];
+    if (!r.pending) throw const AppException('Tờ trình này đã được liên đoàn xử lý, không sửa được nữa.');
+    final day = date ?? DateTime.now();
+    final number = approve ? await issueDecisionNumber(DecisionKind.tournamentApproval, r.id, 'Cho phép tổ chức ${r.name}', day.year) : null;
+    final changed = number != null
+        ? r.copyWith(
+            status: TournamentRequestStatus.approved,
+            decisionId: number.id,
+            decisionNo: number.number,
+            decisionDate: DateTime(day.year, day.month, day.day),
+          )
+        : r.copyWith(status: TournamentRequestStatus.rejected, rejectReason: reason);
+    tournamentRequestList[i] = changed;
+    return changed;
+  }
+
+  final refereeList = <Referee>[];
+  final tournamentRefereeMap = <String, List<TournamentReferee>>{};
+
+  @override
+  Future<List<Referee>> referees() async =>
+      _viewsExams || tournamentList.any((t) => _managesTournament(t.id!)) ? [...refereeList] : const [];
+
+  @override
+  Future<void> saveReferee(Referee r) async {
+    if (!_managesExams) throw _notAllowed;
+    refereeList.removeWhere((x) => x.id == r.id);
+    refereeList.add(Referee.fromJson({...r.toJson(), 'id': r.id ?? _next('referee')}));
+  }
+
+  @override
+  Future<void> deleteReferee(String id) async {
+    if (!_managesExams) throw _notAllowed;
+    refereeList.removeWhere((x) => x.id == id);
+  }
+
+  @override
+  Future<Map<String, List<TournamentReferee>>> tournamentReferees() async => {
+        for (final e in tournamentRefereeMap.entries)
+          if (_viewsExams || _viewsTournament(e.key)) e.key: [for (final p in e.value) TournamentReferee.fromJson(p.toJson())],
+      };
+
+  @override
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people) async {
+    if (!_managesTournament(tournamentId)) throw _notAllowed;
+    tournamentRefereeMap[tournamentId] = [...people];
+  }
+
+  final tournamentReportMap = <String, TournamentReport>{};
+  final reportPhotos = <String, Uint8List>{};
+
+  @override
+  Future<List<TournamentReport>> tournamentReports() async => [
+        for (final r in tournamentReportMap.values)
+          if (_viewsTournament(r.tournamentId) || (r.sent != null && _viewsExams)) r,
+      ];
+
+  @override
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false}) async {
+    if (!_managesTournament(tournamentId)) throw _notAllowed;
+    final old = tournamentReportMap[tournamentId];
+    final copy = ReportContent.fromJson(content.toJson());
+    tournamentReportMap[tournamentId] = TournamentReport(
+      tournamentId: tournamentId,
+      draft: copy,
+      sent: send ? copy : old?.sent,
+      sentAt: send ? DateTime.now() : old?.sentAt,
+    );
+  }
+
+  @override
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file) async {
+    final path = 'tournament-reports/$tournamentId/${_next('photo')}.jpg';
+    reportPhotos[path] = file.bytes;
+    return path;
+  }
+
+  @override
+  Future<Uint8List?> documentBytes(String path) async => reportPhotos[path];
+
+  final tournamentDecisionMap = <String, TournamentDecisions>{};
+
+  @override
+  Future<TournamentDecisions> tournamentDecisions(String tournamentId) async {
+    final t = tournamentList.firstWhere((x) => x.id == tournamentId);
+    final kept = tournamentDecisionMap[tournamentId];
+    return TournamentDecisions(planNo: t.decisionNo, committee: kept?.committee ?? const [], committeeNo: kept?.committeeNo);
+  }
+
+  @override
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d) async {
+    if (!_ownsTournament(tournamentId)) throw _notAllowed;
+    tournamentDecisionMap[tournamentId] = d;
+    final i = tournamentList.indexWhere((x) => x.id == tournamentId);
+    final t = tournamentList[i];
+    tournamentList[i] = Tournament.fromJson({...t.toJson(), 'id': t.id, 'decision_no': d.toJson()['decision_no']});
+  }
+
+  @override
+  Future<void> linkTournamentRequest(String id, String tournamentId) async {
+    final i = tournamentRequestList.indexWhere((x) => x.id == id);
+    tournamentRequestList[i] = tournamentRequestList[i].copyWith(tournamentId: tournamentId);
+  }
   bool get _managesExams => session.staffRole == StaffRole.master || session.staffRole == StaffRole.accountant;
   bool get _viewsExams => _managesExams || const {StaffRole.generalSecretary, StaffRole.president}.contains(session.staffRole);
   static const _notAllowed = AppException('Bạn không có quyền thực hiện thao tác này.');
@@ -452,6 +682,11 @@ class FakeRepository implements LienDoanRepository {
 
   @override
   Future<int?> certificateSeriesNext(int year) async => _viewsExams ? certificateSeries[year] : null;
+
+  /// Made-up storage use, shown to masters only.
+  int? storageBytes = 241 * 1024 * 1024;
+  @override
+  Future<int?> storageUsedBytes() async => session.staffRole == StaffRole.master ? storageBytes : null;
 
   @override
   Future<void> setCertificateSeries(int year, int next) async {
@@ -531,6 +766,7 @@ class FakeRepository implements LienDoanRepository {
       recognitionNo: number,
       recognitionDate: date,
       judges: e.judges,
+      proposedJudges: e.proposedJudges,
       entryFee: e.entryFee,
     );
   }
@@ -560,6 +796,7 @@ class FakeRepository implements LienDoanRepository {
       recognitionNo: e.recognitionNo,
       recognitionDate: e.recognitionDate,
       judges: judges,
+      proposedJudges: e.proposedJudges,
       entryFee: e.entryFee,
     );
   }
@@ -667,6 +904,214 @@ class FakeRepository implements LienDoanRepository {
   Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys) async =>
       printMarks[tournamentId]?.removeWhere((k, _) => keys.contains(k));
 
+  // brackets: mirrors SQL draw_bracket(), arrange_bracket(), set_bracket_bout()
+  final bracketList = <TournamentBracket>[];
+
+  /// Seeds for the next draws (random once these run out); previews set them for a known draw.
+  final bracketSeeds = <int>[];
+
+  /// Mirrors SQL can_manage_tournament().
+  bool _managesTournament(String? id) => _ownsTournament(id) || _grant(id) == TournamentAccessLevel.edit;
+
+  String? _unitOf(String tournamentId, String clubId) =>
+      unitList.where((u) => u.tournamentId == tournamentId && u.clubId == clubId).firstOrNull?.unitName ??
+      clubList.where((c) => c.id == clubId).firstOrNull?.name;
+
+  /// Mirrors SQL bracket_entrants().
+  List<BracketEntrant> bracketEntrantsOf(Tournament t, String category) {
+    final regs = registrationList.where((r) => r.tournamentId == t.id && r.category == category && !r.isCoach).toList();
+    if (!t.isTeam(category)) {
+      return [
+        for (final r in regs)
+          BracketEntrant(
+            registrationId: r.id,
+            registrationIds: [?r.id],
+            clubId: r.clubId,
+            name: r.fullName,
+            unit: _unitOf(t.id!, r.clubId),
+            seed: _seedOf(r.id, category),
+          ),
+      ];
+    }
+    final teams = <String, List<Registration>>{};
+    for (final r in regs) {
+      teams.putIfAbsent(r.teamKey, () => []).add(r);
+    }
+    return [
+      for (final members in teams.values)
+        BracketEntrant(
+          registrationId: members.first.id,
+          registrationIds: [for (final m in members) ?m.id],
+          clubId: members.first.clubId,
+          name: 'Đồng đội ${_unitOf(t.id!, members.first.clubId) ?? ''}'
+              '${(members.first.teamNo ?? 1) > 1 ? ' (đội ${members.first.teamNo})' : ''}',
+          unit: _unitOf(t.id!, members.first.clubId),
+          teamNo: members.first.teamNo ?? 1,
+          members: [for (final m in members) m.fullName],
+          seed: [for (final m in members) ?_seedOf(m.id, category)].fold<int?>(null, (a, b) => a == null || b < a ? b : a),
+        ),
+    ];
+  }
+
+  /// Like bracket_entrants: a seed counts in the category it was given in.
+  int? _seedOf(String? registrationId, String category) =>
+      entrySeedList.where((s) => s.registrationId == registrationId && s.category == category).firstOrNull?.seed;
+
+  TournamentBracket _bracket(String id) =>
+      bracketList.where((b) => b.id == id).firstOrNull ?? (throw const AppException('Sơ đồ không còn tồn tại. Hãy tải lại trang.'));
+
+  void _putBracket(TournamentBracket b) {
+    final i = bracketList.indexWhere((x) => x.id == b.id);
+    if (i < 0) {
+      bracketList.add(b);
+    } else {
+      bracketList[i] = b;
+    }
+  }
+
+  @override
+  Future<List<BracketInfo>> bracketInfos() async => [
+        for (final b in bracketList)
+          if (_readsBracket(b)) BracketInfo(id: b.id, tournamentId: b.tournamentId, category: b.category, publishedAt: b.publishedAt),
+      ];
+
+  @override
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId) async =>
+      bracketList.where((b) => b.tournamentId == tournamentId && _readsBracket(b)).toList();
+
+  /// Mirrors tournament_brackets_read: the tournament's viewers, or once published a club account
+  /// of a unit with entries in it. Visitors never.
+  bool _readsBracket(TournamentBracket b) =>
+      (_staff && _viewsTournament(b.tournamentId)) ||
+      (b.publishedAt != null && _club != null && registrationList.any((r) => r.tournamentId == b.tournamentId && r.clubId == _club));
+
+  @override
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode) async {
+    if (!_managesTournament(tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final t = tournamentList.firstWhere((t) => t.id == tournamentId);
+    if (!t.categories.contains(category)) throw const AppException('Nội dung thi đấu không thuộc giải đấu đã chọn.');
+    final entrants = bracketEntrantsOf(t, category);
+    if (entrants.isEmpty) throw const AppException('Nội dung này chưa có VĐV nào đăng ký, chưa bốc thăm được.');
+    final old = bracketList.where((b) => b.tournamentId == tournamentId && b.category == category).firstOrNull;
+    if (old != null && session.staffRole != StaffRole.master) {
+      if (old.results.isNotEmpty) throw const AppException('Sơ đồ đã có kết quả trận đấu: chỉ Master mới bốc thăm lại được.');
+      Set<String> regs(List<BracketEntrant> list) => {for (final e in list) ...e.registrationIds};
+      final a = regs(old.entrants);
+      final b = regs(entrants);
+      if (a.length == b.length && a.containsAll(b)) {
+        throw const AppException('Danh sách VĐV không đổi từ lần bốc thăm trước: chỉ Master mới bốc thăm lại được.');
+      }
+    }
+    final seed = bracketSeeds.isNotEmpty ? bracketSeeds.removeAt(0) : 1 + DateTime.now().microsecondsSinceEpoch % 2147483646;
+    final b = TournamentBracket(
+      id: old?.id ?? _next('br'),
+      tournamentId: tournamentId,
+      category: category,
+      mode: mode,
+      entrants: entrants,
+      seed: seed,
+      drawNo: (old?.drawNo ?? 0) + 1,
+      drawnAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+      publishedAt: old?.publishedAt,
+    );
+    _putBracket(b);
+    return b.id;
+  }
+
+  @override
+  Future<String> importSetBracket(String tournamentId, String category, List<String?> registrationIds) async {
+    // like import_set_bracket: every entrant once, by any of its registrations
+    if (!_managesTournament(tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final t = tournamentList.firstWhere((t) => t.id == tournamentId);
+    final entrants = bracketEntrantsOf(t, category);
+    const mismatch = AppException('Sơ đồ của SET không khớp với danh sách đăng ký trên web: sửa cho khớp, xuất lại từ SET rồi nhập lại.');
+    if (entrants.isEmpty || registrationIds.length != bracketSize(entrants.length)) throw mismatch;
+    final slots = <int?>[
+      for (final r in registrationIds) r == null ? null : entrants.indexWhere((e) => e.registrationIds.contains(r)),
+    ];
+    if (slots.contains(-1) || checkSlots(slots, entrants.length) != null) throw mismatch;
+    final old = bracketList.where((b) => b.tournamentId == tournamentId && b.category == category).firstOrNull;
+    if (old != null && old.results.isNotEmpty && session.staffRole != StaffRole.master) {
+      throw const AppException('Sơ đồ đã có kết quả trận đấu: chỉ Master mới bốc thăm lại được.');
+    }
+    final b = TournamentBracket(
+      id: old?.id ?? _next('br'),
+      tournamentId: tournamentId,
+      category: category,
+      mode: old?.mode ?? BracketMode.bronzePair,
+      entrants: entrants,
+      seed: 1,
+      slots: slots,
+      drawNo: (old?.drawNo ?? 0) + 1,
+      drawnAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+      publishedAt: old?.publishedAt,
+      fromSet: true,
+    );
+    _putBracket(b);
+    return b.id;
+  }
+
+  @override
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots) async {
+    if (session.staffRole != StaffRole.master) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final b = _bracket(bracketId);
+    if (slots != null && checkSlots(slots, b.entrants.length) != null) {
+      throw const AppException('Sắp xếp chưa hợp lệ: mỗi VĐV đúng một vị trí và không có cặp hai vị trí miễn đấu.');
+    }
+    _putBracket(TournamentBracket(
+      id: b.id,
+      tournamentId: b.tournamentId,
+      category: b.category,
+      mode: b.mode,
+      entrants: b.entrants,
+      seed: b.seed,
+      slots: slots,
+      results: b.results,
+      drawNo: b.drawNo,
+      drawnAt: b.drawnAt,
+      arrangedAt: slots == null ? null : DateTime.now(),
+      fromSet: b.fromSet,
+      updatedAt: DateTime.now(),
+    ));
+  }
+
+  @override
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) async {
+    final b = _bracket(bracketId);
+    if (!_managesTournament(b.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final results = {...b.results};
+    if (result == null) {
+      results.remove(bout);
+    } else {
+      results[bout] = result;
+    }
+    _putBracket(b.copyWith(results: results, updatedAt: DateTime.now()));
+  }
+
+  @override
+  Future<void> setBracketMode(String bracketId, BracketMode mode) async {
+    final b = _bracket(bracketId);
+    if (!_managesTournament(b.tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    _putBracket(b.copyWith(mode: mode, updatedAt: DateTime.now()));
+  }
+
+  @override
+  Future<void> deleteBracket(String bracketId) async {
+    if (session.staffRole != StaffRole.master) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    bracketList.removeWhere((b) => b.id == bracketId);
+  }
+
+  @override
+  Future<void> setBracketsPublished(String tournamentId, bool published) async {
+    if (!_managesTournament(tournamentId)) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final now = DateTime.now();
+    for (final b in bracketList.where((b) => b.tournamentId == tournamentId).toList()) {
+      _putBracket(published ? b.copyWith(publishedAt: b.publishedAt ?? now) : b.copyWith(unpublish: true));
+    }
+  }
+
   @override
   Future<List<Registration>> registrations({String? clubId}) async =>
       registrationList.where((r) => (_staff && (_viewsTournament(r.tournamentId) || _office)) || r.clubId == _club).toList();
@@ -716,9 +1161,55 @@ class FakeRepository implements LienDoanRepository {
   Future<void> deleteRegistration(Registration r) async => registrationList.removeWhere((x) => x.id == r.id);
 
   @override
-  Future<String> uploadImage({required String clubId, required Uint8List bytes, required String mimeType}) async => '$clubId/x.jpg';
+  Future<String> uploadImage({required String clubId, required Uint8List bytes, required String mimeType}) async {
+    final path = '$clubId/x.jpg'; // tests rely on this name
+    athleteImages[path] = bytes;
+    return path;
+  }
   @override
   Future<void> removeImages(List<String> paths) async {}
+
+  /// Pictures the tests put in the athletes' bucket, by path.
+  final athleteImages = <String, Uint8List>{};
+
+  @override
+  Future<Uint8List?> athleteImageBytes(String path) async => athleteImages[path];
+
+  /// Pictures of guest units by tournament id.
+  final guestFiles = <String, List<GuestFile>>{};
+
+  @override
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId) async => [...?guestFiles[tournamentId]];
+
+  @override
+  Future<int> deleteGuestUnitFiles(List<String> paths) async {
+    if (session.staffRole != StaffRole.master) throw _notAllowed;
+    var n = 0;
+    for (final l in guestFiles.values) {
+      final before = l.length;
+      l.removeWhere((f) => paths.contains(f.path));
+      n += before - l.length;
+    }
+    return n;
+  }
+
+  @override
+  Future<void> setAthleteBirthDate(String athleteId, DateTime date) async {
+    final i = athleteList.indexWhere((a) => a.id == athleteId);
+    athleteList[i] = athleteList[i].copyWith(birthDate: date);
+  }
+
+  @override
+  Future<void> setAthletePortrait(String athleteId, String path) async {
+    final i = athleteList.indexWhere((a) => a.id == athleteId);
+    if (i >= 0) athleteList[i] = athleteList[i].copyWith(portraitPath: path);
+  }
+
+  /// Files written with [putAthleteFile], by path (the clubs' e-certificate view copies).
+  final athleteFiles = <String, Uint8List>{};
+
+  @override
+  Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) async => athleteFiles[path] = bytes;
   @override
   Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {};
 
@@ -745,13 +1236,21 @@ class FakeRepository implements LienDoanRepository {
     staffTournaments[email] = tournamentId;
   }
   @override
-  Future<void> setStaffRole(String userId, StaffRole role) async {}
+  Future<void> setStaffRole(String userId, StaffRole role) async {
+    final email = userId.substring(2);
+    final (old, club, name) = users[email]!;
+    users[email] = (role, club, name);
+    _audit('Đổi vai trò quản trị', loginName(email), '${old?.label} sang ${role.label}');
+  }
   @override
   Future<void> removeStaff(String userId) async {}
 
   final resets = <String, String>{};
   @override
-  Future<void> resetPassword(String userId, String password) async => resets[userId] = password;
+  Future<void> resetPassword(String userId, String password) async {
+    resets[userId] = password;
+    _audit('Đặt lại mật khẩu', loginName(userId.replaceFirst('u-', '')));
+  }
 
   @override
   Future<List<Coach>> coaches() async => [
@@ -936,6 +1435,31 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<String> uploadLegalFile(PickedFile file) async => 'legal/${_next('f')}-${file.name}';
 
+  var wording = const FormWording();
+  @override
+  Future<FormWording> formWording() async => wording;
+  @override
+  Future<void> saveFormWording(Map<FormPassage, String?> changes) async {
+    if (!_admin && session.staffRole != StaffRole.accountant) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    final next = wording.withChanges(changes);
+    wording = FormWording(next.texts, {for (final p in next.texts.keys) p: DateTime.now()});
+  }
+
+  final sponsorList = <Sponsor>[];
+  @override
+  Future<List<Sponsor>> sponsors() async =>
+      [for (final s in sponsorList) if (_admin || s.visibleAt(DateTime.now())) s]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+  @override
+  Future<void> saveSponsor(Sponsor sponsor) async {
+    if (!_admin) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    sponsorList
+      ..removeWhere((s) => s.id != null && s.id == sponsor.id)
+      ..add(Sponsor.fromJson({...sponsor.toJson(), 'id': sponsor.id ?? _next('sp')}));
+  }
+
+  @override
+  Future<void> deleteSponsor(String id) async => sponsorList.removeWhere((s) => s.id == id);
+
   final guideVideoList = <GuideVideo>[];
   final removedGuideVideoFiles = <String>[];
   @override
@@ -990,7 +1514,8 @@ class FakeRepository implements LienDoanRepository {
             id: a.id!,
             fullName: a.fullName,
             position: a.position,
-            birthYear: a.birthYear,
+            // like the server: visitors get no birth year and no portrait
+            birthYear: session.role == SessionRole.none ? null : a.birthYear,
             gender: a.gender,
             clubName: clubList.firstWhere((c) => c.id == a.clubId).name,
             beltRank: a.beltRank,
@@ -1017,10 +1542,10 @@ class FakeRepository implements LienDoanRepository {
           TournamentAthlete(
             key: key,
             fullName: regs.last.fullName,
-            birthYear: regs.last.birthYear,
+            birthYear: session.role == SessionRole.none ? null : regs.last.birthYear,
             gender: regs.last.gender,
             unitName: unit(regs.last),
-            portraitPath: regs.map((r) => r.portraitPath).nonNulls.lastOrNull,
+            portraitPath: session.role == SessionRole.none ? null : regs.map((r) => r.portraitPath).nonNulls.lastOrNull,
             tournaments: [
               for (final t in tournamentList)
                 if (regs.any((r) => r.tournamentId == t.id))
@@ -1148,6 +1673,7 @@ class FakeRepository implements LienDoanRepository {
       status: exam.status,
       resultsDue: exam.resultsDue,
       adminNote: exam.adminNote,
+      proposedJudges: exam.proposedJudges,
       recognitionNo: old?.recognitionNo,
       recognitionDate: old?.recognitionDate,
       judges: old?.judges ?? const [],
@@ -1357,7 +1883,7 @@ class FakeRepository implements LienDoanRepository {
   @override
   Future<List<AppNotification>> notifications() async => [
         for (final n in notificationList)
-          if (!hiddenIds.contains(n.id))
+          if (!hiddenIds.contains(n.id) && (noticeClubs[n.id] == null || noticeClubs[n.id] == _club))
             AppNotification(id: n.id, createdAt: n.createdAt, title: n.title, body: n.body, page: n.page, read: readIds.contains(n.id)),
       ];
   @override
@@ -1365,6 +1891,33 @@ class FakeRepository implements LienDoanRepository {
   final hiddenIds = <int>{};
   @override
   Future<void> hideNotifications(List<int> ids) async => hiddenIds.addAll(ids);
+
+  /// The club each notice of [sendNotice] is for; other notifications reach everyone here.
+  final noticeClubs = <int, String>{};
+  final auditList = <AuditEntry>[];
+  void _audit(String action, String? target, [String? detail]) => auditList.insert(
+      0,
+      AuditEntry(
+          id: auditList.length + 1, at: DateTime.now(), actor: session.email, action: action, target: target, detail: detail));
+
+  @override
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds}) async {
+    if (session.staffRole != StaffRole.master) throw _denied;
+    final targets = [for (final c in await clubs()) if (!c.guest && (clubIds == null || clubIds.contains(c.id))) c.id];
+    for (final club in targets) {
+      final id = 9000 + noticeClubs.length;
+      noticeClubs[id] = club;
+      notificationList.insert(0, AppNotification(id: id, createdAt: DateTime.now(), title: title, body: body));
+    }
+    _audit('Gửi thông báo', title, '${clubIds == null ? 'tất cả ' : ''}${targets.length} câu lạc bộ');
+    return targets.length;
+  }
+
+  @override
+  Future<List<AuditEntry>> auditLog({int limit = 500}) async {
+    if (session.staffRole != StaffRole.master) throw _denied;
+    return auditList.take(limit).toList();
+  }
   final markRows = <String, ExamMarks>{};
   final marksSentAt = <String, DateTime>{};
 
@@ -1412,8 +1965,14 @@ class FakeRepository implements LienDoanRepository {
       .toList();
   @override
   Future<void> saveBeltExamEntry(BeltExamEntry entry) async {
+    final before = entryList.where((e) => e.id != null && e.id == entry.id).firstOrNull;
+    final exam = examList.where((x) => x.id == entry.examId).firstOrNull;
+    // As SQL mark_late_exam_entry: a club's entry on the exam day of a confirmed exam is marked.
+    final late = before?.addedLate ??
+        (!_staff && exam != null && !exam.openFor(_club) && exam.lateOpenFor(_club));
     entryList.removeWhere((e) => e.id != null && e.id == entry.id);
     entryList.add(BeltExamEntry(
+      addedLate: late,
       id: entry.id ?? _next('n'),
       examId: entry.examId,
       clubId: entry.clubId,
@@ -1467,8 +2026,17 @@ class FakeRepository implements LienDoanRepository {
   bool get _admin => session.staffRole == StaffRole.master;
 
   @override
-  Future<List<ClubContact>> clubDirectory() async =>
-      contactList.where((c) => c.listed || _staff || c.id == _club).toList();
+  Future<List<ClubContact>> clubDirectory() async => [
+        for (final c in contactList)
+          if (c.listed || _staff || c.id == _club) _withHead(c),
+      ];
+
+  /// As SQL club_head_contacts: the name and phone of the club's verified Trưởng CLB.
+  ClubContact _withHead(ClubContact c) {
+    final link = headLinks.where((h) => h.clubId == c.id && h.approved && h.userId != null).firstOrNull;
+    final p = link == null ? null : profiles['u-${link.userId}'];
+    return p == null || p.status != ProfileStatus.approved ? c : c.withHead(p.fullName, p.phone);
+  }
 
   @override
   Future<void> updateClubContact(ClubContact contact) async {
@@ -1681,17 +2249,25 @@ class FakeRepository implements LienDoanRepository {
       [for (final h in headLinks) if (h.userId == session.email) _link(h)]..sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0));
 
   @override
-  Future<void> requestHeadClub(String name, String decisionPath) async {
+  Future<void> requestHeadClub(String name, String? decisionPath, {String? commune}) async {
     if (!_isHead) throw const AppException('Chỉ tài khoản Trưởng CLB mới khai báo được nhiều câu lạc bộ.');
-    if (_profileOf(session.email!)?.status != ProfileStatus.approved) {
-      throw const AppException('Hồ sơ Trưởng CLB chưa được liên đoàn xác thực.');
+    if (!const {ProfileStatus.approved, ProfileStatus.pending}.contains(_profileOf(session.email!)?.status)) {
+      throw const AppException('Hãy gửi hồ sơ Trưởng CLB trước khi thêm câu lạc bộ.');
+    }
+    if (decisionPath == null && !_profileOf(session.email!)!.isLost(ProfileFile.decision)) {
+      throw const AppException('Ảnh quyết định thành lập CLB không hợp lệ. Vui lòng tải lại ảnh.');
     }
     final key = name.trim().toLowerCase();
     if (headLinks.any((h) => h.userId == session.email && h.pending && h.clubName.toLowerCase() == key)) {
       throw const AppException('Bạn đã gửi đề nghị cho câu lạc bộ này, đang chờ xác thực.');
     }
-    headLinks.add(HeadClub(id: _next('h'), userId: session.email, clubName: name.trim(), decisionPath: decisionPath));
+    final id = _next('h');
+    headLinks.add(HeadClub(id: id, userId: session.email, clubName: name.trim(), decisionPath: decisionPath));
+    if (commune != null) linkCommunes[id] = commune;
   }
+
+  /// Commune given with each requested club (SQL club_head_links.commune).
+  final linkCommunes = <String, String>{};
 
   @override
   Future<String?> setHeadClubDecision(String linkId, String decisionPath) async {
@@ -1753,6 +2329,16 @@ class FakeRepository implements LienDoanRepository {
     _replace(_link(h, clubId: id, status: HeadClubStatus.approved, note: note, confirmedAt: DateTime.now()));
     final (role, current, coach) = users[h.userId]!;
     if (current == null) users[h.userId!] = (role, id, coach);
+    // as SQL copy_head_link_commune: the club gets the commune unless it has an area already
+    final commune = linkCommunes[h.id];
+    if (commune != null) {
+      final i = contactList.indexWhere((c) => c.id == id);
+      if (i < 0) {
+        contactList.add(ClubContact(id: id, name: clubList.firstWhere((c) => c.id == id).name, area: commune));
+      } else if (contactList[i].area == null) {
+        contactList[i] = contactList[i].copyWith(area: commune);
+      }
+    }
   }
 
   // ------------------------------------------------------------ "Quản lý" of VIP clubs
@@ -1789,6 +2375,59 @@ class FakeRepository implements LienDoanRepository {
   void _need(bool ok) {
     if (!ok) throw _noVip;
   }
+
+  /// "Kho ảnh": path → (bytes, time, sender), like the bucket club-photos.
+  final clubPhotoFiles = <String, (Uint8List, DateTime, String?)>{};
+  int clubPhotoQuota = 2 * 1024 * 1024 * 1024;
+
+  int _photosUsed(String clubId) {
+    final heads = {for (final h in headLinks) if (h.clubId == clubId && h.approved) h.userId};
+    final clubs = {clubId, for (final h in headLinks) if (h.approved && heads.contains(h.userId)) h.clubId};
+    return [for (final MapEntry(:key, :value) in clubPhotoFiles.entries) if (clubs.contains(key.split('/').first)) value.$1.length]
+        .fold(0, (a, b) => a + b);
+  }
+
+  bool _seesPhotos(String clubId) => _admin || (session.club?.fullAccess == true && session.club!.clubId == clubId);
+
+  @override
+  Future<ClubPhotoBox> clubPhotos(String clubId) async {
+    if (!_seesPhotos(clubId)) throw const AppException('Không có quyền xem kho ảnh.');
+    return ClubPhotoBox(quota: clubPhotoQuota, used: _photosUsed(clubId), photos: [
+      for (final MapEntry(:key, :value) in clubPhotoFiles.entries)
+        if (key.startsWith('$clubId/') && !key.contains('/thumb/'))
+          ClubPhoto(path: key, size: value.$1.length, at: value.$2, mine: value.$3 == session.email),
+    ]..sort((a, b) => b.at.compareTo(a.at)));
+  }
+
+  @override
+  Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb}) async {
+    if (!_attends(clubId) || _photosUsed(clubId) >= clubPhotoQuota) {
+      throw const AppException('Kho ảnh đã đầy hoặc VIP của câu lạc bộ đã hết hạn.');
+    }
+    final path = '$clubId/new${clubPhotoFiles.length}.jpg';
+    clubPhotoFiles[path] = (photo.bytes, DateTime.now(), session.email);
+    clubPhotoFiles[clubPhotoThumb(path)] = (thumb.bytes, DateTime.now(), session.email);
+  }
+
+  @override
+  Future<int> deleteClubPhotos(List<String> paths) async {
+    var gone = 0;
+    for (final p in paths) {
+      final f = clubPhotoFiles[p];
+      if (f == null || !(_admin || _isHead || f.$3 == session.email)) continue;
+      clubPhotoFiles.remove(p);
+      clubPhotoFiles.remove(clubPhotoThumb(p));
+      gone++;
+    }
+    return gone;
+  }
+
+  @override
+  Future<Map<String, String>> clubPhotoUrls(List<String> paths) async =>
+      {for (final p in paths) if (clubPhotoFiles[p] case final f?) p: Uri.dataFromBytes(f.$1, mimeType: 'image/jpeg').toString()};
+
+  @override
+  Future<Uint8List> clubPhotoBytes(String path) async => clubPhotoFiles[path]!.$1;
 
   @override
   Future<DateTime?> clubVipUntil(String clubId) async => _vipOf(clubId);
@@ -2267,12 +2906,33 @@ class FakeRepository implements LienDoanRepository {
   final weighConfirmationList = <WeighInConfirmation>[];
 
   @override
-  Future<void> setWeighTolerance(String tournamentId, double kg) async {
+  Future<void> setWeighTolerance(String tournamentId, double? kg, {bool female = false}) async {
     if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
       throw const AppException('Bạn không có quyền thực hiện thao tác này.');
     }
     final i = tournamentList.indexWhere((t) => t.id == tournamentId);
-    tournamentList[i] = tournamentList[i].copyWith(weighTolerance: kg);
+    tournamentList[i] = female
+        ? tournamentList[i].copyWith(weighToleranceFemale: kg, clearWeighToleranceFemale: kg == null)
+        : tournamentList[i].copyWith(weighTolerance: kg ?? 0);
+  }
+
+  /// The athletes file last exported for SET, per tournament.
+  final setExportList = <String, SetExportSnapshot>{};
+
+  @override
+  Future<SetExportSnapshot?> setExport(String tournamentId) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    return setExportList[tournamentId];
+  }
+
+  @override
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines) async {
+    if (!_ownsTournament(tournamentId) && _grant(tournamentId) != TournamentAccessLevel.edit) {
+      throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    setExportList[tournamentId] = SetExportSnapshot(lines: [for (final l in lines) [...l]], exportedAt: DateTime.now());
   }
 
   @override
@@ -2284,6 +2944,74 @@ class FakeRepository implements LienDoanRepository {
     ..removeWhere((x) => x.tournamentId == c.tournamentId && x.clubId == c.clubId)
     ..add(WeighInConfirmation(
         tournamentId: c.tournamentId, clubId: c.clubId, signerName: c.signerName, signature: c.signature, confirmedAt: DateTime.now()));
+
+  @override
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId) async =>
+      {for (final c in weighConfirmationList) if (c.tournamentId == tournamentId) c.clubId: c.confirmedAt!};
+
+  final weighLinkList = <WeighLink>[];
+
+  /// Set by a test to make the scales' tablets lose the connection.
+  bool stationOffline = false;
+
+  @override
+  Future<WeighLink?> weighLink(String tournamentId) async => weighLinkList.where((w) => w.tournamentId == tournamentId).firstOrNull;
+
+  @override
+  Future<WeighLink> openWeighLink(String tournamentId, int days) async {
+    await closeWeighLink(tournamentId);
+    final today = DateTime.now();
+    final w = WeighLink(
+        tournamentId: tournamentId, token: _next('scales'), expiresAt: DateTime(today.year, today.month, today.day + days));
+    weighLinkList.add(w);
+    return w;
+  }
+
+  @override
+  Future<void> closeWeighLink(String tournamentId) async => weighLinkList.removeWhere((w) => w.tournamentId == tournamentId);
+
+  WeighLink _station(String token) {
+    if (stationOffline) throw const AppException('Không kết nối được máy chủ.');
+    return weighLinkList.where((w) => w.token == token && w.active).firstOrNull ??
+        (throw const AppException('Link cân đã đóng hoặc hết hạn. Xin thư ký giải link mới.'));
+  }
+
+  @override
+  Future<WeighStation?> weighStation(String token) async {
+    if (stationOffline) _station(token);
+    final link = weighLinkList.where((w) => w.token == token && w.active).firstOrNull;
+    if (link == null) return null;
+    final t = tournamentList.firstWhere((t) => t.id == link.tournamentId);
+    final all = [for (final r in registrationList) if (r.tournamentId == t.id) r];
+    return WeighStation(
+      tournament: t,
+      expiresAt: link.expiresAt,
+      entries: [for (final r in all) if (!r.isCoach && isWeightCategory(t, r.category)) r],
+      units: {for (final r in all) r.clubId: clubList.firstWhere((c) => c.id == r.clubId).name},
+      officials: [for (final r in all) if (r.isCoach) StationOfficial(clubId: r.clubId, name: r.fullName, role: r.category, cardCodes: {?r.cardCode}, portraitPath: r.portraitPath)],
+      cardCodes: {for (final r in all) if (!r.isCoach) r.id!: {?r.cardCode}},
+      weighIns: {for (final w in weighInList) if (w.tournamentId == t.id) w.registrationId: w},
+      confirmed: {for (final c in weighConfirmationList) if (c.tournamentId == t.id) c.clubId: (c.signerName, c.signerRole)},
+    );
+  }
+
+  @override
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result) async {
+    final t = _station(token).tournamentId;
+    if (weighConfirmationList.any((c) => c.tournamentId == t && c.clubId == r.clubId)) {
+      throw const AppException('Đơn vị đã ký xác nhận. Cần sửa: báo thư ký giải.');
+    }
+    if (result == null) return clearWeighIn(r.id!);
+    await setWeighIn(WeighIn(registrationId: r.id!, tournamentId: t, category: r.category, result: result, weightKg: kg));
+  }
+
+  @override
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card}) async {
+    final t = _station(token).tournamentId;
+    final o = card == null ? null : registrationList.where((r) => r.tournamentId == t && r.clubId == clubId && r.isCoach && r.cardCode == card).first;
+    weighConfirmationList.add(WeighInConfirmation(
+        tournamentId: t, clubId: clubId, signerName: o?.fullName ?? signerName, signerRole: o?.category, signature: signature, confirmedAt: DateTime.now()));
+  }
 
   @override
   Future<void> deleteWeighInConfirmation(String tournamentId, String clubId) async =>

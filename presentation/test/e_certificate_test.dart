@@ -103,8 +103,38 @@ void main() {
       await _openProfile(tester, state, 'a1');
       expect(find.byKey(const ValueKey('issued-cert:MAU0000000G1')), findsOneWidget);
       expect(find.byKey(const ValueKey('ecert:MAU0000000G1')), findsNothing);
+      // they view the copy the office made, without any download button
+      await tester.tap(find.byKey(const ValueKey('ecert-view:MAU0000000G1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ecert-view-dialog')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ecert-view-kind:beltHonor')), findsOneWidget, reason: 'a Thủ khoa has the certificate of merit too');
+      expect(find.text('Văn phòng Liên đoàn chưa tạo bản xem của giấy này.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ecert-jpg')), findsNothing);
+      expect(find.byKey(const ValueKey('ecert-pdf')), findsNothing);
     });
   }
+
+  testWidgets('the view copies go under the club, one per form, and wait for the form picture', (tester) async {
+    final (state, _) = await _published(tester);
+    await state.signIn('ketoan', FakeRepository.password);
+    await tester.pumpAndSettle();
+    final exam = state.examById('e1')!;
+    final certs = examECertificates(state, exam);
+    expect(certs.map((c) => c.code), unorderedEquals(['MAU0000000G1', 'MAU0000000G2']));
+    final top = certs.firstWhere((c) => c.code == 'MAU0000000G1');
+    expect(eCertificateKinds(state, top), [CertificateFormKind.belt, CertificateFormKind.beltHonor]);
+    expect(eCertificateViewPath(top, CertificateFormKind.beltHonor), 'c1/ecert/MAU0000000G1-honor.jpg');
+    // no picture of the blank form uploaded yet: nothing is drawn, and the office is told why
+    final error = await tester.runAsync<Object?>(() async {
+      try {
+        await saveECertificateViews(state, exam);
+        return null;
+      } on StateError catch (e) {
+        return e;
+      }
+    });
+    expect(error, isA<StateError>());
+  });
 
   testWidgets('the copy carries what the paper form gets: decision, number, belt, honour and "Lâm Đồng"', (tester) async {
     final (state, _) = await _published(tester);
@@ -159,6 +189,9 @@ void main() {
       final page = (await tester.runAsync(() => renderECertificate(d, dpi: 40)))!;
       expect((page.width, page.height), kind.landscape ? (468, 331) : (331, 468));
       page.dispose();
+      // the clubs' view copy: smaller, with "BẢN XEM" across it
+      final view = (await tester.runAsync(() => eCertificateJpeg(d, dpi: 40, watermark: true, quality: 80)))!;
+      expect(view.take(2), [0xFF, 0xD8], reason: 'a JPEG');
       expect(d.fileName, startsWith(kind.landscape ? 'giay_khen_thu_khoa_nguyen_van_mau_' : 'giay_chung_nhan_nguyen_van_mau_'));
     }
     form!.dispose();

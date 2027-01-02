@@ -192,17 +192,23 @@ class PaymentAccountBar extends StatelessWidget {
       missing: 'Chưa có số tài khoản nhận lệ phí: các đơn vị chưa thấy mã QR.',
       onEdit: !state.canEditPaymentAccount(tournamentId)
           ? null
-          : () => showPaymentAccountDialog(
-                context,
-                title: 'Tài khoản nhận lệ phí',
-                subtitle: tournamentId == null ? 'Dùng cho lệ phí của mọi kỳ thi thăng đai' : state.tournamentById(tournamentId)?.name,
-                note: 'Mọi câu lạc bộ, đơn vị đã đăng nhập đều thấy tài khoản này.',
-                tournamentId: tournamentId,
-                current: state.paymentAccounts[tournamentId],
-                onSave: state.savePaymentAccount,
-              ),
+          : () => editFeeAccount(context, tournamentId),
     );
   }
+}
+
+/// Enters or changes the account receiving fees: a tournament's, or the office's for belt exams (null).
+Future<void> editFeeAccount(BuildContext context, String? tournamentId) {
+  final state = AppScope.read(context);
+  return showPaymentAccountDialog(
+    context,
+    title: 'Tài khoản nhận lệ phí',
+    subtitle: tournamentId == null ? 'Dùng cho lệ phí của mọi kỳ thi thăng đai' : state.tournamentById(tournamentId)?.name,
+    note: 'Mọi câu lạc bộ, đơn vị đã đăng nhập đều thấy tài khoản này.',
+    tournamentId: tournamentId,
+    current: state.paymentAccounts[tournamentId],
+    onSave: state.savePaymentAccount,
+  );
 }
 
 /// One line with the receiving [account], or a warning that it is [missing].

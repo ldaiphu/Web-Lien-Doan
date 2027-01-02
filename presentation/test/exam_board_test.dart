@@ -50,6 +50,54 @@ Finder _field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matc
 
 void main() {
   for (final size in const [Size(390, 2400), Size(1440, 2400)]) {
+    testWidgets('a club proposes a board apart from its note, and the office takes it (${size.width.toInt()} px)', (tester) async {
+      final repo = _repo();
+      final state = await _pump(tester, repo, size, FakeRepository.coachEmail);
+      state.go(AppPage.exams);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Sửa kỳ thi').first);
+      await tester.pumpAndSettle();
+      final add = find.byKey(const ValueKey('exam-propose-add'));
+      for (final (i, name) in ['Đề Xuất Một', 'Đề Xuất Hai'].indexed) {
+        await tester.ensureVisible(add);
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        await tester.enterText(_field('exam-propose-name:$i'), name);
+      }
+      await tester.enterText(_field('exam-note'), 'Mặc võ phục trắng');
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Lưu'));
+      await tester.pumpAndSettle();
+      final saved = repo.examList.firstWhere((e) => e.id == 'e2');
+      expect(saved.note, 'Mặc võ phục trắng');
+      expect([for (final j in saved.proposedJudges) (j.name, j.role)], [('Đề Xuất Một', 'Trưởng ban'), ('Đề Xuất Hai', 'Phó ban')]);
+      expect(saved.toJson().toString(), isNot(contains('Đề Xuất')));
+      expect(find.textContaining('Đề Xuất Một'), findsWidgets);
+
+      await state.signOut();
+      await tester.pumpAndSettle();
+      state.go(AppPage.exams);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Đề Xuất Một'), findsNothing);
+
+      state.go(AppPage.home);
+      await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
+      await tester.pumpAndSettle();
+      state.openExam('e2');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('exam-board-open')), 300, scrollable: find.byType(Scrollable).first);
+      await tester.tap(find.byKey(const ValueKey('exam-board-open')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('exam-board-take-proposal')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('exam-board-save')));
+      await tester.pumpAndSettle();
+      expect([for (final j in repo.examList.firstWhere((e) => e.id == 'e2').judges) j.name], ['Đề Xuất Một', 'Đề Xuất Hai']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final size in const [Size(390, 2400), Size(1440, 2400)]) {
     testWidgets('the kế toán enters the judging board and the decision is made from it (${size.width.toInt()} px)', (tester) async {
       final repo = _repo();
       final state = await _pump(tester, repo, size, FakeRepository.masterEmail);
@@ -61,7 +109,11 @@ void main() {
       expect(find.byKey(const ValueKey('exam-board-dialog')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // three rows to start: Trưởng ban, Phó ban, Ủy viên
+      // five rows to start: Trưởng ban, Phó ban and three Ủy viên
+      for (final (i, role) in ExamJudge.standardBoard.indexed) {
+        expect(find.descendant(of: find.byKey(ValueKey('exam-board-role:$i')), matching: find.text(role)), findsOneWidget);
+      }
+      expect(find.byKey(const ValueKey('exam-board-role:5')), findsNothing);
       await tester.enterText(_field('exam-board-number'), '105');
       await tester.enterText(_field('exam-board-name:0'), 'Giám Khảo Một');
       await tester.enterText(_field('exam-board-position:0'), 'Phó Chủ tịch Liên đoàn');
@@ -71,6 +123,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('exam-board-remove:2')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('exam-board-add')));
+      await tester.tap(find.byKey(const ValueKey('exam-board-add')));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const ValueKey('exam-board-role:4')), matching: find.text('Ủy viên')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const ValueKey('exam-board-save')));
       await tester.tap(find.byKey(const ValueKey('exam-board-save')));
       await tester.pumpAndSettle();
@@ -134,9 +190,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('admin-tab:$kAdminTabExams')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('exam-board:e2')), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.text('QĐ Ban giám khảo'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('exam-board:e2')));
+    // the red button while the exam is confirmed and has candidates, else in the "⋯" menu
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('exam-menu:e2')), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const ValueKey('exam-menu:e2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('menu:QĐ Ban giám khảo')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-board-dialog')), findsOneWidget);
     expect(tester.takeException(), isNull);

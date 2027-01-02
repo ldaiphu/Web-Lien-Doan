@@ -44,6 +44,9 @@ enum ProfileFile {
   /// The CCCD is a photo; the application and the decision may also be PDF files.
   final bool imageOnly;
 
+  /// The application and the decision may be reported lost; the CCCD never.
+  bool get canBeLost => !imageOnly;
+
   const ProfileFile(this.column, this.label, {this.imageOnly = false});
 }
 
@@ -71,11 +74,19 @@ class AccountProfile {
   final List<String> qualificationPaths;
   final Map<ProfileFile, String> files;
 
+  /// Papers reported lost instead of sent.
+  final Set<ProfileFile> lostPapers;
+
   /// Trưởng CLB only (null for HLV and trợ giảng).
   final ProfileStatus? status;
   final String? reviewNote;
   final DateTime? reviewedAt;
   final DateTime? updatedAt;
+
+  /// The club a new Trưởng CLB types in with the profile (its name and commune): kept by "Lưu tạm",
+  /// sent as a club request; the server's profile has neither.
+  final String? clubName;
+  final String? clubCommune;
 
   /// Most qualification files a profile keeps (as on board profiles).
   static const maxQualificationFiles = 5;
@@ -96,10 +107,13 @@ class AccountProfile {
     this.qualification,
     this.qualificationPaths = const [],
     this.files = const {},
+    this.lostPapers = const {},
     this.status,
     this.reviewNote,
     this.reviewedAt,
     this.updatedAt,
+    this.clubName,
+    this.clubCommune,
   });
 
   factory AccountProfile.fromJson(Map<String, dynamic> j) => AccountProfile(
@@ -120,10 +134,16 @@ class AccountProfile {
         files: {
           for (final f in ProfileFile.values) f: ?_blank(j[f.column]),
         },
+        lostPapers: {
+          for (final f in ProfileFile.values)
+            if (f.canBeLost && ((j['lost_papers'] as List?) ?? const []).contains(f.name)) f,
+        },
         status: ProfileStatus.parse(j['status']),
         reviewNote: _blank(j['review_note']),
         reviewedAt: _date(j['reviewed_at']),
         updatedAt: _date(j['updated_at']),
+        clubName: _blank(j['club_name']),
+        clubCommune: _blank(j['club_commune']),
       );
 
   /// What the account sends (save_my_profile); the status is the server's.
@@ -142,6 +162,9 @@ class AccountProfile {
         'qualification': _blank(qualification),
         'qualification_paths': qualificationPaths.take(maxQualificationFiles).toList(),
         for (final f in ProfileFile.values) f.column: files[f],
+        'lost_papers': [for (final f in ProfileFile.values) if (isLost(f)) f.name],
+        'club_name': ?_blank(clubName),
+        'club_commune': ?_blank(clubCommune),
       };
 
   /// The same profile after a review (fake repository, tests).
@@ -180,16 +203,23 @@ class AccountProfile {
         qualification: qualification,
         qualificationPaths: qualificationPaths,
         files: files,
+        lostPapers: lostPapers,
         status: status,
         reviewNote: reviewNote,
         reviewedAt: reviewedAt,
         updatedAt: updatedAt,
+        clubName: clubName,
+        clubCommune: clubCommune,
       );
 
   /// Every stored file of the profile.
   List<String> get filePaths => [?portraitPath, ...qualificationPaths, ...files.values];
 
-  bool get papersComplete => ProfileFile.values.every(files.containsKey);
+  /// [f] was reported lost and has not been sent since.
+  bool isLost(ProfileFile f) => lostPapers.contains(f) && !files.containsKey(f);
+
+  /// Every paper is there, or reported lost.
+  bool get papersComplete => ProfileFile.values.every((f) => files.containsKey(f) || isLost(f));
   bool get approved => status == ProfileStatus.approved;
 }
 

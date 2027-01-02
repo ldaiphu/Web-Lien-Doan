@@ -7,7 +7,9 @@ import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/head_clubs.dart';
 import 'package:presentation/widgets/person_profile.dart';
+import 'package:presentation/widgets/privacy_policy.dart';
 import 'package:presentation/widgets/qualification_files.dart';
+import 'package:presentation/widgets/required_fields.dart';
 import 'package:presentation/widgets/residence_fields.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:presentation/widgets/signature_section.dart';
@@ -32,8 +34,36 @@ class OwnProfilePage extends StatelessWidget {
             : 'Hồ sơ cá nhân của ${state.session.club?.position?.label ?? 'tài khoản'}, riêng với danh sách thành viên câu lạc bộ.',
       ),
       const SizedBox(height: 18),
+      if (state.isClubless) ...[const _HeadProgress(), const SizedBox(height: 14)],
+      // the profile is verified: what is left to do comes first
+      if (state.isClubless && (state.myProfile?.approved ?? false)) ...[const _FirstClubsPanel(), const SizedBox(height: 18)],
       const OwnProfileView(),
-      if (state.isClubless) ...[const SizedBox(height: 18), const _FirstClubsPanel()],
+      if (state.isClubless && state.myProfile != null && !state.myProfile!.approved) ...[
+        const SizedBox(height: 18),
+        const _FirstClubsPanel(),
+      ],
+    ]);
+  }
+}
+
+/// Where a new Trưởng CLB stands: send the profile and the club, wait, then enter the members.
+class _HeadProgress extends StatelessWidget {
+  const _HeadProgress();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final s = ProfileState.of(state.myProfile, head: true);
+    final sent = s == ProfileState.pending || s == ProfileState.approved;
+    final clubSent = state.headClubs.any((h) => h.pending);
+    final current = !sent || !clubSent ? 0 : 1;
+    final steps = [
+      s == ProfileState.approved ? 'Thêm câu lạc bộ' : (sent && !clubSent ? 'Khai câu lạc bộ' : 'Gửi hồ sơ'),
+      'Liên đoàn xác thực',
+      'Nhập võ sinh',
+    ];
+    return Wrap(key: const ValueKey('head-progress'), spacing: 6, runSpacing: 6, children: [
+      for (final (i, label) in steps.indexed) StepChip(number: i + 1, label: label, current: i == current, done: i < current),
     ]);
   }
 }
@@ -69,16 +99,17 @@ class _OwnProfileViewState extends State<OwnProfileView> {
     final head = state.isHeadAccount;
     final note = state.myProfile?.reviewNote;
     return switch (s) {
-      ProfileState.missing when head => 'Liên đoàn cần hồ sơ Trưởng CLB của bạn: thông tin như hồ sơ Ban chấp hành, kèm ảnh CCCD hai '
-          'mặt, đơn thành lập CLB và quyết định thành lập CLB. admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực hồ sơ${state.isClubless ? ', '
-              'sau đó bạn thêm câu lạc bộ của mình.' : '; trong lúc chờ, câu lạc bộ của bạn vẫn làm việc bình thường.'} '
-          'Chưa đủ giấy tờ thì bấm "Lưu tạm" và điền tiếp sau, trên máy này hay máy khác.',
+      ProfileState.missing when head => 'Liên đoàn cần hồ sơ Trưởng CLB của bạn. Chuẩn bị sẵn: ảnh chân dung, ảnh CCCD hai mặt, đơn và '
+          'quyết định thành lập CLB. Chưa đủ thì bấm "Lưu tạm", điền tiếp sau.'
+          '${state.isClubless ? '' : ' Trong lúc chờ, câu lạc bộ của bạn vẫn làm việc bình thường.'}',
       ProfileState.missing => 'Vui lòng điền hồ sơ cá nhân trước khi làm việc. Hồ sơ dùng được ngay, không cần chờ xác thực.',
       ProfileState.pending => 'Hồ sơ đang chờ admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực. Sửa họ tên, năm sinh hay giấy tờ thì hồ sơ '
           'được xác thực lại.',
       ProfileState.rejected => 'Hồ sơ chưa được xác thực${note == null ? '' : ': $note'}. Vui lòng sửa và gửi lại.',
+      ProfileState.approved when state.isClubless && !state.headClubs.any((h) => h.pending) =>
+        'Hồ sơ đã được liên đoàn xác thực. Việc tiếp theo: thêm câu lạc bộ của bạn ở khung phía trên.',
       ProfileState.approved => 'Hồ sơ đã được liên đoàn xác thực.',
-      ProfileState.filled => 'Hồ sơ cá nhân đã lưu. Trưởng CLB và liên đoàn xem được hồ sơ này.',
+      ProfileState.filled => 'Hồ sơ cá nhân đã lưu. Khách vào web không xem được hồ sơ này.',
     };
   }
 
@@ -90,7 +121,7 @@ class _OwnProfileViewState extends State<OwnProfileView> {
     final s = ProfileState.of(profile, head: state.isHeadAccount);
     final editing = _editing || profile == null;
     final content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      AppNotice(_notice(state, s), error: s == ProfileState.rejected || s == ProfileState.missing),
+      if (s == ProfileState.missing) NextStepNote(_notice(state, s)) else AppNotice(_notice(state, s), error: s == ProfileState.rejected),
       const SizedBox(height: 14),
       if (editing)
         OwnProfileForm(
@@ -212,6 +243,9 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
   late final AppState _state = AppScope.read(context);
   late final bool _head = _state.isHeadAccount;
 
+  /// A new Trưởng CLB types in the club here, so the federation checks both at once.
+  late final bool _withClub = _head && _state.isClubless && !_state.headClubs.any((h) => h.pending || h.approved);
+
   /// The "Lưu tạm" the form goes on from, if any; otherwise the profile sent.
   late ProfileDraft? _draft = _state.myProfileDraft;
   late final AccountProfile? _p = _draft?.profile ?? _state.myProfile;
@@ -225,6 +259,8 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
   late final _occupation = TextEditingController(text: _p?.occupation);
   late final _workplace = TextEditingController(text: _p?.workplace);
   late final _qualification = TextEditingController(text: _p?.qualification);
+  late final _clubName = TextEditingController(text: _p?.clubName);
+  late String? _clubCommune = _p?.clubCommune;
   late String? _hometown = _p?.hometown;
   late String? _residence = _p?.residence;
   late final List<String> _files = [...?_p?.qualificationPaths];
@@ -233,7 +269,14 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
   PickedImage? _portrait;
   late final Map<ProfileFile, String> _paperPaths = {...?_p?.files};
   final Map<ProfileFile, PickedFile> _papers = {};
+
+  /// Papers reported lost: the profile goes without them.
+  late final Set<ProfileFile> _lost = {...?_p?.lostPapers};
   _Step _step = _Step.info;
+
+  /// Whether the optional fields of the first step are open: folded until one is filled in.
+  late bool _more = [_p?.ethnicity, _p?.religion, _p?.education, _p?.hometown, _p?.residence, _p?.occupation, _p?.workplace]
+      .any((v) => (v?.trim() ?? '').isNotEmpty);
   bool _saving = false;
   bool _keeping = false;
   String? _error;
@@ -243,11 +286,14 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _birthYear, _phone, _ethnicity, _religion, _education, _occupation, _workplace, _qualification]) {
+    for (final c in [_name, _birthYear, _phone, _ethnicity, _religion, _education, _occupation, _workplace, _qualification, _clubName]) {
       c.dispose();
     }
     super.dispose();
   }
+
+  bool _hasPaper(ProfileFile f) => _papers[f] != null || _paperPaths[f] != null;
+  bool _isLost(ProfileFile f) => _lost.contains(f) && !_hasPaper(f);
 
   /// What sending needs, whether it is there, and the step where it is filled in.
   List<(String, bool, _Step)> get _checks => [
@@ -255,9 +301,16 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
         ('Năm sinh', _yearError(_birthYear.text) == null, _Step.info),
         ('Số điện thoại', phoneNumbers(_phone.text).isNotEmpty, _Step.info),
         if (_head) ('Ảnh chân dung (3×4)', _portrait != null || _portraitPath != null, _Step.skills),
+        if (_withClub) ('Tên câu lạc bộ', _clubName.text.trim().length >= 2, _Step.papers),
+        if (_withClub) ('Phường, xã nơi CLB tập', _clubCommune != null, _Step.papers),
         if (_head)
-          for (final f in ProfileFile.values) (f.label, _papers[f] != null || _paperPaths[f] != null, _Step.papers),
+          for (final f in ProfileFile.values)
+            if (_isLost(f)) ('${f.label} (báo thất lạc)', true, _Step.papers) else (f.label, _hasPaper(f), _Step.papers),
       ];
+
+  List<(String, bool)> _requiredOf(_Step step) => [for (final (label, ok, s) in _checks) if (s == step) (label, ok)];
+
+  String _stepLabel(_Step s) => s == _Step.papers && _withClub ? 'CLB & giấy tờ' : s.label;
 
   /// The optional fields filled in, out of all of them.
   (int, int) get _extras {
@@ -284,7 +337,10 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
         qualification: _qualification.text,
         qualificationPaths: _files,
         files: _head ? {..._paperPaths} : const {},
+        lostPapers: _head ? {for (final f in _lost) if (_isLost(f)) f} : const {},
         status: _state.myProfile?.status,
+        clubName: _withClub ? _clubName.text : null,
+        clubCommune: _withClub ? _clubCommune : null,
       );
 
   void _go(_Step step) {
@@ -322,7 +378,7 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
     final ok = await runWithFeedback(
       context,
       () => _state.saveMyProfile(_profile(), portrait: _portrait, papers: _head ? _papers : const {}, addFiles: _newFiles),
-      success: _head ? 'Đã gửi hồ sơ Trưởng CLB.' : 'Đã lưu hồ sơ.',
+      success: _withClub ? 'Đã gửi hồ sơ và câu lạc bộ cho liên đoàn.' : (_head ? 'Đã gửi hồ sơ Trưởng CLB.' : 'Đã lưu hồ sơ.'),
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -399,7 +455,7 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
             StepChip(
               key: ValueKey('profile-step:${s.name}'),
               number: i + 1,
-              label: s.label,
+              label: _stepLabel(s),
               current: s == _step,
               done: s != _Step.review && _checks.where((c) => c.$3 == s).every((c) => c.$2),
               onTap: _busy ? null : () => _go(s),
@@ -445,15 +501,20 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
   }
 
   List<Widget> _infoFields() => [
+        RequiredBox(
+          fields: _requiredOf(_Step.info),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         FormRow(children: [
           AppTextField(
             label: 'Họ và tên *',
+            onChanged: (_) => setState(() {}),
             controller: _name,
             maxLength: 120,
             validator: (v) => (v?.trim().length ?? 0) < 2 ? 'Vui lòng nhập họ tên.' : null,
           ),
           AppTextField(
             label: 'Năm sinh *',
+            onChanged: (_) => setState(() {}),
             controller: _birthYear,
             keyboardType: TextInputType.number,
             maxLength: 4,
@@ -462,21 +523,30 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
           ),
         ]),
         const SizedBox(height: 14),
-        FormRow(children: [
-          AppTextField(
+        AppTextField(
             label: 'Số điện thoại *',
+            onChanged: (_) => setState(() {}),
             controller: _phone,
             keyboardType: TextInputType.phone,
             maxLength: 30,
             validator: (v) => phoneNumbers(v ?? '').isEmpty ? 'Số điện thoại chưa đúng (8–12 chữ số).' : null,
           ),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        OptionalSection(
+          toggleKey: const ValueKey('profile-more'),
+          title: 'Thông tin thêm (không bắt buộc)',
+          note: 'Dân tộc, quê quán, nơi ở, nghề nghiệp… Bổ sung sau cũng được.',
+          open: _more,
+          onToggle: () => setState(() => _more = !_more),
+          children: [
+        FormRow(children: [
           AppTextField(label: 'Dân tộc', controller: _ethnicity, maxLength: 60, hint: 'VD: Kinh'),
+          AppTextField(label: 'Tôn giáo', controller: _religion, maxLength: 60, hint: 'VD: Không'),
         ]),
         const SizedBox(height: 14),
-        FormRow(children: [
-          AppTextField(label: 'Tôn giáo', controller: _religion, maxLength: 60, hint: 'VD: Không'),
-          AppTextField(label: 'Trình độ văn hóa', controller: _education, maxLength: 120, hint: 'VD: 12/12'),
-        ]),
+        AppTextField(label: 'Trình độ văn hóa', controller: _education, maxLength: 120, hint: 'VD: 12/12'),
         const SizedBox(height: 14),
         SearchPickField(
           label: 'Quê quán',
@@ -493,11 +563,30 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
           AppTextField(label: 'Nghề nghiệp', controller: _occupation, maxLength: 160),
           AppTextField(label: 'Nơi công tác', controller: _workplace, maxLength: 200),
         ]),
+          ],
+        ),
       ];
 
+  Widget _portraitField() => ImagePickField(
+          label: _head ? 'Ảnh chân dung (3×4) *' : 'Ảnh chân dung (3×4)',
+          frameText: '3×4',
+          width: 96,
+          height: 128,
+          picked: _portrait,
+          existingPath: _portraitPath,
+          onPicked: (img) => setState(() => _portrait = img),
+          onRemove: () => setState(() {
+            _portrait = null;
+            _portraitPath = null;
+          }),
+        );
+
   List<Widget> _skillFields(AppState state) => [
+        // the portrait is what a Trưởng CLB must send: it comes first
+        if (_head) RequiredBox(fields: _requiredOf(_Step.skills), child: _portraitField()) else _portraitField(),
+        const SizedBox(height: 14),
         AppTextField(
-          label: 'Trình độ chuyên môn',
+          label: 'Trình độ chuyên môn (không bắt buộc)',
           controller: _qualification,
           maxLength: 500,
           maxLines: 3,
@@ -513,28 +602,40 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
           onRemoveAdded: (f) => setState(() => _newFiles.remove(f)),
           signedUrl: state.profileFileUrl,
         ),
-        const SizedBox(height: 14),
-        ImagePickField(
-          label: _head ? 'Ảnh chân dung (3×4) *' : 'Ảnh chân dung (3×4)',
-          frameText: '3×4',
-          width: 96,
-          height: 128,
-          picked: _portrait,
-          existingPath: _portraitPath,
-          onPicked: (img) => setState(() => _portrait = img),
-          onRemove: () => setState(() {
-            _portrait = null;
-            _portraitPath = null;
-          }),
-        ),
       ];
 
   List<Widget> _paperFields() => [
+        RequiredBox(
+          fields: _requiredOf(_Step.papers),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_withClub) ...[
+          Text('Câu lạc bộ của bạn', style: AppTextStyle.h3),
+          const SizedBox(height: 4),
+          Text('Ghi đúng tên trong quyết định thành lập. Có nhiều câu lạc bộ thì thêm tiếp sau khi được xác thực.', style: AppTextStyle.small),
+          const SizedBox(height: 10),
+          AppTextField(
+            label: 'Tên câu lạc bộ *',
+            controller: _clubName,
+            maxLength: 120,
+            hint: 'VD: CLB Karate …',
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 10),
+          SearchPickField(
+            key: const ValueKey('profile-club-commune'),
+            label: 'Phường, xã, đặc khu nơi CLB tập *',
+            title: 'Phường, xã, đặc khu nơi câu lạc bộ tập (tỉnh Lâm Đồng)',
+            hint: 'Chọn phường, xã, đặc khu',
+            value: _clubCommune,
+            options: kLamDongCommunes,
+            onChanged: (v) => setState(() => _clubCommune = v),
+          ),
+          const SizedBox(height: 18),
+        ],
         Text('Giấy tờ gửi liên đoàn', style: AppTextStyle.h3),
         const SizedBox(height: 4),
         Text(
-          'Chụp rõ, đủ 4 góc. Đơn và quyết định thành lập có thể là tệp PDF. Liên đoàn đối chiếu quyết định thành lập với '
-          'từng câu lạc bộ bạn thêm. Chưa có đủ thì bấm "Lưu tạm", tải tiếp sau.',
+          'Chụp rõ, đủ 4 góc. Đơn và quyết định thành lập có thể là tệp PDF. Đơn hoặc quyết định không còn thì bấm "Báo thất lạc"; chưa tải kịp thì bấm "Lưu tạm".',
           style: AppTextStyle.small,
         ),
         const SizedBox(height: 10),
@@ -543,20 +644,45 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
           [ProfileFile.application, ProfileFile.decision],
         ]) ...[
           FormRow(children: [
-            for (final f in pair)
-              PaperPickField(
-                label: '${f.label} *',
-                existingPath: _paperPaths[f],
-                picked: _papers[f],
-                imageOnly: f.imageOnly,
-                camera: f.imageOnly ? CameraGuide.idCard : CameraGuide.documentPortrait,
-                onPicked: (file) => setState(() => _papers[f] = file),
-                onClear: () => setState(() => _papers.remove(f)),
-              ),
+            for (final f in pair) _paper(f),
           ]),
           const SizedBox(height: 12),
         ],
+          ]),
+        ),
       ];
+
+  /// One paper to send; the application and the decision may be reported lost instead.
+  Widget _paper(ProfileFile f) {
+    if (_isLost(f)) {
+      return LostPaperField(
+        key: ValueKey('paper-lost-note:${f.name}'),
+        label: f.label,
+        onFound: () => setState(() => _lost.remove(f)),
+      );
+    }
+    final field = PaperPickField(
+      label: '${f.label} *',
+      existingPath: _paperPaths[f],
+      picked: _papers[f],
+      imageOnly: f.imageOnly,
+      camera: f.imageOnly ? CameraGuide.idCard : CameraGuide.documentPortrait,
+      onPicked: (file) => setState(() => _papers[f] = file),
+      onClear: () => setState(() => _papers.remove(f)),
+    );
+    if (!f.canBeLost || _hasPaper(f)) return field;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(width: double.infinity, child: field),
+      const SizedBox(height: 6),
+      AppOutlineButton(
+        key: ValueKey('paper-lost:${f.name}'),
+        label: 'Báo thất lạc giấy này',
+        icon: Icons.report_outlined,
+        compact: true,
+        onPressed: _busy ? null : () => setState(() => _lost.add(f)),
+      ),
+    ]);
+  }
 
   List<Widget> _review() {
     final (filled, all) = _extras;
@@ -589,11 +715,13 @@ class _OwnProfileFormState extends State<OwnProfileForm> {
       const SizedBox(height: 8),
       Text(
         _head
-            ? 'Sau khi gửi, admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực hồ sơ. Sửa họ tên, năm sinh hay giấy tờ sau này thì hồ sơ '
+            ? 'Sau khi gửi, admin Liên đoàn hoặc Văn phòng Liên đoàn xác thực${_withClub ? ' hồ sơ và câu lạc bộ cùng lúc' : ' hồ sơ'}. Sửa họ tên, năm sinh hay giấy tờ sau này thì hồ sơ '
                 'được xác thực lại.'
-            : 'Hồ sơ dùng được ngay sau khi lưu; Trưởng CLB và liên đoàn xem được.',
+            : 'Hồ sơ dùng được ngay sau khi lưu; khách vào web không xem được.',
         style: AppTextStyle.small,
       ),
+      // HLV and trợ giảng did not make their account themselves: this is where they accept
+      if (!_head) const PrivacyConsentLine('Khi lưu hồ sơ, bạn đồng ý với'),
     ];
   }
 }
@@ -606,7 +734,11 @@ class _FirstClubsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final approved = state.myProfile?.approved ?? false;
+    final s = ProfileState.of(state.myProfile, head: true);
+    final approved = s == ProfileState.approved;
+    final waiting = state.headClubs.any((h) => h.pending);
+    // sent earlier without a club: it can be typed in while the profile waits
+    final canAdd = approved || (s == ProfileState.pending && !waiting);
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -622,9 +754,12 @@ class _FirstClubsPanel extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           approved
-              ? 'Thêm từng câu lạc bộ bạn làm Trưởng CLB, bắt đầu từ câu lạc bộ thứ nhất. Liên đoàn đối chiếu quyết định thành lập '
-                  'và xác nhận; câu lạc bộ đầu tiên được xác nhận mở các trang của câu lạc bộ cho tài khoản.'
-              : 'Sau khi hồ sơ được xác thực, bạn thêm câu lạc bộ của mình tại đây.',
+              ? 'Câu lạc bộ được liên đoàn xác thực thì tài khoản mở đủ các trang: hồ sơ thành viên, giải đấu, thi thăng đai.'
+              : waiting
+                  ? 'Liên đoàn xác thực câu lạc bộ cùng với hồ sơ.'
+                  : canAdd
+                      ? 'Khai câu lạc bộ ngay bây giờ để liên đoàn xác thực cùng với hồ sơ.'
+                      : 'Sửa và gửi lại hồ sơ, liên đoàn xác thực câu lạc bộ cùng lúc.',
           style: AppTextStyle.small,
         ),
         for (final h in state.headClubs) ...[
@@ -648,7 +783,7 @@ class _FirstClubsPanel extends StatelessWidget {
             ]),
           ),
         ],
-        if (approved) ...[
+        if (canAdd) ...[
           const SizedBox(height: 16),
           Text(state.headClubs.isEmpty ? 'Thêm câu lạc bộ thứ nhất' : 'Thêm câu lạc bộ', style: AppTextStyle.label),
           const SizedBox(height: 6),

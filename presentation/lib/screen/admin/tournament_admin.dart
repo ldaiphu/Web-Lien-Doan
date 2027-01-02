@@ -2,19 +2,27 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show LockButton;
+import 'package:presentation/screen/admin/brackets_dialog.dart';
 import 'package:presentation/screen/admin/category_import_dialog.dart';
 import 'package:presentation/screen/admin/quick_categories_dialog.dart';
+import 'package:presentation/screen/admin/guest_files_dialog.dart';
+import 'package:presentation/screen/admin/referees_dialog.dart';
+import 'package:presentation/screen/admin/schedule_dialog.dart';
 import 'package:presentation/screen/admin/card_layout_dialog.dart';
 import 'package:presentation/screen/admin/set_results_import.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart' show showTournamentExportsDialog;
 import 'package:presentation/screen/tournaments/athlete_card_dialog.dart';
 import 'package:presentation/screen/tournaments/certificate_print.dart';
 import 'package:presentation/screen/tournaments/results_widgets.dart';
+import 'package:presentation/screen/admin/tournament_decisions_dialog.dart';
+import 'package:presentation/screen/admin/tournament_report_dialog.dart';
+import 'package:presentation/screen/tournaments/tournament_requests.dart' show TournamentRequestsAdmin;
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/default_art.dart';
 import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/utils/pdf_text.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/default_art_picker.dart';
 import 'package:presentation/widgets/fee_payment.dart';
@@ -172,65 +180,79 @@ class _TournamentsAdminState extends State<TournamentsAdmin> {
     final all = state.tournaments.where((t) => state.canViewTournament(t.id) || state.canConfirmFeesOf(t.id)).toList();
     final list = all.where((t) => searchMatches(t.name, _search.text)).toList();
     final create = state.canCreateTournaments;
-    return AppPanel(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        AppSectionHeader(
-          title: 'Giải đấu',
-          note: create
-              ? '"Tạo giải đấu" mở biểu mẫu theo từng bước: thông tin giải, nội dung thi đấu, lệ phí, ảnh và phôi thẻ, rồi xem '
-                  'lại trước khi lưu. "Chỉnh sửa" trên mỗi giải mở lại biểu mẫu đó.'
-              : state.canManageTournaments
-                  ? 'Tài khoản thư ký giải được giao một giải: toàn quyền với giải này, kể cả lệ phí và cấp quyền cho tài khoản '
-                      'khác; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
-                  : state.canConfirmExamFees
-                      ? 'Văn phòng Liên đoàn kiểm soát lệ phí của các giải do Liên đoàn tổ chức: bấm "Lệ phí" để nhập tài khoản nhận '
-                          'tiền, đối chiếu và xác nhận từng đơn vị. Mức lệ phí do admin Liên đoàn và thư ký giải đặt. Việc khác của giải '
-                          '(danh sách, thẻ, kết quả) cần được cấp quyền.'
-                  : 'Các giải admin Liên đoàn hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
-                      'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do admin Liên đoàn và thư ký giải quản lý.',
-        ),
-        if (create || all.length > 3) ...[
-          const SizedBox(height: 14),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              if (all.length > 3)
-                SizedBox(
-                  width: 320,
-                  child: AppTextField(
-                    controller: _search,
-                    hint: 'Tìm giải đấu',
-                    prefixIcon: Icons.search_rounded,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-              if (create)
-                AppButton(
-                  key: const ValueKey('tournament-create'),
-                  label: 'Tạo giải đấu',
-                  icon: Icons.add_rounded,
-                  onPressed: () => _open(),
-                ),
-            ],
+    final requests = state.canViewTournamentRequests && (state.tournamentRequests.isNotEmpty || state.canViewDecisionBook);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (requests) ...[const TournamentRequestsAdmin(), const SizedBox(height: 16)],
+      if (state.sentReports.isNotEmpty) ...[const TournamentReportsPanel(), const SizedBox(height: 16)],
+      AppPanel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppSectionHeader(
+            title: 'Giải đấu',
+            note: create
+                ? '"Tạo giải đấu" mở biểu mẫu theo từng bước: thông tin giải, nội dung thi đấu, lệ phí, ảnh và phôi thẻ, rồi xem '
+                    'lại trước khi lưu. "Chỉnh sửa" trên mỗi giải mở lại biểu mẫu đó.'
+                : state.canManageTournaments
+                    ? 'Tài khoản thư ký giải được giao một giải: toàn quyền với giải này, kể cả lệ phí và cấp quyền cho tài khoản '
+                        'khác; tài khoản tự xóa 7 ngày sau khi giải kết thúc.'
+                    : state.canConfirmExamFees
+                        ? 'Văn phòng Liên đoàn kiểm soát lệ phí của các giải do Liên đoàn tổ chức: bấm "Lệ phí" để nhập tài khoản nhận '
+                            'tiền, đối chiếu và xác nhận từng đơn vị. Mức lệ phí do admin Liên đoàn và thư ký giải đặt. Việc khác của giải '
+                            '(danh sách, thẻ, kết quả) cần được cấp quyền.'
+                    : 'Các giải admin Liên đoàn hoặc thư ký giải đã cấp quyền cho bạn. "Chỉ xem": danh sách đăng ký, thẻ và kết quả, tải về '
+                        'Excel / Word / PDF. "Xem và sửa": thêm chỉnh sửa giải, đăng ký và kết quả. Lệ phí do admin Liên đoàn và thư ký giải quản lý.',
           ),
-        ],
-        if (list.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(all.isEmpty ? 'Chưa có giải đấu.' : 'Không có giải đấu phù hợp.', style: AppTextStyle.muted),
-          )
-        else
-          for (final t in list)
-            _TournamentRow(
-              tournament: t,
-              onEdit: state.canManageTournament(t.id) ? () => _open(t) : null,
-              onDelete: () => _delete(t),
+          if (create || all.length > 3 || state.canViewReferees) ...[
+            const SizedBox(height: 14),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                if (all.length > 3)
+                  SizedBox(
+                    width: 320,
+                    child: AppTextField(
+                      controller: _search,
+                      hint: 'Tìm giải đấu',
+                      prefixIcon: Icons.search_rounded,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  if (state.canViewReferees)
+                    AppOutlineButton(
+                      key: const ValueKey('referees-open'),
+                      label: 'Danh sách trọng tài (${state.referees.length})',
+                      icon: Icons.sports_rounded,
+                      onPressed: () => showRefereesDialog(context),
+                    ),
+                  if (create)
+                    AppButton(
+                      key: const ValueKey('tournament-create'),
+                      label: 'Tạo giải đấu',
+                      icon: Icons.add_rounded,
+                      onPressed: () => _open(),
+                    ),
+                ]),
+              ],
             ),
-      ]),
-    );
+          ],
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(all.isEmpty ? 'Chưa có giải đấu.' : 'Không có giải đấu phù hợp.', style: AppTextStyle.muted),
+            )
+          else
+            for (final t in list)
+              _TournamentRow(
+                tournament: t,
+                onEdit: state.canManageTournament(t.id) ? () => _open(t) : null,
+                onDelete: () => _delete(t),
+              ),
+        ]),
+      ),
+    ]);
   }
 }
 
@@ -251,7 +273,12 @@ enum _TStep {
 class TournamentFormDialog extends StatefulWidget {
   final Tournament? tournament;
 
-  const TournamentFormDialog({super.key, this.tournament});
+  /// A club's approved request the new tournament is made from: its name, dates, place and the
+  /// decision's number fill the form, and the request is linked to the tournament once saved.
+  final TournamentRequest? request;
+  final String? requestDecision;
+
+  const TournamentFormDialog({super.key, this.tournament, this.request, this.requestDecision});
 
   @override
   State<TournamentFormDialog> createState() => _TournamentFormDialogState();
@@ -284,11 +311,20 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
   Map<String, CategoryKind> _kinds = {};
   Map<String, String> _genders = {};
   bool _allowAgeUp = true;
+  bool _drawsInSet = true;
 
   /// Saved category name → its current name, for renames of existing categories.
   Map<String, String> _renames = {};
   PickedFile? _regulation;
   bool _clearRegulation = false;
+
+  /// "Giải đã có điều lệ và quyết định": the text of the papers read so far, the decision's file
+  /// name, and what the last reading filled in.
+  String? _regulationText;
+  String? _decisionText;
+  String? _decisionFileName;
+  String? _docsNote;
+  bool _docsReading = false;
   PickedImage? _athleteCard;
   PickedImage? _coachCard;
   bool _clearAthleteCard = false;
@@ -348,7 +384,14 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       _kinds = {...t.categoryKinds};
       _genders = {...t.categoryGenders};
       _allowAgeUp = t.allowAgeUp;
+      _drawsInSet = t.drawsInSet;
       _renames = {for (final c in t.categories) c: c};
+    } else if (widget.request case final r?) {
+      _name.text = r.name;
+      _date.text = formatDate(r.startDate);
+      _days.text = '${r.days}';
+      _location.text = [r.location.trim(), r.commune.trim()].where((x) => x.isNotEmpty).join(', ');
+      _decision.text = widget.requestDecision ?? '';
     }
     _initialTexts = [for (final c in _fields) c.text];
     // the step chips and the review follow what is typed
@@ -544,6 +587,97 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
         _renames.removeWhere((_, v) => v == c);
       });
 
+  /// Reads the regulation ([regulation]) or the decision and fills in what the papers say. The
+  /// regulation also becomes the tournament's regulation file, and its categories are added.
+  Future<void> _readPaper({required bool regulation}) async {
+    final f = await pickFile(accept: '.pdf,.docx');
+    if (f == null || !mounted) return;
+    if (f.bytes.length > _maxFileBytes) {
+      setState(() => _docsNote = 'Tệp quá lớn (tối đa 10 MB).');
+      return;
+    }
+    setState(() => _docsReading = true);
+    String? text;
+    try {
+      text = f.name.toLowerCase().endsWith('.docx') ? docxText(f.bytes) : await pdfText(f.bytes);
+    } catch (_) {
+      text = null;
+    }
+    if (!mounted) return;
+    final empty = text == null || text.trim().isEmpty;
+    final owns = AppScope.read(context).ownsTournament(_old?.id);
+    final before = _categories.length;
+    _change(() {
+      _docsReading = false;
+      _error = null;
+      if (regulation) {
+        _regulation = f;
+        _clearRegulation = false;
+        if (!empty) _regulationText = text;
+      } else {
+        _decisionFileName = f.name;
+        if (!empty) _decisionText = text;
+      }
+      if (empty) {
+        _docsNote = '${regulation ? 'Điều lệ' : 'Quyết định'} này là bản scan (ảnh chụp), không có chữ để đọc: nhập các ô bằng tay.'
+            '${regulation ? ' File vẫn được lưu làm điều lệ của giải.' : ''}';
+        return;
+      }
+      final i = readTournamentDocs(regulation: _regulationText, decision: _decisionText);
+      String money(int v) => groupThousands(v);
+      final filled = <String>[];
+      void fill(TextEditingController c, String? v, String label) {
+        if (v == null || v.isEmpty) return;
+        c.text = v;
+        filled.add(label);
+      }
+
+      fill(_name, i.name, 'tên giải');
+      fill(_decision, i.decisionNo, 'số quyết định');
+      fill(_date, i.startDate == null ? null : formatDate(i.startDate!), 'ngày thi đấu');
+      fill(_days, i.days?.toString(), 'số ngày');
+      fill(_location, i.location, 'địa điểm');
+      fill(_deadline, i.registrationDeadline == null ? null : formatDate(i.registrationDeadline!), 'hạn đăng ký');
+      if (owns) {
+        fill(_fee1, i.feeIndividual1 == null ? null : money(i.feeIndividual1!), 'lệ phí cá nhân');
+        fill(_fee2, i.feeIndividual2 == null ? null : money(i.feeIndividual2!), 'lệ phí nội dung thứ 2');
+        if (i.feeTeam != null) {
+          fill(_feeTeam4, money(i.feeTeam!), 'lệ phí đồng đội');
+          _feeTeam7.text = money(i.feeTeam!);
+        }
+        fill(_feeLate, i.feeLate == null ? null : money(i.feeLate!), 'lệ phí muộn');
+      }
+      if (regulation) {
+        for (final c in i.categories) {
+          if (_categories.contains(c.name)) continue;
+          _categories = [..._categories, c.name];
+          if (c.age != null) _ages[c.name] = c.age!;
+          if (c.kind.isTeam) _kinds[c.name] = c.kind;
+          if (c.gender != null) _genders[c.name] = c.gender!;
+        }
+      }
+      final added = _categories.length - before;
+      final missing = [
+        if (_name.text.trim().isEmpty) 'tên giải',
+        if (_date.text.trim().isEmpty) 'ngày thi đấu',
+        if (_location.text.trim().isEmpty) 'địa điểm',
+        if (_decision.text.trim().isEmpty) 'số quyết định (tải quyết định)',
+        if (_deadline.text.trim().isEmpty) 'hạn đăng ký',
+      ];
+      _docsNote = [
+        if (filled.isEmpty && added == 0)
+          'Không thấy thông tin giải trong file này.'
+        else
+          'Đã điền ${filled.join(', ')}${added > 0 ? '${filled.isEmpty ? '' : ' và '}thêm $added nội dung thi đấu' : ''}: kiểm tra lại ở từng bước.',
+        if (missing.isNotEmpty) 'Chưa có: ${missing.join(', ')}.',
+        if (i.minCategoryEntries != null)
+          'Điều lệ quy định mỗi nội dung từ ${i.minCategoryEntries} VĐV: web đặt quy định này khi lưu giải.',
+        if (i.weighToleranceMale != null || i.weighToleranceFemale != null)
+          'Dung sai cân${i.weighToleranceFemale != null && i.weighToleranceFemale != i.weighToleranceMale ? ' (nam ${formatKg(i.weighToleranceMale ?? 0)} kg, nữ ${formatKg(i.weighToleranceFemale!)} kg)' : ' ${formatKg(i.weighToleranceMale ?? 0)} kg'}: web đặt khi lưu giải.',
+      ].join(' ');
+    });
+  }
+
   Future<void> _pickRegulation() async {
     final f = await pickFile(accept: _regulationAccept);
     if (f == null || !mounted) return;
@@ -558,7 +692,8 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     });
   }
 
-  Future<PickedImage?> _pickImage() async {
+  /// A picture from the device; [kind] fits it (a card template is kept as it is, for printing).
+  Future<PickedImage?> _pickImage({PictureKind? kind}) async {
     final f = await pickFile(accept: _imageAccept);
     if (f == null || !mounted) return null;
     if (f.bytes.length > 5 * 1024 * 1024) {
@@ -566,7 +701,8 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       return null;
     }
     setState(() => _error = null);
-    return PickedImage(f.bytes, f.mimeType);
+    final picked = PickedImage(f.bytes, f.mimeType);
+    return kind == null ? picked : picked.fitted(kind);
   }
 
   // ------------------------------------------------------------------ save
@@ -634,6 +770,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
                 if (_genders[c] != null) c: _genders[c]!,
             },
             allowAgeUp: _allowAgeUp,
+            drawsInSet: _drawsInSet,
             // a grantee who edits doesn't see the fee fields: they keep the values loaded
             feeIndividual1: fees[0].$2,
             feeIndividual2: fees[1].$2,
@@ -656,6 +793,40 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       },
       success: old != null ? 'Đã cập nhật giải đấu.' : 'Đã tạo giải đấu ${_name.text.trim()}.',
     );
+    // the regulation's rules kept apart from the form: the minimum athletes per category and the
+    // weigh-in tolerances
+    if (ok && _regulationText != null) {
+      final i = readTournamentDocs(regulation: _regulationText);
+      final saved = old?.id != null
+          ? state.tournaments.where((t) => t.id == old!.id).firstOrNull
+          : state.tournaments.where((t) => t.name.trim() == _name.text.trim() && t.startDate == date).firstOrNull;
+      if (saved?.id != null && state.canManageTournament(saved!.id)) {
+        try {
+          if (i.minCategoryEntries != null && i.minCategoryEntries != saved.minCategoryEntries) {
+            await state.setCategoryMinimums(saved, i.minCategoryEntries!.clamp(1, 8), saved.minCategoryUnits);
+          }
+          if (i.weighToleranceMale != null && i.weighToleranceMale != saved.weighTolerance) {
+            await state.setWeighTolerance(saved, i.weighToleranceMale);
+          }
+          if (i.weighToleranceFemale != null && i.weighToleranceFemale != i.weighToleranceMale) {
+            await state.setWeighTolerance(saved, i.weighToleranceFemale, female: true);
+          }
+        } catch (_) {
+          // the tournament is saved; these are set again in the weigh-in and merge dialogs
+        }
+      }
+    }
+    // a tournament made from a club's request: link the request to it
+    if (ok && old == null && widget.request?.id != null) {
+      final made = state.tournaments.where((t) => t.name.trim() == _name.text.trim() && t.startDate == date).firstOrNull;
+      if (made?.id != null) {
+        try {
+          await state.linkTournamentRequest(widget.request!.id!, made!.id!);
+        } catch (_) {
+          // the tournament stays; the request just does not show it
+        }
+      }
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) Navigator.of(context).pop();
@@ -730,12 +901,50 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
     );
   }
 
+  /// "Giải đã có điều lệ và quyết định": reads them to fill in the form.
+  Widget _papersBox() => Container(
+        key: const ValueKey('tournament-papers'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: UIColor.page, border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Giải đã có điều lệ và quyết định?', style: AppTextStyle.label),
+          const SizedBox(height: 4),
+          Text(
+            'Tải file PDF (xuất từ Word) hoặc Word: web tự điền tên giải, ngày, địa điểm, số quyết định, hạn đăng ký, lệ phí '
+            'và các nội dung thi đấu. Điều lệ được lưu làm điều lệ của giải.',
+            style: AppTextStyle.small,
+          ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            AppOutlineButton(
+              key: const ValueKey('tournament-read-regulation'),
+              label: _regulationText == null ? 'Tải điều lệ' : 'Tải điều lệ khác',
+              icon: Icons.description_outlined,
+              onPressed: _docsReading || _saving ? null : () => _readPaper(regulation: true),
+            ),
+            AppOutlineButton(
+              key: const ValueKey('tournament-read-decision'),
+              label: _decisionFileName == null ? 'Tải quyết định / công văn' : 'Tải quyết định khác',
+              icon: Icons.gavel_rounded,
+              onPressed: _docsReading || _saving ? null : () => _readPaper(regulation: false),
+            ),
+            if (_docsReading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          ]),
+          if (_docsNote != null) ...[
+            const SizedBox(height: 8),
+            AppNotice(key: const ValueKey('tournament-papers-note'), _docsNote!),
+          ],
+        ]),
+      );
+
   List<Widget> _infoStep() {
     final old = _old;
     final regulationLabel = _regulation?.name ?? (_clearRegulation ? null : old?.regulationName ?? (old?.regulationPath == null ? null : 'Điều lệ đã tải'));
     return [
+      _papersBox(),
+      const SizedBox(height: 16),
       FormRow(children: [
-        AppTextField(label: 'Tên giải đấu *', controller: _name, maxLength: 200),
+        AppTextField(key: const ValueKey('tournament-name'), label: 'Tên giải đấu *', controller: _name, maxLength: 200),
         AppTextField(label: 'Số quyết định tổ chức', controller: _decision, maxLength: 100, hint: 'VD: 25/QĐ-LĐKLĐ'),
       ]),
       const SizedBox(height: 16),
@@ -971,6 +1180,26 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
             ]),
           ),
         ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Switch(
+            key: const ValueKey('draws-in-set'),
+            value: _drawsInSet,
+            activeTrackColor: UIColor.red,
+            onChanged: (v) => _change(() => _drawsInSet = v),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Bốc thăm bằng SET (có bản quyền)', style: AppTextStyle.label),
+              Text(
+                'Bật: bốc thăm trong SET rồi nhập sơ đồ của SET lên web, đó là sơ đồ chính thức. '
+                'Tắt nếu giải không dùng SET: bốc thăm ngay trên web.',
+                style: AppTextStyle.small,
+              ),
+            ]),
+          ),
+        ]),
       ];
 
   List<Widget> _feesStep(bool feesShown) => [
@@ -1182,7 +1411,8 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
       ('Điều lệ', regulation ? 'đã có' : 'chưa có', _TStep.info),
       (
         'Nội dung',
-        '${_categories.length - team} cá nhân, $team đồng đội · ${_allowAgeUp ? 'cho' : 'không cho'} vượt 1 nhóm tuổi',
+        '${_categories.length - team} cá nhân, $team đồng đội · ${_allowAgeUp ? 'cho' : 'không cho'} vượt 1 nhóm tuổi'
+            ' · bốc thăm ${_drawsInSet ? 'bằng SET' : 'trên web'}',
         _TStep.categories,
       ),
       if (feesShown)
@@ -1316,7 +1546,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
           icon: Icons.upload_rounded,
           compact: true,
           onPressed: () async {
-            final img = await _pickImage();
+            final img = await _pickImage(kind: PictureKind.background);
             if (img != null) {
               _change(() {
                 _cover = img;
@@ -1373,7 +1603,7 @@ class _TournamentFormDialogState extends State<TournamentFormDialog> {
           icon: Icons.upload_rounded,
           compact: true,
           onPressed: () async {
-            final img = await _pickImage();
+            final img = await _pickImage(kind: PictureKind.logo);
             if (img != null) {
               _change(() {
                 _logo = img;
@@ -1483,12 +1713,60 @@ class _TournamentRow extends StatelessWidget {
               onPressed: () => showTournamentExportsDialog(context, t),
             ),
             if (!feesOnly) AppOutlineButton(label: 'Xuất thẻ', icon: Icons.badge_outlined, compact: true, onPressed: () => showBulkCards(context, t)),
+            if (state.ownsTournament(t.id))
+              AppOutlineButton(
+                key: ValueKey('tournament-decisions:${t.id}'),
+                label: 'Quyết định của giải',
+                icon: Icons.gavel_rounded,
+                compact: true,
+                onPressed: () => showTournamentDecisionsDialog(context, t),
+              ),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-referees:${t.id}'),
+                label: state.refereesOf(t.id).isEmpty ? 'Trọng tài' : 'Trọng tài (${state.refereesOf(t.id).length})',
+                icon: Icons.sports_rounded,
+                compact: true,
+                onPressed: () => showTournamentRefereesDialog(context, t),
+              ),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-report:${t.id}'),
+                label: state.reportOf(t.id)?.sent == null ? 'Báo cáo gửi Liên đoàn' : 'Báo cáo (đã gửi)',
+                icon: Icons.summarize_outlined,
+                compact: true,
+                onPressed: () => showTournamentReportDialog(context, t),
+              ),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-brackets:${t.id}'),
+                label: state.hasBrackets(t.id) ? 'Bốc thăm & sơ đồ' : 'Bốc thăm',
+                icon: Icons.account_tree_outlined,
+                compact: true,
+                onPressed: () => showBracketsDialog(context, t),
+              ),
+            if (manage)
+              AppOutlineButton(
+                key: ValueKey('tournament-schedule:${t.id}'),
+                label: 'Lịch thi đấu',
+                icon: Icons.calendar_view_week_outlined,
+                compact: true,
+                onPressed: () => showScheduleDialog(context, t),
+              ),
             if (manage)
               AppOutlineButton(
                 label: 'Kết quả & trao huy chương',
                 icon: Icons.military_tech_outlined,
                 compact: true,
                 onPressed: () => showDialog(context: context, builder: (_) => ResultsEditorDialog(tournamentId: t.id!)),
+              ),
+            if (state.canClearGuestFiles(t))
+              AppOutlineButton(
+                key: ValueKey('tournament-guest-files:${t.id}'),
+                label: 'Dọn ảnh đơn vị ngoài',
+                icon: Icons.delete_sweep_outlined,
+                compact: true,
+                onPressed: () => showGuestFilesDialog(context, t),
               ),
             if (manage) ...[
               LockButton(open: t.isOpen, onLock: (deadline) => AppScope.read(context).saveTournament(withDeadline(t, deadline))),
@@ -1946,6 +2224,19 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
     if (t == null) {
       return AppDialog(title: 'Kết quả thi đấu', body: Text('Không tìm thấy giải đấu.', style: AppTextStyle.muted));
     }
+    // 7 days after the tournament its results are read by masters only: nothing to edit here
+    if (state.resultsArchived(t)) {
+      return AppDialog(
+        title: 'Kết quả thi đấu',
+        subtitle: t.name,
+        body: AppNotice(
+          key: const ValueKey('results-archived-admin'),
+          'Giải đã kết thúc quá 7 ngày: thành tích chỉ admin Liên đoàn xem được. Cần kiểm tra lại, '
+          'hãy liên hệ admin Liên đoàn. Thành tích vẫn có trong hồ sơ thành viên và trang tra cứu.',
+        ),
+        actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop())],
+      );
+    }
     final results = state.resultsOf(t.id);
     final category = t.categories.contains(_category) ? _category! : t.categories.firstOrNull;
     final team = category != null && t.isTeam(category);
@@ -2048,12 +2339,8 @@ class _ResultsEditorDialogState extends State<ResultsEditorDialog> {
           key: const ValueKey('results-export'),
           label: 'Xuất kết quả',
           icon: Icons.file_download_outlined,
-          onPressed: () => showExportPreview(
-            context,
-            table: tournamentResultsExport(AppScope.read(context), t),
-            fileName: exportFileName(['ket qua thi dau', t.name]),
-            initial: ExportFormat.excel,
-          ),
+          // all units or one, picked in the dialog
+          onPressed: () => showTournamentExportsDialog(context, t, resultsOnly: true),
         ),
         if (t.resultsPublishedAt != null) ...[
           AppOutlineButton(label: 'Giấy chứng nhận (QR)', icon: Icons.qr_code_2_rounded, onPressed: () => _certificates(t)),

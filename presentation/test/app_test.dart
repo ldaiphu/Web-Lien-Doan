@@ -5,9 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/screen/admin/admin_content.dart' show StaffAdmin;
-import 'package:presentation/screen/admin/admin_events.dart' show ExamsAdmin;
 import 'package:presentation/screen/admin/admin_page.dart';
-import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog, TournamentsAdmin;
+import 'package:presentation/screen/admin/tournament_admin.dart' show TournamentAccessDialog, TournamentFeesDialog;
 import 'package:presentation/screen/athletes/athlete_dialogs.dart' show showAthleteDetail;
 import 'package:presentation/screen/athletes/management_export.dart';
 import 'package:presentation/screen/athletes/management_page.dart' show attendanceLook;
@@ -261,6 +260,14 @@ void main() {
     expect(fields, findsNWidgets(4));
     expect(typed(0), 'le.thi.moi');
     expect(find.text('Gợi ý từ họ tên; bạn đổi được (chữ không dấu, số, dấu chấm).'), findsOneWidget);
+    // making the account accepts the privacy policy, a tap away
+    expect(find.textContaining('Khi bấm "Tạo tài khoản", bạn đồng ý với'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('privacy-policy-open')));
+    await tester.tap(find.byKey(const ValueKey('privacy-policy-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('privacy-policy')), findsOneWidget);
+    await tester.tap(_button('Đã hiểu'));
+    await tester.pumpAndSettle();
     await tester.enterText(fields.at(0), 'Có Dấu');
     await tester.pump();
     expect(find.text('Gợi ý từ họ tên; bạn đổi được (chữ không dấu, số, dấu chấm).'), findsNothing);
@@ -301,7 +308,8 @@ void main() {
     expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Hồ sơ của tôi')), findsOneWidget);
     expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Giải đấu')), findsNothing);
     expect(find.textContaining('Liên đoàn cần hồ sơ Trưởng CLB của bạn'), findsOneWidget);
-    expect(find.text('Sau khi hồ sơ được xác thực, bạn thêm câu lạc bộ của mình tại đây.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('head-progress')), findsOneWidget);
+    expect(find.text('Cần điền: Năm sinh'), findsOneWidget); // the required box names what is missing
     // The profile comes in steps (user review, suggestion 14); the papers are a step of their own.
     expect(find.byKey(const ValueKey('profile-step:papers')), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-keep')), findsOneWidget);
@@ -315,11 +323,11 @@ void main() {
     // the last step lists what is missing; "Gửi hồ sơ" goes back to the first gap
     await tester.tap(find.byKey(const ValueKey('profile-step:review')));
     await tester.pumpAndSettle();
-    expect(find.text('Còn thiếu 6 mục'), findsOneWidget); // birth year, portrait, the four papers
+    expect(find.text('Còn thiếu 8 mục'), findsOneWidget); // birth year, portrait, the club and its commune, the four papers
     await tester.ensureVisible(_button('Gửi hồ sơ'));
     await tester.tap(_button('Gửi hồ sơ'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Còn thiếu: Năm sinh, Ảnh chân dung (3×4), CCCD mặt trước'), findsOneWidget);
+    expect(find.textContaining('Còn thiếu: Năm sinh, Ảnh chân dung (3×4), Tên câu lạc bộ, Phường, xã nơi CLB tập, CCCD mặt trước'), findsOneWidget);
     expect(find.text('Vui lòng nhập năm sinh (VD: 1985).'), findsOneWidget); // back on the first step
     await tester.tap(find.byKey(const ValueKey('profile-step:papers')));
     await tester.pumpAndSettle();
@@ -360,6 +368,9 @@ void main() {
     // name, birth year, phone, ethnicity, …
     final fields = find.descendant(of: find.byType(OwnProfileForm), matching: find.byType(TextFormField));
     await tester.enterText(fields.at(1), '1980');
+    // the optional fields are folded until one is filled in
+    await tester.tap(find.byKey(const ValueKey('profile-more')));
+    await tester.pumpAndSettle();
     await tester.enterText(fields.at(3), 'Kinh');
     await tester.ensureVisible(find.byKey(const ValueKey('profile-keep')));
     await tester.tap(find.byKey(const ValueKey('profile-keep')));
@@ -387,7 +398,7 @@ void main() {
     expect(tester.widget<TextFormField>(fields.at(1)).controller!.text, '1980');
     await tester.tap(find.byKey(const ValueKey('profile-step:review')));
     await tester.pumpAndSettle();
-    expect(find.text('Còn thiếu 4 mục'), findsOneWidget); // the portrait and three papers
+    expect(find.text('Còn thiếu 6 mục'), findsOneWidget); // the portrait, the club and its commune, three papers
 
     // Sending it uses the draft's files and drops the draft.
     await state.saveMyProfile(
@@ -649,12 +660,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hiện trong danh bạ công khai'), findsNothing); // admin only
     final fields = find.descendant(of: find.byType(AppDialog), matching: find.byType(TextFormField));
-    await tester.enterText(fields.at(3), 'abc');
+    await tester.enterText(fields.at(2), 'abc');
     await tester.tap(_button('Lưu thông tin'));
     await tester.pumpAndSettle();
     expect(find.text('Số điện thoại chưa đúng (8–12 chữ số).'), findsOneWidget);
 
-    await tester.enterText(fields.at(3), '0987 654 321');
+    await tester.enterText(fields.at(2), '0987 654 321');
     await tester.tap(_button('Lưu thông tin'));
     await tester.pumpAndSettle();
     expect(find.byType(AppDialog), findsNothing);
@@ -1067,8 +1078,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(tab);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('exam-grade:e1')));
-    await tester.tap(find.byKey(const ValueKey('exam-grade:e1')));
+    await tester.ensureVisible(find.byKey(const ValueKey('exam-next:e1')));
+    expect(find.descendant(of: find.byKey(const ValueKey('exam-next:e1')), matching: find.text('Chấm kết quả')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('exam-next:e1')));
     await tester.pumpAndSettle();
     expect(find.text('Chấm kết quả thi đai'), findsOneWidget);
     expect(find.text('Kết quả thi thăng đai – Karate Center'), findsOneWidget);
@@ -1320,6 +1332,18 @@ void main() {
     final setOfficials = SetEntryExport.officialRows(t1, state.registrations, unitName: (id) => state.unitName('t1', id));
     expect(setOfficials.length, 3); // the overview counts 3 unit officials
     expect(setOfficials.every((r) => r.length == 10 && ['coach', 'official'].contains(r[7])), isTrue);
+    // one unit picked at the top: that unit's lists, without the one-copy-per-unit ones
+    final unit = state.unitName('t1', tournamentUnitOrder(state, t1).first);
+    expect(find.descendant(of: dialog, matching: find.byKey(const ValueKey('tournament-export:athletes-units'))), findsOneWidget);
+    final unitPicker = find.byKey(const ValueKey('tournament-exports-unit'));
+    await tester.ensureVisible(unitPicker);
+    await tester.tap(unitPicker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(unit).last);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: dialog, matching: find.text('Vận động viên ($unit)')), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.text('Kết quả thi đấu ($unit)')), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.byKey(const ValueKey('tournament-export:athletes-units'))), findsNothing);
     await tester.tap(find.descendant(of: dialog, matching: find.text('Đóng')));
     await tester.pumpAndSettle();
 
@@ -1394,9 +1418,15 @@ void main() {
     await _openNav(tester, 'Hồ sơ thành viên');
     await tester.tap(_button('Thêm hồ sơ'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('federation-cert-section')), findsOneWidget);
+    // the papers are folded: most new profiles have none
+    expect(find.byKey(const ValueKey('federation-cert-section')), findsNothing);
     await tester.enterText(find.widgetWithText(AppTextField, 'Họ và tên *'), 'Phan Chứng Nhận');
     await tester.enterText(find.widgetWithText(AppTextField, 'Năm sinh *'), '2012');
+    await _pick(tester, find.widgetWithText(AppDropdown<String>, 'Giới tính *'), 'Nam');
+    await tester.ensureVisible(find.byKey(const ValueKey('athlete-papers')));
+    await tester.tap(find.byKey(const ValueKey('athlete-papers')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('federation-cert-section')), findsOneWidget);
     await tester.enterText(find.widgetWithText(AppTextField, 'Số giấy chứng nhận'), 'LĐ-0123/2026');
     await tester.enterText(
         find.descendant(of: find.byKey(const ValueKey('federation-cert-section')), matching: find.widgetWithText(AppTextField, 'Ngày cấp')), '05/12/2026');
@@ -1433,6 +1463,7 @@ void main() {
     expect(find.byKey(const ValueKey('official-section')), findsOneWidget);
     await tester.enterText(find.widgetWithText(AppTextField, 'Họ và tên *'), 'Đỗ Huấn Luyện');
     await tester.enterText(find.widgetWithText(AppTextField, 'Năm sinh *'), '1990');
+    await _pick(tester, find.widgetWithText(AppDropdown<String>, 'Giới tính *'), 'Nam');
     await tester.enterText(find.widgetWithText(AppTextField, 'Dân tộc'), 'Kinh');
     await tester.enterText(find.widgetWithText(AppTextField, 'Nơi công tác'), 'Trường THPT Đà Lạt');
     await tester.enterText(find.widgetWithText(AppTextField, 'Trình độ chuyên môn'), 'HLV Karate quốc gia');
@@ -1455,6 +1486,14 @@ void main() {
     expect(find.byKey(const ValueKey('official-info')), findsOneWidget);
     expect(find.text('Dân tộc: Kinh', findRichText: true), findsOneWidget);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
+
+    // "Xuất danh sách thành viên": the club's own members, previewed before the download
+    await tester.tap(find.byKey(const ValueKey('members-export')));
+    await tester.pumpAndSettle();
+    expect(find.text('Xem trước: Danh sách thành viên câu lạc bộ'), findsOneWidget);
+    expect(athletesExport(state, clubId: 'c1').rows.length, state.athletes.where((a) => a.clubId == 'c1').length);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng').last);
     await tester.pumpAndSettle();
 
     // "Xuất danh sách cán bộ": the personal columns start unpicked; "Chọn tất cả các cột" adds them
@@ -1708,7 +1747,7 @@ void main() {
     expect(find.text('Đã đủ để tạo giải'), findsOneWidget);
     expect(find.textContaining('15/03/2099'), findsOneWidget);
     expect(find.textContaining('đến hết 01/03/2099'), findsOneWidget);
-    expect(find.text('1 cá nhân, 0 đồng đội · cho vượt 1 nhóm tuổi'), findsOneWidget);
+    expect(find.text('1 cá nhân, 0 đồng đội · cho vượt 1 nhóm tuổi · bốc thăm bằng SET'), findsOneWidget);
     expect(find.textContaining('cá nhân ND 1: 150.000 đ'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tournament-summary:categories:Nội dung')));
     await tester.pumpAndSettle();
@@ -1990,7 +2029,7 @@ void main() {
     expect(find.byKey(const ValueKey('tournament-account:u-giai')), findsOneWidget);
   });
 
-  testWidgets('"Việc cần xử lý" lists the exams and fees waiting, each opening its tab', (tester) async {
+  testWidgets('"Việc cần xử lý" lists the exams and fees waiting, each opening its window', (tester) async {
     final repo = FakeRepository();
     repo.examList.add(BeltExam(id: 'e2', name: 'Kỳ thi CLB đề xuất', examDate: DateTime(2099, 4, 1), clubId: 'c1', status: ExamStatus.proposed));
     repo.entryList.add(const BeltExamEntry(
@@ -2001,21 +2040,26 @@ void main() {
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await _openNav(tester, 'Quản trị viên');
     Finder todo(String key) => find.byKey(ValueKey('admin-todo:$key'));
-    expect(todo('exam-proposed'), findsOneWidget);
-    expect(find.text('Kỳ thi CLB đề xuất'), findsOneWidget); // named under the line
-    expect(todo('exam-fees'), findsOneWidget);
+    expect(todo('exam-proposed:e2'), findsOneWidget);
+    expect(find.textContaining('Kỳ thi CLB đề xuất ·'), findsOneWidget); // named under the line
+    expect(todo('exam-fees:e1'), findsOneWidget);
     expect(todo('tournament-fees:t1'), findsOneWidget);
-    expect(todo('exam-results'), findsNothing); // no result file sent yet
+    expect(todo('exam-results:e1'), findsNothing); // no result file sent yet
 
     await tester.tap(find.byKey(const ValueKey('admin-todo-open:tournament-fees:t1')));
     await tester.pumpAndSettle();
-    expect(find.byType(TournamentsAdmin), findsOneWidget);
+    expect(find.byType(TournamentFeesDialog), findsOneWidget);
+    Navigator.of(tester.element(find.byType(TournamentFeesDialog))).pop();
+    await tester.pumpAndSettle();
     await state.confirmFee(FeeKind.tournament, 't1', 'c1', amount: 200000);
     await tester.pumpAndSettle();
     expect(todo('tournament-fees:t1'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('admin-todo-open:exam-proposed')));
+    await tester.tap(find.byKey(const ValueKey('admin-todo-open:exam-proposed:e2')));
     await tester.pumpAndSettle();
-    expect(find.byType(ExamsAdmin), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-confirm-save')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-confirm-summary')), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
 
     // the president only views: nothing waits for them
     await state.signOut();
@@ -2031,7 +2075,7 @@ void main() {
     state.go(AppPage.admin); // phones keep the menu in a drawer
     await tester.pumpAndSettle();
     final tabs = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('admin-tab:'));
-    expect(tabs, findsNWidgets(10)); // a master has every tab
+    expect(tabs, findsNWidgets(12)); // a master has every tab
     final rows = <double>{};
     for (final rect in tabs.evaluate().map((e) => tester.getRect(find.byWidget(e.widget)))) {
       expect(rect.left, greaterThanOrEqualTo(0));
@@ -2068,7 +2112,7 @@ void main() {
     expect(find.text(FakeRepository.masterEmail), findsOneWidget);
   });
 
-  testWidgets('member search shows name, year and photo; the profile hides the phone', (tester) async {
+  testWidgets('member search shows visitors the name but no birth year; the profile hides the phone', (tester) async {
     await _pump(tester, FakeRepository());
     await _openNav(tester, 'Tổng quan');
     final search = find.widgetWithText(AppTextField, 'Họ tên / câu lạc bộ');
@@ -2076,7 +2120,8 @@ void main() {
     await tester.enterText(find.descendant(of: search, matching: find.byType(TextFormField)), 'an');
     await tester.tap(_button('Tìm kiếm'));
     await tester.pumpAndSettle();
-    expect(find.text('Năm sinh 2010'), findsWidgets);
+    expect(find.text('Nguyễn Văn An'), findsWidgets);
+    expect(find.text('Năm sinh 2010'), findsNothing, reason: 'visitors get no birth year (public_search_test covers signed-in accounts)');
     await tester.tap(find.text('Nguyễn Văn An').first);
     await tester.pumpAndSettle();
     expect(find.text('Hồ sơ thành viên'), findsWidgets);
@@ -2182,7 +2227,7 @@ void main() {
     await state.signIn(FakeRepository.masterEmail, FakeRepository.password);
     await _openNav(tester, 'Giải đấu');
     final toggle = find.byKey(const ValueKey('medal-tally-toggle'));
-    expect(find.text('Ẩn tổng sắp với khách'), findsOneWidget);
+    expect(find.text('Giữ kín kết quả với khách'), findsOneWidget);
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
@@ -2190,9 +2235,9 @@ void main() {
     // the staff still see the table, with a warning and the button to reveal it
     expect(find.byKey(const ValueKey('medal-tally-hidden-badge')), findsOneWidget);
     expect(find.byKey(const ValueKey('medal-tally-row:c1')), findsOneWidget);
-    expect(find.text('Công bố tổng sắp'), findsOneWidget);
+    expect(find.text('Công bố kết quả'), findsOneWidget);
 
-    // visitors get a placeholder, and the results dialog shows only the medals of each category
+    // visitors get a placeholder, and the results dialog shows no medals either
     await state.signOut();
     await state.refresh();
     await _openNav(tester, 'Giải đấu');
@@ -2203,7 +2248,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('results-tally-kept')), findsOneWidget);
     expect(find.byKey(const ValueKey('results-view:tally')), findsNothing);
-    expect(find.descendant(of: find.byType(Dialog), matching: find.text('VĐV 0')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('VĐV 0')), findsNothing);
     await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
     await tester.pumpAndSettle();
 
@@ -3227,8 +3272,6 @@ void main() {
       },
     );
     final decision = state.myProfile!.files[ProfileFile.decision]!;
-    // clubs come after the profile is verified
-    await expectLater(state.addHeadClub('CLB Karate Đà Lạt', existingPath: decision), throwsA(isA<AppException>()));
 
     // The accountant verifies the profile in "Xác thực Trưởng CLB".
     await state.signIn('ketoan', FakeRepository.password);
@@ -3245,6 +3288,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(AppDialog), matching: _button('Xác thực')));
     await tester.pumpAndSettle();
+    // the message to send the Trưởng CLB comes up by itself
+    expect(find.byKey(const ValueKey('head-message-dialog')), findsOneWidget);
+    expect(find.textContaining('rồi thêm câu lạc bộ của mình'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+    await tester.pumpAndSettle();
     expect(find.text('Hồ sơ Trưởng CLB chờ xác thực (0)'), findsOneWidget);
     expect(repo.profiles['u-$head']!.status, ProfileStatus.approved);
     expect(find.byKey(const ValueKey('admin-todo:head-profiles')), findsNothing);
@@ -3258,6 +3306,11 @@ void main() {
     final name = find.descendant(of: find.widgetWithText(AppTextField, 'Tên câu lạc bộ *'), matching: find.byType(TextFormField));
     await tester.ensureVisible(name);
     await tester.enterText(name, 'CLB Karate Đà Lạt');
+    await tester.ensureVisible(find.byKey(const ValueKey('head-club-commune')));
+    await tester.tap(find.byKey(const ValueKey('head-club-commune')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(kLamDongCommunes.first).last);
+    await tester.pumpAndSettle();
     await tester.tap(_button('Gửi xác thực'));
     await tester.pumpAndSettle();
     expect(state.headClubs.single.pending, isTrue);
@@ -3277,6 +3330,10 @@ void main() {
     expect(find.text('Tên câu lạc bộ mới *'), findsOneWidget); // no club with that name yet
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: _button('Xác thực')));
     await tester.pumpAndSettle();
+    if (find.byKey(const ValueKey('head-message-dialog')).evaluate().isNotEmpty) {
+      await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+      await tester.pumpAndSettle();
+    }
     expect(find.text('Câu lạc bộ chờ xác thực (0)'), findsOneWidget);
     expect(find.text('Quyết định thành lập chờ xác nhận (0)'), findsOneWidget);
 
@@ -3343,6 +3400,10 @@ void main() {
     expect(find.text('Tên câu lạc bộ mới *'), findsOneWidget); // no club with that name yet
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: _button('Xác thực')));
     await tester.pumpAndSettle();
+    if (find.byKey(const ValueKey('head-message-dialog')).evaluate().isNotEmpty) {
+      await tester.tap(find.widgetWithText(AppOutlineButton, 'Đóng'));
+      await tester.pumpAndSettle();
+    }
     expect(find.text('Câu lạc bộ chờ xác thực (0)'), findsOneWidget);
     expect(repo.clubList.any((c) => c.name == 'CLB Karate Đà Lạt'), isTrue);
 

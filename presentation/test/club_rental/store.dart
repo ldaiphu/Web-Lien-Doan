@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/foundation.dart';
 import 'package:presentation/state/app_state.dart';
 
+import '../club_photos_demo.dart';
 import '../fake_repository.dart';
 
 const kProductName = 'Sổ Võ Đường';
@@ -195,6 +196,12 @@ FakeRepository demoRepository() {
         repo.paymentRows.add(TuitionPayment(id: 'p$i-$m', clubId: club, athleteId: 'v$i', fromMonth: addMonths(month, m - 2), months: 1, amount: 300000, paidOn: addMonths(month, m - 2)));
       }
     }
+  }
+  // "Kho ảnh": drawn pictures, no real photos
+  for (var i = 0; i < 9; i++) {
+    final photo = drawnPhoto(i), at = DateTime.now().subtract(Duration(days: i * 4));
+    repo.clubPhotoFiles['$club/p$i.jpg'] = (photo.bytes, at, null);
+    repo.clubPhotoFiles[clubPhotoThumb('$club/p$i.jpg')] = (photo.fitted(PictureKind.thumbnail).bytes, at, null);
   }
   return repo;
 }

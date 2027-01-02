@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'category_order.dart';
 import 'models.dart';
+import 'set_export.dart' show SetEntryExport;
 import 'tournament_checks.dart' show categoryRule, categoryStrength, teamMinimum;
 
 /// What the scale said, as the paper sheet records it.
@@ -77,17 +78,21 @@ double? parseKg(String text) {
   return v >= 10 && v <= 250 ? v : null;
 }
 
-/// The verdict [kg] gives in [category] of [t]: heavier than the limit plus the tournament's
-/// tolerance is over; light enough for the next lighter class of the family (at or under its limit)
-/// is under; otherwise ok. An "above" class ("trên 45 kg") is under at or below its bound.
-WeighResult verdictFromWeight(Tournament t, String category, double kg) {
+/// The verdict [kg] gives in [category] of [t]: heavier than the limit plus the tolerance is over;
+/// light enough for the next lighter class of the family (at or under its limit, less the
+/// tolerance) is under; otherwise ok. An "above" class ("trên 45 kg") is under at or below its
+/// bound, less the tolerance. The tolerance is the one for [gender] (the athlete's), else for the
+/// category's ([Tournament.weighToleranceFor]).
+WeighResult verdictFromWeight(Tournament t, String category, double kg, {String? gender}) {
   final (limit, above) = categoryWeight(category);
   if (limit == null) return WeighResult.ok;
-  if (above) return kg <= limit ? WeighResult.under : WeighResult.ok;
-  if (kg > limit + t.weighTolerance + 1e-9) return WeighResult.over;
+  final sex = gender ?? {'m': 'Nam', 'f': 'Nữ'}[SetEntryExport.categorySex(t, category)];
+  final tolerance = t.weighToleranceFor(sex);
+  if (above) return kg <= limit - tolerance + 1e-9 ? WeighResult.under : WeighResult.ok;
+  if (kg > limit + tolerance + 1e-9) return WeighResult.over;
   final lighter = weighInTarget(t, category, WeighResult.under);
   final lighterLimit = lighter == null ? null : categoryWeight(lighter).$1;
-  if (lighterLimit != null && kg <= lighterLimit) return WeighResult.under;
+  if (lighterLimit != null && kg <= lighterLimit - tolerance + 1e-9) return WeighResult.under;
   return WeighResult.ok;
 }
 
@@ -101,12 +106,16 @@ class WeighInConfirmation {
   final Uint8List signature;
   final DateTime? confirmedAt;
 
+  /// The signer's position in the unit, when their card was scanned at the scales; null: name typed.
+  final String? signerRole;
+
   const WeighInConfirmation({
     required this.tournamentId,
     required this.clubId,
     required this.signerName,
     required this.signature,
     this.confirmedAt,
+    this.signerRole,
   });
 
   factory WeighInConfirmation.fromJson(Map<String, dynamic> j) => WeighInConfirmation(
@@ -115,6 +124,7 @@ class WeighInConfirmation {
         signerName: '${j['signer_name'] ?? ''}',
         signature: base64Decode('${j['signature_png'] ?? ''}'),
         confirmedAt: DateTime.tryParse('${j['confirmed_at']}')?.toLocal(),
+        signerRole: j['signer_role'] as String?,
       );
 
   Map<String, dynamic> toJson() => {

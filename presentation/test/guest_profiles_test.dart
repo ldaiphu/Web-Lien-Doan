@@ -28,6 +28,12 @@ Future<void> _openNav(WidgetTester tester, String label) async {
 Future<void> _fill(WidgetTester tester, String name, String year) async {
   await tester.enterText(find.widgetWithText(AppTextField, 'Họ và tên *').last, name);
   await tester.enterText(find.widgetWithText(AppTextField, 'Năm sinh *').last, year);
+  final gender = find.widgetWithText(AppDropdown<String>, 'Giới tính *').last;
+  await tester.ensureVisible(gender);
+  await tester.tap(gender);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Nam').last);
+  await tester.pumpAndSettle();
 }
 
 void main() {

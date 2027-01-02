@@ -1,9 +1,16 @@
+import 'dart:async';
+
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
+import 'package:presentation/screen/athletes/e_certificate.dart' show makeECertificateViews;
+import 'package:presentation/screen/exams/judge_rows.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/exports.dart';
+import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/format.dart';
+import 'package:presentation/utils/pdf_text.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/decision_number_button.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:presentation/widgets/time_field.dart';
@@ -27,7 +34,9 @@ class ExamStatusPill extends StatelessWidget {
 // ------------------------------------------------------------------ open / edit an exam
 
 /// Club: opens a new exam (sent to the federation for confirmation) or edits its own proposal.
-/// Federation (exam rights): edits any exam, including the decision number and result deadline.
+/// Federation (exam rights): opens one of its own, or one for a club that sent its request on paper
+/// (confirmed at once when the decision is already out, else left for the club to fill in its list),
+/// and edits any exam, including the decision number and result deadline.
 Future<void> showExamFormDialog(BuildContext context, {BeltExam? exam}) =>
     showDialog(context: context, builder: (_) => _ExamFormDialog(exam: exam));
 
@@ -56,11 +65,27 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
     text: widget.exam?.resultsDue == null ? '' : formatDate(widget.exam!.resultsDue!.toLocal()),
   );
   late final _note = TextEditingController(text: widget.exam?.note);
+  late final List<JudgeRow> _judges = [for (final j in widget.exam?.proposedJudges ?? const <ExamJudge>[]) JudgeRow(j)];
+
+  /// Staff opening a new exam: the club that holds it (null: the federation's own exam), and whether
+  /// the decision is already out, so the exam starts confirmed.
+  String? _organizer;
+  bool _confirmNow = true;
+
+  /// The decision the office read the details from: uploaded to step 2 when the exam is saved, and
+  /// its judging board saved with it.
+  PickedFile? _decisionFile;
+  ExamDecisionInfo? _decisionRead;
+  String? _readNote;
+  bool _reading = false;
   bool _saving = false;
   String? _error;
 
   @override
   void dispose() {
+    for (final r in _judges) {
+      r.dispose();
+    }
     for (final c in [_name, _date, _location, _time, _deadline, _decision, _resultsDue, _note]) {
       c.dispose();
     }
@@ -69,9 +94,17 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    final judges = [for (final r in _judges) if (!r.blank) r.value];
+    if (judges.any((j) => j.name.isEmpty)) {
+      setState(() => _error = 'Điền họ và tên cho mỗi giám khảo đề xuất (hoặc xóa dòng còn trống).');
+      return;
+    }
     final state = AppScope.read(context);
     final old = widget.exam;
     final federation = state.canManageExams;
+    final club = old?.clubId ?? (federation ? _organizer : state.activeClubId);
+    final decided = _decided(federation, club);
+    final before = {for (final e in state.beltExams) e.id};
     setState(() {
       _saving = true;
       _error = null;
@@ -86,19 +119,26 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
         commune: _commune,
         registrationDeadline: endOfDay(parseDate(_deadline.text)),
         note: _note.text,
-        clubId: old?.clubId ?? (federation ? null : state.activeClubId),
-        guestClubIds: (old?.clubId ?? (federation ? null : state.activeClubId)) == null ? const [] : _guests,
-        status: old?.status ?? (federation ? ExamStatus.confirmed : ExamStatus.proposed),
-        decisionNo: federation ? _decision.text : old?.decisionNo,
-        resultsDue: federation ? endOfDay(parseDate(_resultsDue.text)) : old?.resultsDue,
+        clubId: club,
+        guestClubIds: club == null ? const [] : _guests,
+        status: old?.status ?? (decided ? ExamStatus.confirmed : ExamStatus.proposed),
+        decisionNo: decided ? _decision.text : old?.decisionNo,
+        resultsDue: decided ? endOfDay(parseDate(_resultsDue.text)) : old?.resultsDue,
         adminNote: old?.adminNote,
+        proposedJudges: judges,
       ));
+      final file = _decisionFile;
+      if (old == null && file != null) await _keepDecision(state, before, club, file, decided);
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(old != null
               ? 'Đã cập nhật kỳ thi.'
-              : (federation ? 'Đã tạo kỳ thi.' : 'Đã mở kỳ thi. Lập danh sách dự thi rồi gửi đơn để liên đoàn xác nhận.')),
+              : !federation
+                  ? 'Đã mở kỳ thi. Lập danh sách dự thi rồi gửi đơn để liên đoàn xác nhận.'
+                  : club == null || decided
+                      ? 'Đã tạo kỳ thi.'
+                      : 'Đã tạo kỳ thi cho ${state.clubName(club)}, chờ câu lạc bộ lập danh sách dự thi.'),
         ));
       }
     } catch (e) {
@@ -106,6 +146,162 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Picks the federation's decision (PDF or Word) and fills in what it says; the office checks it.
+  Future<void> _readDecision(AppState state) async {
+    PickedFile? file;
+    try {
+      file = await pickFile(accept: '.pdf,.docx', maxBytes: 20 * 1024 * 1024);
+    } catch (e) {
+      if (mounted) setState(() => _readNote = AppException.from(e).message);
+      return;
+    }
+    if (file == null || !mounted) return;
+    setState(() {
+      _reading = true;
+      _readNote = null;
+    });
+    String? text;
+    try {
+      text = file.name.toLowerCase().endsWith('.docx') ? docxText(file.bytes) : await pdfText(file.bytes);
+    } catch (_) {
+      text = null;
+    }
+    if (!mounted) return;
+    final info = readExamDecision(text ?? '', clubs: [for (final c in state.clubs) if (!c.guest) (c.id, c.name)]);
+    setState(() {
+      _reading = false;
+      _decisionFile = file;
+      if (text == null || text.trim().isEmpty || info.isEmpty) {
+        _decisionRead = null;
+        _readNote = text == null || text.trim().isEmpty
+            ? 'File này là bản scan (ảnh chụp), không có chữ để đọc: nhập các ô bằng tay. File vẫn được tải vào '
+                'bước 2 "Quyết định tổ chức kỳ thi" khi lưu.'
+            : 'Không thấy thông tin kỳ thi trong file này: nhập các ô bằng tay. File vẫn được tải vào bước 2 khi lưu.';
+        return;
+      }
+      _decisionRead = info;
+      if (info.clubId != null) {
+        _organizer = info.clubId;
+        _confirmNow = true;
+        _guests.remove(info.clubId);
+      }
+      if (info.decisionNo != null) _decision.text = info.decisionNo!;
+      if (info.examDate != null) _date.text = formatDate(info.examDate!);
+      if (info.examTime != null) _time.text = info.examTime!;
+      if (info.location != null) _location.text = info.location!;
+      if (info.commune != null) _commune = info.commune;
+      if (_name.text.trim().isEmpty) {
+        final where = info.commune ?? (info.clubId == null ? null : state.clubName(info.clubId));
+        _name.text = [
+          'Kỳ thi lên đai',
+          if (where != null) 'tại ${where.split(' - ').first.replaceFirstMapped(RegExp('^(Xã|Phường|Đặc khu)'), (m) => m[0]!.toLowerCase())}',
+          if (info.examDate != null) 'ngày ${formatDate(info.examDate!)}',
+        ].join(' ');
+      }
+      final missing = [
+        if (info.clubId == null) info.clubName == null ? 'câu lạc bộ' : 'câu lạc bộ ("${info.clubName}" chưa khớp CLB nào, chọn ở ô Đơn vị tổ chức)',
+        if (info.decisionNo == null) 'số quyết định',
+        if (info.examDate == null) 'ngày thi',
+        if (info.examTime == null) 'giờ thi',
+        if (info.location == null) 'địa điểm',
+        if (info.commune == null) 'xã, phường',
+      ];
+      _readNote = [
+        'Đã điền theo quyết định, kiểm tra lại trước khi lưu.',
+        if (info.judges.isNotEmpty) 'Ban giám khảo (${info.judges.length} người) được lưu cùng kỳ thi.',
+        if (missing.isNotEmpty) 'Chưa đọc được: ${missing.join(', ')}.',
+        'Khi lưu, file được tải vào bước 2 "Quyết định tổ chức kỳ thi".',
+      ].join(' ');
+    });
+  }
+
+  /// After a new exam is saved: the decision file goes to step 2, and the board it names is kept.
+  Future<void> _keepDecision(AppState state, Set<String?> before, String? club, PickedFile file, bool decided) async {
+    final exam = state.beltExams.where((e) => !before.contains(e.id) && e.name == _name.text.trim()).firstOrNull ??
+        state.beltExams.where((e) => !before.contains(e.id)).firstOrNull;
+    if (exam == null) return;
+    await state.sendDocument(
+      ClubDocument(
+        clubId: club,
+        toFederation: false,
+        kind: DocumentKind.examPlan,
+        examId: exam.id,
+        title: 'Quyết định tổ chức kỳ thi – ${exam.name}',
+        fileName: '',
+      ),
+      file,
+    );
+    final judges = _decisionRead?.judges ?? const <ExamJudge>[];
+    if (judges.isNotEmpty) await state.saveExamBoard(exam, judges, decided ? _decision.text : exam.decisionNo);
+  }
+
+  /// Whether the exam has its decision: staff editing any exam or opening their own, or opening one
+  /// for a club with "Đã có quyết định" on.
+  bool _decided(bool federation, String? club) =>
+      federation && (widget.exam != null || club == null || _confirmNow);
+
+  /// Staff only, for a new exam: who holds it, and whether its decision is already out.
+  Widget _organizerPicker(AppState state) {
+    const own = 'Liên đoàn (kỳ thi chung cho các câu lạc bộ)';
+    final byName = {for (final c in state.clubs) if (!c.guest) c.name: c.id};
+    final names = [...byName.keys]..sort(compareVi);
+    final club = _organizer;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        AppOutlineButton(
+          key: const ValueKey('exam-decision-read'),
+          label: _decisionFile == null ? 'Lấy thông tin từ quyết định (PDF)' : 'Chọn quyết định khác',
+          icon: Icons.document_scanner_outlined,
+          onPressed: _reading || _saving ? null : () => _readDecision(state),
+        ),
+        if (_reading) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+        if (_decisionFile != null) Text(_decisionFile!.name, style: AppTextStyle.muted),
+      ]),
+      if (_readNote != null) ...[
+        const SizedBox(height: 8),
+        AppNotice(key: const ValueKey('exam-decision-read-note'), _readNote!),
+      ],
+      const SizedBox(height: 12),
+      SearchPickField(
+        key: const ValueKey('exam-organizer'),
+        label: 'Đơn vị tổ chức *',
+        title: 'Đơn vị tổ chức kỳ thi',
+        hint: 'Liên đoàn, hoặc câu lạc bộ đã gửi tờ trình bản giấy',
+        value: club == null ? own : state.clubName(club),
+        options: [own, ...names],
+        onChanged: (v) => setState(() {
+          _organizer = byName[v];
+          _guests.remove(_organizer);
+        }),
+      ),
+      if (club != null) ...[
+        const SizedBox(height: 10),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Switch(
+            key: const ValueKey('exam-confirm-now'),
+            value: _confirmNow,
+            activeTrackColor: UIColor.red,
+            onChanged: (v) => setState(() => _confirmNow = v),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Đã có quyết định, xác nhận ngay', style: AppTextStyle.label),
+              Text(
+                _confirmNow
+                    ? 'Kỳ thi được xác nhận khi lưu. Văn phòng nhập danh sách dự thi (từng người hoặc từ file Excel '
+                        'câu lạc bộ gửi), rồi tải tờ trình bản giấy và quyết định đã ký lên trang kỳ thi.'
+                    : 'Kỳ thi ở "Chờ xác nhận": câu lạc bộ vào web tự lập danh sách dự thi (Văn phòng thêm hộ cũng được), '
+                        'rồi Văn phòng bấm "Xác nhận kỳ thi" như thường lệ. Báo câu lạc bộ qua Zalo hoặc điện thoại.',
+                style: AppTextStyle.small,
+              ),
+            ]),
+          ),
+        ]),
+      ],
+    ]);
   }
 
   /// "CLB cùng tham gia": federation clubs the organizer [club] invites to enter their own candidates.
@@ -156,15 +352,18 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
     final state = AppScope.of(context);
     final federation = state.canManageExams;
     final editing = widget.exam != null;
-    final club = widget.exam?.clubId ?? (federation ? null : state.activeClubId);
+    final club = widget.exam?.clubId ?? (federation ? _organizer : state.activeClubId);
+    final decided = _decided(federation, club);
     return AppDialog(
-      title: editing ? 'Sửa kỳ thi thăng đai' : 'Mở kỳ thi thăng đai',
+      title: editing ? 'Sửa kỳ thi thăng đai' : (federation ? 'Tạo kỳ thi thăng đai' : 'Mở kỳ thi thăng đai'),
       subtitle: club == null ? 'Kỳ thi của liên đoàn' : 'Đơn vị tổ chức: ${state.clubName(club)}',
       maxWidth: 640,
       body: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (federation && !editing) ...[_organizerPicker(state), const SizedBox(height: 16)],
           AppTextField(
+            key: const ValueKey('exam-name'),
             label: 'Tên kỳ thi *',
             controller: _name,
             maxLength: 200,
@@ -173,7 +372,7 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
           ),
           const SizedBox(height: 16),
           FormRow(children: [
-            DateField(label: 'Ngày thi *', controller: _date, required: true),
+            DateField(key: const ValueKey('exam-date'), label: 'Ngày thi *', controller: _date, required: true),
             DateField(label: 'Hạn chốt danh sách (hết ngày)', controller: _deadline),
           ]),
           const SizedBox(height: 16),
@@ -192,15 +391,27 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
           const SizedBox(height: 16),
           AppTextField(label: 'Địa điểm thi', controller: _location, maxLength: 200, hint: 'VD: Nhà thi đấu …, số … đường …'),
           if (club != null) ...[const SizedBox(height: 16), _guestPicker(state, club)],
-          if (federation) ...[
+          if (decided) ...[
             const SizedBox(height: 16),
             FormRow(children: [
-              AppTextField(label: 'Số quyết định', controller: _decision, maxLength: 100),
+              AppTextField(key: const ValueKey('exam-decision-no'), label: 'Số quyết định', controller: _decision, maxLength: 100),
               DateField(label: 'Hạn gửi file kết quả (hết ngày)', controller: _resultsDue),
             ]),
           ],
           const SizedBox(height: 16),
-          AppTextField(label: 'Ghi chú (giám khảo, lệ phí, trang phục…)', controller: _note, maxLength: 2000),
+          if (club != null) ...[
+            JudgeRowsEditor(
+              rows: _judges,
+              title: 'Đề xuất Ban giám khảo',
+              keyPrefix: 'exam-propose',
+              stacked: true,
+              onChanged: () => setState(() {}),
+            ),
+            const SizedBox(height: 6),
+            Text('Không bắt buộc. Liên đoàn xem đề xuất rồi ra quyết định thành lập Ban giám khảo.', style: AppTextStyle.small),
+            const SizedBox(height: 16),
+          ],
+          AppTextField(key: const ValueKey('exam-note'), label: 'Ghi chú (lệ phí, trang phục…)', controller: _note, maxLength: 2000),
           if (!federation && !editing) ...[
             const SizedBox(height: 12),
             const AppNotice('Kỳ thi ở trạng thái "Chờ xác nhận" cho tới khi liên đoàn xác nhận. '
@@ -211,7 +422,13 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
       ),
       actions: [
         AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
-        AppButton(label: editing ? 'Lưu' : 'Mở kỳ thi', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
+        AppButton(
+          key: const ValueKey('exam-form-save'),
+          label: editing ? 'Lưu' : (federation ? 'Tạo kỳ thi' : 'Mở kỳ thi'),
+          icon: Icons.check_rounded,
+          loading: _saving,
+          onPressed: _save,
+        ),
       ],
     );
   }
@@ -283,6 +500,8 @@ class _ConfirmExamDialogState extends State<_ConfirmExamDialog> {
     final state = AppScope.of(context);
     final e = widget.exam;
     final confirming = e.status != ExamStatus.confirmed;
+    final entries = state.examEntries.where((x) => x.examId == e.id).length;
+    final request = state.documents.any((d) => d.examId == e.id && d.kind == DocumentKind.examApplication);
     return AppDialog(
       title: confirming ? 'Xác nhận kỳ thi thăng đai' : 'Hạn gửi file kết quả',
       subtitle: '${e.name} · ${formatDate(e.examDate)}${e.clubId == null ? '' : ' · ${state.clubName(e.clubId)}'}',
@@ -290,8 +509,39 @@ class _ConfirmExamDialogState extends State<_ConfirmExamDialog> {
       body: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (confirming) ...[
+            Row(key: const ValueKey('exam-confirm-summary'), children: [
+              Expanded(
+                child: Text(
+                  '$entries võ sinh trong danh sách · ${request ? 'đã gửi tờ trình' : 'chưa gửi tờ trình'}',
+                  style: AppTextStyle.bodyStrong.copyWith(color: entries > 0 && request ? UIColor.success : UIColor.warning),
+                ),
+              ),
+              const SizedBox(width: 10),
+              AppOutlineButton(
+                key: const ValueKey('exam-confirm-open'),
+                label: 'Xem danh sách & tờ trình',
+                compact: true,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  state.openExam(e.id!);
+                },
+              ),
+            ]),
+            const SizedBox(height: 16),
+          ],
           FormRow(children: [
-            AppTextField(label: 'Số quyết định', controller: _decision, maxLength: 100),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AppTextField(label: 'Số quyết định', controller: _decision, maxLength: 100),
+              const SizedBox(height: 8),
+              // the decision holding the exam is the one forming its judging board: the same number
+              DecisionNumberButton(
+                kind: DecisionKind.examBoard,
+                refId: e.id,
+                title: 'Thành lập Ban giám khảo – ${e.name}',
+                controller: _decision,
+              ),
+            ]),
             DateField(
               label: 'Hạn gửi file kết quả (hết ngày) *',
               controller: _due,
@@ -311,7 +561,20 @@ class _ConfirmExamDialogState extends State<_ConfirmExamDialog> {
       ),
       actions: [
         AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
+        if (e.status == ExamStatus.proposed)
+          AppOutlineButton(
+            key: const ValueKey('exam-confirm-reject'),
+            label: 'Không duyệt',
+            danger: true,
+            onPressed: _saving
+                ? null
+                : () async {
+                    await rejectExam(context, e);
+                    if (context.mounted && state.examById(e.id!)?.status == ExamStatus.rejected) Navigator.of(context).pop();
+                  },
+          ),
         AppButton(
+          key: const ValueKey('exam-confirm-save'),
           label: confirming ? 'Xác nhận kỳ thi' : 'Lưu',
           icon: Icons.verified_outlined,
           loading: _saving,
@@ -394,6 +657,8 @@ Future<void> publishExamAndExport(BuildContext context, BeltExam exam) async {
     final n = await state.publishExamResults(exam.id!);
     messenger.showSnackBar(SnackBar(content: Text('Đã cập nhật $n hồ sơ và cấp giấy chứng nhận.')));
     if (!context.mounted) return;
+    // the clubs' view copies, made at once so they see the certificates in their members' profiles
+    unawaited(makeECertificateViews(context, state.examById(exam.id) ?? exam));
     await showExamCertificates(context, state.examById(exam.id) ?? exam);
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(AppException.from(e).message), backgroundColor: UIColor.redText));

@@ -445,11 +445,13 @@ class _MemberSearchSectionState extends State<MemberSearchSection> {
     final phone = isPhone(context);
     final found = _found;
     final competitors = _competitors;
+    final visitor = AppScope.of(context).session.role == SessionRole.none;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const AppSectionHeader(
+      AppSectionHeader(
         title: 'Tra cứu thành viên',
         note: 'Tìm theo họ tên hoặc tên câu lạc bộ (không cần gõ dấu): hồ sơ thành viên và vận động viên đã thi đấu '
-            'các giải của liên đoàn. Bấm vào một người để xem hồ sơ.',
+            'các giải của liên đoàn. Bấm vào một người để xem hồ sơ.'
+            '${visitor ? ' Ảnh và năm sinh chỉ hiện khi đã đăng nhập.' : ''}',
       ),
       const SizedBox(height: 14),
       AppPanel(
@@ -533,7 +535,7 @@ class _MemberTile extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(m.fullName, style: AppTextStyle.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
-                  Text('Năm sinh ${m.birthYear}', style: AppTextStyle.small),
+                  if (m.birthYear != null) Text('Năm sinh ${m.birthYear}', style: AppTextStyle.small),
                 ]),
               ),
             ]),
@@ -555,7 +557,8 @@ class _MemberProfileDialog extends StatelessWidget {
       const SizedBox(height: 6),
       AppPill(m.positionLabel, red: m.position.isStaffOfClub),
       const SizedBox(height: 10),
-      _Line(Icons.cake_outlined, 'Năm sinh ${m.birthYear}${m.gender == null ? '' : ' · ${m.gender}'}'),
+      if (m.birthYear != null || m.gender != null)
+        _Line(Icons.cake_outlined, [if (m.birthYear != null) 'Năm sinh ${m.birthYear}', ?m.gender].join(' · ')),
       const SizedBox(height: 4),
       _Line(Icons.groups_outlined, m.clubName),
       if (m.beltRank != null) ...[const SizedBox(height: 8), BeltBadge(m.beltRank)],
@@ -623,7 +626,7 @@ class _CompetitorTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(a.fullName, style: AppTextStyle.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
-                Text('Năm sinh ${a.birthYear}', style: AppTextStyle.small),
+                if (a.birthYear != null) Text('Năm sinh ${a.birthYear}', style: AppTextStyle.small),
                 if (a.unitName != null) Text(a.unitName!, style: AppTextStyle.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                 if (medals > 0)
                   Row(children: [
@@ -654,7 +657,8 @@ class _CompetitorDialog extends StatelessWidget {
       const SizedBox(height: 6),
       const AppPill('Vận động viên thi đấu giải'),
       const SizedBox(height: 10),
-      _Line(Icons.cake_outlined, 'Năm sinh ${a.birthYear}${a.gender == null ? '' : ' · ${a.gender}'}'),
+      if (a.birthYear != null || a.gender != null)
+        _Line(Icons.cake_outlined, [if (a.birthYear != null) 'Năm sinh ${a.birthYear}', ?a.gender].join(' · ')),
       if (a.unitName != null) ...[const SizedBox(height: 4), _Line(Icons.groups_outlined, a.unitName!)],
     ]);
     return AppDialog(

@@ -1,7 +1,9 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/entry_seeds_dialog.dart';
+import 'package:presentation/screen/admin/set_changes_dialog.dart';
 import 'package:presentation/screen/admin/weigh_in_dialog.dart';
+import 'package:presentation/screen/tournaments/weigh_station.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/download.dart';
 import 'package:presentation/utils/exports.dart';
@@ -61,7 +63,7 @@ class TournamentOverviewPanel extends StatelessWidget {
       if (state.canManageTournament(t.id) && (t.categories.any((c) => isWeightCategory(t, c)) || thin.isNotEmpty)) ...[
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (t.categories.any((c) => isWeightCategory(t, c)))
+          if (t.categories.any((c) => isWeightCategory(t, c))) ...[
             AppOutlineButton(
               key: const ValueKey('tournament-weigh-in'),
               label: 'Cân ký trên web',
@@ -69,6 +71,14 @@ class TournamentOverviewPanel extends StatelessWidget {
               compact: true,
               onPressed: () => showWeighInDialog(context, t),
             ),
+            AppOutlineButton(
+              key: const ValueKey('tournament-weigh-link'),
+              label: 'Link cho tổ cân',
+              icon: Icons.tablet_mac_rounded,
+              compact: true,
+              onPressed: () => showWeighLinkDialog(context, t),
+            ),
+          ],
           if (thin.isNotEmpty)
             AppOutlineButton(
               key: const ValueKey('tournament-thin'),
@@ -127,7 +137,10 @@ class TournamentExportList extends StatelessWidget {
   /// Only this club in the athlete and official lists (null: all units).
   final String? clubId;
 
-  const TournamentExportList({super.key, required this.tournament, this.clubId});
+  /// Only the results sheet (the "Xuất kết quả" button).
+  final bool resultsOnly;
+
+  const TournamentExportList({super.key, required this.tournament, this.clubId, this.resultsOnly = false});
 
   @override
   Widget build(BuildContext context) {
@@ -143,6 +156,13 @@ class TournamentExportList extends StatelessWidget {
           ]),
         );
 
+    final results = exportRow(
+      'results',
+      club == null ? 'Kết quả thi đấu (Vàng, Bạc, Đồng, Đồng)' : 'Kết quả thi đấu ($club)',
+      () => tournamentResultsExport(state, t, clubId: clubId),
+      'ket qua thi dau',
+    );
+    if (resultsOnly) return results;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       exportRow(
         'athletes',
@@ -160,7 +180,7 @@ class TournamentExportList extends StatelessWidget {
           'noi dung thi dau tung don vi',
         ),
       // the four places of every category, in the order certificates are printed
-      exportRow('results', 'Kết quả thi đấu (Vàng, Bạc, Đồng, Đồng)', () => tournamentResultsExport(state, t), 'ket qua thi dau'),
+      results,
       exportRow(
         'officials',
         club == null ? 'Cán bộ đơn vị (gộp theo đơn vị)' : 'Cán bộ đơn vị ($club)',
@@ -211,6 +231,15 @@ class TournamentExportList extends StatelessWidget {
                 compact: true,
                 onPressed: () => _downloadSet(context, state, t, club, kind),
               ),
+            // what changed since the athletes file was last exported: SET only adds on import
+            if (clubId == null && state.canManageTournament(t.id))
+              AppOutlineButton(
+                key: const ValueKey('set-changes-open'),
+                label: 'Thay đổi từ lần xuất trước',
+                icon: Icons.compare_arrows_rounded,
+                compact: true,
+                onPressed: () => showSetChangesDialog(context, t),
+              ),
             // masters seed the strongest entries; the athlete file carries the seeds
             if (state.canSetSeeds)
               AppOutlineButton(
@@ -223,7 +252,8 @@ class TournamentExportList extends StatelessWidget {
           ]),
           Text(
             'Trong SET, thẻ "Import": nhập Nội dung bằng "Import Categories (for Athletes)", Vận động viên bằng '
-            '"Import Athlete Entry", Cán bộ bằng "Import Coach, Referee, Official Entry".',
+            '"Import Athlete Entry", Cán bộ bằng "Import Coach, Referee, Official Entry". Đăng ký thay đổi sau khi đã nhập: '
+            'bấm "Thay đổi từ lần xuất trước".',
             style: AppTextStyle.small,
           ),
         ]),
@@ -273,22 +303,67 @@ class TournamentExportList extends StatelessWidget {
     }
     final name = {'categories': 'noi dung', 'officials': 'can bo'}[kind] ?? 'van dong vien';
     downloadBytes(SetEntryExport.bytesOf(rows), '${exportFileName(['set', name, t.name, ?club])}.csv', 'text/csv;charset=utf-8');
-    messenger.showSnackBar(SnackBar(key: ValueKey('set-export-done:$kind'), content: Text(done)));
+    // the whole athletes file is what SET gets: the changes listed later start from it
+    var noted = '';
+    if (kind == 'athletes' && clubId == null && state.canManageTournament(t.id)) {
+      try {
+        await state.saveSetExport(t.id!, rows);
+        noted = ' Web đã ghi nhận lần xuất này để liệt kê thay đổi sau.';
+      } catch (_) {
+        noted = ' Chưa ghi nhận được lần xuất này, nên "Thay đổi từ lần xuất trước" vẫn tính từ lần trước.';
+      }
+    }
+    messenger.showSnackBar(SnackBar(key: ValueKey('set-export-done:$kind'), content: Text('$done$noted')));
   }
 }
 
-/// "Xuất danh sách" on a tournament row: the same lists, for all units.
-Future<void> showTournamentExportsDialog(BuildContext context, Tournament t) => showDialog(
-      context: context,
-      builder: (ctx) => AppDialog(
-        key: const ValueKey('tournament-exports-dialog'),
-        title: 'Xuất danh sách',
-        subtitle: t.name,
-        maxWidth: 640,
-        body: TournamentExportList(tournament: t),
-        actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(ctx).pop())],
-      ),
+/// "Xuất danh sách" on a tournament row: the same lists, for all units or one unit picked at the
+/// top. With [resultsOnly] just the results sheet ("Xuất kết quả").
+Future<void> showTournamentExportsDialog(BuildContext context, Tournament t, {bool resultsOnly = false}) =>
+    showDialog(context: context, builder: (_) => _TournamentExportsDialog(tournament: t, resultsOnly: resultsOnly));
+
+class _TournamentExportsDialog extends StatefulWidget {
+  final Tournament tournament;
+  final bool resultsOnly;
+
+  const _TournamentExportsDialog({required this.tournament, required this.resultsOnly});
+
+  @override
+  State<_TournamentExportsDialog> createState() => _TournamentExportsDialogState();
+}
+
+class _TournamentExportsDialogState extends State<_TournamentExportsDialog> {
+  String? _clubId;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = widget.tournament;
+    // the units with entries, and for the results sheet also those that won a medal
+    final units = {
+      ...tournamentUnitOrder(state, t),
+      if (widget.resultsOnly) ...state.resultsOf(t.id).map((r) => r.clubId).nonNulls,
+    }.toList()
+      ..sort((a, b) => compareVi(state.unitName(t.id, a), state.unitName(t.id, b)));
+    return AppDialog(
+      key: const ValueKey('tournament-exports-dialog'),
+      title: widget.resultsOnly ? 'Xuất kết quả' : 'Xuất danh sách',
+      subtitle: t.name,
+      maxWidth: 640,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        AppDropdown<String?>(
+          key: const ValueKey('tournament-exports-unit'),
+          label: 'Đơn vị',
+          value: _clubId,
+          items: [(null, 'Tất cả đơn vị'), for (final u in units) (u, state.unitName(t.id, u))],
+          onChanged: (v) => setState(() => _clubId = v),
+        ),
+        TournamentExportList(key: ValueKey('tournament-exports-list:$_clubId'), tournament: t, clubId: _clubId, resultsOnly: widget.resultsOnly),
+      ]),
+      actions: [AppOutlineButton(label: 'Đóng', onPressed: () => Navigator.of(context).pop())],
     );
+  }
+}
 
 /// "Kiểm tra trước khi chốt": what to fix before the lists go to SET, each kind folded to its
 /// title and count, opened with a tap.

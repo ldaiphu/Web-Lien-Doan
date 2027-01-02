@@ -3,13 +3,32 @@ import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
 import 'package:presentation/screen/athletes/member_import_dialog.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/exports.dart';
 import 'package:presentation/utils/format.dart';
 import 'package:presentation/widgets/athlete_widgets.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/paged_table.dart';
+import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Club member profiles ("Hồ sơ thành viên"): trưởng CLB, HLV, trợ giảng, võ sinh in that order
 /// (club account required; federation staff with viewing rights see every club).
+/// What a profile lacks for tournaments, cards and exams.
+enum _Gap {
+  gender('thiếu giới tính'),
+  portrait('thiếu ảnh'),
+  belt('chưa ghi cấp đai');
+
+  final String label;
+  const _Gap(this.label);
+
+  bool of(Athlete a) => switch (this) {
+        gender => a.gender == null,
+        portrait => a.portraitPath == null,
+        belt => a.beltRank == null && a.position == MemberPosition.student,
+      };
+}
+
 class AthletesPage extends StatefulWidget {
   const AthletesPage({super.key});
 
@@ -21,18 +40,30 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
   final _search = TextEditingController();
   String? _belt;
   MemberPosition? _position;
+  _Gap? _gap;
   PersonSort _sort = PersonSort.beltDown;
 
   /// Profile cards with portraits (default) or the Canva-style table / phone list.
   bool _cards = true;
+
+  /// Profiles on a page: every column count of the cards divides it, except 5 and 7.
+  static const _perPage = 48;
+
+  /// The page of the list, for the filters it was picked with; other filters start on page 1.
+  String? _pageFilters;
+  int _pageNo = 0;
+  final _listKey = GlobalKey();
 
   @override
   Map<String, Object?> keepOnBack() => {
         'athletes-search': _search.text,
         'athletes-belt': _belt,
         'athletes-position': _position,
+        'athletes-gap': _gap,
         'athletes-sort': _sort,
         'athletes-cards': _cards,
+        'athletes-page-filters': _pageFilters,
+        'athletes-page': _pageNo,
       };
 
   @override
@@ -40,8 +71,11 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     if (kept['athletes-search'] case final String text) _search.text = text;
     _belt = kept['athletes-belt'] as String?;
     _position = kept['athletes-position'] as MemberPosition?;
+    _gap = kept['athletes-gap'] as _Gap?;
     if (kept['athletes-sort'] case final PersonSort sort) _sort = sort;
     if (kept['athletes-cards'] case final bool cards) _cards = cards;
+    _pageFilters = kept['athletes-page-filters'] as String?;
+    _pageNo = kept['athletes-page'] as int? ?? 0;
   }
 
   @override
@@ -69,7 +103,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
         AppPageHeader(eyebrow: 'Sổ Võ Đường', title: 'Hồ sơ thành viên'),
         SizedBox(height: 24),
         AccessGate(
-          message: 'Tài khoản câu lạc bộ đăng nhập để xem và cập nhật hồ sơ thành viên; cán bộ liên đoàn đăng nhập để xem toàn bộ.',
+          message: 'Tài khoản câu lạc bộ đăng nhập để xem và cập nhật hồ sơ thành viên.',
         ),
       ]);
     }
@@ -77,9 +111,14 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     final all = state.visibleAthletes;
     final belts = [for (final b in kBeltRanks) if (all.any((a) => a.beltRank == b)) b];
     final query = _search.text;
+    final filters = '${state.adminClubId}|$_belt|${_position?.name}|${_gap?.name}|${_sort.name}|$query';
+    final gaps = {for (final g in _Gap.values) g: all.where(g.of).length};
+    // the last one filled in ends the filter
+    final gap = (gaps[_gap] ?? 0) == 0 ? null : _gap;
     final items = all.where((a) {
       if (_belt != null && a.beltRank != _belt) return false;
       if (_position != null && a.position != _position) return false;
+      if (gap != null && !gap.of(a)) return false;
       final text = [
         a.fullName,
         '${a.birthYear}',
@@ -111,6 +150,21 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
         trailing: canEdit
             ? Wrap(spacing: 10, runSpacing: 10, children: [
                 // masters and VIP clubs; a Trưởng CLB without VIP learns how to get it
+                // the members of the club picked in the bar above (staff with none picked: every club)
+                if (state.clubFullAccess)
+                  AppOutlineButton(
+                    key: const ValueKey('members-export'),
+                    label: 'Xuất danh sách thành viên',
+                    icon: Icons.download_outlined,
+                    onPressed: () {
+                      final clubId = state.isStaff ? state.adminClubId : state.activeClubId;
+                      showExportPreview(
+                        context,
+                        table: athletesExport(state, clubId: clubId),
+                        fileName: exportFileName(['danh sach thanh vien', clubId == null ? 'tat ca clb' : state.clubName(clubId)]),
+                      );
+                    },
+                  ),
                 // many profiles at once from the club's own list; staff pick the club first
                 if (canEdit && state.activeClubId != null)
                   AppOutlineButton(
@@ -192,15 +246,59 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
               _ViewToggle(cards: _cards, listLabel: phone ? 'Danh sách' : 'Bảng', onChanged: (v) => setState(() => _cards = v)),
             ]),
           ),
-          const Divider(height: 1, color: UIColor.line),
+          if (canEdit && gaps.values.any((n) => n > 0))
+            Padding(
+              key: const ValueKey('athletes-gaps'),
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+                decoration: BoxDecoration(
+                  color: UIColor.deadlineBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: UIColor.deadlineLine),
+                ),
+                child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text('Hồ sơ cần bổ sung:', style: AppTextStyle.bodyStrong.copyWith(color: UIColor.deadlineText)),
+                  for (final MapEntry(key: g, value: n) in gaps.entries)
+                    if (n > 0)
+                      ChoiceChip(
+                        key: ValueKey('athletes-gap:${g.name}'),
+                        label: Text('$n ${g.label}', style: AppTextStyle.label.copyWith(color: g == gap ? UIColor.white : UIColor.ink)),
+                        selected: g == gap,
+                        showCheckmark: false,
+                        selectedColor: UIColor.deadlineText,
+                        backgroundColor: UIColor.white,
+                        side: const BorderSide(color: UIColor.deadlineLine),
+                        onSelected: (on) => setState(() => _gap = on ? g : null),
+                      ),
+                  if (gap != null) Text('Bấm vào từng người để bổ sung.', style: AppTextStyle.small),
+                ]),
+              ),
+            ),
+          Divider(key: _listKey, height: 1, color: UIColor.line),
           if (items.isEmpty)
             AppEmptyState(
               icon: Icons.person_search_outlined,
               title: all.isEmpty ? 'Chưa có hồ sơ' : 'Không tìm thấy hồ sơ',
               message: all.isEmpty ? 'Nhấn “Thêm hồ sơ” để bắt đầu.' : 'Thử thay đổi từ khóa hoặc bộ lọc.',
             )
-          else if (_cards)
-            Padding(
+          else
+            PagedItems<Athlete>(
+              key: ValueKey('athletes|$filters'),
+              id: 'athletes',
+              unit: 'hồ sơ',
+              items: items,
+              perPage: _perPage,
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+              initialPage: _pageFilters == filters ? _pageNo : 0,
+              onPage: (page) {
+                _pageFilters = filters;
+                _pageNo = page;
+                // the next page starts at its top, not where the page numbers were
+                if (_listKey.currentContext case final list?) Scrollable.ensureVisible(list);
+              },
+              builder: (shown) => _cards
+                  ? Padding(
               padding: EdgeInsets.all(phone ? 12 : 18),
               child: LayoutBuilder(builder: (context, c) {
                 final spacing = phone ? 10.0 : 15.0;
@@ -210,7 +308,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                   spacing: spacing,
                   runSpacing: spacing,
                   children: [
-                    for (final a in items)
+                    for (final a in shown)
                       AthleteProfileCard(
                         athlete: a,
                         width: width,
@@ -223,10 +321,9 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                 );
               }),
             )
-          else if (phone)
-            Column(children: [for (final a in items) _AthleteTile(athlete: a, showClub: showClub, onDelete: canEdit ? _delete : null)])
-          else
-            AppTable(
+                  : phone
+                  ? Column(children: [for (final a in shown) _AthleteTile(athlete: a, showClub: showClub, onDelete: canEdit ? _delete : null)])
+                  : AppTable(
               minWidth: 1100,
               columnWidths: const {0: FixedColumnWidth(76), 10: FixedColumnWidth(140)},
               columns: [
@@ -243,7 +340,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                 'Thao tác',
               ],
               rows: [
-                for (final a in items)
+                for (final a in shown)
                   [
                     StorageImage(path: a.portraitPath, width: 36, height: 48, radius: 4),
                     Text(a.fullName, style: AppTextStyle.bodyStrong),
@@ -263,6 +360,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
                     _RowActions(athlete: a, onDelete: canEdit ? _delete : null),
                   ],
               ],
+            ),
             ),
         ]),
       ),
@@ -330,7 +428,6 @@ class _AthleteTile extends StatelessWidget {
             Wrap(spacing: 6, runSpacing: 6, children: [
               BeltBadge(a.beltRank),
               if (a.isCertified) const AppPill('Có chứng nhận', red: true),
-              if (a.hasFederationCert) const AppPill('GCN Liên đoàn'),
             ]),
           ]),
         ),

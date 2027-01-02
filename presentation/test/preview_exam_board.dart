@@ -83,6 +83,12 @@ _PreviewRepository _demo() {
     clubId: 'c1',
     guestClubIds: const ['c2'],
     status: ExamStatus.proposed,
+    note: 'Võ sinh mặc võ phục trắng, có mặt trước 07:00.',
+    proposedJudges: const [
+      ExamJudge(name: 'Giám Khảo Mẫu Một', position: 'Phó Chủ tịch Liên đoàn', role: 'Trưởng ban'),
+      ExamJudge(name: 'Giám Khảo Mẫu Hai', position: 'HLV Karate', role: 'Phó ban'),
+      ExamJudge(salutation: 'Bà', name: 'Giám Khảo Mẫu Ba', position: 'HLV Karate'),
+    ],
   ));
   // an exam of Karate Center that invites Quang Trung
   repo.examList.add(BeltExam(

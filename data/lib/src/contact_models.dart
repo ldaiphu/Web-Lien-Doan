@@ -121,6 +121,11 @@ class ClubContact {
   /// club_directory `head_group`); null for a club whose head runs only it, or without a head.
   final String? headGroup;
 
+  /// Name and phone of the club's verified Trưởng CLB (SQL club_head_contacts): shown while the club
+  /// leaves [contactPerson] / [phone] empty, so they follow the profile.
+  final String? headName;
+  final String? headPhone;
+
   const ClubContact({
     required this.id,
     required this.name,
@@ -139,7 +144,38 @@ class ClubContact {
     this.logoPath,
     this.backgroundPath,
     this.headGroup,
+    this.headName,
+    this.headPhone,
   });
+
+  /// Person in charge as the page shows it: typed by the club, else its Trưởng CLB.
+  String? get shownPerson => contactPerson ?? headName;
+
+  /// Phone as the page shows it: typed by the club, else its Trưởng CLB's.
+  String? get shownPhone => phone ?? headPhone;
+
+  /// The same contact with its Trưởng CLB's name and phone.
+  ClubContact withHead(String? name, String? phone) => ClubContact(
+        id: id,
+        name: this.name,
+        area: area,
+        address: address,
+        phone: this.phone,
+        email: email,
+        contactPerson: contactPerson,
+        schedule: schedule,
+        scheduleSlots: scheduleSlots,
+        mapUrl: mapUrl,
+        facebookUrl: facebookUrl,
+        listed: listed,
+        athletes: athletes,
+        updatedAt: updatedAt,
+        logoPath: logoPath,
+        backgroundPath: backgroundPath,
+        headGroup: headGroup,
+        headName: _blank(name),
+        headPhone: _blank(phone),
+      );
 
   /// ISO weekdays the club trains on (from [scheduleSlots]).
   Set<int> get trainingDays => {for (final s in scheduleSlots) ...s.days};
@@ -212,6 +248,8 @@ class ClubContact {
         logoPath: logoPath,
         backgroundPath: backgroundPath,
         headGroup: headGroup,
+        headName: headName,
+        headPhone: headPhone,
       );
 
   /// Same contact with another logo ([path] null: none).
@@ -233,6 +271,8 @@ class ClubContact {
         logoPath: path,
         backgroundPath: backgroundPath,
         headGroup: headGroup,
+        headName: headName,
+        headPhone: headPhone,
       );
 
   /// Same contact with another background photo ([path] null: none).
@@ -254,6 +294,8 @@ class ClubContact {
         logoPath: logoPath,
         backgroundPath: path,
         headGroup: headGroup,
+        headName: headName,
+        headPhone: headPhone,
       );
 }
 

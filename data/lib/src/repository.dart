@@ -1,11 +1,14 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
+import 'package:data/src/bracket.dart';
 import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
+import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
@@ -14,8 +17,17 @@ import 'package:data/src/federation_models.dart';
 import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
+import 'package:data/src/schedule.dart';
+import 'package:data/src/form_wording.dart';
+import 'package:data/src/sponsors.dart';
+import 'package:data/src/paged_rows.dart';
+import 'package:data/src/referees.dart';
+import 'package:data/src/tournament_report.dart';
+import 'package:data/src/tournament_request.dart';
+import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:data/src/weigh_station.dart';
 
 /// Who the current browser session is.
 /// - club: a coach (HLV) account or an access-code session, acting for one club;
@@ -67,6 +79,9 @@ class PickedFile {
 /// All server operations used by the UI. Kept abstract so widgets can be tested with a fake.
 abstract class LienDoanRepository {
   Future<SessionInfo> restoreSession();
+
+  /// Every row of [table] the signed-in account may read, for a master's backup.
+  Future<List<Map<String, dynamic>>> backupRows(String table);
   Future<ClubAccess> claimClub(String code);
   Future<void> releaseClub();
 
@@ -134,6 +149,26 @@ abstract class LienDoanRepository {
   Future<Athlete> saveAthlete(Athlete athlete);
   Future<void> deleteAthlete(Athlete athlete);
 
+  /// The bytes of a picture in the athletes' bucket, or null when it cannot be read.
+  Future<Uint8List?> athleteImageBytes(String path);
+
+  /// The pictures of the units outside the federation that came for [tournamentId] (masters). Those a
+  /// result, a certificate, a profile or another tournament still shows are [GuestFile.kept].
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId);
+
+  /// Deletes pictures found by [guestUnitFiles]; returns how many are gone.
+  Future<int> deleteGuestUnitFiles(List<String> paths);
+
+  /// Points a profile at another portrait and changes nothing else (masters' "Thu nhỏ ảnh chân dung").
+  Future<void> setAthletePortrait(String athleteId, String path);
+
+  /// Adds the full birth date to a profile that only had the year.
+  Future<void> setAthleteBirthDate(String athleteId, DateTime date);
+
+  /// Writes [bytes] at [path] in the athletes' bucket, replacing a file already there (the clubs' view
+  /// copies of their e-certificates, `<club>/ecert/…`).
+  Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType);
+
   Future<List<Tournament>> tournaments();
 
   /// Saves the tournament, then moves registrations / results of renamed categories
@@ -161,6 +196,16 @@ abstract class LienDoanRepository {
   /// Keeps [tournamentId]'s medal standings from visitors and clubs ([hidden]) or shows them again.
   Future<void> setMedalTallyHidden(String tournamentId, bool hidden);
 
+  /// A tournament's "Lịch thi đấu", or null when none was saved (or it is not published and this
+  /// account does not run the tournament).
+  Future<TournamentSchedule?> tournamentSchedule(String tournamentId);
+
+  /// Saves the settings and slots (with their figures and times); publishing is left as it is.
+  Future<void> saveTournamentSchedule(TournamentSchedule schedule);
+
+  /// Shows the saved schedule to everyone, or keeps it to the tournament's staff again.
+  Future<void> setSchedulePublished(String tournamentId, bool published);
+
   /// Picture of a tournament's blank certificate form (private documents); returns its path.
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file);
 
@@ -175,6 +220,29 @@ abstract class LienDoanRepository {
   /// Next number of the federation's belt certificate series in [year] (null: not set yet).
   Future<int?> certificateSeriesNext(int year);
   Future<void> setCertificateSeries(int year, int next);
+
+  /// The federation's book of decision numbers: every number given, the next of [year] (null: not
+  /// set yet), the next number for a decision (kept when ([kind], [refId]) has one), and fixes.
+  Future<List<DecisionNumber>> decisionNumbers();
+  Future<int?> decisionSeriesNext(int year);
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year);
+  Future<void> setDecisionSeries(int year, int next);
+
+  /// Bytes of every file in storage (pictures, papers, guides); masters only, null for others or
+  /// while the backend has no `storage_usage()`.
+  Future<int?> storageUsedBytes();
+  Future<DecisionNumber> renumberDecision(String id, int number);
+
+  /// Clubs' requests to hold a tournament: a club writes its own while they wait; the office decides.
+  Future<List<TournamentRequest>> tournamentRequests();
+  Future<void> saveTournamentRequest(TournamentRequest r);
+  Future<void> deleteTournamentRequest(String id);
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date});
+  Future<void> linkTournamentRequest(String id, String tournamentId);
+
+  /// The decisions of a tournament the federation holds: organising it, and its organising committee.
+  Future<TournamentDecisions> tournamentDecisions(String tournamentId);
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d);
 
   /// Numbers the belt certificates among [codes] that have no number yet, in that order, from
   /// [year]'s series; returns the number of every code that has one.
@@ -207,6 +275,33 @@ abstract class LienDoanRepository {
 
   /// "Bỏ đánh dấu đã in": [keys] read as not printed again.
   Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys);
+
+  /// Every bracket without its entrants and bouts (which tournaments have draws).
+  Future<List<BracketInfo>> bracketInfos();
+
+  /// The brackets of one tournament, with entrants and bouts (public).
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId);
+
+  /// Draws [category] (again): the server takes the entrants and the random seed. Returns the
+  /// bracket's id.
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode);
+
+  /// A master's own first-round positions; null goes back to the draw.
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots);
+
+  /// Takes over [category] as SET drew it: per first-round line, a registration of its entrant
+  /// (any member's for a team), null for a bye. Returns the bracket's id.
+  Future<String> importSetBracket(String tournamentId, String category, List<String?> registrationIds);
+
+  /// Records bout [bout]; null clears it.
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result);
+  Future<void> setBracketMode(String bracketId, BracketMode mode);
+
+  /// Masters only.
+  Future<void> deleteBracket(String bracketId);
+
+  /// "Công bố sơ đồ" / "Ẩn sơ đồ": shows every bracket of [tournamentId] to its units, or hides them.
+  Future<void> setBracketsPublished(String tournamentId, bool published);
 
   Future<List<Registration>> registrations({String? clubId});
   Future<void> saveRegistration(Registration registration);
@@ -283,6 +378,28 @@ abstract class LienDoanRepository {
   Future<String> uploadBoardFile(PickedFile file);
   Future<void> removeDocumentFiles(List<String> paths);
 
+  /// The federation's referees, by name (staff who run tournaments).
+  Future<List<Referee>> referees();
+  Future<void> saveReferee(Referee r);
+  Future<void> deleteReferee(String id);
+
+  /// The referees of each tournament this account may view, by tournament id.
+  Future<Map<String, List<TournamentReferee>>> tournamentReferees();
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people);
+
+  /// The organisers' reports this account may read: drafts of the tournaments it views, and the
+  /// reports sent to the federation for the office.
+  Future<List<TournamentReport>> tournamentReports();
+
+  /// Keeps the draft; [send] also gives the federation a copy of it.
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false});
+
+  /// A picture of a report (private documents); returns its path.
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file);
+
+  /// A private document's bytes; null when it cannot be read.
+  Future<Uint8List?> documentBytes(String path);
+
   // legal documents (Hồ sơ pháp lý)
   Future<List<LegalDocument>> legalDocuments();
   Future<void> saveLegalDocument(LegalDocument doc);
@@ -295,6 +412,17 @@ abstract class LienDoanRepository {
 
   // guides (Tài liệu hướng dẫn sử dụng website: PDF documents and videos), masters only
   Future<List<GuideVideo>> guideVideos();
+
+  /// Passages of the site's papers the office rewrote.
+  Future<FormWording> formWording();
+
+  /// Rewrites passages; null puts one back to its original.
+  Future<void> saveFormWording(Map<FormPassage, String?> changes);
+
+  /// Sponsors' banners in their order: every one for masters, those shown today for others.
+  Future<List<Sponsor>> sponsors();
+  Future<void> saveSponsor(Sponsor sponsor);
+  Future<void> deleteSponsor(String id);
   Future<void> saveGuideVideo(GuideVideo video);
 
   /// Deletes the row and its file, if it has one.
@@ -380,6 +508,13 @@ abstract class LienDoanRepository {
   /// Removes notifications from this user's bell only (others still see them).
   Future<void> hideNotifications(List<int> ids);
 
+  /// Masters: a notice in the bell of the clubs in [clubIds], or of every federation club (null).
+  /// Returns how many clubs it went to.
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds});
+
+  /// Masters: the latest [limit] lines of the audit log, newest first.
+  Future<List<AuditEntry>> auditLog({int limit = 500});
+
   // achievements
   Future<List<Achievement>> achievements();
   Future<void> saveAchievement(Achievement achievement);
@@ -438,7 +573,8 @@ abstract class LienDoanRepository {
   Future<List<HeadClub>> myHeadClubs();
 
   /// Asks the federation to add a club typed in by name (waits for a master or the accountant).
-  Future<void> requestHeadClub(String name, String decisionPath);
+  /// [commune]: where the club trains, copied to its "Phường, xã, đặc khu" once approved.
+  Future<void> requestHeadClub(String name, String? decisionPath, {String? commune});
 
   /// New decision photo for one of the account's clubs; returns the replaced file.
   Future<String?> setHeadClubDecision(String linkId, String decisionPath);
@@ -557,6 +693,19 @@ abstract class LienDoanRepository {
   /// Masters: adds [months] months to a Trưởng CLB's VIP (from now or from its end); 0 ends it.
   Future<DateTime?> setClubVip(String userId, int months);
 
+  /// "Kho ảnh" of a club: its photos and the space its VIP account uses.
+  Future<ClubPhotoBox> clubPhotos(String clubId);
+
+  /// Adds a photo with its small copy. Refused once VIP ended or the space is used up.
+  Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb});
+
+  /// Deletes photos and their small copies; returns how many photos are gone.
+  Future<int> deleteClubPhotos(List<String> paths);
+
+  /// Links to files of "Kho ảnh" (photos or small copies), by path.
+  Future<Map<String, String>> clubPhotoUrls(List<String> paths);
+  Future<Uint8List> clubPhotoBytes(String path);
+
   /// Attendance rows of a club, oldest first.
   Future<List<AttendanceEntry>> attendance(String clubId);
 
@@ -600,11 +749,38 @@ abstract class LienDoanRepository {
   /// The organisers' rule for holding a category (athletes or teams, and different units).
   Future<void> setCategoryMinimums(String tournamentId, int entries, int units);
 
-  /// The kilograms over the class limit that still pass the weigh-in (its managers set it).
-  Future<void> setWeighTolerance(String tournamentId, double kg);
+  /// The kilograms over the class limit that still pass the weigh-in (its managers set it); with
+  /// [female], the women's own (null: the same as the men's).
+  Future<void> setWeighTolerance(String tournamentId, double? kg, {bool female = false});
+
+  // ------------------------------------------------------------ SET exports
+
+  /// The athletes file last exported for SET (null: never), to list what changed since.
+  Future<SetExportSnapshot?> setExport(String tournamentId);
+
+  /// Keeps [lines] as the athletes file last exported for SET (the server stamps the time).
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines);
 
   /// The units' confirmations of their weigh-in (signed at the scales).
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId);
+
+  /// When each unit signed, without the signatures: cheap enough to ask again and again.
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId);
+
+  /// "Link cho tổ cân": the tournament's link (null: none), a new one for [days] days (1–3, the old one
+  /// stops working), or none any more.
+  Future<WeighLink?> weighLink(String tournamentId);
+  Future<WeighLink> openWeighLink(String tournamentId, int days);
+  Future<void> closeWeighLink(String tournamentId);
+
+  /// What a link opens, without an account; null when it is closed or past its time.
+  Future<WeighStation?> weighStation(String token);
+
+  /// Saves the weight of [r] with its verdict; both null clears them.
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result);
+
+  /// [card] is the code of the signer's scanned card: the server checks it again and takes the name from it.
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card});
   Future<void> saveWeighInConfirmation(WeighInConfirmation c);
   Future<void> deleteWeighInConfirmation(String tournamentId, String clubId);
 
@@ -650,6 +826,47 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<SessionInfo> restoreSession() => _guard(_currentSession);
+
+  @override
+  Future<List<Map<String, dynamic>>> backupRows(String table) => _guard(() async {
+        // the exam result column is not readable from the table: it comes from its function
+        if (table == 'belt_exam_entries') {
+          final rows = await _pagedRows(table, (q) => q.select(
+              'id, exam_id, club_id, athlete_id, full_name, birth_year, gender, current_belt, target_belt, created_at'));
+          final results = {
+            for (final r in await _examResultRows()) r['id'] as String: r['result'],
+          };
+          return [for (final r in rows) {...r, 'result': results[r['id']]}];
+        }
+        return _pagedRows(table, (q) => q.select());
+      });
+
+  /// The belt exam results this account may see; a function's answer is cut at 1000 rows like a table's.
+  Future<List<Map<String, dynamic>>> _examResultRows() => readAllRows((from, to) async =>
+      (await _db.rpc('belt_exam_entry_results').order('id').range(from, to) as List).cast<Map<String, dynamic>>());
+
+  /// Every row of [table], 1000 at a time; by id where the table has one, so no page repeats.
+  Future<List<Map<String, dynamic>>> _pagedRows(
+      String table, PostgrestFilterBuilder<List<Map<String, dynamic>>> Function(SupabaseQueryBuilder q) select) async {
+    const page = 1000;
+    var ordered = true;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final List<Map<String, dynamic>> part;
+      try {
+        part = ordered
+            ? await select(_db.from(table)).order('id').range(rows.length, rows.length + page - 1)
+            : await select(_db.from(table)).range(rows.length, rows.length + page - 1);
+      } on PostgrestException catch (e) {
+        // no id column: read it unordered (these tables are small)
+        if (!ordered || e.code != '42703') rethrow;
+        ordered = false;
+        continue;
+      }
+      rows.addAll(part);
+      if (part.length < page) return rows;
+    }
+  }
 
   Future<SessionInfo> _currentSession() async {
     final user = _db.auth.currentUser;
@@ -868,7 +1085,12 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       () => _db.from('clubs').update({'tournament_code': null, 'tournament_code_expires_at': null}).eq('id', id));
 
   @override
-  Future<void> deleteClub(String id) => _guard(() => _db.from('clubs').delete().eq('id', id));
+  Future<void> deleteClub(String id) => _guard(() async {
+        // its photos go with it; read first, deleted only once the club is really gone
+        final photos = await clubPhotos(id).then((b) => b.photos, onError: (_) => const <ClubPhoto>[]);
+        await _db.from('clubs').delete().eq('id', id);
+        if (photos.isNotEmpty) await deleteClubPhotos([for (final p in photos) p.path]).catchError((_) => 0);
+      });
 
   // ------------------------------------------------------------ athletes
 
@@ -876,7 +1098,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<List<Athlete>> athletes({String? clubId}) => _guard(() async {
         var q = _db.from('athletes').select();
         if (clubId != null) q = q.eq('club_id', clubId);
-        final rows = await q.order('full_name');
+        final rows = await readAllRows((from, to) => q.order('full_name').order('id').range(from, to));
         return rows.map(Athlete.fromJson).toList();
       });
 
@@ -892,6 +1114,74 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<void> deleteAthlete(Athlete a) => _guard(() async {
         await _db.from('athletes').delete().eq('id', a.id!);
         await removeImages([?a.portraitPath, ...a.certificatePaths]);
+      });
+
+  @override
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId) => _guard(() async {
+        final units = await _db.from('clubs').select('id').eq('guest', true).eq('guest_tournament_id', tournamentId);
+        final out = <GuestFile>[];
+        for (final unit in units) {
+          final id = unit['id'] as String;
+          Future<Iterable<String>> shown(String table, {bool otherTournaments = false}) async {
+            final rows = await readAllRows((from, to) {
+              final q = _db.from(table).select('id, portrait_path').like('portrait_path', '$id/%');
+              return (otherTournaments ? q.neq('tournament_id', tournamentId) : q).order('id').range(from, to);
+            });
+            return rows.map((r) => r['portrait_path'] as String);
+          }
+
+          final kept = {
+            ...await shown('tournament_results'),
+            ...await shown('certificates'),
+            ...await shown('athletes'),
+            ...await shown('registrations', otherTournaments: true),
+          };
+          const page = 1000;
+          for (var offset = 0;; offset += page) {
+            final files = await _db.storage.from(bucket).list(path: id, searchOptions: SearchOptions(limit: page, offset: offset));
+            for (final f in files) {
+              if (f.id == null) continue; // a folder
+              final path = '$id/${f.name}';
+              out.add(GuestFile(path, (f.metadata?['size'] as num?)?.toInt() ?? 0, kept: kept.contains(path)));
+            }
+            if (files.length < page) break;
+          }
+        }
+        return out;
+      });
+
+  @override
+  Future<int> deleteGuestUnitFiles(List<String> paths) => _guard(() async {
+        var gone = 0;
+        for (var i = 0; i < paths.length; i += 100) {
+          final part = paths.sublist(i, i + 100 > paths.length ? paths.length : i + 100);
+          gone += (await _db.storage.from(bucket).remove(part)).length;
+          part.forEach(_urlCache.remove);
+        }
+        return gone;
+      });
+
+  @override
+  Future<Uint8List?> athleteImageBytes(String path) async {
+    try {
+      return await _db.storage.from(isProfileDocumentPath(path) ? documentsBucket : bucket).download(path);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setAthletePortrait(String athleteId, String path) =>
+      _guard(() => _db.from('athletes').update({'portrait_path': path}).eq('id', athleteId));
+
+  @override
+  Future<void> setAthleteBirthDate(String athleteId, DateTime date) =>
+      _guard(() => _db.from('athletes').update({'birth_date': toSqlDate(date)}).eq('id', athleteId));
+
+  @override
+  Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) => _guard(() async {
+        await _db.storage.from(bucket).uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mimeType, upsert: true));
+        _urlCache.remove(path);
       });
 
   // ------------------------------------------------------------ tournaments
@@ -967,6 +1257,29 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
+  Future<TournamentSchedule?> tournamentSchedule(String tournamentId) => _guard(() async {
+        final row = await _db.from('tournament_schedules').select().eq('tournament_id', tournamentId).maybeSingle();
+        return row == null ? null : TournamentSchedule.fromJson(row);
+      });
+
+  @override
+  Future<void> saveTournamentSchedule(TournamentSchedule schedule) => _guard(() => _db.from('tournament_schedules').upsert({
+        'tournament_id': schedule.tournamentId,
+        'settings': schedule.settings.toJson(),
+        'slots': [for (final x in schedule.slots) x.toJson()],
+      }));
+
+  @override
+  Future<void> setSchedulePublished(String tournamentId, bool published) => _guard(() async {
+        final rows = await _db
+            .from('tournament_schedules')
+            .update({'published_at': published ? DateTime.now().toUtc().toIso8601String() : null})
+            .eq('tournament_id', tournamentId)
+            .select('tournament_id');
+        if (rows.isEmpty) throw const AppException('Hãy lưu lịch thi đấu trước khi công bố.');
+      });
+
+  @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) =>
       _uploadDocumentFile('certificate-forms/$tournamentId', file);
 
@@ -999,6 +1312,66 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<void> setCertificateSeries(int year, int next) =>
       _guard(() => _db.rpc('set_certificate_series', params: {'p_year': year, 'p_next': next}));
 
+  static String _day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<List<DecisionNumber>> decisionNumbers() => _guard(() async =>
+      (await _db.from('decision_numbers').select().order('year', ascending: false).order('number', ascending: false))
+          .map(DecisionNumber.fromJson)
+          .toList());
+
+  @override
+  Future<int?> decisionSeriesNext(int year) => _guard(() async {
+        final row = await _db.from('decision_series').select('next_no').eq('year', year).maybeSingle();
+        return (row?['next_no'] as num?)?.toInt();
+      });
+
+  @override
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) => _guard(() async =>
+      DecisionNumber.fromJson(Map<String, dynamic>.from(await _db.rpc('issue_decision_number',
+          params: {'p_kind': kind, 'p_ref': refId, 'p_title': title, 'p_year': year}) as Map)));
+
+  @override
+  Future<void> setDecisionSeries(int year, int next) =>
+      _guard(() => _db.rpc('set_decision_series', params: {'p_year': year, 'p_next': next}));
+
+  @override
+  Future<DecisionNumber> renumberDecision(String id, int number) => _guard(() async => DecisionNumber.fromJson(
+      Map<String, dynamic>.from(await _db.rpc('renumber_decision', params: {'p_id': id, 'p_number': number}) as Map)));
+
+  @override
+  Future<List<TournamentRequest>> tournamentRequests() => _guard(() async =>
+      (await _db.from('tournament_requests').select().order('created_at', ascending: false)).map(TournamentRequest.fromJson).toList());
+
+  @override
+  Future<void> saveTournamentRequest(TournamentRequest r) => _guard(() => r.id == null
+      ? _db.from('tournament_requests').insert(r.toJson())
+      : _db.from('tournament_requests').update(r.toJson()).eq('id', r.id!));
+
+  @override
+  Future<void> deleteTournamentRequest(String id) => _guard(() => _db.from('tournament_requests').delete().eq('id', id));
+
+  @override
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date}) =>
+      _guard(() async => TournamentRequest.fromJson(Map<String, dynamic>.from(await _db.rpc('decide_tournament_request', params: {
+            'p_id': id,
+            'p_approve': approve,
+            'p_reason': reason,
+            'p_date': date == null ? null : _day(date),
+          }) as Map)));
+
+  @override
+  Future<void> linkTournamentRequest(String id, String tournamentId) =>
+      _guard(() => _db.rpc('link_tournament_request', params: {'p_id': id, 'p_tournament': tournamentId}));
+
+  @override
+  Future<TournamentDecisions> tournamentDecisions(String tournamentId) => _guard(() async => TournamentDecisions.fromJson(
+      await _db.from('tournaments').select('decision_no, organizing_committee, committee_decision_no').eq('id', tournamentId).single()));
+
+  @override
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d) =>
+      _guard(() => _db.from('tournaments').update(d.toJson()).eq('id', tournamentId));
+
   @override
   Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) => _guard(() async {
         final rows = await _db.rpc('number_belt_certificates', params: {'p_codes': codes, 'p_year': year}) as List;
@@ -1029,7 +1402,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<TournamentResult>> tournamentResults() => _guard(() async {
-        final rows = await _db.from('tournament_results').select().order('category').order('place');
+        final rows = await readAllRows(
+            (from, to) => _db.from('tournament_results').select().order('category').order('place').order('id').range(from, to));
         return rows.map(TournamentResult.fromJson).toList();
       });
 
@@ -1046,6 +1420,16 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<void> deleteTournamentResult(String id) => _guard(() => _db.from('tournament_results').delete().eq('id', id));
 
   @override
+  Future<int?> storageUsedBytes() async {
+    try {
+      final n = await _db.rpc('storage_usage');
+      return (n as num?)?.toInt();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<int> publishTournamentResults(String tournamentId) => _guard(() async {
         final n = await _db.rpc('publish_tournament_results', params: {'p_tournament': tournamentId});
         return (n as num).toInt();
@@ -1059,7 +1443,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<Map<String, DateTime>> certificatePrints(String tournamentId) => _guard(() async {
-        final rows = await _db.from('certificate_prints').select('print_key, printed_at').eq('tournament_id', tournamentId);
+        final rows = await readAllRows((from, to) =>
+            _db.from('certificate_prints').select('print_key, printed_at').eq('tournament_id', tournamentId).order('print_key').range(from, to));
         return {
           for (final r in rows) r['print_key'] as String: DateTime.parse(r['printed_at'] as String).toLocal(),
         };
@@ -1081,13 +1466,64 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         await _db.from('certificate_prints').delete().eq('tournament_id', tournamentId).inFilter('print_key', keys.toList());
       });
 
+  // ------------------------------------------------------------ brackets
+
+  /// The public columns of tournament_brackets (the *_by columns are not granted).
+  static const _bracketColumns =
+      'id,tournament_id,category,mode,entrants,seed,slots,results,draw_no,drawn_at,arranged_at,updated_at,published_at,drawn_in';
+
+  @override
+  Future<List<BracketInfo>> bracketInfos() => _guard(() async {
+        final rows = await _db.from('tournament_brackets').select('id,tournament_id,category,published_at');
+        return rows.map(BracketInfo.fromJson).toList();
+      });
+
+  @override
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId) => _guard(() async {
+        final rows = await _db.from('tournament_brackets').select(_bracketColumns).eq('tournament_id', tournamentId);
+        return rows.map(TournamentBracket.fromJson).toList();
+      });
+
+  @override
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode) => _guard(() async =>
+      await _db.rpc('draw_bracket', params: {'p_tournament': tournamentId, 'p_category': category, 'p_mode': mode.value}) as String);
+
+  @override
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots) =>
+      _guard(() => _db.rpc('arrange_bracket', params: {'p_bracket': bracketId, 'p_slots': slots}));
+
+  @override
+  Future<String> importSetBracket(String tournamentId, String category, List<String?> registrationIds) => _guard(() async =>
+      await _db.rpc('import_set_bracket', params: {'p_tournament': tournamentId, 'p_category': category, 'p_regs': registrationIds})
+          as String);
+
+  @override
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) => _guard(() => _db.rpc('set_bracket_bout', params: {
+        'p_bracket': bracketId,
+        'p_bout': bout,
+        'p_winner': result?.winner,
+        'p_loser': result?.loser,
+        'p_score': result?.score,
+      }));
+
+  @override
+  Future<void> setBracketMode(String bracketId, BracketMode mode) =>
+      _guard(() => _db.rpc('set_bracket_mode', params: {'p_bracket': bracketId, 'p_mode': mode.value}));
+
+  @override
+  Future<void> deleteBracket(String bracketId) => _guard(() => _db.rpc('delete_bracket', params: {'p_bracket': bracketId}));
+
+  @override
+  Future<void> setBracketsPublished(String tournamentId, bool published) =>
+      _guard(() => _db.rpc('set_brackets_published', params: {'p_tournament': tournamentId, 'p_published': published}));
+
   // ------------------------------------------------------------ registrations
 
   @override
   Future<List<Registration>> registrations({String? clubId}) => _guard(() async {
         var q = _db.from('registrations').select();
         if (clubId != null) q = q.eq('club_id', clubId);
-        final rows = await q.order('created_at', ascending: false);
+        final rows = await readAllRows((from, to) => q.order('created_at', ascending: false).order('id').range(from, to));
         return rows.map(Registration.fromJson).toList();
       });
 
@@ -1317,6 +1753,69 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<String> uploadBoardFile(PickedFile file) => _uploadDocumentFile('board', file);
 
+  static const _refused = AppException('Bạn không có quyền thực hiện thao tác này.');
+
+  @override
+  Future<List<Referee>> referees() =>
+      _guard(() async => (await _db.from('referees').select().order('full_name').order('id')).map(Referee.fromJson).toList());
+
+  @override
+  Future<void> saveReferee(Referee r) => _guard(() async {
+        final rows = r.id == null
+            ? await _db.from('referees').insert(r.toJson()).select('id')
+            : await _db.from('referees').update(r.toJson()).eq('id', r.id!).select('id');
+        if (rows.isEmpty) throw _refused;
+      });
+
+  @override
+  Future<void> deleteReferee(String id) => _guard(() async {
+        final rows = await _db.from('referees').delete().eq('id', id).select('id');
+        if (rows.isEmpty) throw _refused;
+      });
+
+  @override
+  Future<Map<String, List<TournamentReferee>>> tournamentReferees() => _guard(() async => {
+        for (final row in await _db.from('tournament_referees').select('tournament_id, people'))
+          row['tournament_id'] as String: [
+            for (final p in row['people'] as List) TournamentReferee.fromJson(Map<String, dynamic>.from(p as Map)),
+          ],
+      });
+
+  @override
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people) => _guard(() async {
+        final rows = await _db
+            .from('tournament_referees')
+            .upsert({'tournament_id': tournamentId, 'people': [for (final p in people) p.toJson()]}).select('tournament_id');
+        if (rows.isEmpty) throw _refused;
+      });
+
+  @override
+  Future<List<TournamentReport>> tournamentReports() =>
+      _guard(() async => (await _db.from('tournament_reports').select()).map(TournamentReport.fromJson).toList());
+
+  @override
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false}) => _guard(() async {
+        final json = content.toJson();
+        final rows = await _db
+            .from('tournament_reports')
+            .upsert({'tournament_id': tournamentId, 'content': json, if (send) 'sent_content': json})
+            .select('tournament_id');
+        if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
+      });
+
+  @override
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file) =>
+      _uploadDocumentFile('tournament-reports/$tournamentId', file);
+
+  @override
+  Future<Uint8List?> documentBytes(String path) async {
+    try {
+      return await _db.storage.from(documentsBucket).download(path);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<void> removeDocumentFiles(List<String> paths) async {
     if (paths.isEmpty) return;
@@ -1362,6 +1861,30 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   Future<String> uploadLegalFile(PickedFile file) => _uploadDocumentFile('legal', file);
 
   // ------------------------------------------------------------ guide videos
+
+  @override
+  Future<FormWording> formWording() => _guard(() async => FormWording.fromRows(await _db.from('form_texts').select('id, text, updated_at')));
+
+  @override
+  Future<void> saveFormWording(Map<FormPassage, String?> changes) => _guard(() async {
+        final kept = [for (final MapEntry(:key, :value) in changes.entries) if (value != null) {'id': key.id, 'text': value}];
+        final dropped = [for (final MapEntry(:key, :value) in changes.entries) if (value == null) key.id];
+        if (kept.isNotEmpty) await _db.from('form_texts').upsert(kept);
+        if (dropped.isNotEmpty) await _db.from('form_texts').delete().inFilter('id', dropped);
+      });
+
+  @override
+  Future<List<Sponsor>> sponsors() => _guard(() async {
+        final rows = await _db.from('sponsors').select().order('sort_order').order('created_at');
+        return rows.map(Sponsor.fromJson).toList();
+      });
+
+  @override
+  Future<void> saveSponsor(Sponsor s) => _guard(
+      () => s.id == null ? _db.from('sponsors').insert(s.toJson()) : _db.from('sponsors').update(s.toJson()).eq('id', s.id!));
+
+  @override
+  Future<void> deleteSponsor(String id) => _guard(() => _db.from('sponsors').delete().eq('id', id));
 
   static const guideVideoBucket = 'guide-videos';
 
@@ -1468,21 +1991,56 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<List<BeltExam>> beltExams() => _guard(() async {
         final rows = await _db.from('belt_exams').select().order('exam_date', ascending: false);
-        return rows.map(BeltExam.fromJson).toList();
+        // The boards clubs propose are internal: the server gives them to the organizing club and the
+        // staff who follow exams.
+        final proposed = _db.auth.currentUser == null
+            ? const <Map<String, dynamic>>[]
+            : await readAllRows((from, to) => _db.from('belt_exam_proposals').select('exam_id, judges').order('exam_id').range(from, to));
+        final boards = {for (final p in proposed) p['exam_id']: BeltExam.judgeList(p['judges'])};
+        return [for (final e in rows.map(BeltExam.fromJson)) e.copyWith(proposedJudges: boards[e.id])];
       });
 
   @override
-  Future<void> saveBeltExam(BeltExam e) => _guard(() => e.id == null
-      ? _db.from('belt_exams').insert(e.toJson())
-      : _db.from('belt_exams').update(e.toJson()).eq('id', e.id!));
+  Future<void> saveBeltExam(BeltExam e) => _guard(() async {
+        var id = e.id;
+        if (id == null) {
+          id = (await _db.from('belt_exams').insert(e.toJson()).select('id').single())['id'] as String;
+          if (e.proposedJudges.isEmpty) return;
+        } else {
+          await _db.from('belt_exams').update(e.toJson()).eq('id', id);
+        }
+        if (e.clubId == null) return;
+        await _db.from('belt_exam_proposals').upsert({'exam_id': id, 'judges': [for (final j in e.proposedJudges) j.toJson()]});
+      });
 
   @override
   Future<void> deleteBeltExam(String id) => _guard(() => _db.from('belt_exams').delete().eq('id', id));
 
   @override
   Future<List<BeltExamEntry>> beltExamEntries() => _guard(() async {
-        final rows = await _db.from('belt_exam_entries').select().order('full_name');
-        return rows.map(BeltExamEntry.fromJson).toList();
+        // The result column is not readable: the server gives each account only the results it may see
+        // (staff who follow exams; clubs once the exam is completed).
+        final rows = await readAllRows((from, to) => _db
+            .from('belt_exam_entries')
+            .select('id, exam_id, club_id, athlete_id, full_name, birth_year, gender, current_belt, target_belt, created_at, added_late')
+            .order('full_name')
+            .order('id')
+            .range(from, to));
+        final Map<String, Object?> results;
+        try {
+          results = {
+            for (final r in await _examResultRows()) r['id'] as String: r['result'],
+          };
+        } on PostgrestException catch (e) {
+          // the server from before 20261225090000 has no such function and still lets the column be read
+          if (e.code != 'PGRST202') rethrow;
+          final all =
+              await readAllRows((from, to) => _db.from('belt_exam_entries').select().order('full_name').order('id').range(from, to));
+          return all.map(BeltExamEntry.fromJson).toList();
+        }
+        return [
+          for (final r in rows) BeltExamEntry.fromJson({...r, if (results.containsKey(r['id'])) 'result': results[r['id']]}),
+        ];
       });
 
   @override
@@ -1535,7 +2093,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<Certificate>> certificates() => _guard(() async {
-        final rows = await _db.from('certificates').select().order('created_at');
+        final rows = await readAllRows((from, to) => _db.from('certificates').select().order('created_at').order('id').range(from, to));
         return rows.map(Certificate.fromJson).toList();
       });
 
@@ -1556,7 +2114,7 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<List<FeeConfirmation>> feeConfirmations() => _guard(() async {
         if (_db.auth.currentUser == null) return const <FeeConfirmation>[];
-        final rows = await _db.from('fee_confirmations').select();
+        final rows = await readAllRows((from, to) => _db.from('fee_confirmations').select().order('id').range(from, to));
         return rows.map(FeeConfirmation.fromJson).toList();
       });
 
@@ -1654,11 +2212,24 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
             .upsert([for (final id in ids) {'notification_id': id}], onConflict: 'notification_id,user_id', ignoreDuplicates: true);
       });
 
+  @override
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds}) => _guard(() async {
+        final n = await _db.rpc('send_notice', params: {'p_title': title, 'p_body': body, 'p_clubs': clubIds});
+        return (n as num).toInt();
+      });
+
+  @override
+  Future<List<AuditEntry>> auditLog({int limit = 500}) => _guard(() async {
+        final rows = await _db.from('audit_log').select().order('id', ascending: false).limit(limit);
+        return rows.map(AuditEntry.fromJson).toList();
+      });
+
   // ------------------------------------------------------------ achievements
 
   @override
   Future<List<Achievement>> achievements() => _guard(() async {
-        final rows = await _db.from('achievements').select().order('achieved_on', ascending: false);
+        final rows = await readAllRows(
+            (from, to) => _db.from('achievements').select().order('achieved_on', ascending: false).order('id').range(from, to));
         return rows.map(Achievement.fromJson).toList();
       });
 
@@ -1676,7 +2247,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<ClubDocument>> documents() => _guard(() async {
-        final rows = await _db.from('documents').select().order('created_at', ascending: false);
+        final rows = await readAllRows(
+            (from, to) => _db.from('documents').select().order('created_at', ascending: false).order('id').range(from, to));
         return rows.map(ClubDocument.fromJson).toList();
       });
 
@@ -1734,7 +2306,18 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
   @override
   Future<List<ClubContact>> clubDirectory() => _guard(() async {
         final rows = await _db.rpc('club_directory') as List;
-        return rows.cast<Map<String, dynamic>>().map(ClubContact.fromJson).toList();
+        final clubs = rows.cast<Map<String, dynamic>>().map(ClubContact.fromJson).toList();
+        // each club's verified Trưởng CLB, shown while the club leaves the person and phone empty
+        final heads = <String, (String?, String?)>{};
+        try {
+          for (final r in (await _db.rpc('club_head_contacts') as List).cast<Map<String, dynamic>>()) {
+            heads.putIfAbsent(r['club_id'] as String, () => (r['full_name'] as String?, r['phone'] as String?));
+          }
+        } on PostgrestException catch (e) {
+          // the server from before 20261227110000 has no such function
+          if (e.code != 'PGRST202') rethrow;
+        }
+        return [for (final c in clubs) heads[c.id] == null ? c : c.withHead(heads[c.id]!.$1, heads[c.id]!.$2)];
       });
 
   @override
@@ -1824,8 +2407,14 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<void> requestHeadClub(String name, String decisionPath) => _guard(
-      () => _db.rpc('request_head_club', params: {'p_name': name.trim(), 'p_decision_path': decisionPath}));
+  Future<void> requestHeadClub(String name, String? decisionPath, {String? commune}) => _guard(() => _db.rpc(
+        'request_head_club',
+        params: {
+          'p_name': name.trim(),
+          'p_decision_path': decisionPath,
+          if (commune != null && commune.trim().isNotEmpty) 'p_commune': commune.trim(),
+        },
+      ));
 
   @override
   Future<String?> setHeadClubDecision(String linkId, String decisionPath) => _guard(() async =>
@@ -2075,6 +2664,60 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
         return v == null ? null : DateTime.parse(v as String);
       });
 
+  static const clubPhotoBucket = 'club-photos';
+
+  @override
+  Future<ClubPhotoBox> clubPhotos(String clubId) => _guard(() async =>
+      ClubPhotoBox.fromJson((await _db.rpc('club_photos', params: {'p_club': clubId}) as Map).cast<String, dynamic>()));
+
+  @override
+  Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb}) => _guard(() async {
+        final id = List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+        final path = '$clubId/$id.${photo.mimeType == 'image/png' ? 'png' : photo.mimeType == 'image/webp' ? 'webp' : 'jpg'}';
+        final files = _db.storage.from(clubPhotoBucket);
+        try {
+          await files.uploadBinary(clubPhotoThumb(path), thumb.bytes, fileOptions: FileOptions(contentType: thumb.mimeType));
+          try {
+            await files.uploadBinary(path, photo.bytes, fileOptions: FileOptions(contentType: photo.mimeType));
+          } catch (_) {
+            await files.remove([clubPhotoThumb(path)]).catchError((_) => <FileObject>[]);
+            rethrow;
+          }
+        } on StorageException catch (e) {
+          if (e.message.contains('row-level security')) {
+            throw const AppException('Kho ảnh đã đầy hoặc VIP của câu lạc bộ đã hết hạn.');
+          }
+          rethrow;
+        }
+      });
+
+  @override
+  Future<int> deleteClubPhotos(List<String> paths) => _guard(() async {
+        var gone = 0;
+        for (var i = 0; i < paths.length; i += 100) {
+          final part = paths.skip(i).take(100).toList();
+          final removed = await _db.storage.from(clubPhotoBucket).remove([...part, ...part.map(clubPhotoThumb)]);
+          gone += removed.where((f) => part.contains(f.name)).length;
+        }
+        return gone;
+      });
+
+  @override
+  Future<Map<String, String>> clubPhotoUrls(List<String> paths) => _guard(() async {
+        final urls = <String, String>{};
+        for (var i = 0; i < paths.length; i += 500) {
+          final signed =
+              await _db.storage.from(clubPhotoBucket).createSignedUrlsResult(paths.skip(i).take(500).toList(), _urlTtl.inSeconds);
+          for (final s in signed) {
+            if (s case SignedUrlSuccess(:final path, :final signedUrl)) urls[path] = signedUrl;
+          }
+        }
+        return urls;
+      });
+
+  @override
+  Future<Uint8List> clubPhotoBytes(String path) => _guard(() => _db.storage.from(clubPhotoBucket).download(path));
+
   /// Every row of [table] for [clubId], 1000 at a time (the API's row limit).
   Future<List<Map<String, dynamic>>> _allRows(String table, String clubId, String columns, String order) async {
     const page = 1000;
@@ -2186,7 +2829,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<WeighIn>> weighIns(String tournamentId) => _guard(() async {
-        final rows = await _db.from('weigh_ins').select().eq('tournament_id', tournamentId);
+        final rows = await readAllRows((from, to) =>
+            _db.from('weigh_ins').select().eq('tournament_id', tournamentId).order('registration_id').range(from, to));
         return rows.map(WeighIn.fromJson).toList();
       });
 
@@ -2213,10 +2857,72 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
       });
 
   @override
-  Future<void> setWeighTolerance(String tournamentId, double kg) => _guard(() async {
-        final rows = await _db.from('tournaments').update({'weigh_tolerance': kg}).eq('id', tournamentId).select('id');
+  Future<void> setWeighTolerance(String tournamentId, double? kg, {bool female = false}) => _guard(() async {
+        final rows = await _db
+            .from('tournaments')
+            .update({female ? 'weigh_tolerance_female' : 'weigh_tolerance': female ? kg : (kg ?? 0)})
+            .eq('id', tournamentId)
+            .select('id');
         if (rows.isEmpty) throw const AppException('Bạn không có quyền thực hiện thao tác này.');
       });
+
+  @override
+  Future<SetExportSnapshot?> setExport(String tournamentId) => _guard(() async {
+        final row = await _db
+            .from('set_exports')
+            .select('lines, exported_at')
+            .eq('tournament_id', tournamentId)
+            .eq('kind', 'athletes')
+            .maybeSingle();
+        return row == null ? null : SetExportSnapshot.fromJson(row);
+      });
+
+  @override
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines) => _guard(() async {
+        await _db
+            .from('set_exports')
+            .upsert({'tournament_id': tournamentId, 'kind': 'athletes', 'lines': lines}, onConflict: 'tournament_id,kind');
+      });
+
+  @override
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId) => _guard(() async {
+        final rows = await _db.from('weigh_in_confirmations').select('club_id, confirmed_at').eq('tournament_id', tournamentId);
+        return {for (final r in rows) r['club_id'] as String: DateTime.parse(r['confirmed_at'] as String).toLocal()};
+      });
+
+  @override
+  Future<WeighLink?> weighLink(String tournamentId) => _guard(() async {
+        final row = await _db.from('weigh_links').select().eq('tournament_id', tournamentId).maybeSingle();
+        return row == null ? null : WeighLink.fromJson(row);
+      });
+
+  @override
+  Future<WeighLink> openWeighLink(String tournamentId, int days) => _guard(() async {
+        final row = await _db.rpc('open_weigh_link', params: {'p_tournament': tournamentId, 'p_days': days});
+        return WeighLink.fromJson((row as Map).cast<String, dynamic>());
+      });
+
+  @override
+  Future<void> closeWeighLink(String tournamentId) => _guard(() => _db.from('weigh_links').delete().eq('tournament_id', tournamentId));
+
+  @override
+  Future<WeighStation?> weighStation(String token) => _guard(() async {
+        final j = await _db.rpc('weigh_station', params: {'p_token': token});
+        return j is Map ? WeighStation.fromJson(j.cast<String, dynamic>()) : null;
+      });
+
+  @override
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result) => _guard(() => _db.rpc('weigh_station_save', params: {
+        'p_token': token,
+        'p_registration': r.id,
+        'p_category': r.category,
+        'p_weight': kg,
+        'p_result': result?.value,
+      }));
+
+  @override
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card}) => _guard(() => _db.rpc('weigh_station_confirm',
+      params: {'p_token': token, 'p_club': clubId, 'p_signer': signerName.trim(), 'p_signature': base64Encode(signature), 'p_card': card}));
 
   @override
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) => _guard(() async {
@@ -2239,7 +2945,8 @@ class SupabaseLienDoanRepository implements LienDoanRepository {
 
   @override
   Future<List<EntrySeed>> entrySeeds(String tournamentId) => _guard(() async {
-        final rows = await _db.from('entry_seeds').select().eq('tournament_id', tournamentId);
+        final rows = await readAllRows((from, to) =>
+            _db.from('entry_seeds').select().eq('tournament_id', tournamentId).order('registration_id').range(from, to));
         return rows.map(EntrySeed.fromJson).toList();
       });
 

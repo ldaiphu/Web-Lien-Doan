@@ -11,7 +11,11 @@ import 'package:presentation/utils/contact.dart';
 import 'package:presentation/utils/files.dart';
 import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/sponsors.dart';
 import 'package:ui_kit/ui_kit.dart';
+
+/// Free width right of the page from which the upright sponsor banners stand there.
+const double _sponsorMargin = 220;
 
 /// Landing page: hero, rotating quick news, news feed, upcoming events and a coach guide,
 /// with the "contact the federation" button in the lower right corner.
@@ -61,8 +65,12 @@ class HomePage extends StatelessWidget {
               ),
             ),
           const _Hero(),
-          Padding(
-            padding: EdgeInsets.fromLTRB(pad, state.isMaster ? 14 : 28, pad, 40),
+          LayoutBuilder(builder: (context, c) {
+            // on large screens the upright banners stand in the empty margin right of the page
+            final free = (c.maxWidth - kContentMaxWidth) / 2;
+            final margin = free >= _sponsorMargin && (state.shownSponsors.isNotEmpty || state.canManageSponsors);
+            final body = Padding(
+            padding: EdgeInsets.fromLTRB(margin ? 0 : pad, state.isMaster ? 14 : 28, margin ? 0 : pad, 40),
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -80,8 +88,15 @@ class HomePage extends StatelessWidget {
                     const SizedBox(height: 18),
                   ],
                   if (wide)
-                    NewsSection(aside: const _Upcoming(), onDark: dark)
+                    NewsSection(
+                      aside: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        const _Upcoming(),
+                        if (!margin) SponsorSection(onDark: dark, padding: const EdgeInsets.only(top: 22)),
+                      ]),
+                      onDark: dark,
+                    )
                   else ...[NewsSection(onDark: dark), const SizedBox(height: 24), const _Upcoming()],
+                  if (!wide) SponsorSection(onDark: dark, padding: const EdgeInsets.only(top: 24)),
                   const SizedBox(height: 28),
                   const _CoachGuide(),
                   const SizedBox(height: 28),
@@ -93,7 +108,23 @@ class HomePage extends StatelessWidget {
                 ]),
               ),
             ),
-          ),
+          );
+            if (!margin) return body;
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: free),
+              SizedBox(width: kContentMaxWidth, child: body),
+              SizedBox(
+                width: free,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 300),
+                    child: SponsorSection(onDark: dark, padding: const EdgeInsets.fromLTRB(14, 28, 14, 40)),
+                  ),
+                ),
+              ),
+            ]);
+          }),
         ]),
       ),
     );

@@ -58,13 +58,11 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
       const ExportColumn('STT', width: 6, center: true),
       const ExportColumn('Họ và tên', width: 26),
       const ExportColumn('Chức vụ', width: 14),
-      const ExportColumn('Năm sinh', width: 10, center: true),
+      const ExportColumn('Năm sinh', width: 12, center: true),
       const ExportColumn('Giới tính', width: 10, center: true),
       const ExportColumn('Cấp đai', width: 20),
       const ExportColumn('Số chứng nhận', width: 16),
       const ExportColumn('Ngày cấp', width: 12, center: true),
-      const ExportColumn('Số GCN Liên đoàn', width: 16),
-      const ExportColumn('Ngày cấp GCN', width: 12, center: true),
       const ExportColumn('Điện thoại', width: 14),
       if (clubId == null) const ExportColumn('Câu lạc bộ', width: 22),
     ],
@@ -74,13 +72,11 @@ ExportTable athletesExport(AppState s, {String? clubId}) {
           i + 1,
           a.fullName,
           a.positionLabel,
-          a.birthYear,
+          if (a.birthDate == null) a.birthYear else a.birthLabel,
           a.gender ?? '',
           a.beltRank ?? '',
           a.beltCertificateNo ?? '',
           a.beltCertificateDate == null ? '' : formatDate(a.beltCertificateDate),
-          a.federationCertNo ?? '',
-          a.federationCertDate == null ? '' : formatDate(a.federationCertDate),
           a.phone ?? '',
           if (clubId == null) s.clubName(a.clubId),
         ],
@@ -96,13 +92,17 @@ ExportTable memberImportTemplate(AppState s, String clubId) => ExportTable(
       issuer: _issuer(s, clubId),
       title: 'Danh sách thành viên câu lạc bộ (mẫu nhập)',
       subtitle: 'Mỗi người một dòng, bắt đầu ngay dưới dòng tiêu đề. Giới tính: Nam hoặc Nữ. Chức vụ: để trống là Võ sinh, '
-          'hoặc HLV, Trợ giảng, chức vụ khác ghi rõ (Trưởng CLB thêm trên web vì cần ảnh quyết định). '
-          'Cấp đai: VD Đai vàng, Đai xanh lá, Huyền đai Nhất đẳng. Ngày: dd/mm/yyyy.',
+          'hoặc HLV, Trợ giảng, chức vụ khác ghi rõ. '
+          'Năm sinh: ghi đủ ngày/tháng/năm (dd/mm/yyyy), không có thì ghi năm. '
+          'Cấp đai: VD Đai vàng, Đai xanh lá, Huyền đai Nhất đẳng. Ngày: dd/mm/yyyy. '
+          'Ảnh: chèn ảnh thật (không dán đường dẫn), mỗi dòng một ảnh, thu nhỏ cho vừa khít trong ô.',
       columns: [
-        for (final c in kMemberImportColumns)
-          ExportColumn(c, width: switch (c) { 'Họ và tên' => 26, 'Cấp đai' => 20, 'Năm sinh' || 'Giới tính' => 10, _ => 15 }),
+        for (final c in kMemberImportColumns.where((c) => !c.contains('GCN')))
+          ExportColumn(c, width: switch (c) { 'Họ và tên' => 26, 'Cấp đai' || 'Ảnh chân dung' => 20, 'Năm sinh' || 'Giới tính' => 10, _ => 15 }),
       ],
-      rows: [for (var i = 0; i < 5; i++) [for (final _ in kMemberImportColumns) '']],
+      // tall enough for a portrait
+      sheetRowHeight: 120,
+      rows: [for (var i = 0; i < 40; i++) [for (final _ in kMemberImportColumns) '']],
     );
 
 /// The grading sheet the judges fill in at the exam ("Danh sách thi đai", the clubs' own form):
@@ -596,6 +596,104 @@ ExportTable tournamentUnitsExport(AppState s, Tournament t) {
   );
 }
 
+/// The federation's list of referees.
+ExportTable refereesExport(AppState s) => ExportTable(
+      title: 'Danh sách trọng tài',
+      columns: const [
+        ExportColumn('STT', width: 6, center: true),
+        ExportColumn('Họ và tên', width: 28),
+        ExportColumn('Năm sinh', width: 10, center: true),
+        ExportColumn('Cấp bậc', width: 20),
+        ExportColumn('Bằng cấp', width: 20),
+        ExportColumn('Đơn vị', width: 26),
+        ExportColumn('Số điện thoại', width: 16, center: true),
+      ],
+      rows: [
+        for (final (i, r) in s.referees.indexed)
+          [i + 1, r.fullName, r.birthYear, r.level == RefereeLevel.none ? '' : r.level.label, r.licence, r.unit, r.phone],
+      ],
+      unit: 'trọng tài',
+      issuer: _issuer(s, null),
+      signers: _signers(null),
+    );
+
+/// The referees of a tournament, without phone numbers: the whole list, then one copy per mat for its
+/// head to check attendance on and sign. Before anyone has a mat, the list alone.
+ExportTable tournamentRefereesExport(AppState s, Tournament t, List<TournamentReferee> people) {
+  final subtitle = '${t.name} · ${formatDateRange(t.startDate, t.days)}${t.location == null ? '' : ' · ${t.location}'}';
+  final table = people.any((p) => p.atTable);
+  final title = table ? 'Danh sách trọng tài, thư ký và tổ bảng điểm' : 'Danh sách trọng tài';
+  final whole = ExportTable(
+    title: title,
+    subtitle: subtitle,
+    columns: const [
+      ExportColumn('STT', width: 6, center: true),
+      ExportColumn('Họ và tên', width: 28),
+      ExportColumn('Nhiệm vụ', width: 20),
+      ExportColumn('Sàn', width: 8, center: true),
+      ExportColumn('Cấp bậc', width: 20),
+      ExportColumn('Bằng cấp', width: 18),
+      ExportColumn('Đơn vị', width: 26),
+    ],
+    rows: [
+      for (final (i, p) in people.indexed)
+        [i + 1, p.name, p.role, p.mat, p.level == RefereeLevel.none ? '' : p.level.label, p.licence, p.unit],
+    ],
+    unit: 'người',
+    issuer: _issuer(s, null),
+    signers: _signers(null),
+    sheetName: 'Toàn giải',
+  );
+  final mats = {for (final p in people) ?p.mat}.toList()..sort();
+  if (mats.isEmpty) return whole;
+  return ExportTable(
+    title: title,
+    columns: const [ExportColumn('')],
+    rows: const [],
+    parts: [whole, for (final m in mats) _matReferees(s, t, m, people, subtitle)],
+  );
+}
+
+/// One mat's copy: a morning and an afternoon box per day (up to two days) and a note.
+ExportTable _matReferees(AppState s, Tournament t, int mat, List<TournamentReferee> people, String subtitle) {
+  final own = [for (final p in people) if (p.mat == mat) p]..sort(TournamentReferee.compare);
+  String names(String role) => [for (final p in people) if (p.role == role && (p.mat == mat || p.wholeTournament)) p.name].join(', ');
+  final chief = names(TournamentReferee.chief);
+  final head = names(TournamentReferee.matChief);
+  return ExportTable(
+    title: 'Danh sách trọng tài sàn $mat',
+    subtitle: chief.isEmpty ? subtitle : '$subtitle · Tổng trọng tài: $chief',
+    columns: [
+      const ExportColumn('STT', width: 8, center: true),
+      const ExportColumn('Họ và tên', width: 28),
+      const ExportColumn('Nhiệm vụ', width: 16),
+      const ExportColumn('Đơn vị', width: 24),
+      if (t.days <= 2)
+        for (var d = 1; d <= t.days; d++) ...[
+          ExportColumn(t.days == 1 ? 'Sáng' : 'Sáng ngày $d', width: 9, center: true),
+          ExportColumn(t.days == 1 ? 'Chiều' : 'Chiều ngày $d', width: 9, center: true),
+        ]
+      else
+        for (var d = 1; d <= t.days && d <= 6; d++) ExportColumn('Ngày $d', width: 8, center: true),
+      const ExportColumn('Ghi chú', width: 18),
+    ],
+    rows: [
+      for (final (i, p) in own.indexed)
+        [
+          i + 1, p.name, p.role, p.unit, //
+          for (var k = 0; k < (t.days <= 2 ? t.days * 2 : t.days.clamp(1, 6)); k++) null,
+          null,
+        ],
+    ],
+    unit: 'người',
+    issuer: _issuer(s, null),
+    signers: const ['Tổng trọng tài', 'Trưởng sàn'],
+    signerNames: [chief, head],
+    portrait: t.days == 1,
+    sheetName: 'Sàn $mat',
+  );
+}
+
 /// Medal standings by unit ("tổng sắp huy chương"): gold, then silver, then bronze.
 ExportTable medalTallyExport(AppState s, Tournament t) {
   final tally = s.medalTallyOf(t);
@@ -689,48 +787,19 @@ ExportTable tournamentReportExport(AppState s, Tournament t) {
 /// Medal label of a place as the organisers' results sheet writes it: 3 and 4 are both bronze.
 String _placeMedal(int place) => switch (place) { 1 => 'Huy chương vàng', 2 => 'Huy chương bạc', _ => 'Huy chương đồng' };
 
-/// [t]'s categories in the order their results came in: a category takes the time its first result
-/// was entered, so fixing a place later does not move it. Categories with entries but no results yet
-/// follow, in the tournament's own order. The results sheet and the certificate print run use it.
-List<String> resultCategoryOrder(AppState s, Tournament t) {
-  final results = s.resultsOf(t.id);
-  final own = t.inCategoryOrder(t.categories);
-  final first = <String, DateTime>{};
-  for (final r in results) {
-    final at = r.enteredAt;
-    if (at == null) continue;
-    final was = first[r.category];
-    if (was == null || at.isBefore(was)) first[r.category] = at;
-  }
-  int rank(String c) {
-    final i = own.indexOf(c);
-    return i < 0 ? own.length : i;
-  }
+/// [t]'s categories that have a result, in the tournament's own order (age group, then weight
+/// class): the sheet read out at a medal ceremony lists what was decided so far (the user,
+/// 2027-01-01, instead of the order results came in). The results sheet and the certificate
+/// print run use it.
+List<String> resultCategoryOrder(AppState s, Tournament t) => t.inCategoryOrder({for (final r in s.resultsOf(t.id)) r.category});
 
-  final withResults = {for (final r in results) r.category}.toList()
-    ..sort((a, b) {
-      final ta = first[a], tb = first[b];
-      final byTime = ta == null || tb == null ? (ta == null ? (tb == null ? 0 : 1) : -1) : ta.compareTo(tb);
-      return byTime != 0 ? byTime : rank(a).compareTo(rank(b));
-    });
-  final entered = {
-    for (final r in s.registrations)
-      if (r.tournamentId == t.id && !r.isCoach) r.category,
-  };
-  return [
-    ...withResults,
-    for (final c in own)
-      if (entered.contains(c) && !withResults.contains(c)) c,
-  ];
-}
-
-/// Results of [t] as the organisers' sheet lays them out: a numbered heading per category, in the
-/// order results came in ([resultCategoryOrder]), then the four places (vàng, bạc, đồng, đồng),
-/// left empty while not entered. A team lists each member on a row of their own, as each gets a
-/// certificate, with the medal and the unit printed once over them. Categories nobody entered are
-/// left out.
-ExportTable tournamentResultsExport(AppState s, Tournament t) {
-  final results = s.resultsOf(t.id);
+/// Results of [t] as the organisers' sheet lays them out: a numbered heading per category with a
+/// result ([resultCategoryOrder]), then the four places (vàng, bạc, đồng, đồng), left empty while
+/// not entered. A team lists each member on a row of their own, as each gets a certificate, with
+/// the medal and the unit printed once over them.
+/// The results sheet; with [clubId] only that unit's medals, in the categories it won one.
+ExportTable tournamentResultsExport(AppState s, Tournament t, {String? clubId}) {
+  final results = s.resultsOf(t.id).where((r) => clubId == null || r.clubId == clubId).toList();
   final categories = resultCategoryOrder(s, t);
   String unitOf(TournamentResult r) =>
       (r.clubName?.trim().isNotEmpty ?? false) ? r.clubName!.trim() : s.unitName(t.id, r.clubId);
@@ -747,14 +816,18 @@ ExportTable tournamentResultsExport(AppState s, Tournament t) {
   final groups = <String?>[];
   final headings = <int>{};
   var full = 0;
-  for (final (i, c) in categories.indexed) {
+  var n = 0;
+  for (final c in categories) {
+    // one unit's sheet leaves out the categories it won nothing in
+    if (clubId != null && !results.any((x) => x.category == c)) continue;
     headings.add(rows.length);
-    rows.add(['${i + 1}. ${t.categoryLabel(c)}']);
+    rows.add(['${++n}. ${t.categoryLabel(c)}']);
     groups.add(null);
     var filled = 0;
     for (final place in const [1, 2, 3, 4]) {
       final r = results.where((x) => x.category == c && x.place == place).firstOrNull;
       if (r == null) {
+        if (clubId != null) continue;
         rows.add([_placeMedal(place), '', '']);
         groups.add(null);
         continue;
@@ -771,7 +844,7 @@ ExportTable tournamentResultsExport(AppState s, Tournament t) {
 
   final where = t.location == null ? '' : ' · ${t.location}';
   return ExportTable(
-    title: 'Kết quả thi đấu',
+    title: clubId == null ? 'Kết quả thi đấu' : 'Kết quả thi đấu – ${s.unitName(t.id, clubId)}',
     subtitle: '${t.name} · ${formatDateRange(t.startDate, t.days)}$where',
     columns: const [
       ExportColumn('Thành tích', width: 22),
@@ -783,7 +856,9 @@ ExportTable tournamentResultsExport(AppState s, Tournament t) {
     mergeColumns: const {0, 2},
     rowGroups: groups,
     portrait: true,
-    summary: '${categories.length} nội dung thi đấu, $full nội dung đã nhập đủ 4 thành tích.',
+    summary: clubId == null
+        ? '${categories.length} nội dung thi đấu, $full nội dung đã nhập đủ 4 thành tích.'
+        : '${results.length} thành tích trong $n nội dung thi đấu.',
     signers: _signers(null),
   );
 }
@@ -878,8 +953,8 @@ ExportTable contactsExport(AppState s) {
           c.listed ? c.name : '${c.name} (đang ẩn)',
           c.area ?? '',
           c.address ?? '',
-          c.phone ?? '',
-          c.contactPerson ?? '',
+          c.shownPhone ?? '',
+          c.shownPerson ?? '',
           c.schedule ?? '',
           c.email ?? '',
           c.athletes,
@@ -1015,6 +1090,7 @@ ExamDecision examDecision(AppState s, BeltExam exam) {
   ];
   final clubOf = {for (final (club, r) in rows) r: club};
   return ExamDecision(
+    wording: s.formWording,
     examDate: exam.examDate,
     place: exam.location?.trim() ?? '',
     rows: ExamDecision.sortRows([for (final (_, r) in rows) r], clubOrder: (r) => clubOrder.indexOf(clubOf[r]!)),
@@ -1051,6 +1127,7 @@ ExamBoardDecision examBoardDecision(AppState s, BeltExam exam, {List<ExamJudge>?
     }
   }
   return ExamBoardDecision(
+    wording: s.formWording,
     examDate: exam.examDate,
     examTime: exam.examTime ?? '',
     commune: exam.commune?.trim() ?? '',
@@ -1077,6 +1154,7 @@ ExamRequest examRequest(AppState s, BeltExam exam, {Uint8List? signature}) {
       return c != 0 ? c : a.$1.compareTo(b.$1);
     });
   return ExamRequest(
+    wording: s.formWording,
     clubName: s.clubName(clubId),
     commune: exam.commune?.trim() ?? '',
     location: exam.location?.trim() ?? '',
@@ -1168,6 +1246,7 @@ TournamentEntryList tournamentEntryList(AppState s, Tournament t, String clubId,
   }
 
   return TournamentEntryList(
+    wording: s.formWording,
     tournamentName: t.name,
     unitName: s.unitName(t.id, clubId),
     leaderName: leaders.map((r) => r.fullName.trim()).where((n) => n.isNotEmpty).join(', '),
@@ -1264,5 +1343,46 @@ ExportTable financeExport(AppState s, FinanceReport r, {required bool summary}) 
     portrait: summary,
     signers: ['Người lập biểu', s.federation.signerTitle ?? 'Chủ tịch'],
     signerNames: ['', signer],
+  );
+}
+
+/// "Lịch thi đấu": one page (sheet) per mat with the expected start of each category, its entries and
+/// bouts, for the tables at the mats and the units; [timeline] is the live one for the staff, the
+/// saved one for everyone else.
+ExportTable scheduleExport(AppState s, Tournament t, List<List<ScheduledCategory>> timeline, ScheduleSettings settings) {
+  final days = t.days > 1;
+  final awards = scheduleAwards(timeline, settings);
+  return ExportTable(
+    title: 'Lịch thi đấu',
+    columns: const [ExportColumn('')],
+    rows: const [],
+    parts: [
+      for (final (i, mat) in timeline.indexed)
+        if (mat.isNotEmpty)
+          _named(
+            ExportTable(
+              issuer: _issuer(s, null, tournamentId: t.id),
+              title: 'LỊCH THI ĐẤU – THẢM ${i + 1}',
+              subtitle: '${t.name} · giờ dự kiến, có thể sớm hoặc muộn hơn',
+              columns: const [
+                ExportColumn('STT', width: 6, center: true),
+                ExportColumn('Giờ dự kiến', width: 12, center: true),
+                ExportColumn('Nội dung thi đấu', width: 60),
+              ],
+              // the medal ceremonies among the categories, by time; every mat stops for them
+              rows: [
+                for (final (_, _, row) in [
+                  for (final (n, c) in mat.indexed)
+                    (c.empty ? 1 << 30 : c.start, n, <Object>[n + 1, c.empty ? 'Không đủ VĐV' : scheduleSpan(c.start, c.end, days: days), t.categoryLabel(c.category)]),
+                  for (final a in awards) (a.start, -1, <Object>['', scheduleSpan(a.start, a.end, days: days), a.label.toUpperCase()]),
+                ]..sort((x, y) => x.$1 != y.$1 ? x.$1.compareTo(y.$1) : x.$2.compareTo(y.$2)))
+                  row,
+              ],
+              summary: '${mat.where((c) => !c.empty).length} nội dung'
+                  '${mat.any((c) => !c.empty) ? ' · dự kiến xong lúc ${clockOf(mat.where((c) => !c.empty).last.end)}' : ''}',
+            ),
+            'Thảm ${i + 1}',
+          ),
+    ],
   );
 }

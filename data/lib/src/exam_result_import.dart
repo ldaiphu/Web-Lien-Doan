@@ -12,6 +12,7 @@ import 'package:archive/archive.dart';
 
 import 'club_people.dart' show nameKey;
 import 'federation_models.dart';
+import 'member_import.dart' show birthFromCell;
 import 'vi_text.dart';
 
 /// One candidate's row of a grading sheet.
@@ -78,11 +79,11 @@ List<GradingRow>? readGradingSheet(Uint8List bytes) {
       if (who.isEmpty || _fold(who).contains('giam khao') || _fold(who).startsWith('tong')) continue;
       final text = [row[note], row[result]].whereType<String>().map((s) => s.trim()).where((s) => s.isNotEmpty).join(' · ');
       final graded = marks.isEmpty || text.isNotEmpty || marks.any((c) => (row[c] ?? '').trim().isNotEmpty);
-      final y = RegExp(r'(19|20)\d\d').firstMatch(row[year] ?? '')?.group(0);
+      final y = birthFromCell(row[year] ?? '').$1;
       out.add(GradingRow(
         row: n,
         name: who,
-        birthYear: y == null ? null : int.parse(y),
+        birthYear: y,
         club: club == null ? '' : (row[club] ?? '').trim(),
         note: text,
         result: resultFromNote(text, graded: graded),
@@ -164,20 +165,8 @@ Map<int, Map<int, String>> xlsxFirstSheet(Uint8List bytes) {
     return f == null ? null : utf8.decode(f.content as List<int>, allowMalformed: true);
   }
 
-  var sheetPath = 'xl/worksheets/sheet1.xml';
-  final workbook = read('xl/workbook.xml');
-  final rels = read('xl/_rels/workbook.xml.rels');
-  final firstId = workbook == null ? null : RegExp(r'<sheet\b[^>]*\br:id="([^"]+)"').firstMatch(workbook)?.group(1);
-  if (firstId != null && rels != null) {
-    for (final m in RegExp(r'<Relationship\b[^>]*>').allMatches(rels)) {
-      final tag = m.group(0)!;
-      if (RegExp('\\bId="${RegExp.escape(firstId)}"').hasMatch(tag)) {
-        final target = RegExp(r'\bTarget="([^"]+)"').firstMatch(tag)?.group(1);
-        if (target != null) sheetPath = target.startsWith('/') ? target.substring(1) : 'xl/$target';
-      }
-    }
-  }
-  final sheet = read(sheetPath) ?? read('xl/worksheets/sheet1.xml');
+  final sheetPath = xlsxFirstSheetPath(zip);
+  final sheet = read(sheetPath);
   if (sheet == null) throw const FormatException('no worksheet');
   final shared = <String>[];
   final strings = read('xl/sharedStrings.xml');
@@ -215,6 +204,32 @@ Map<int, Map<int, String>> xlsxFirstSheet(Uint8List bytes) {
     (out[int.parse(ref.group(2)!)] ??= {})[col - 1] = text;
   }
   return out;
+}
+
+/// The path of the workbook's first worksheet inside its zip.
+String xlsxFirstSheetPath(Archive zip) {
+  String? read(String path) {
+    final f = zip.findFile(path);
+    return f == null ? null : utf8.decode(f.content as List<int>, allowMalformed: true);
+  }
+
+  const usual = 'xl/worksheets/sheet1.xml';
+  final workbook = read('xl/workbook.xml');
+  final rels = read('xl/_rels/workbook.xml.rels');
+  final firstId = workbook == null ? null : RegExp(r'<sheet\b[^>]*\br:id="([^"]+)"').firstMatch(workbook)?.group(1);
+  if (firstId != null && rels != null) {
+    for (final m in RegExp(r'<Relationship\b[^>]*>').allMatches(rels)) {
+      final tag = m.group(0)!;
+      if (RegExp('\\bId="${RegExp.escape(firstId)}"').hasMatch(tag)) {
+        final target = RegExp(r'\bTarget="([^"]+)"').firstMatch(tag)?.group(1);
+        if (target != null) {
+          final path = target.startsWith('/') ? target.substring(1) : 'xl/$target';
+          if (zip.findFile(path) != null) return path;
+        }
+      }
+    }
+  }
+  return usual;
 }
 
 /// The text of a shared or inline string, without phonetic runs.

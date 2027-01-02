@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:ui';
 
 import 'package:data/data.dart';
@@ -12,41 +13,146 @@ import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/club_logo.dart';
 import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/head_clubs.dart';
+import 'package:presentation/widgets/privacy_policy.dart';
 import 'package:ui_kit/ui_kit.dart';
 
-/// The round federation badge on a thin white ring, like the printed emblem. Masters may
-/// replace the logo ("Quản trị viên" → "Giao diện"); the bundled one is the fallback.
-class FederationLogo extends StatelessWidget {
+/// The round federation badge on a hairline white ring. Masters may replace the logo ("Quản trị
+/// viên" → "Giao diện"); the bundled one is the fallback. Plain margins around a round emblem in
+/// the picture itself are found once per picture and left out, so they never thicken the ring.
+class FederationLogo extends StatefulWidget {
   final double size;
 
   const FederationLogo({super.key, required this.size});
 
   static const asset = 'assets/images/logo.png';
 
+  /// Width of the white ring: as thin as still shows on a dark background.
+  static double ringOf(double size) => (size * 0.008).clamp(0.5, 2.0);
+
+  @override
+  State<FederationLogo> createState() => _FederationLogoState();
+}
+
+/// Where a round emblem sits in its picture, in parts of the picture's longest side: its centre
+/// measured from the picture's centre, and its diameter.
+typedef _Emblem = ({double dx, double dy, double size});
+
+class _FederationLogoState extends State<FederationLogo> {
+  static const _whole = (dx: 0.0, dy: 0.0, size: 1.0);
+
+  /// Emblems found so far, by address or asset.
+  static final _found = <String, _Emblem>{};
+
+  String? _key;
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_measure, onError: (_, _) => _stop());
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final url = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier?.logoUrl;
+    final key = url ?? FederationLogo.asset;
+    if (key == _key) return;
+    _key = key;
+    _stop();
+    if (_found.containsKey(key)) return;
+    _stream = _provider(context, url).resolve(createLocalImageConfiguration(context))..addListener(_listener);
+  }
+
+  ImageProvider _provider(BuildContext context, String? url) => shownSize(
+        context,
+        url == null ? const AssetImage(FederationLogo.asset) : NetworkImage(url) as ImageProvider,
+        widget.size,
+        widget.size,
+      );
+
+  void _stop() {
+    _stream?.removeListener(_listener);
+    _stream = null;
+  }
+
+  Future<void> _measure(ImageInfo info, bool _) async {
+    final key = _key!;
+    _stop();
+    try {
+      _found[key] = await _emblemOf(info.image);
+    } catch (_) {
+      _found[key] = _whole;
+    } finally {
+      info.dispose();
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Looks at a small copy on white (the badge's own background), so a pale halo or stray
+  /// transparent specks around the emblem count as margin.
+  static Future<_Emblem> _emblemOf(ui.Image image) async {
+    const side = 400;
+    final scale = side / (image.width > image.height ? image.width : image.height);
+    final w = image.width * scale;
+    final h = image.height * scale;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..drawColor(UIColor.white, BlendMode.src)
+      ..drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        Rect.fromLTWH((side - w) / 2, (side - h) / 2, w, h),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    final picture = recorder.endRecording();
+    final small = await picture.toImage(side, side);
+    picture.dispose();
+    final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+    small.dispose();
+    final box = data == null ? null : findLogoBox(data.buffer.asUint8List(), side, side);
+    if (box == null || !box.round) return _whole;
+    return (
+      dx: (box.left + box.width / 2) / side - 0.5,
+      dy: (box.top + box.height / 2) / side - 0.5,
+      size: (box.width > box.height ? box.width : box.height) / side,
+    );
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final url = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier?.logoUrl;
+    final ring = FederationLogo.ringOf(widget.size);
+    final inner = widget.size - 2 * ring;
+    final emblem = _found[url ?? FederationLogo.asset] ?? _whole;
     final fallback = Image.asset(
-      asset,
+      FederationLogo.asset,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
       semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
     );
     return Container(
-      width: size,
-      height: size,
-      padding: EdgeInsets.all(size * 0.03),
+      width: widget.size,
+      height: widget.size,
+      padding: EdgeInsets.all(ring),
       decoration: const BoxDecoration(color: UIColor.white, shape: BoxShape.circle),
       child: ClipOval(
-        child: url == null
-            ? fallback
-            : Image.network(
-                url,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.medium,
-                semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
-                errorBuilder: (_, _, _) => fallback,
-              ),
+        child: Transform.scale(
+          scale: 1 / emblem.size,
+          child: Transform.translate(
+            offset: Offset(-emblem.dx * inner, -emblem.dy * inner),
+            child: url == null
+                ? fallback
+                : Image(
+                    image: _provider(context, url),
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                    semanticLabel: 'Logo Liên đoàn Karate tỉnh Lâm Đồng',
+                    errorBuilder: (_, _, _) => fallback,
+                  ),
+          ),
+        ),
       ),
     );
   }
@@ -620,6 +726,10 @@ class _AccessGateState extends State<AccessGate> {
             const SizedBox(height: 10),
             Text(_error!, style: AppTextStyle.muted.copyWith(color: UIColor.redText)),
           ],
+          if (_register && !_checkStep) ...[
+            const SizedBox(height: 10),
+            const PrivacyConsentLine('Khi bấm "Tạo tài khoản", bạn đồng ý với'),
+          ],
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             AppButton(
@@ -1086,7 +1196,7 @@ class ClubBar extends StatelessWidget {
               hint: allowAllForAdmin ? 'Tất cả câu lạc bộ' : 'Chọn câu lạc bộ',
               items: [
                 if (allowAllForAdmin) (null, 'Tất cả câu lạc bộ'),
-                for (final c in state.clubs) (c.id, c.label),
+                for (final c in state.pickableClubs(keep: state.adminClubId)) (c.id, c.label),
               ],
               onChanged: state.selectAdminClub,
             ),
@@ -1273,8 +1383,8 @@ class StorageImage extends StatelessWidget {
     if (url == null) return missing;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Image.network(
-        url,
+      child: Image(
+        image: shownSize(context, NetworkImage(url), width, height),
         width: width,
         height: height,
         fit: fit,
@@ -1284,8 +1394,18 @@ class StorageImage extends StatelessWidget {
   }
 }
 
-/// Picks an image from the device (max 5 MB, resized to at most [maxWidth] × [maxHeight]).
-Future<PickedImage?> pickImageFile(BuildContext context, {double maxWidth = 1400, double maxHeight = 1800}) async {
+/// [image] decoded no larger than a [width] × [height] box needs on this screen (twice its longest
+/// side, so a picture of another shape still covers the box sharply). Portraits on the live site
+/// weighed 0.8 MB on average; decoding each at its own 1400 × 1800 made long lists heavy on phones.
+ImageProvider shownSize(BuildContext context, ImageProvider image, double width, double height) {
+  if (!width.isFinite || !height.isFinite) return image;
+  final side = ((width > height ? width : height) * MediaQuery.devicePixelRatioOf(context) * 2).ceil();
+  return ResizeImage(image, width: side, height: side, policy: ResizeImagePolicy.fit);
+}
+
+/// Picks an image from the device (max 5 MB, resized to at most [maxWidth] × [maxHeight]), then
+/// fitted to [kind] when given (a portrait is kept at 900 × 1200, a background at 2400 px).
+Future<PickedImage?> pickImageFile(BuildContext context, {double maxWidth = 1400, double maxHeight = 1800, PictureKind? kind}) async {
   final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: maxWidth, maxHeight: maxHeight, imageQuality: 85);
   if (file == null) return null;
   final bytes = await file.readAsBytes();
@@ -1294,7 +1414,8 @@ Future<PickedImage?> pickImageFile(BuildContext context, {double maxWidth = 1400
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ảnh quá lớn (tối đa 5 MB).')));
     return null;
   }
-  return PickedImage(bytes, file.mimeType ?? 'image/jpeg');
+  final picked = PickedImage(bytes, file.mimeType ?? 'image/jpeg');
+  return kind == null ? picked : picked.fitted(kind);
 }
 
 /// Image chooser with a fixed-ratio preview (3×4 portrait or A4 certificate):
@@ -1348,7 +1469,7 @@ class ImagePickField extends StatelessWidget {
   }
 
   Future<void> _pick(BuildContext context) async {
-    final img = await pickImageFile(context);
+    final img = await pickImageFile(context, kind: pictureKindOf(camera));
     if (img != null) onPicked(img);
   }
 
@@ -1376,10 +1497,13 @@ class ImagePickField extends StatelessWidget {
       decoration: BoxDecoration(
         color: UIColor.surfaceSoft,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: UIColor.line),
+        // a required picture stands out until it is there
+        border: label.contains('*') && !hasImage
+            ? Border.all(color: UIColor.deadlineText, width: 1.5)
+            : Border.all(color: UIColor.line),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: AppTextStyle.label),
+        AppFieldLabel(label),
         const SizedBox(height: 10),
         Wrap(spacing: 14, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.end, children: [
           preview,
@@ -1493,7 +1617,7 @@ class _BackgroundImageButtonState extends State<BackgroundImageButton> {
     if (!reset) {
       final logo = widget.which == FederationImage.logo;
       // backgrounds keep up to 3600 px, sharp on large high-density screens (bucket limit 5 MB)
-      img = await pickImageFile(context, maxWidth: logo ? 800 : 3600, maxHeight: logo ? 800 : 2400);
+      img = await pickImageFile(context, maxWidth: logo ? 800 : 3600, maxHeight: logo ? 800 : 2400, kind: logo ? PictureKind.logo : PictureKind.background);
       if (img == null || !mounted) return;
     }
     setState(() => _busy = true);

@@ -14,6 +14,11 @@ class AppException implements Exception {
     if (error is AppException) return error;
     if (error is AuthException) {
       final m = error.message.toLowerCase();
+      if (m.contains('weigh_link_closed')) return const AppException('Link cân đã đóng hoặc hết hạn. Xin thư ký giải link mới.');
+      if (m.contains('weigh_entry_changed')) return const AppException('Nội dung của VĐV vừa được thay đổi. Chờ danh sách cập nhật rồi cân lại.');
+      if (m.contains('weigh_unit_confirmed')) return const AppException('Đơn vị đã ký xác nhận. Cần sửa: báo thư ký giải.');
+      if (m.contains('weigh_signer_card')) return const AppException('Thẻ không phải của trưởng đoàn hay huấn luyện viên đơn vị này.');
+      if (m.contains('weigh_weight_invalid')) return const AppException('Số ký không hợp lệ: nhập từ 10 đến 250.');
       if (m.contains('invalid login')) return const AppException('Tên đăng nhập / email hoặc mật khẩu không đúng.');
       if (m.contains('same') && m.contains('password')) {
         return const AppException('Mật khẩu mới phải khác mật khẩu cũ.');
@@ -68,6 +73,12 @@ class AppException implements Exception {
         final used = error.details is String && (error.details as String).isNotEmpty ? ' (số lớn nhất đã cấp: ${error.details})' : '';
         return AppException('Số này đã được dùng trong năm$used: số tiếp theo phải lớn hơn.');
       }
+      if (m.contains('decision_number_taken')) {
+        return const AppException('Số quyết định này đã được dùng trong năm: chọn số khác.');
+      }
+      if (m.contains('decision_not_found')) return const AppException('Không tìm thấy số quyết định này.');
+      if (m.contains('request_decided')) return const AppException('Tờ trình này đã được liên đoàn xử lý, không sửa được nữa.');
+      if (m.contains('request_not_found')) return const AppException('Không tìm thấy tờ trình này (có thể đã bị xóa).');
       if (m.contains('athlete_not_found')) return const AppException('Không tìm thấy hồ sơ võ sinh.');
       if (m.contains('tournament_closed')) return const AppException('Giải đấu này chưa mở hoặc đã hết hạn đăng ký.');
       if (m.contains('result_admin_only')) return const AppException('Chỉ liên đoàn mới được nhập kết quả thi.');
@@ -76,6 +87,8 @@ class AppException implements Exception {
       if (m.contains('not_allowed_contact')) {
         return const AppException('Bạn chỉ sửa được thông tin liên hệ của câu lạc bộ mình.');
       }
+      if (m.contains('notice_invalid')) return const AppException('Thông báo cần tiêu đề (tối đa 200 ký tự), nội dung tối đa 500 ký tự.');
+      if (m.contains('notice_no_clubs')) return const AppException('Chưa có câu lạc bộ nào để gửi thông báo.');
       if (m.contains('club_not_found')) return const AppException('Không tìm thấy câu lạc bộ.');
       if (m.contains('invalid_unit_name') || m.contains('tournament_units_name_valid')) {
         return const AppException('Tên đơn vị cần 2–120 ký tự (để trống để dùng tên câu lạc bộ).');
@@ -111,6 +124,12 @@ class AppException implements Exception {
       if (m.contains('guide_videos_one_source')) {
         return const AppException('Mỗi tài liệu cần đúng một nguồn: một tệp tải lên hoặc một đường dẫn.');
       }
+      if (m.contains('form_texts_')) return const AppException('Nội dung biểu mẫu chưa đúng: không để trống và không quá 1500 ký tự.');
+      if (m.contains('sponsors_link_valid')) return const AppException('Đường dẫn của nhà tài trợ chưa đúng.');
+      if (m.contains('sponsors_dates_valid')) return const AppException('Ngày kết thúc phải sau ngày bắt đầu.');
+      if (m.contains('sponsors_') && m.contains('_valid')) {
+        return const AppException('Thông tin nhà tài trợ chưa đúng. Hãy kiểm tra lại rồi lưu.');
+      }
       if (m.contains('guide_videos_title_valid')) return const AppException('Tên tài liệu cần 1–200 ký tự.');
       if (m.contains('guide_videos_path_valid')) {
         return const AppException('Không lưu được tệp. Hãy tải lại trang rồi chọn tệp lần nữa.');
@@ -123,6 +142,9 @@ class AppException implements Exception {
       }
       if (m.contains('max_masters')) return const AppException('Chỉ được có tối đa 2 tài khoản admin Liên đoàn (Admin Liên đoàn 1 và 2).');
       if (m.contains('code_taken')) return const AppException('Mã này đang được dùng (mã CLB hoặc mã giải đấu khác).');
+      if (m.contains('exam_marks_sent')) {
+        return const AppException('Câu lạc bộ đã gửi bảng chấm thi, không bổ sung thí sinh được nữa. Nhờ Văn phòng Liên đoàn mở lại bảng chấm.');
+      }
       if (m.contains('exam_marks_missing')) return const AppException('Còn thí sinh chưa có điểm hoặc kết quả.');
       if (m.contains('exam_paper_sheet_missing')) {
         return const AppException('Hãy gửi kèm ảnh chụp hoặc bản quét bảng giấy có chữ ký giám khảo.');
@@ -160,11 +182,16 @@ class AppException implements Exception {
       }
       if (m.contains('invalid_access_level')) return const AppException('Mức quyền không hợp lệ.');
       if (m.contains('staff_not_found')) return const AppException('Không tìm thấy tài khoản quản trị.');
+      if (m.contains('club_photos_denied')) {
+        return const AppException('Tài khoản không có quyền với kho ảnh của câu lạc bộ này.');
+      }
       if (error.code == '42501' && RegExp('attendance_|tuition_|student_terms').hasMatch(m)) {
         return const AppException(
           'Câu lạc bộ chưa được kích hoạt VIP hoặc đã hết hạn VIP, hoặc tài khoản không có quyền với mục này.',
         );
       }
+      final bracket = _bracketMessage(m);
+      if (bracket != null) return AppException(bracket);
       final head = _headClubMessage(m);
       if (head != null) return AppException(head);
       // units added by the organisers of a tournament
@@ -244,11 +271,12 @@ String? _headClubMessage(String m) {
 
 /// Errors of the club accounts' own profiles and the Trưởng CLB codes.
 String? _clubPeopleMessage(String m) {
+  if (m.contains('head_profile_first')) return 'Hãy xác thực hồ sơ Trưởng CLB trước, rồi xác thực câu lạc bộ.';
   if (m.contains('profile_not_approved')) {
-    return 'Hồ sơ Trưởng CLB của bạn cần được liên đoàn xác thực trước khi thêm câu lạc bộ.';
+    return 'Hãy gửi hồ sơ Trưởng CLB trước khi thêm câu lạc bộ.';
   }
   if (m.contains('profile_incomplete')) {
-    return 'Hồ sơ Trưởng CLB cần đủ ảnh CCCD hai mặt, đơn thành lập và quyết định thành lập CLB.';
+    return 'Hồ sơ Trưởng CLB cần đủ ảnh CCCD hai mặt, đơn thành lập và quyết định thành lập CLB (hoặc báo thất lạc).';
   }
   if (m.contains('invalid_profile_file')) return 'Tệp của hồ sơ không hợp lệ. Hãy chọn lại tệp.';
   if (m.contains('invalid_profile') || (m.contains('account_profiles_') && m.contains('_valid'))) {
@@ -325,4 +353,27 @@ String _functionMessage(FunctionException e) {
     'too_many_units' => 'Giải đấu đã đủ số đơn vị đăng ký không cần mã. Hãy liên hệ liên đoàn.',
     _ => 'Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại.',
   };
+}
+
+/// Errors of the draws and brackets.
+String? _bracketMessage(String m) {
+  if (m.contains('bracket_no_entrants')) return 'Nội dung này chưa có VĐV nào đăng ký, chưa bốc thăm được.';
+  if (m.contains('bracket_too_large')) return 'Nội dung này có hơn 512 VĐV, quá lớn cho một sơ đồ.';
+  if (m.contains('bracket_has_results')) {
+    return 'Sơ đồ đã có kết quả trận đấu: chỉ Master mới bốc thăm lại được.';
+  }
+  if (m.contains('bracket_unchanged')) {
+    return 'Danh sách VĐV không đổi từ lần bốc thăm trước: chỉ Master mới bốc thăm lại được.';
+  }
+  if (m.contains('set_draw_mismatch')) {
+    return 'Sơ đồ của SET không khớp với danh sách đăng ký trên web: sửa cho khớp, xuất lại từ SET rồi nhập lại.';
+  }
+  if (m.contains('bracket_not_found')) return 'Sơ đồ không còn tồn tại. Hãy tải lại trang.';
+  if (m.contains('invalid_bracket_mode')) return 'Cách trao huy chương đồng không hợp lệ.';
+  if (m.contains('invalid_bracket_slots')) {
+    return 'Sắp xếp chưa hợp lệ: mỗi VĐV đúng một vị trí và không có cặp hai vị trí miễn đấu.';
+  }
+  if (m.contains('invalid_bracket_bout')) return 'Kết quả trận không hợp lệ. Hãy tải lại sơ đồ rồi ghi lại.';
+  if (m.contains('invalid_bracket_score')) return 'Tỉ số hoặc ghi chú của trận tối đa 40 ký tự.';
+  return null;
 }

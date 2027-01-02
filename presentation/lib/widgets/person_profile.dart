@@ -104,6 +104,7 @@ class ProfilePapers extends StatelessWidget {
               ProfileFileThumb(path: profile.files[f], title: '${f.label} · ${profile.fullName}', width: width, height: width * 1.4),
               const SizedBox(height: 4),
               Text(f.label, style: AppTextStyle.small),
+              if (profile.isLost(f)) Text('Báo thất lạc', style: AppTextStyle.small.copyWith(color: UIColor.warning)),
             ]),
           ),
       ]);

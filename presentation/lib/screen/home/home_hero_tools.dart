@@ -9,6 +9,7 @@ import 'package:presentation/utils/files.dart';
 import 'package:presentation/utils/web_frame.dart';
 import 'package:presentation/widgets/color_picker.dart';
 import 'package:presentation/widgets/common.dart';
+import 'package:presentation/widgets/sponsors.dart';
 import 'package:ui_kit/ui_kit.dart';
 
 /// Masters' buttons under the home photos: the slogan, the photos, the clip and the band colour.
@@ -20,6 +21,7 @@ class HomeMasterTools extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = AppScope.of(context).federation;
+    final sponsors = AppScope.of(context).sponsors.length;
     return Wrap(spacing: 8, runSpacing: 8, alignment: alignment, children: [
       AppOutlineButton(
         key: const ValueKey('home-slogan-edit'),
@@ -41,6 +43,13 @@ class HomeMasterTools extends StatelessWidget {
         icon: Icons.smart_display_outlined,
         compact: true,
         onPressed: () => showHomeClipDialog(context),
+      ),
+      AppOutlineButton(
+        key: const ValueKey('sponsors-edit'),
+        label: sponsors == 0 ? 'Nhà tài trợ' : 'Nhà tài trợ ($sponsors)',
+        icon: Icons.handshake_outlined,
+        compact: true,
+        onPressed: () => showSponsorsDialog(context),
       ),
       const FederationColorButton(which: FederationColor.homeBand),
     ]);
@@ -268,7 +277,7 @@ class _HeroPhotosDialogState extends State<_HeroPhotosDialog> {
 
   Future<void> _add() async {
     // up to 3600 px wide, sharp on large screens (the bucket takes 5 MB)
-    final img = await pickImageFile(context, maxWidth: 3600, maxHeight: 2400);
+    final img = await pickImageFile(context, maxWidth: 3600, maxHeight: 2400, kind: PictureKind.background);
     if (img != null && mounted) setState(() => _items.add(img));
   }
 

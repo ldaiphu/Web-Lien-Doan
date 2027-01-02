@@ -36,6 +36,51 @@ void main() {
     expect((saved.clubId, saved.fullName, saved.birthYear, saved.id), ('club-1', 'Trần Thị Mẫu', 2010, null));
   });
 
+  test('a full birth date is kept, a year alone stays a year', () {
+    final rows = readMemberSheet(_sheet(kMemberImportColumns, [
+      ['Một Văn Mẫu', '15/03/2012'],
+      ['Hai Văn Mẫu', 2012],
+      ['Ba Văn Mẫu', 42005],
+      ['Bốn Văn Mẫu', 41915],
+      ['Năm Văn Mẫu', '5 / 3 / 2013'],
+      ['Sáu Văn Mẫu', '31/02/2014'],
+    ]), now: DateTime(2026, 12, 29)).rows;
+    expect([for (final r in rows) (r.birthYear, r.birthDate)], [
+      (2012, DateTime(2012, 3, 15)),
+      (2012, null),
+      (2015, DateTime(2015, 1, 1)), // Excel's own dates, which used to read as 2005 and 1915
+      (2014, DateTime(2014, 10, 3)),
+      (2013, DateTime(2013, 3, 5)),
+      (2014, null),
+    ]);
+    expect(rows.last.notes.single, contains('chỉ lấy năm 2014'));
+    final json = rows.first.toAthlete('c').toJson();
+    expect((json['birth_year'], json['birth_date']), (2012, '2012-03-15'));
+    final back = Athlete.fromJson({...json, 'id': 'x'});
+    expect((back.birthYear, back.birthLabel), (2012, '15/03/2012'));
+  });
+
+  test('a profile with only the year gets the full birth date, one with a date keeps it', () {
+    final rows = readMemberSheet(
+      _sheet(kMemberImportColumns, [
+        ['Một Văn Mẫu', '15/03/2012'],
+        ['Hai Văn Mẫu', '16/03/2012'],
+        ['Ba Văn Mẫu', 2012],
+      ]),
+      existing: [
+        const Athlete(id: 'a', clubId: 'c', fullName: 'Một Văn Mẫu', birthYear: 2012),
+        Athlete(id: 'b', clubId: 'c', fullName: 'Hai Văn Mẫu', birthYear: 2012, birthDate: DateTime(2012, 1, 1)),
+        const Athlete(id: 'd', clubId: 'c', fullName: 'Ba Văn Mẫu', birthYear: 2012),
+      ],
+    ).rows;
+    expect([for (final r in rows) (r.status, r.addsBirthDate, r.birthDateFor)], [
+      (MemberImportStatus.existing, true, 'a'),
+      (MemberImportStatus.existing, false, null),
+      (MemberImportStatus.existing, false, null),
+    ]);
+    expect(rows[1].notes.single, contains('01/01/2012'));
+  });
+
   test('the site\'s own member list is read back, headings in any order, with STT and the club', () {
     final bytes = _sheet(
       ['STT', 'Họ và tên', 'Chức vụ', 'Năm sinh', 'Giới tính', 'Cấp đai', 'Số chứng nhận', 'Ngày cấp', 'Số GCN Liên đoàn', 'Ngày cấp GCN', 'Điện thoại', 'Câu lạc bộ'],

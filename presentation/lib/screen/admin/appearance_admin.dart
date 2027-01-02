@@ -39,7 +39,7 @@ class AppearanceAdmin extends StatelessWidget {
           border: Border.all(color: UIColor.fieldLine),
           borderRadius: BorderRadius.circular(round ? width : 10),
         ),
-        padding: const EdgeInsets.all(3),
+        padding: EdgeInsets.all(round ? 1 : 3),
         child: ClipRRect(borderRadius: BorderRadius.circular(round ? width : 8), child: image),
       );
     }
@@ -101,6 +101,8 @@ class AppearanceAdmin extends StatelessWidget {
       const SizedBox(height: 24),
       const _GateBackground(),
       const SizedBox(height: 24),
+      const _PortraitShrinkPanel(),
+      const SizedBox(height: 24),
       const _SiteColors(),
       const SizedBox(height: 24),
       const _ZaloBusiness(),
@@ -131,6 +133,109 @@ class _GateBackground extends StatelessWidget {
           success: 'Đã đổi nền trang đăng nhập.',
         ),
       ),
+    );
+  }
+}
+
+/// "Thu nhỏ ảnh chân dung" (2026-12-25): member portraits sent before pictures were fitted on upload
+/// are often 1–2 MB; this fits each to 900 × 1200 so lists and cards load faster.
+class _PortraitShrinkPanel extends StatefulWidget {
+  const _PortraitShrinkPanel();
+
+  @override
+  State<_PortraitShrinkPanel> createState() => _PortraitShrinkPanelState();
+}
+
+class _PortraitShrinkPanelState extends State<_PortraitShrinkPanel> {
+  PortraitShrink? _progress;
+  bool _running = false;
+  bool _stop = false;
+
+  static String _mb(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB';
+
+  Future<void> _run() async {
+    final state = AppScope.of(context);
+    final n = state.shrinkablePortraits.length;
+    final ok = await confirmDialog(
+      context,
+      title: 'Thu nhỏ ảnh chân dung?',
+      message: 'Web sẽ xem lần lượt $n ảnh chân dung trong hồ sơ thành viên. Ảnh nào nặng sẽ được thu về '
+          '900 × 1200 điểm ảnh (vẫn đủ nét để in thẻ A6) và lưu thành ảnh mới cho hồ sơ đó. Ảnh cũ vẫn giữ '
+          'trong kho cho các đăng ký, thẻ và giấy chứng nhận đã làm. Giữ trang này mở cho tới khi xong.',
+      confirmLabel: 'Bắt đầu',
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _running = true;
+      _stop = false;
+      _progress = PortraitShrink(total: n);
+    });
+    try {
+      final r = await state.shrinkPortraits(
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+        stop: () => _stop,
+      );
+      if (mounted) setState(() => _progress = r);
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final p = _progress;
+    return AppPanel(
+      key: const ValueKey('portrait-shrink'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Thu nhỏ ảnh chân dung', style: AppTextStyle.h3),
+        const SizedBox(height: 4),
+        Text(
+          'Ảnh tải lên từ nay được thu nhỏ sẵn. Nút này làm nhẹ các ảnh chân dung đã có '
+          '(${state.shrinkablePortraits.length} ảnh), để danh sách thành viên và thẻ mở nhanh hơn trên điện thoại.',
+          style: AppTextStyle.small,
+        ),
+        if (p != null) ...[
+          const SizedBox(height: 12),
+          LinearProgressIndicator(
+            key: const ValueKey('portrait-shrink-progress'),
+            value: p.total == 0 ? 1 : p.done / p.total,
+            color: UIColor.red,
+            backgroundColor: UIColor.iconBg,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            key: const ValueKey('portrait-shrink-summary'),
+            [
+              'Đã xem ${p.done}/${p.total} ảnh',
+              if (p.shrunk > 0) 'thu nhỏ ${p.shrunk} ảnh (${_mb(p.bytesBefore)} → ${_mb(p.bytesAfter)})',
+              if (p.light > 0) '${p.light} ảnh đã nhẹ sẵn',
+              if (p.failed > 0) '${p.failed} ảnh không đọc được',
+            ].join(', ') +
+                (_running ? '…' : '.'),
+            style: AppTextStyle.small,
+          ),
+        ],
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          AppButton(
+            key: const ValueKey('portrait-shrink-run'),
+            label: _running ? 'Đang thu nhỏ…' : 'Thu nhỏ ảnh chân dung',
+            icon: Icons.photo_size_select_large_outlined,
+            loading: _running,
+            onPressed: _running || state.shrinkablePortraits.isEmpty ? null : _run,
+          ),
+          if (_running)
+            AppOutlineButton(
+              key: const ValueKey('portrait-shrink-stop'),
+              label: _stop ? 'Đang dừng…' : 'Dừng',
+              compact: true,
+              onPressed: _stop ? null : () => setState(() => _stop = true),
+            ),
+        ]),
+      ]),
     );
   }
 }

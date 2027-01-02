@@ -185,8 +185,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('admin-tab:Thi thăng đai')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('exam-grade:e1')));
-    await tester.tap(find.byKey(const ValueKey('exam-grade:e1')));
+    await tester.ensureVisible(find.byKey(const ValueKey('exam-menu:e1')));
+    await tester.tap(find.byKey(const ValueKey('exam-menu:e1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('menu:Kết quả & in giấy')));
     await tester.pumpAndSettle();
     final print = find.byKey(const ValueKey('grade-print-certs'));
     expect(print, findsOneWidget);

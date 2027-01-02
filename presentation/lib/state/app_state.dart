@@ -19,6 +19,13 @@ class PickedImage {
   final Uint8List bytes;
   final String mimeType;
   const PickedImage(this.bytes, this.mimeType);
+
+  /// This picture no larger than [kind] needs (`fitPicture`), or itself when it already is or
+  /// cannot be read.
+  PickedImage fitted(PictureKind kind) {
+    final f = fitPicture(bytes, kind);
+    return f == null ? this : PickedImage(f.bytes, f.mimeType);
+  }
 }
 
 /// Single app-wide state: session, cached lists and every mutation.
@@ -68,6 +75,12 @@ class AppState extends ChangeNotifier {
   List<Post> posts = [];
   List<BeltExam> beltExams = [];
   List<TournamentResult> results = [];
+
+  /// Drawn categories of every tournament, without entrants and bouts (public).
+  List<BracketInfo> bracketInfos = [];
+
+  /// Brackets read so far, by tournament id ([loadBrackets]).
+  Map<String, List<TournamentBracket>> brackets = {};
   List<BoardMember> board = [];
 
   /// "Hồ sơ pháp lý" on the overview page (public).
@@ -75,6 +88,9 @@ class AppState extends ChangeNotifier {
 
   /// "Tài liệu hướng dẫn sử dụng website" (PDF documents and videos) on the overview page (public; masters keep them).
   List<GuideVideo> guideVideos = [];
+
+  /// Sponsors' banners: every one for masters, those shown today for everyone else.
+  List<Sponsor> sponsors = [];
 
   /// Section the page just opened should scroll to (see [openSection]); taken once by that section.
   String? scrollTarget;
@@ -103,6 +119,19 @@ class AppState extends ChangeNotifier {
 
   /// The office's income and expense book.
   List<FinanceEntry> financeEntries = [];
+
+  /// Clubs' requests to hold a tournament (a club sees its own), and the book of decision numbers.
+  List<TournamentRequest> tournamentRequests = [];
+  List<DecisionNumber> decisionNumbers = [];
+
+  /// The organisers' reports to the federation this account may read.
+  List<TournamentReport> tournamentReports = [];
+
+  /// The federation's referees, and those of each tournament (staff who run tournaments).
+  /// The site's papers as the federation's office worded them.
+  FormWording formWording = const FormWording();
+  List<Referee> referees = [];
+  Map<String, List<TournamentReferee>> tournamentReferees = {};
 
   /// Clubs of a Trưởng CLB account (it works on one of them at a time).
   List<HeadClub> headClubs = [];
@@ -134,6 +163,9 @@ class AppState extends ChangeNotifier {
 
   /// End of the VIP period of the club a club account works on (null: not VIP).
   DateTime? clubVipUntil;
+
+  /// The club has photos left in "Kho ảnh" (only looked up while its VIP is not running).
+  bool clubHasPhotos = false;
 
   /// VIP periods of Trưởng CLB accounts by user id (masters).
   Map<String, DateTime> clubVips = {};
@@ -239,6 +271,20 @@ class AppState extends ChangeNotifier {
   /// Download the board list with chosen fields: the keepers only (the user's choice).
   bool get canExportBoard => canManageBoard;
   bool get canManageExams => _role({StaffRole.accountant});
+
+  /// Masters and the office decide clubs' tournament requests and give decision numbers; the
+  /// office's viewers read them, and the thư ký giải reads the requests to create the tournament.
+  bool get canDecideTournamentRequests => canManageExams;
+  bool get canViewTournamentRequests => canViewExams || canManageTournaments;
+  bool get canViewDecisionBook => canViewExams;
+
+  /// Masters and the office keep the federation's list of referees; whoever runs a tournament reads it.
+  bool get canManageReferees => canManageExams;
+  bool get canViewReferees =>
+      canManageReferees || canManageTournaments || tournamentGrants.values.contains(TournamentAccessLevel.edit);
+
+  /// A full account of a federation club asks to hold a tournament.
+  bool get canRequestTournament => clubFullAccess && activeClubId != null && !isGuestClub(activeClubId);
   bool get canManageNews => _role({StaffRole.media});
   bool get canEditAchievements => _role({StaffRole.tournamentSecretary});
   bool get canExport => _view({StaffRole.accountant, StaffRole.generalSecretary});
@@ -246,7 +292,12 @@ class AppState extends ChangeNotifier {
   /// Tournament fees (the fee settings, each club's fees and their confirmation, which makes the
   /// card QR codes valid): masters and the tournament's thư ký giải only.
   /// The federation's office controls them too (SQL office_controls_fees), without setting the amounts.
-  bool canConfirmFeesOf(String? tournamentId) => ownsTournament(tournamentId) || canConfirmExamFees;
+  bool canConfirmFeesOf(String? tournamentId) =>
+      ownsTournament(tournamentId) || (canConfirmExamFees && !isClubTournament(tournamentId));
+
+  /// A tournament a club holds, made from its approved request: its fees are not the office's.
+  bool isClubTournament(String? tournamentId) =>
+      tournamentId != null && tournamentRequests.any((r) => r.approved && r.tournamentId == tournamentId);
 
   /// Sees the "Giải đấu" admin tab for the fees alone: no entries, cards or results.
   bool onlyFeesOf(String? tournamentId) => canConfirmFeesOf(tournamentId) && !canViewTournament(tournamentId);
@@ -423,6 +474,10 @@ class AppState extends ChangeNotifier {
   /// VIP club. No other staff role (SQL can_take_attendance).
   bool get canOpenManagement => isMaster || (isCoach && clubFullAccess && clubIsVip);
 
+  /// "Kho ảnh": as [canOpenManagement], and a club whose VIP ended still reaches the photos it has,
+  /// to see, download or delete them (SQL club_photos).
+  bool get canOpenPhotos => canOpenManagement || (isCoach && clubFullAccess && clubHasPhotos);
+
   /// Tuition: masters and the VIP Trưởng CLB (SQL can_manage_tuition).
   bool get canManageTuition => isMaster || (isClubHead && clubIsVip);
 
@@ -514,6 +569,25 @@ class AppState extends ChangeNotifier {
 
   Club? clubById(String? id) => id == null ? null : clubs.where((c) => c.id == id).firstOrNull;
 
+  /// A unit outside the federation whose tournament ended more than 7 days ago. Its entries and fees
+  /// stay for that tournament's totals, but nobody needs to pick it any more.
+  bool isRetiredGuest(Club c) => c.guest && (tournamentById(c.guestTournamentId)?.resultsArchivedAt(clock()) ?? false);
+
+  /// The clubs to choose from: without retired units, except the one chosen now ([keep]) and those of
+  /// [tournamentId].
+  List<Club> pickableClubs({String? keep, String? tournamentId}) => [
+        for (final c in clubs)
+          if (c.id == keep || (tournamentId != null && c.guestTournamentId == tournamentId) || !isRetiredGuest(c)) c,
+      ];
+
+  /// Tournaments that ended more than 7 days ago with units outside the federation: a master may clear
+  /// the pictures those units sent.
+  bool canClearGuestFiles(Tournament t) =>
+      isMaster && t.resultsArchivedAt(clock()) && clubs.any((c) => c.guest && c.guestTournamentId == t.id);
+
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId) => repo.guestUnitFiles(tournamentId);
+  Future<int> deleteGuestUnitFiles(List<String> paths) => repo.deleteGuestUnitFiles(paths);
+
   String clubName(String? id) {
     if (id == null) return '—';
     if (session.club?.clubId == id) return session.club!.clubName;
@@ -556,6 +630,9 @@ class AppState extends ChangeNotifier {
       return i < 0 ? order.length : i;
     }
 
+    // kept for the award ceremony: the server gives them only to the tournament's staff
+    final t = tournamentById(tournamentId);
+    if (t != null && (!canSeeMedalTally(t) || resultsArchived(t))) return [];
     return results.where((r) => r.tournamentId == tournamentId).toList()
       ..sort((a, b) {
         var c = rank(a.category).compareTo(rank(b.category));
@@ -825,6 +902,16 @@ class AppState extends ChangeNotifier {
     _checkingNews = true;
     final before = session;
     try {
+      // an account without a club gets no notification: its profile and clubs are read instead
+      if (isClubless) {
+        final (profile, links) = await (repo.myProfile(), repo.myHeadClubs()).wait;
+        if (!identical(session, before)) return;
+        String clubStates(List<HeadClub> list) => [for (final h in list) '${h.id}:${h.status.name}'].join(',');
+        if (profile?.status != myProfile?.status || clubStates(links) != clubStates(headClubs)) {
+          await refresh(quiet: true);
+        }
+        return;
+      }
       final latest = await repo.notifications();
       if (!identical(session, before)) return; // signed out or reloaded meanwhile
       final known = _lastNews;
@@ -885,6 +972,10 @@ class AppState extends ChangeNotifier {
         repo.boardMembers(),
         repo.legalDocuments().catchError((_) => <LegalDocument>[]),
         repo.guideVideos().catchError((_) => <GuideVideo>[]),
+        // absent before migration 20261229090000
+        repo.sponsors().catchError((_) => <Sponsor>[]),
+        // absent before migration 20261214090000
+        repo.bracketInfos().catchError((_) => <BracketInfo>[]),
       ]);
       if (overtaken()) return;
       tournaments = public[0] as List<Tournament>;
@@ -898,6 +989,8 @@ class AppState extends ChangeNotifier {
         ..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.fullName, b.fullName));
       legalDocuments = public[7] as List<LegalDocument>;
       guideVideos = public[8] as List<GuideVideo>;
+      sponsors = public[9] as List<Sponsor>;
+      bracketInfos = public[10] as List<BracketInfo>;
       if (hasDataAccess) {
         final seesCertificates = canViewProfiles || hasTournamentAccess || canViewExams || clubFullAccess;
         final data = await Future.wait([
@@ -916,8 +1009,8 @@ class AppState extends ChangeNotifier {
           canViewHeadClubs ? repo.headClubRequests().catchError((_) => <HeadClub>[]) : Future.value(<HeadClub>[]),
           // VIP: the own club's end date, or every head's for masters (absent before the migration)
           isCoach && clubFullAccess && session.club != null
-              ? repo.clubVipUntil(session.club!.clubId).catchError((_) => null)
-              : Future<DateTime?>.value(),
+              ? _loadVip(session.club!.clubId)
+              : Future.value((null, false)),
           isMaster ? repo.clubVips().catchError((_) => <ClubVip>[]) : Future.value(<ClubVip>[]),
           canViewClubPeople ? repo.clubPeople().catchError((_) => <ClubPerson>[]) : Future.value(<ClubPerson>[]),
           repo.athleteLoans().catchError((_) => <AthleteLoan>[]),
@@ -932,6 +1025,20 @@ class AppState extends ChangeNotifier {
           // absent before migration 20261223090000
           repo.paymentAccounts().catchError((_) => <PaymentAccount>[]),
           canViewFinance ? repo.financeEntries().catchError((_) => <FinanceEntry>[]) : Future.value(<FinanceEntry>[]),
+          // absent before migration 20261226090000
+          canViewTournamentRequests || canRequestTournament
+              ? repo.tournamentRequests().catchError((_) => <TournamentRequest>[])
+              : Future.value(<TournamentRequest>[]),
+          canViewDecisionBook ? repo.decisionNumbers().catchError((_) => <DecisionNumber>[]) : Future.value(<DecisionNumber>[]),
+          // absent before migration 20261228100000
+          isStaff ? repo.tournamentReports().catchError((_) => <TournamentReport>[]) : Future.value(<TournamentReport>[]),
+          // absent before migration 20261228110000
+          isStaff ? repo.referees().catchError((_) => <Referee>[]) : Future.value(<Referee>[]),
+          isStaff
+              ? repo.tournamentReferees().catchError((_) => <String, List<TournamentReferee>>{})
+              : Future.value(<String, List<TournamentReferee>>{}),
+          // absent before migration 20261230090000
+          repo.formWording().catchError((_) => formWording),
         ]);
         if (overtaken()) return;
         clubs = (data[0] as List<Club>)..sort((a, b) => compareVi(a.name, b.name));
@@ -948,7 +1055,9 @@ class AppState extends ChangeNotifier {
         feeConfirmations = data[10] as List<FeeConfirmation>;
         headClubs = data[11] as List<HeadClub>;
         headClubRequests = data[12] as List<HeadClub>;
-        clubVipUntil = data[13] as DateTime?;
+        final vip = data[13] as (DateTime?, bool);
+        clubVipUntil = vip.$1;
+        clubHasPhotos = vip.$2;
         clubVips = {for (final v in data[14] as List<ClubVip>) v.userId: v.expiresAt};
         clubPeople = (data[15] as List<ClubPerson>)..sort((a, b) => compareVi(a.name, b.name));
         athleteLoans = data[16] as List<AthleteLoan>;
@@ -962,8 +1071,16 @@ class AppState extends ChangeNotifier {
         headPaperCopies = {for (final c in data[21] as List<HeadPaperCopy>) c.userId: c};
         paymentAccounts = {for (final a in data[22] as List<PaymentAccount>) a.tournamentId: a};
         financeEntries = data[23] as List<FinanceEntry>;
+        tournamentRequests = data[24] as List<TournamentRequest>;
+        decisionNumbers = data[25] as List<DecisionNumber>;
+        tournamentReports = data[26] as List<TournamentReport>;
+        referees = (data[27] as List<Referee>)..sort((a, b) => compareVi(a.fullName, b.fullName));
+        tournamentReferees = data[28] as Map<String, List<TournamentReferee>>;
+        formWording = data[29] as FormWording;
         if (adminClubId != null && !clubs.any((c) => c.id == adminClubId)) adminClubId = null;
         if (!canSetSeeds) _seeds.clear();
+        // schedules are read again for this account (an unpublished one is the staff's)
+        _schedules.clear();
         // Signed URLs expire; re-sign (the repository keeps still-valid ones).
         // In the background the pictures on screen stay; only new ones are signed.
         if (!quiet) imageUrls.clear();
@@ -987,6 +1104,14 @@ class AppState extends ChangeNotifier {
       if (!quiet) loading = false;
       notifyListeners();
     }
+  }
+
+  /// End of the club's VIP and, without VIP, whether photos are left in its "Kho ảnh".
+  Future<(DateTime?, bool)> _loadVip(String clubId) async {
+    final until = await repo.clubVipUntil(clubId).catchError((_) => null);
+    if (until != null) return (until, false);
+    // absent before migration 20270103090000
+    return (null, await repo.clubPhotos(clubId).then((b) => b.photos.isNotEmpty, onError: (_) => false));
   }
 
   /// The own profile of a full club account, whether it could be read, and its "Lưu tạm" when
@@ -1018,6 +1143,11 @@ class AppState extends ChangeNotifier {
     feeConfirmations = [];
     paymentAccounts = {};
     financeEntries = [];
+    tournamentRequests = [];
+    decisionNumbers = [];
+    tournamentReports = [];
+    referees = [];
+    tournamentReferees = {};
     headClubs = [];
     headClubRequests = [];
     myProfile = null;
@@ -1028,6 +1158,7 @@ class AppState extends ChangeNotifier {
     myClubStaff = [];
     headPaperCopies = {};
     clubVipUntil = null;
+    clubHasPhotos = false;
     clubVips = {};
     tournamentGrants = {};
     directory = [for (final c in directory) if (c.listed) c];
@@ -1035,6 +1166,10 @@ class AppState extends ChangeNotifier {
     board = [for (final b in board) b.publicView];
     // SET seeds are for masters only
     _seeds.clear();
+    _schedules.clear();
+    // draws are read by the tournament's staff and its units only
+    bracketInfos = [];
+    brackets.clear();
     imageUrls.clear();
     _failedUrls.clear();
     adminClubId = null;
@@ -1156,6 +1291,10 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// A notice in the bell of [clubIds], or of every federation club (null); returns how many clubs got it.
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds}) => repo.sendNotice(title, body, clubIds: clubIds);
+  Future<List<AuditEntry>> auditLog() => repo.auditLog();
+
   /// Opens the page a notification points to, on the admin page the tab it is about.
   void openNotification(AppNotification n) {
     final target = AppPage.values.where((p) => p.name == n.page).firstOrNull;
@@ -1273,6 +1412,7 @@ class AppState extends ChangeNotifier {
         clubId: athlete.clubId,
         fullName: athlete.fullName,
         birthYear: athlete.birthYear,
+        birthDate: athlete.birthDate,
         phone: athlete.phone,
         gender: athlete.gender,
         beltRank: athlete.beltRank,
@@ -1318,20 +1458,94 @@ class AppState extends ChangeNotifier {
   }
 
   /// Saves the profiles read from an Excel file ("Nhập từ Excel"), one after the other, then reloads
-  /// once. Returns how many were saved and the error of each row that was not (by the row's name).
-  Future<(int, Map<String, Object>)> importAthletes(List<Athlete> athletes) async {
-    var saved = 0;
+  /// once. A row's portrait is fitted and uploaded with it, and a row whose profile exists without a
+  /// portrait or full birth date only gets those ([MemberImportRow.addsPortrait],
+  /// [MemberImportRow.addsBirthDate]). Rows in [withoutPicture] (their numbers)
+  /// leave the picture out. A picture that fails never stops its profile.
+  Future<MemberImportResult> importAthletes(String clubId, List<MemberImportRow> rows,
+      {Set<int> withoutPicture = const {}, void Function(int done)? onProgress}) async {
+    var saved = 0, portraits = 0, birthDates = 0;
     final failed = <String, Object>{};
-    for (final a in athletes) {
-      try {
-        await repo.saveAthlete(a);
-        saved++;
-      } catch (e) {
-        failed['${a.fullName} (${a.birthYear})'] = e;
+    final noPicture = <String>[];
+    for (final (i, r) in rows.indexed) {
+      final who = '${r.fullName} (${r.birthYear})';
+      final picture = withoutPicture.contains(r.row) ? null : r.picture;
+      if (!r.ready && !r.addsBirthDate && (picture == null || !r.addsPortrait)) continue;
+      String? path;
+      if (picture != null) {
+        try {
+          final fitted = picture.portrait();
+          if (fitted != null) path = await repo.uploadImage(clubId: clubId, bytes: fitted.bytes, mimeType: fitted.mimeType);
+        } catch (_) {
+          // named below; the profile is saved without it
+        }
+        if (path == null) noPicture.add(who);
       }
+      try {
+        if (r.ready) {
+          await repo.saveAthlete(r.toAthlete(clubId, portraitPath: path));
+          saved++;
+        } else {
+          if (path != null) await repo.setAthletePortrait(r.portraitFor!, path);
+          if (r.addsBirthDate) {
+            try {
+              await repo.setAthleteBirthDate(r.birthDateFor!, r.birthDate!);
+              birthDates++;
+            } catch (e) {
+              // the picture, if any, is already in the profile
+              failed[who] = e;
+            }
+          }
+        }
+        if (path != null) portraits++;
+      } catch (e) {
+        failed[who] = e;
+        if (path != null) await repo.removeImages([path]);
+      }
+      onProgress?.call(i + 1);
+      // let the progress show between two pictures
+      if (picture != null) await Future<void>.delayed(Duration.zero);
     }
-    if (saved > 0) await refresh();
-    return (saved, failed);
+    if (saved > 0 || portraits > 0 || birthDates > 0) await refresh();
+    return (saved: saved, portraits: portraits, birthDates: birthDates, failed: failed, noPicture: noPicture);
+  }
+
+  /// Member portraits the master tool "Thu nhỏ ảnh chân dung" looks at: every profile picture in
+  /// the athletes' bucket.
+  List<Athlete> get shrinkablePortraits => [
+        for (final a in athletes)
+          if (a.id != null && a.portraitPath != null && !isProfileDocumentPath(a.portraitPath!)) a,
+      ];
+
+  /// Masters' "Thu nhỏ ảnh chân dung" (2026-12-25): each member portrait heavier than a portrait needs
+  /// is fitted to 900 × 1200 and saved as a new file, and the profile points at it. The old file stays:
+  /// registrations, cards and certificates made from it may still show it. Reloads once at the end.
+  Future<PortraitShrink> shrinkPortraits({void Function(PortraitShrink progress)? onProgress, bool Function()? stop}) async {
+    final targets = shrinkablePortraits;
+    var r = PortraitShrink(total: targets.length);
+    for (final a in targets) {
+      if (stop?.call() ?? false) break;
+      try {
+        final bytes = await repo.athleteImageBytes(a.portraitPath!);
+        final fitted = bytes == null ? null : fitPicture(bytes, PictureKind.portrait);
+        if (bytes == null) {
+          r = r.next(failed: true);
+        } else if (fitted == null) {
+          r = r.next(light: true);
+        } else {
+          final path = await repo.uploadImage(clubId: a.clubId, bytes: fitted.bytes, mimeType: fitted.mimeType);
+          await repo.setAthletePortrait(a.id!, path);
+          r = r.next(shrunk: true, before: bytes.length, after: fitted.bytes.length);
+        }
+      } catch (_) {
+        r = r.next(failed: true);
+      }
+      onProgress?.call(r);
+      // let the progress show between two pictures
+      await Future<void>.delayed(Duration.zero);
+    }
+    if (r.shrunk > 0) await refresh();
+    return r;
   }
 
   Future<void> deleteAthlete(Athlete athlete) async {
@@ -1544,6 +1758,161 @@ class AppState extends ChangeNotifier {
   Future<void> saveResult(TournamentResult r, {String? id}) => _run(() => repo.saveTournamentResult(r, id: id));
   Future<void> deleteResult(String id) => _run(() => repo.deleteTournamentResult(id));
 
+  // ------------------------------------------------------------ draws and brackets
+
+  /// Whether [tournamentId] has a drawn category.
+  bool hasBrackets(String? tournamentId) => bracketInfos.any((b) => b.tournamentId == tournamentId);
+
+  /// Only masters arrange a bracket by hand, draw again once bouts are recorded, and delete
+  /// brackets; the thư ký giải and edit grantees draw and record bouts (SQL draw_bracket).
+  bool get canArrangeBrackets => isMaster;
+
+  /// The brackets of [tournamentId], read again from the server.
+  Future<List<TournamentBracket>> loadBrackets(String tournamentId) async {
+    final list = await repo.tournamentBrackets(tournamentId);
+    brackets[tournamentId] = list;
+    notifyListeners();
+    return list;
+  }
+
+  TournamentBracket? bracketOf(String? tournamentId, String category) =>
+      brackets[tournamentId]?.where((b) => b.category == category).firstOrNull;
+
+  /// Registrations that enter [category] of [t] now: one per athlete, or per team of a club.
+  List<List<Registration>> bracketCandidates(Tournament t, String category) {
+    final byEntrant = <String, List<Registration>>{};
+    for (final r in registrations) {
+      if (r.tournamentId != t.id || r.category != category || r.isCoach) continue;
+      byEntrant.putIfAbsent(t.isTeam(category) ? r.teamKey : r.id ?? r.personKey, () => []).add(r);
+    }
+    return byEntrant.values.toList();
+  }
+
+  /// Someone entered or left [category] since [b] was drawn (only for those who read the
+  /// tournament's registrations).
+  bool bracketOutdated(Tournament t, TournamentBracket b) {
+    if (!canViewTournament(t.id)) return false;
+    final now = {for (final e in bracketCandidates(t, b.category)) for (final r in e) ?r.id};
+    final drawn = {for (final e in b.entrants) ...e.registrationIds};
+    return now.length != drawn.length || !now.containsAll(drawn);
+  }
+
+  Future<void> drawBracket(Tournament t, String category, BracketMode mode) async {
+    final before = bracketOf(t.id, category);
+    await repo.drawBracket(t.id!, category, mode);
+    await _afterBracketChange(t.id!, category, before);
+  }
+
+  /// Takes over the categories of SET's draw, one by one; an error stops it, the ones before stay.
+  Future<int> importSetDraws(Tournament t, List<SetDrawCategory> categories) async {
+    final before = {for (final c in categories) c.category: bracketOf(t.id, c.category)};
+    var done = 0;
+    try {
+      for (final c in categories) {
+        await repo.importSetBracket(t.id!, c.category, c.registrationIds);
+        done++;
+      }
+    } finally {
+      await loadBrackets(t.id!);
+      bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+      try {
+        // medals a reset bracket had written come out again
+        for (final c in categories.take(done)) {
+          await _syncPodium(t.id!, c.category, before[c.category], bracketOf(t.id, c.category));
+        }
+      } finally {
+        notifyListeners();
+      }
+    }
+    return done;
+  }
+
+  Future<void> setBracketBout(TournamentBracket b, String bout, BoutResult? result) async {
+    await repo.setBracketBout(b.id, bout, result);
+    await _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  /// A master's own first-round positions; null goes back to the draw.
+  Future<void> arrangeBracket(TournamentBracket b, List<int?>? slots) async {
+    await repo.arrangeBracket(b.id, slots);
+    await _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  Future<void> setBracketMode(TournamentBracket b, BracketMode mode) async {
+    await repo.setBracketMode(b.id, mode);
+    await _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  /// Whether [tournamentId]'s brackets are shown to its units.
+  bool bracketsPublished(String? tournamentId) =>
+      bracketInfos.any((b) => b.tournamentId == tournamentId && b.publishedAt != null);
+
+  /// "Công bố sơ đồ" / "Ẩn sơ đồ" for every bracket of [tournamentId].
+  Future<void> setBracketsPublished(String tournamentId, bool published) async {
+    await repo.setBracketsPublished(tournamentId, published);
+    await loadBrackets(tournamentId);
+    bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+    notifyListeners();
+  }
+
+  Future<void> deleteBracket(TournamentBracket b) async {
+    await repo.deleteBracket(b.id);
+    await _afterBracketChange(b.tournamentId, b.category, b);
+  }
+
+  Future<void> _afterBracketChange(String tournamentId, String category, TournamentBracket? before) async {
+    await loadBrackets(tournamentId);
+    bracketInfos = await repo.bracketInfos().catchError((_) => bracketInfos);
+    try {
+      await _syncPodium(tournamentId, category, before, bracketOf(tournamentId, category));
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  /// Writes the medals of a bracket into its category's results once the final has a winner, and
+  /// takes them out when the final is undone or the bracket drawn again. Results of a category
+  /// whose final was never decided are left alone (entered by hand).
+  Future<void> _syncPodium(String tournamentId, String category, TournamentBracket? before, TournamentBracket? after) async {
+    final play = after?.play;
+    final decided = play?.finalDecided ?? false;
+    if (!decided && !(before?.play.finalDecided ?? false)) return;
+    final current = {
+      for (final r in results)
+        if (r.tournamentId == tournamentId && r.category == category) r.place: r,
+    };
+    final known = {for (final r in registrations) ?r.id};
+    var changed = false;
+    for (var place = 1; place <= 4; place++) {
+      final index = decided ? play!.podium[place] : null;
+      final cur = current[place];
+      if (index == null) {
+        if (cur?.id != null) {
+          await repo.deleteTournamentResult(cur!.id!);
+          changed = true;
+        }
+        continue;
+      }
+      final e = after!.entrants[index];
+      // a registration deleted since the draw cannot be linked: the name is kept instead
+      final reg = [?e.registrationId, ...e.registrationIds].where(known.contains).firstOrNull;
+      if (cur != null && reg != null && cur.registrationId == reg) continue;
+      await repo.saveTournamentResult(
+        TournamentResult(
+          tournamentId: tournamentId,
+          category: category,
+          place: place,
+          registrationId: reg,
+          clubId: e.clubId,
+          fullName: e.name,
+        ),
+        id: cur?.id,
+      );
+      changed = true;
+    }
+    if (changed) results = await repo.tournamentResults().catchError((_) => results);
+  }
+
   /// Writes medals into member profiles and issues QR certificates; returns how many.
   Future<int> publishTournamentResults(String tournamentId) async {
     final n = await repo.publishTournamentResults(tournamentId);
@@ -1583,6 +1952,142 @@ class AppState extends ChangeNotifier {
 
   Future<TournamentStats> tournamentStats(String id) => repo.tournamentStats(id);
 
+  // ------------------------------------------------------------ tournament requests and decision numbers
+
+  DecisionNumber? decisionById(String? id) => id == null ? null : decisionNumbers.where((d) => d.id == id).firstOrNull;
+
+  Future<void> _reloadRequests() async {
+    tournamentRequests = await repo.tournamentRequests();
+    if (canViewDecisionBook) decisionNumbers = await repo.decisionNumbers();
+    notifyListeners();
+  }
+
+  Future<void> saveTournamentRequest(TournamentRequest r) async {
+    await repo.saveTournamentRequest(r);
+    await _reloadRequests();
+  }
+
+  Future<void> deleteTournamentRequest(String id) async {
+    await repo.deleteTournamentRequest(id);
+    await _reloadRequests();
+  }
+
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date}) async {
+    final r = await repo.decideTournamentRequest(id, approve: approve, reason: reason, date: date);
+    await _reloadRequests();
+    return r;
+  }
+
+  Future<void> linkTournamentRequest(String id, String tournamentId) async {
+    await repo.linkTournamentRequest(id, tournamentId);
+    await _reloadRequests();
+  }
+
+  Future<int?> decisionSeriesNext(int year) => repo.decisionSeriesNext(year);
+
+  List<TournamentReferee> refereesOf(String? tournamentId) => tournamentReferees[tournamentId] ?? const [];
+
+  Future<void> _reloadReferees() async {
+    referees = (await repo.referees())..sort((a, b) => compareVi(a.fullName, b.fullName));
+    notifyListeners();
+  }
+
+  Future<void> saveReferee(Referee r) async {
+    await repo.saveReferee(r);
+    await _reloadReferees();
+  }
+
+  Future<void> deleteReferee(Referee r) async {
+    await repo.deleteReferee(r.id!);
+    await _reloadReferees();
+  }
+
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people) async {
+    await repo.saveTournamentReferees(tournamentId, people);
+    tournamentReferees = {...tournamentReferees, tournamentId: people};
+    notifyListeners();
+  }
+
+  TournamentReport? reportOf(String? tournamentId) => tournamentReports.where((r) => r.tournamentId == tournamentId).firstOrNull;
+
+  /// Reports the federation received, the latest first.
+  List<TournamentReport> get sentReports =>
+      [for (final r in tournamentReports) if (r.sent != null) r]..sort((a, b) => (b.sentAt ?? DateTime(0)).compareTo(a.sentAt ?? DateTime(0)));
+
+  /// Keeps the draft of a report, or also sends it to the federation, then deletes the pictures
+  /// neither copy uses any more ([uploaded]: those added since the last save).
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false, Set<String> uploaded = const {}}) async {
+    final before = {...?reportOf(tournamentId)?.photoPaths, ...uploaded};
+    await repo.saveTournamentReport(tournamentId, content, send: send);
+    tournamentReports = await repo.tournamentReports();
+    notifyListeners();
+    final kept = reportOf(tournamentId);
+    if (kept != null) await repo.removeDocumentFiles(before.difference(kept.photoPaths).toList());
+  }
+
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file) => repo.uploadReportPhoto(tournamentId, file);
+  Future<Uint8List?> documentBytes(String path) => repo.documentBytes(path);
+  Future<void> discardReportPhotos(Iterable<String> paths) => repo.removeDocumentFiles(paths.toList());
+
+  Future<TournamentDecisions> tournamentDecisionsOf(String tournamentId) => repo.tournamentDecisions(tournamentId);
+
+  /// Saves a federation tournament's decisions; its "Số quyết định tổ chức" follows.
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d) async {
+    await repo.saveTournamentDecisions(tournamentId, d);
+    tournaments = await repo.tournaments();
+    notifyListeners();
+  }
+
+  /// The next number of [year] for a decision; a decision numbered before keeps its number.
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) async {
+    final d = await repo.issueDecisionNumber(kind, refId, title, year);
+    decisionNumbers = await repo.decisionNumbers();
+    notifyListeners();
+    return d;
+  }
+
+  Future<void> setDecisionSeries(int year, int next) async {
+    await repo.setDecisionSeries(year, next);
+    notifyListeners();
+  }
+
+  Future<void> renumberDecision(String id, int number) async {
+    await repo.renumberDecision(id, number);
+    decisionNumbers = await repo.decisionNumbers();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ backup
+
+  static const _backupKey = 'karatelamdong.lastBackup';
+
+  /// Only masters back up the data: they read every table.
+  bool get canBackup => isMaster;
+
+  /// When this computer last downloaded a backup (kept on the computer, like the printer offset).
+  DateTime? get lastBackup => DateTime.tryParse(readLocal(_backupKey) ?? '');
+
+  /// Reads every table of [kBackupTables], one after the other; a table that cannot be read is
+  /// kept with its error, so the rest still make the backup.
+  Future<List<BackupTable>> readBackup({void Function(int done, int total)? onProgress}) async {
+    final out = <BackupTable>[];
+    for (final name in kBackupTables) {
+      try {
+        out.add(BackupTable(name, await repo.backupRows(name)));
+      } catch (e) {
+        out.add(BackupTable(name, const [], error: '$e'));
+      }
+      onProgress?.call(out.length, kBackupTables.length);
+    }
+    return out;
+  }
+
+  /// Notes that this computer downloaded a backup at [at].
+  void markBackedUp(DateTime at) {
+    writeLocal(_backupKey, at.toIso8601String());
+    notifyListeners();
+  }
+
   // ------------------------------------------------------------ certificate forms
 
   static const _printOffsetKey = 'karatelamdong.certificateOffset';
@@ -1615,11 +2120,56 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether this session sees [t]'s medal standings: always, unless the tournament's staff keep
-  /// them for the award ceremony; its owners, edit and view grantees still see them.
+  /// Whether this session sees [t]'s results and medal standings: always, unless the tournament's staff
+  /// keep them for the award ceremony; its owners, edit and view grantees still see them.
   bool canSeeMedalTally(Tournament t) => !t.medalTallyHidden || canViewTournament(t.id);
 
+  /// 7 days after [t] ended its results are kept from everyone but masters (the server keeps them back
+  /// too); profiles, certificates and the member search keep the medals.
+  bool resultsArchived(Tournament t) => !isMaster && t.resultsArchivedAt(clock());
+
   /// Keeps [t]'s medal standings from visitors and clubs, or shows them again.
+  /// "Lịch thi đấu" by tournament, read when shown: null when none is saved or this account may not see
+  /// it yet (not published, and not the tournament's staff).
+  final Map<String, TournamentSchedule?> _schedules = {};
+
+  TournamentSchedule? scheduleOf(String? tournamentId) => tournamentId == null ? null : _schedules[tournamentId];
+  bool scheduleLoaded(String? tournamentId) => _schedules.containsKey(tournamentId);
+
+  Future<TournamentSchedule?> loadSchedule(String tournamentId) async {
+    final TournamentSchedule? s;
+    try {
+      s = await repo.tournamentSchedule(tournamentId);
+    } catch (_) {
+      // read as "no schedule", so the page does not wait for it (also while the table is missing)
+      _schedules[tournamentId] = null;
+      notifyListeners();
+      rethrow;
+    }
+    _schedules[tournamentId] = s;
+    notifyListeners();
+    return s;
+  }
+
+  /// Entries per category of [t] as this account reads them (the whole tournament for its staff).
+  Map<String, int> scheduleEntriesOf(Tournament t) => scheduleEntries(t, registrations);
+
+  /// Categories of [t] that share athletes, which may not run at the same time.
+  Map<String, Set<String>> scheduleClashesOf(Tournament t) => scheduleClashes(t, registrations);
+
+  /// Saves [s] with the figures and times of now, so visitors see what the staff see.
+  Future<void> saveSchedule(Tournament t, TournamentSchedule s) async {
+    final snapshot = s.withSnapshot(scheduleTimeline(t, scheduleEntriesOf(t), s, clashes: scheduleClashesOf(t)));
+    await repo.saveTournamentSchedule(snapshot);
+    _schedules[t.id!] = snapshot.copyWith(publishedAt: _schedules[t.id]?.publishedAt);
+    notifyListeners();
+  }
+
+  Future<void> setSchedulePublished(Tournament t, bool published) async {
+    await repo.setSchedulePublished(t.id!, published);
+    await loadSchedule(t.id!);
+  }
+
   Future<void> setMedalTallyHidden(Tournament t, bool hidden) async {
     await repo.setMedalTallyHidden(t.id!, hidden);
     tournaments = [for (final x in tournaments) x.id == t.id ? x.copyWith(medalTallyHidden: hidden) : x];
@@ -1700,6 +2250,7 @@ class AppState extends ChangeNotifier {
                 recognitionNo: no == null || no.isEmpty ? null : no,
                 recognitionDate: date,
                 judges: e.judges,
+                proposedJudges: e.proposedJudges,
                 entryFee: e.entryFee,
                 createdAt: e.createdAt,
               )
@@ -1736,6 +2287,7 @@ class AppState extends ChangeNotifier {
             recognitionNo: e.recognitionNo,
             recognitionDate: e.recognitionDate,
             judges: judges,
+            proposedJudges: e.proposedJudges,
             entryFee: e.entryFee,
             createdAt: e.createdAt,
           ),
@@ -1803,13 +2355,13 @@ class AppState extends ChangeNotifier {
 
   /// Asks the federation to add a club typed in by name, with its founding decision: a new
   /// [file] (PDF or photo), or [existingPath], the decision already sent with the profile.
-  Future<void> addHeadClub(String name, {PickedFile? file, String? existingPath}) async {
+  Future<void> addHeadClub(String name, {PickedFile? file, String? existingPath, String? commune}) async {
     final path = file != null ? await repo.uploadProfileFile(file) : existingPath;
-    if (path == null) throw const AppException('Vui lòng tải quyết định thành lập của câu lạc bộ.');
+    if (path == null && !(myProfile?.isLost(ProfileFile.decision) ?? false)) throw const AppException('Vui lòng tải quyết định thành lập của câu lạc bộ.');
     try {
-      await repo.requestHeadClub(name, path);
+      await repo.requestHeadClub(name, path, commune: commune);
     } catch (_) {
-      if (file != null) await repo.removeDocumentFiles([path]);
+      if (file != null) await repo.removeDocumentFiles([path!]);
       rethrow;
     }
     await _reloadHeadClubs();
@@ -1862,7 +2414,8 @@ class AppState extends ChangeNotifier {
   // ------------------------------------------------------------ club accounts' own profiles
 
   /// Saves the own profile. [portrait], [papers] and [addFiles] are uploaded first; [draft] holds
-  /// the stored files still wanted. Files the profile no longer uses are deleted.
+  /// the stored files still wanted. Files the profile no longer uses are deleted. The club typed in
+  /// with it ([AccountProfile.clubName]) is sent too, with the same founding decision.
   Future<void> saveMyProfile(
     AccountProfile draft, {
     PickedImage? portrait,
@@ -1870,8 +2423,10 @@ class AppState extends ChangeNotifier {
     List<PickedFile> addFiles = const [],
   }) async {
     final uploaded = <String>[];
+    final oldDecision = myProfile?.files[ProfileFile.decision];
+    final AccountProfile sent;
     try {
-      final sent = await _uploadProfileFiles(draft, portrait, papers, addFiles, uploaded);
+      sent = await _uploadProfileFiles(draft, portrait, papers, addFiles, uploaded);
       final unused = await repo.saveMyProfile(sent);
       // the "Lưu tạm" is done with: its files the profile does not use go too
       final kept = myProfileDraft;
@@ -1885,8 +2440,56 @@ class AppState extends ChangeNotifier {
       if (uploaded.isNotEmpty) await repo.removeDocumentFiles(uploaded).catchError((_) {});
       rethrow;
     }
+    // the profile is sent from here on: a club that fails is told, not undone
+    Object? clubProblem;
+    try {
+      await _sendClubsWithProfile(sent, oldDecision);
+    } catch (e) {
+      clubProblem = e;
+    }
     // the account's name follows the profile
     await refresh();
+    if (clubProblem != null) {
+      throw AppException('Đã gửi hồ sơ, nhưng chưa gửi được câu lạc bộ: ${AppException.from(clubProblem).message}');
+    }
+  }
+
+  /// The club typed in with the profile, and a waiting club whose founding decision was the
+  /// profile's old one: it follows the new one.
+  Future<void> _sendClubsWithProfile(AccountProfile sent, String? oldDecision) async {
+    final decision = sent.files[ProfileFile.decision];
+    if (!isHeadAccount || (decision == null && !sent.isLost(ProfileFile.decision))) return;
+    if (decision != null && oldDecision != decision) {
+      for (final h in headClubs) {
+        if (!h.pending || h.decisionPath != oldDecision) continue;
+        final old = await repo.setHeadClubDecision(h.id, decision);
+        if (old != null && old != decision) await _removeHeadFile(old);
+      }
+    }
+    final name = sent.clubName?.trim() ?? '';
+    if (isClubless && name.isNotEmpty && !headClubs.any((h) => h.pending || h.approved)) {
+      await repo.requestHeadClub(name, decision, commune: sent.clubCommune);
+    }
+  }
+
+  /// The club came without its founding decision because the Trưởng CLB reported it lost.
+  bool decisionLost(HeadClub link) {
+    if (link.decisionPath != null) return false;
+    final profile = clubPeople.where((p) => p.isHead && p.userId == link.userId).firstOrNull?.profile ??
+        (headClubs.any((h) => h.id == link.id) ? myProfile : null);
+    return profile?.isLost(ProfileFile.decision) ?? false;
+  }
+
+  /// Clubs waiting for review whose Trưởng CLB profile waits too: they are checked together.
+  List<HeadClub> clubsWithProfile(String userId) => [for (final h in headClubRequests) if (h.pending && h.userId == userId) h];
+
+  /// Clubs waiting for review on their own: the Trưởng CLB's profile is not waiting or turned down.
+  List<HeadClub> get clubsToReview {
+    final held = {
+      for (final p in clubPeople)
+        if (p.isHead && (p.profileState == ProfileState.pending || p.profileState == ProfileState.rejected)) p.userId,
+    };
+    return [for (final h in headClubRequests) if (h.pending && !held.contains(h.userId)) h];
   }
 
   /// "Lưu tạm": keeps the own profile as typed so far, files uploaded, without sending it and
@@ -2235,6 +2838,64 @@ class AppState extends ChangeNotifier {
           if (v.placement == placement) v,
       ]..sort((a, b) => a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : compareVi(a.title, b.title));
 
+  // ------------------------------------------------------------ the papers' wording
+
+  /// Masters and the office rewrite the papers; whoever views the exams' papers reads them.
+  bool get canManageForms => canManageExams;
+  bool get canViewForms => canViewExams;
+
+  /// Rewrites passages of the site's papers; null puts one back to its original.
+  Future<void> saveFormWording(Map<FormPassage, String?> changes) async {
+    if (changes.isEmpty) return;
+    await repo.saveFormWording(changes);
+    formWording = await repo.formWording();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ sponsors (masters)
+
+  bool get canManageSponsors => isMaster;
+
+  /// The banners everyone sees today, in order.
+  List<Sponsor> get shownSponsors => [for (final s in sponsors) if (s.visibleAt(clock())) s];
+
+  /// The banners this account sees on the page: a master also those being prepared (not ended).
+  List<Sponsor> get sponsorsOnPage =>
+      canManageSponsors ? [for (final s in sponsors) if (!s.ended(clock())) s] : shownSponsors;
+
+  /// Saves [s], with a new [picture] when given; a replaced picture is deleted. A new one goes last.
+  Future<void> saveSponsor(Sponsor s, {PickedImage? picture}) async {
+    final old = s.id == null ? null : sponsors.where((x) => x.id == s.id).firstOrNull?.picturePath;
+    final uploaded = picture == null ? null : await repo.uploadPublicImage(picture.bytes, picture.mimeType, folder: 'sponsors');
+    var saved = uploaded == null ? s : s.copyWith(picturePath: () => uploaded);
+    if (s.id == null) saved = saved.copyWith(sortOrder: sponsors.fold<int>(0, (m, x) => x.sortOrder >= m ? x.sortOrder + 1 : m));
+    try {
+      await _run(() => repo.saveSponsor(saved));
+    } catch (_) {
+      if (uploaded != null) await repo.removePublicImages([uploaded]);
+      rethrow;
+    }
+    if (old != null && old != saved.picturePath) await repo.removePublicImages([old]);
+  }
+
+  Future<void> deleteSponsor(Sponsor s) async {
+    await _run(() => repo.deleteSponsor(s.id!));
+    if (s.picturePath != null) await repo.removePublicImages([s.picturePath!]);
+  }
+
+  /// Moves a banner one place up ([by] -1) or down (1).
+  Future<void> moveSponsor(Sponsor s, int by) {
+    final list = [...sponsors];
+    final i = list.indexWhere((x) => x.id == s.id);
+    if (i < 0 || i + by < 0 || i + by >= list.length) return Future.value();
+    list.insert(i + by, list.removeAt(i));
+    return _run(() async {
+      for (final (n, x) in list.indexed) {
+        if (x.sortOrder != n) await repo.saveSponsor(x.copyWith(sortOrder: n));
+      }
+    });
+  }
+
   // ------------------------------------------------------------ home page (masters)
 
   /// The home slogan as masters set it; null goes back to the built-in one.
@@ -2492,6 +3153,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _weighWrites = 0;
+
+  /// What the scales' tablets wrote since. An answer older than a mark made here is dropped; the
+  /// signatures are read again only when a unit signed.
+  Future<void> syncWeighIns(String tournamentId) async {
+    final writes = _weighWrites;
+    final weighed = await repo.weighIns(tournamentId);
+    final signed = await repo.weighInConfirmedAt(tournamentId);
+    final held = _weighConfirmations[tournamentId] ?? const {};
+    final same = signed.length == held.length && signed.keys.every(held.containsKey);
+    final confirmed = same ? null : await repo.weighInConfirmations(tournamentId);
+    if (writes != _weighWrites) return;
+    _weighIns[tournamentId] = {for (final w in weighed) w.registrationId: w};
+    if (confirmed != null) _weighConfirmations[tournamentId] = {for (final c in confirmed) c.clubId: c};
+    notifyListeners();
+  }
+
   final Map<String, Map<String, WeighInConfirmation>> _weighConfirmations = {};
 
   /// The unit's confirmation of its weigh-in in that tournament, if its trưởng đoàn signed.
@@ -2501,6 +3179,7 @@ class AppState extends ChangeNotifier {
   Future<void> confirmWeighIn(Tournament t, String clubId, String signerName, Uint8List signature) async {
     final c = WeighInConfirmation(tournamentId: t.id!, clubId: clubId, signerName: signerName.trim(), signature: signature);
     await repo.saveWeighInConfirmation(c);
+    _weighWrites++;
     (_weighConfirmations[t.id!] ??= {})[clubId] = WeighInConfirmation(
         tournamentId: c.tournamentId, clubId: clubId, signerName: c.signerName, signature: signature, confirmedAt: DateTime.now());
     notifyListeners();
@@ -2509,19 +3188,35 @@ class AppState extends ChangeNotifier {
   /// Takes a unit's confirmation back, so its results can change (it must sign again).
   Future<void> unconfirmWeighIn(Tournament t, String clubId) async {
     await repo.deleteWeighInConfirmation(t.id!, clubId);
+    _weighWrites++;
     _weighConfirmations[t.id]?.remove(clubId);
     notifyListeners();
   }
 
-  Future<void> setWeighTolerance(Tournament t, double kg) async {
-    await repo.setWeighTolerance(t.id!, kg);
-    tournaments = [for (final x in tournaments) x.id == t.id ? x.copyWith(weighTolerance: kg) : x];
+  /// The weigh-in tolerance of [t]; with [female], the women's own (null: the same as the men's).
+  Future<void> setWeighTolerance(Tournament t, double? kg, {bool female = false}) async {
+    await repo.setWeighTolerance(t.id!, kg, female: female);
+    tournaments = [
+      for (final x in tournaments)
+        x.id != t.id
+            ? x
+            : female
+                ? x.copyWith(weighToleranceFemale: kg, clearWeighToleranceFemale: kg == null)
+                : x.copyWith(weighTolerance: kg ?? 0),
+    ];
     notifyListeners();
   }
+
+  /// The athletes file last exported for SET for [tournamentId] (null: never).
+  Future<SetExportSnapshot?> setExport(String tournamentId) => repo.setExport(tournamentId);
+
+  /// Keeps [lines] as the athletes file last exported for SET, so the next changes start there.
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines) => repo.saveSetExport(tournamentId, lines);
 
   /// Marks [r]'s weigh-in ([result] null clears it, weight included), with the weight typed at
   /// the scales. Shown at once, put back if the save fails.
   Future<void> setWeighIn(Registration r, WeighResult? result, {double? weightKg}) async {
+    _weighWrites++;
     final map = _weighIns[r.tournamentId!] ??= {};
     final before = map[r.id!];
     if (result == null) {
@@ -2532,6 +3227,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       result == null ? await repo.clearWeighIn(r.id!) : await repo.setWeighIn(map[r.id]!);
+      _weighWrites++;
     } catch (_) {
       before == null ? map.remove(r.id) : map[r.id!] = before;
       notifyListeners();
@@ -2649,3 +3345,7 @@ class AppScope extends InheritedNotifier<AppState> {
   /// Access without subscribing to rebuilds (for callbacks).
   static AppState read(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
+
+/// What "Nhập từ Excel" did: profiles saved, portraits added, the rows not saved with their error, and
+/// the people whose picture could not be read or uploaded.
+typedef MemberImportResult = ({int saved, int portraits, int birthDates, Map<String, Object> failed, List<String> noPicture});

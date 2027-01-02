@@ -2,9 +2,11 @@ import 'dart:typed_data';
 
 import 'package:data/src/athlete_loans.dart';
 import 'package:data/src/belts.dart';
+import 'package:data/src/bracket.dart';
 import 'package:data/src/certificate_print.dart';
 import 'package:data/src/club_management.dart';
 import 'package:data/src/club_people.dart';
+import 'package:data/src/club_photos.dart';
 import 'package:data/src/contact_models.dart';
 import 'package:data/src/entry_seed.dart';
 import 'package:data/src/errors.dart';
@@ -14,7 +16,15 @@ import 'package:data/src/finance.dart';
 import 'package:data/src/models.dart';
 import 'package:data/src/payment.dart';
 import 'package:data/src/repository.dart';
+import 'package:data/src/schedule.dart';
+import 'package:data/src/form_wording.dart';
+import 'package:data/src/sponsors.dart';
+import 'package:data/src/referees.dart';
+import 'package:data/src/tournament_report.dart';
+import 'package:data/src/tournament_request.dart';
+import 'package:data/src/set_changes.dart';
 import 'package:data/src/weigh_in.dart';
+import 'package:data/src/weigh_station.dart';
 
 /// Used when the build has no SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY: the static pages
 /// still render, every server call fails with a clear message.
@@ -27,6 +37,9 @@ class UnconfiguredRepository implements LienDoanRepository {
 
   @override
   Future<SessionInfo> restoreSession() async => SessionInfo.none;
+
+  @override
+  Future<List<Map<String, dynamic>>> backupRows(String table) => _fail();
   @override
   Future<ClubAccess> claimClub(String code) => _fail();
   @override
@@ -71,6 +84,15 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> saveCertificateSetup(String tournamentId, CertificatePrintLayout layout, String? formPath) => _fail();
   @override
   Future<void> setMedalTallyHidden(String tournamentId, bool hidden) => _fail();
+
+  @override
+  Future<TournamentSchedule?> tournamentSchedule(String tournamentId) async => null;
+
+  @override
+  Future<void> saveTournamentSchedule(TournamentSchedule schedule) => _fail();
+
+  @override
+  Future<void> setSchedulePublished(String tournamentId, bool published) => _fail();
   @override
   Future<String> uploadCertificateForm(String tournamentId, PickedFile file) => _fail();
   @override
@@ -83,6 +105,51 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<int?> certificateSeriesNext(int year) async => null;
   @override
   Future<void> setCertificateSeries(int year, int next) => _fail();
+
+  @override
+  Future<List<Referee>> referees() async => const [];
+  @override
+  Future<void> saveReferee(Referee r) => _fail();
+  @override
+  Future<void> deleteReferee(String id) => _fail();
+  @override
+  Future<Map<String, List<TournamentReferee>>> tournamentReferees() async => const {};
+  @override
+  Future<void> saveTournamentReferees(String tournamentId, List<TournamentReferee> people) => _fail();
+  @override
+  Future<List<TournamentReport>> tournamentReports() async => const [];
+  @override
+  Future<void> saveTournamentReport(String tournamentId, ReportContent content, {bool send = false}) => _fail();
+  @override
+  Future<String> uploadReportPhoto(String tournamentId, PickedFile file) => _fail();
+  @override
+  Future<Uint8List?> documentBytes(String path) async => null;
+  @override
+  Future<List<DecisionNumber>> decisionNumbers() async => const [];
+  @override
+  Future<int?> decisionSeriesNext(int year) async => null;
+  @override
+  Future<int?> storageUsedBytes() async => null;
+  @override
+  Future<DecisionNumber> issueDecisionNumber(String kind, String? refId, String title, int year) => _fail();
+  @override
+  Future<void> setDecisionSeries(int year, int next) => _fail();
+  @override
+  Future<DecisionNumber> renumberDecision(String id, int number) => _fail();
+  @override
+  Future<List<TournamentRequest>> tournamentRequests() async => const [];
+  @override
+  Future<void> saveTournamentRequest(TournamentRequest r) => _fail();
+  @override
+  Future<void> deleteTournamentRequest(String id) => _fail();
+  @override
+  Future<TournamentRequest> decideTournamentRequest(String id, {required bool approve, String? reason, DateTime? date}) => _fail();
+  @override
+  Future<void> linkTournamentRequest(String id, String tournamentId) => _fail();
+  @override
+  Future<TournamentDecisions> tournamentDecisions(String tournamentId) => _fail();
+  @override
+  Future<void> saveTournamentDecisions(String tournamentId, TournamentDecisions d) => _fail();
   @override
   Future<Map<String, int>> numberBeltCertificates(List<String> codes, int year) => _fail();
   @override
@@ -113,6 +180,24 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> markCertificatesPrinted(String tournamentId, Iterable<String> keys) => _fail();
   @override
   Future<void> unmarkCertificatesPrinted(String tournamentId, Iterable<String> keys) => _fail();
+  @override
+  Future<List<BracketInfo>> bracketInfos() async => const [];
+  @override
+  Future<List<TournamentBracket>> tournamentBrackets(String tournamentId) async => const [];
+  @override
+  Future<String> drawBracket(String tournamentId, String category, BracketMode mode) => _fail();
+  @override
+  Future<void> arrangeBracket(String bracketId, List<int?>? slots) => _fail();
+  @override
+  Future<String> importSetBracket(String tournamentId, String category, List<String?> registrationIds) => _fail();
+  @override
+  Future<void> setBracketBout(String bracketId, String bout, BoutResult? result) => _fail();
+  @override
+  Future<void> setBracketMode(String bracketId, BracketMode mode) => _fail();
+  @override
+  Future<void> deleteBracket(String bracketId) => _fail();
+  @override
+  Future<void> setBracketsPublished(String tournamentId, bool published) => _fail();
   @override
   Future<void> resetPassword(String userId, String password) => _fail();
   @override
@@ -173,7 +258,7 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<List<HeadClub>> myHeadClubs() async => const [];
   @override
-  Future<void> requestHeadClub(String name, String decisionPath) => _fail();
+  Future<void> requestHeadClub(String name, String? decisionPath, {String? commune}) => _fail();
   @override
   Future<String?> setHeadClubDecision(String linkId, String decisionPath) => _fail();
   @override
@@ -267,6 +352,16 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> deleteGuideVideo(GuideVideo video) => _fail();
   @override
+  Future<FormWording> formWording() async => const FormWording();
+  @override
+  Future<void> saveFormWording(Map<FormPassage, String?> changes) => _fail();
+  @override
+  Future<List<Sponsor>> sponsors() async => const [];
+  @override
+  Future<void> saveSponsor(Sponsor sponsor) => _fail();
+  @override
+  Future<void> deleteSponsor(String id) => _fail();
+  @override
   Future<String> uploadGuideVideo(PickedFile file) => _fail();
   @override
   Future<void> removeGuideVideoFiles(List<String> paths) async {}
@@ -278,6 +373,10 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<void> markNotificationsRead(List<int> ids) async {}
   @override
   Future<void> hideNotifications(List<int> ids) async {}
+  @override
+  Future<int> sendNotice(String title, String body, {List<String>? clubIds}) => _fail();
+  @override
+  Future<List<AuditEntry>> auditLog({int limit = 500}) => _fail();
   @override
   Future<OverviewStats> overviewStats() => _fail();
   @override
@@ -333,6 +432,24 @@ class UnconfiguredRepository implements LienDoanRepository {
   Future<String> uploadImage({required String clubId, required Uint8List bytes, required String mimeType}) => _fail();
   @override
   Future<void> removeImages(List<String> paths) async {}
+
+  @override
+  Future<Uint8List?> athleteImageBytes(String path) async => null;
+
+  @override
+  Future<List<GuestFile>> guestUnitFiles(String tournamentId) async => const [];
+
+  @override
+  Future<int> deleteGuestUnitFiles(List<String> paths) => _fail();
+
+  @override
+  Future<void> setAthletePortrait(String athleteId, String path) => _fail();
+
+  @override
+  Future<void> setAthleteBirthDate(String athleteId, DateTime date) => _fail();
+
+  @override
+  Future<void> putAthleteFile(String path, Uint8List bytes, String mimeType) => _fail();
   @override
   Future<Map<String, String>> imageUrls(Iterable<String> paths) async => {};
   @override
@@ -430,6 +547,16 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<DateTime?> setClubVip(String userId, int months) => _fail();
   @override
+  Future<ClubPhotoBox> clubPhotos(String clubId) => _fail();
+  @override
+  Future<void> uploadClubPhoto(String clubId, {required PickedFile photo, required PickedFile thumb}) => _fail();
+  @override
+  Future<int> deleteClubPhotos(List<String> paths) => _fail();
+  @override
+  Future<Map<String, String>> clubPhotoUrls(List<String> paths) => _fail();
+  @override
+  Future<Uint8List> clubPhotoBytes(String path) => _fail();
+  @override
   Future<List<AttendanceEntry>> attendance(String clubId) => _fail();
   @override
   Future<void> setAttendance(String clubId, List<String> athleteIds, DateTime day, AttendanceMark? mark) => _fail();
@@ -465,7 +592,25 @@ class UnconfiguredRepository implements LienDoanRepository {
   @override
   Future<void> clearWeighIn(String registrationId) => _fail();
   @override
-  Future<void> setWeighTolerance(String tournamentId, double kg) => _fail();
+  Future<void> setWeighTolerance(String tournamentId, double? kg, {bool female = false}) => _fail();
+  @override
+  Future<SetExportSnapshot?> setExport(String tournamentId) => _fail();
+  @override
+  Future<void> saveSetExport(String tournamentId, List<List<String>> lines) => _fail();
+  @override
+  Future<Map<String, DateTime>> weighInConfirmedAt(String tournamentId) => _fail();
+  @override
+  Future<WeighLink?> weighLink(String tournamentId) => _fail();
+  @override
+  Future<WeighLink> openWeighLink(String tournamentId, int days) => _fail();
+  @override
+  Future<void> closeWeighLink(String tournamentId) => _fail();
+  @override
+  Future<WeighStation?> weighStation(String token) => _fail();
+  @override
+  Future<void> saveStationWeight(String token, Registration r, double? kg, WeighResult? result) => _fail();
+  @override
+  Future<void> confirmStationUnit(String token, String clubId, String signerName, Uint8List signature, {String? card}) => _fail();
   @override
   Future<List<WeighInConfirmation>> weighInConfirmations(String tournamentId) => _fail();
   @override

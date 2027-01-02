@@ -10,7 +10,7 @@ class CameraSession {
 
   static Future<int> videoInputCount() async => 0;
 
-  static Future<CameraSession> open({bool front = true}) =>
+  static Future<CameraSession> open({bool front = true, bool sharp = false}) =>
       Future.error(UnsupportedError('Camera is only available on the web.'));
 
   bool get front => true;
@@ -20,6 +20,12 @@ class CameraSession {
   Future<bool> waitUntilReady() async => false;
 
   Uint8List? capture({double aspect = 3 / 4, int maxWidth = 900}) => null;
+
+  ({Uint8List rgba, int width, int height})? frame({int size = 900, double part = 1}) => null;
+
+  set onTakenOver(void Function() f) {}
+
+  Future<void> zoomIn() async {}
 
   void dispose() {}
 }

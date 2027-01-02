@@ -411,13 +411,17 @@ class ExamJudge {
   /// "Phó Chủ tịch Liên đoàn", "HLV Karate", …; may be empty.
   final String position;
 
-  /// "Trưởng ban", "Phó ban", "Ủy viên", …
+  /// "Trưởng ban", "Phó ban", "Ủy viên"; boards saved earlier may hold "Thư ký".
   final String role;
 
   const ExamJudge({this.salutation = 'Ông', required this.name, this.position = '', this.role = 'Ủy viên'});
 
   static const salutations = ['Ông', 'Bà'];
-  static const roles = ['Trưởng ban', 'Phó ban', 'Ủy viên', 'Thư ký'];
+
+  static const roles = ['Trưởng ban', 'Phó ban', 'Ủy viên'];
+
+  /// The board as the federation forms it: a head, a deputy and three members.
+  static const standardBoard = ['Trưởng ban', 'Phó ban', 'Ủy viên', 'Ủy viên', 'Ủy viên'];
 
   factory ExamJudge.fromJson(Map<String, dynamic> j) => ExamJudge(
         salutation: j['salutation'] == 'Bà' ? 'Bà' : 'Ông',
@@ -425,6 +429,9 @@ class ExamJudge {
         position: (j['position'] as String?) ?? '',
         role: (j['role'] as String?) ?? '',
       );
+
+  /// "Trưởng ban: Ông Nguyễn Văn A, HLV Karate".
+  String get line => '${role.isEmpty ? '' : '$role: '}$salutation $name${position.isEmpty ? '' : ', $position'}';
 
   Map<String, dynamic> toJson() => {'salutation': salutation, 'name': name.trim(), 'position': position.trim(), 'role': role.trim()};
 
@@ -478,6 +485,10 @@ class BeltExam {
   /// never by [toJson].
   final List<ExamJudge> judges;
 
+  /// The judging board the organizing club proposes; the federation decides in [judges]. Internal:
+  /// kept in a table of its own that visitors and invited clubs cannot read, never in [toJson].
+  final List<ExamJudge> proposedJudges;
+
   /// Fee per candidate (VND). Changed only by those who confirm exam fees, never by [toJson].
   final int entryFee;
 
@@ -500,6 +511,7 @@ class BeltExam {
     this.recognitionNo,
     this.recognitionDate,
     this.judges = const [],
+    this.proposedJudges = const [],
     this.createdAt,
     this.entryFee = kExamEntryFee,
   });
@@ -524,10 +536,11 @@ class BeltExam {
         recognitionDate: _date(j['recognition_date']),
         createdAt: _date(j['created_at']),
         entryFee: (j['entry_fee'] as num?)?.toInt() ?? kExamEntryFee,
-        judges: [
-          for (final x in (j['judges'] as List?) ?? const []) ExamJudge.fromJson(Map<String, dynamic>.from(x as Map)),
-        ],
+        judges: judgeList(j['judges']),
       );
+
+  static List<ExamJudge> judgeList(Object? list) =>
+      [for (final x in (list as List?) ?? const []) ExamJudge.fromJson(Map<String, dynamic>.from(x as Map))];
 
   Map<String, dynamic> toJson() => {
         'name': name.trim(),
@@ -554,6 +567,7 @@ class BeltExam {
     String? recognitionNo,
     DateTime? recognitionDate,
     List<ExamJudge>? judges,
+    List<ExamJudge>? proposedJudges,
     int? entryFee,
   }) =>
       BeltExam(
@@ -576,6 +590,7 @@ class BeltExam {
         recognitionDate: recognitionDate ?? this.recognitionDate,
         createdAt: createdAt,
         judges: judges ?? this.judges,
+        proposedJudges: proposedJudges ?? this.proposedJudges,
         entryFee: entryFee ?? this.entryFee,
       );
 
@@ -597,6 +612,18 @@ class BeltExam {
       : status == ExamStatus.proposed &&
           (club == clubId || (invites(club) && (registrationDeadline == null || !now.isAfter(registrationDeadline!))));
   bool openFor(String? club) => openForAt(club, DateTime.now());
+
+  /// On the exam day of a confirmed club exam, the organizing club and the clubs it invited may still add
+  /// their own candidates (marked "Bổ sung"); mirrors SQL belt_exam_late_open.
+  bool lateOpenAt(String? club, DateTime now) =>
+      isClubExam &&
+      status == ExamStatus.confirmed &&
+      club != null &&
+      (club == clubId || invites(club)) &&
+      examDate.year == now.year &&
+      examDate.month == now.month &&
+      examDate.day == now.day;
+  bool lateOpenFor(String? club) => lateOpenAt(club, DateTime.now());
 
   /// The club's "Gửi file kết quả" button works inside this window.
   bool resultsOpenAt(DateTime now) =>
@@ -675,6 +702,13 @@ class BeltExamEntry {
   final ExamResult result;
   final DateTime? createdAt;
 
+  /// False when the server kept the result back (the federation has not published it to this account):
+  /// [result] then reads pending, and a save leaves the stored result alone.
+  final bool resultKnown;
+
+  /// Added by a club on the exam day, after the federation confirmed the exam (set by the server).
+  final bool addedLate;
+
   const BeltExamEntry({
     this.id,
     required this.examId,
@@ -687,6 +721,8 @@ class BeltExamEntry {
     required this.targetBelt,
     this.result = ExamResult.pending,
     this.createdAt,
+    this.resultKnown = true,
+    this.addedLate = false,
   });
 
   factory BeltExamEntry.fromJson(Map<String, dynamic> j) => BeltExamEntry(
@@ -701,6 +737,8 @@ class BeltExamEntry {
         targetBelt: normalizeBelt(j['target_belt'] as String) ?? j['target_belt'] as String,
         result: ExamResult.parse(j['result']),
         createdAt: _date(j['created_at']),
+        resultKnown: j.containsKey('result'),
+        addedLate: j['added_late'] == true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -712,7 +750,7 @@ class BeltExamEntry {
         'gender': _blank(gender),
         'current_belt': normalizeBelt(currentBelt),
         'target_belt': normalizeBelt(targetBelt) ?? targetBelt.trim(),
-        'result': result.value,
+        if (resultKnown) 'result': result.value,
       };
 
   BeltExamEntry copyWith({ExamResult? result}) => BeltExamEntry(
@@ -727,6 +765,8 @@ class BeltExamEntry {
         targetBelt: targetBelt,
         result: result ?? this.result,
         createdAt: createdAt,
+        resultKnown: resultKnown || result != null,
+        addedLate: addedLate,
       );
 }
 
@@ -1296,7 +1336,9 @@ enum GuideVideoPlacement {
 class TournamentAthlete {
   final String key;
   final String fullName;
-  final int birthYear;
+
+  /// Null for visitors who are not signed in: the server gives them no birth year and no portrait.
+  final int? birthYear;
   final String? gender;
 
   /// Unit of the latest tournament (the name it competed under).
@@ -1319,7 +1361,7 @@ class TournamentAthlete {
   factory TournamentAthlete.fromJson(Map<String, dynamic> j) => TournamentAthlete(
         key: j['key'] as String,
         fullName: j['full_name'] as String,
-        birthYear: (j['birth_year'] as num).toInt(),
+        birthYear: (j['birth_year'] as num?)?.toInt(),
         gender: j['gender'] as String?,
         unitName: _blank(j['unit_name']),
         portraitPath: j['portrait_path'] as String?,
@@ -1380,7 +1422,8 @@ class MemberSearchResult {
   final String fullName;
   final MemberPosition position;
   final String? positionOther;
-  final int birthYear;
+  /// Null for visitors who are not signed in (no birth year, no portrait for them).
+  final int? birthYear;
   final String? gender;
   final String clubName;
   final String? beltRank;
@@ -1395,7 +1438,7 @@ class MemberSearchResult {
     required this.fullName,
     required this.position,
     this.positionOther,
-    required this.birthYear,
+    this.birthYear,
     this.gender,
     required this.clubName,
     this.beltRank,
@@ -1409,7 +1452,7 @@ class MemberSearchResult {
         fullName: j['full_name'] as String,
         position: MemberPosition.parse(j['position']),
         positionOther: j['position_other'] as String?,
-        birthYear: j['birth_year'] as int,
+        birthYear: (j['birth_year'] as num?)?.toInt(),
         gender: j['gender'] as String?,
         clubName: j['club_name'] as String? ?? '',
         beltRank: normalizeBelt(j['belt_rank'] as String?),
@@ -1712,4 +1755,31 @@ class AppNotification {
       );
 
   AppNotification markRead() => AppNotification(id: id, createdAt: createdAt, title: title, body: body, page: page, read: true);
+}
+
+/// Longest title and body of a notice a master sends to clubs (SQL send_notice).
+const int kNoticeTitleMax = 200;
+const int kNoticeBodyMax = 500;
+
+/// One line of "Nhật ký" (audit_log): who did what, to whom or what, and when. Masters only.
+class AuditEntry {
+  final int id;
+  final DateTime at;
+
+  /// The account's email; null for one that is unknown.
+  final String? actor;
+  final String action;
+  final String? target;
+  final String? detail;
+
+  const AuditEntry({required this.id, required this.at, this.actor, required this.action, this.target, this.detail});
+
+  factory AuditEntry.fromJson(Map<String, dynamic> j) => AuditEntry(
+        id: (j['id'] as num).toInt(),
+        at: _date(j['at']) ?? DateTime.now(),
+        actor: j['actor_login'] as String?,
+        action: j['action'] as String,
+        target: j['target'] as String?,
+        detail: j['detail'] as String?,
+      );
 }

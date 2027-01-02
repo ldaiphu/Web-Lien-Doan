@@ -26,7 +26,8 @@ Workspace packages:
 ## Working across machines
 The user works from several machines, so nothing may live only on one of them:
 - **Commit and push every verified change to `main` right away.**
-- Project status, open items and gotchas live in @docs/claude-notes.md. Keep it current and commit it with the change; per-machine memory is not shared.
+- **Cloud sessions (the user on the phone, Claude Code on the web):** never push to `main`. Work on the session's own branch and push it: `.github/workflows/preview.yml` checks it and serves `presentation/test/preview_branch.dart` (made-up data) at `https://<branch>.karatelamdong.pages.dev`; make that entry open the changed screen, then give the user the link from the run's summary (`gh run view`). Merge into `main` only after the user's "ok". There is no Supabase MCP there: migrations wait for a computer.
+- Project status, open items, gotchas and how to save tokens live in @docs/claude-notes.md (loaded every session, keep it short). Finished work goes in `docs/claude-history.md`, migration logs in `docs/claude-migrations.md`: search those two, never read them whole. Commit the notes with the change; per-machine memory is not shared.
 - **New machine setup:**
   - copy `env.example.json` to `env.json` and fill it from GitHub → Settings → Secrets and variables → Actions → Variables;
   - the Supabase MCP comes from `.mcp.json` and `.claude/settings.json`; sign in when Claude Code asks;
@@ -34,6 +35,7 @@ The user works from several machines, so nothing may live only on one of them:
 
 ## Rules
 - Reply to the user in Vietnamese. **Code comments in English.**
+- **Keep it simple.** Pick the simplest solution that meets the request, reuse existing widgets and helpers before writing new ones, and add nothing that was not asked for. Security, input checks, tests and accessibility are not extras.
 - Colors only from `UIColor`, text only from `AppTextStyle`; no hex in `presentation`.
 - Never commit secrets (`.env`, `env.json`, keystores, service-role keys, Cloudflare tokens). The Supabase publishable key is public; still pass it via `--dart-define`.
 - Every schema change goes into a new file in `supabase/migrations/`; keep RLS on for every table.

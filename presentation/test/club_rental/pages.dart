@@ -338,10 +338,11 @@ class LandingPage extends StatelessWidget {
         ),
         band(
           color: UIColor.page,
-          child: ResponsiveGrid(columns: wide ? 3 : 1, children: const [
+          child: ResponsiveGrid(columns: wide ? 4 : isPhone(context) ? 1 : 2, children: const [
             _Feature(Icons.people_outline_rounded, 'Hồ sơ thành viên', 'Ảnh, cấp đai, giấy chứng nhận, thành tích. Nhập cả danh sách từ Excel, tải về Excel, Word, PDF.'),
             _Feature(Icons.fact_check_outlined, 'Điểm danh theo lịch tập', 'Bấm một lần cho cả lớp. Xem từng em theo tháng và gửi ảnh bảng điểm danh cho phụ huynh.'),
             _Feature(Icons.qr_code_rounded, 'Học phí có mã QR', 'Biết ngay ai còn nợ tháng nào. Mã QR điền sẵn số tiền, tiền về thẳng tài khoản của CLB.'),
+            _Feature(Icons.photo_library_outlined, 'Kho ảnh riêng', 'Lưu ảnh tập luyện, thi đấu của câu lạc bộ, tải về khi cần.'),
           ]),
         ),
         band(

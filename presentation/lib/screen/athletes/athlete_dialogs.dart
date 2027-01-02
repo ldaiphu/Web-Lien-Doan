@@ -12,6 +12,7 @@ import 'package:presentation/widgets/camera_dialog.dart';
 import 'package:presentation/widgets/common.dart';
 import 'package:presentation/widgets/preview_dialog.dart';
 import 'package:presentation/widgets/qualification_files.dart';
+import 'package:presentation/widgets/required_fields.dart';
 import 'package:presentation/widgets/residence_fields.dart';
 import 'package:presentation/widgets/search_pick_field.dart';
 import 'package:ui_kit/ui_kit.dart';
@@ -21,14 +22,48 @@ import 'package:ui_kit/ui_kit.dart';
 Future<void> showAthleteForm(BuildContext context, {Athlete? athlete, String? clubId}) => showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AthleteFormDialog(athlete: athlete, clubId: clubId),
+      builder: (_) => athlete != null ? AthleteFormDialog(athlete: athlete, clubId: clubId) : _AthleteAdder(clubId: clubId),
     );
+
+/// New profiles one after the other: "Lưu & thêm người tiếp" gives an empty form again.
+class _AthleteAdder extends StatefulWidget {
+  final String? clubId;
+
+  const _AthleteAdder({this.clubId});
+
+  @override
+  State<_AthleteAdder> createState() => _AthleteAdderState();
+}
+
+class _AthleteAdderState extends State<_AthleteAdder> {
+  final List<String> _added = [];
+
+  /// The club picked for the profile before (staff).
+  String? _clubId;
+
+  @override
+  Widget build(BuildContext context) => AthleteFormDialog(
+        key: ValueKey(_added.length),
+        clubId: _clubId ?? widget.clubId,
+        addedBefore: _added,
+        onNext: (name, clubId) => setState(() {
+          _added.add(name);
+          _clubId = clubId;
+        }),
+      );
+}
 
 class AthleteFormDialog extends StatefulWidget {
   final Athlete? athlete;
   final String? clubId;
 
-  const AthleteFormDialog({super.key, this.athlete, this.clubId});
+  /// Names added in this window before, newest last.
+  final List<String> addedBefore;
+
+  /// Set: "Lưu & thêm người tiếp" is offered, and called with the name saved and its club.
+  final void Function(String name, String clubId)? onNext;
+
+  const AthleteFormDialog({super.key, this.athlete, this.clubId, this.addedBefore = const [], this.onNext});
 
   @override
   State<AthleteFormDialog> createState() => _AthleteFormDialogState();
@@ -37,7 +72,7 @@ class AthleteFormDialog extends StatefulWidget {
 class _AthleteFormDialogState extends State<AthleteFormDialog> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.athlete?.fullName);
-  late final _year = TextEditingController(text: widget.athlete?.birthYear.toString());
+  late final _year = TextEditingController(text: widget.athlete?.birthLabel);
   late final _phone = TextEditingController(text: widget.athlete?.phone);
   late final _positionOther = TextEditingController(text: widget.athlete?.positionOther);
   late String? _belt = normalizeBelt(widget.athlete?.beltRank);
@@ -93,6 +128,15 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
   bool _saving = false;
   String? _error;
 
+  /// "Name|year" the person was told is already there: saving again goes ahead (namesakes).
+  String? _twinTold;
+
+  /// The certificates, folded until there is one to show.
+  late bool _papersOpen = switch (widget.athlete) {
+    final a? => a.certificatePaths.isNotEmpty || a.beltCertificateNo != null || a.federationCertNo != null || a.federationCertPath != null,
+    null => false,
+  };
+
   @override
   void initState() {
     super.initState();
@@ -108,7 +152,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool next = false}) async {
     if (!_form.currentState!.validate()) return;
     final state = AppScope.read(context);
     final clubId = state.isStaff ? _clubId : state.session.club?.clubId;
@@ -121,6 +165,18 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
       setState(() => _error = 'Vui lòng ghi rõ chức vụ "Khác".');
       return;
     }
+    final (birthYear, birthDate) = _birthOf(_year.text);
+    final year = birthYear!;
+    final twin = '${nameKey(_name.text)}|$year';
+    if (widget.athlete == null &&
+        _twinTold != twin &&
+        state.athletes.any((a) => a.clubId == clubId && a.birthYear == year && nameKey(a.fullName) == nameKey(_name.text))) {
+      setState(() {
+        _twinTold = twin;
+        _error = 'Câu lạc bộ đã có hồ sơ ${_name.text.trim()}, sinh năm $year. Nếu là người khác trùng tên thì bấm lưu lần nữa.';
+      });
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -131,7 +187,8 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           id: widget.athlete?.id,
           clubId: clubId,
           fullName: _name.text,
-          birthYear: int.parse(_year.text.trim()),
+          birthYear: year,
+          birthDate: birthDate,
           phone: _phone.text,
           gender: _gender,
           beltRank: _belt,
@@ -172,7 +229,12 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
         removeFederationCert: _removeFedPhoto,
         addFiles: _position.isOfficial && !compact ? _newFiles : const [],
       );
-      if (mounted) Navigator.of(context).pop();
+      if (!mounted) return;
+      if (next) {
+        widget.onNext!(_name.text.trim(), clubId);
+      } else {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (mounted) setState(() => _error = AppException.from(e).message);
     } finally {
@@ -307,7 +369,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
           Text('Thông tin cán bộ CLB', style: AppTextStyle.h3),
           const SizedBox(height: 4),
           Text(
-            'Thông tin thêm về cán bộ CLB. Không bắt buộc; ai xem được hồ sơ thành viên thì xem được phần này.',
+            'Thông tin thêm về cán bộ CLB. Không bắt buộc.',
             style: AppTextStyle.muted,
           ),
           const SizedBox(height: 14),
@@ -371,8 +433,63 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
       body: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (widget.addedBefore.isNotEmpty) ...[
+            AppNotice(
+              key: const ValueKey('athlete-added'),
+              'Đã lưu ${widget.addedBefore.last}. Vừa thêm ${widget.addedBefore.length} hồ sơ, nhập tiếp người khác bên dưới.',
+            ),
+            const SizedBox(height: 14),
+          ],
+          RequiredBox(
+            fields: [
+              ('Họ và tên', _name.text.trim().isNotEmpty),
+              ('Năm sinh', _validYear(_year.text) == null),
+              ('Giới tính', _gender != null),
+            ],
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              FormRow(children: [
+                AppTextField(
+                  label: 'Họ và tên *',
+                  controller: _name,
+                  maxLength: 120,
+                  validator: _required,
+                  onChanged: (_) => setState(() {}),
+                ),
+                AppTextField(
+                  label: 'Năm sinh *',
+                  controller: _year,
+                  hint: 'VD: 15/03/2012, hoặc 2012',
+                  // has "/" on phones, unlike the number pad
+                  keyboardType: TextInputType.datetime,
+                  maxLength: 10,
+                  validator: _validYear,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ]),
+              const SizedBox(height: 16),
+              FormRow(children: [
+                AppDropdown<String>(
+                  label: 'Giới tính *',
+                  value: _gender,
+                  hint: 'Chọn giới tính',
+                  items: [for (final g in kGenders) (g, g)],
+                  // tournaments need it; an older profile without one can still be saved
+                  validator: (v) => v == null && !editing ? 'Chọn giới tính.' : null,
+                  onChanged: (v) => setState(() => _gender = v),
+                ),
+                AppDropdown<String?>(
+                  label: 'Cấp đai hiện tại',
+                  value: _belt,
+                  hint: 'Chọn cấp đai',
+                  items: [(null, 'Chưa có cấp đai'), for (final b in kBeltRanks) (b, b)],
+                  onChanged: (v) => setState(() => _belt = v),
+                ),
+              ]),
+            ]),
+          ),
+          const SizedBox(height: 16),
           ImagePickField(
-            label: 'Ảnh chân dung',
+            label: 'Ảnh chân dung (nên có, để nhận ra từng em)',
             frameText: 'Khung ảnh\n3 × 4',
             width: 120,
             height: 160,
@@ -387,17 +504,6 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
               _removePortrait = true;
             }),
           ),
-          const SizedBox(height: 18),
-          FormRow(children: [
-            AppTextField(label: 'Họ và tên *', controller: _name, maxLength: 120, validator: _required),
-            AppTextField(
-              label: 'Năm sinh *',
-              controller: _year,
-              keyboardType: TextInputType.number,
-              maxLength: 4,
-              validator: _validYear,
-            ),
-          ]),
           const SizedBox(height: 16),
           FormRow(children: [
             AppDropdown<MemberPosition>(
@@ -429,7 +535,7 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
                 label: 'Câu lạc bộ *',
                 value: _clubId,
                 hint: 'Chọn câu lạc bộ',
-                items: [for (final c in state.clubs) (c.id, c.label)],
+                items: [for (final c in state.pickableClubs(keep: _clubId)) (c.id, c.label)],
                 onChanged: (v) => setState(() => _clubId = v),
               )
             else
@@ -441,28 +547,18 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
                 ),
               ),
           ]),
-          const SizedBox(height: 16),
-          FormRow(children: [
-            AppDropdown<String>(
-              label: 'Giới tính',
-              value: _gender,
-              hint: 'Chọn giới tính',
-              items: [for (final g in kGenders) (g, g)],
-              onChanged: (v) => setState(() => _gender = v),
-            ),
-            AppDropdown<String?>(
-              label: 'Cấp đai hiện tại',
-              value: _belt,
-              hint: 'Chọn cấp đai',
-              items: [(null, 'Chưa có cấp đai'), for (final b in kBeltRanks) (b, b)],
-              onChanged: (v) => setState(() => _belt = v),
-            ),
-          ]),
           if (compact) ...[
             const SizedBox(height: 12),
             Text('Ảnh được lưu trên máy chủ, chỉ đơn vị của bạn và ban tổ chức giải xem được.', style: AppTextStyle.small),
           ] else ...[
             const SizedBox(height: 18),
+            OptionalSection(
+              toggleKey: const ValueKey('athlete-papers'),
+              title: 'Giấy chứng nhận (không bắt buộc)',
+              note: 'Giấy chứng nhận cấp đai. Bổ sung sau cũng được.',
+              open: _papersOpen,
+              onToggle: () => setState(() => _papersOpen = !_papersOpen),
+              children: [
             Text('Giấy chứng nhận cấp đai (tối đa 3 giấy cao nhất · khung A4 ngang hoặc dọc)', style: AppTextStyle.label),
             const SizedBox(height: 4),
             Text('Ghi số chứng nhận và ngày cấp ngay dưới từng giấy.', style: AppTextStyle.small),
@@ -471,13 +567,22 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
               for (var i = 0; i < _certificates.length + 1 && i < 3; i++) _certificateSlot(i),
             ]),
             const SizedBox(height: 6),
-            Text('Ảnh được lưu trên máy chủ, chỉ câu lạc bộ của bạn xem được.', style: AppTextStyle.small),
+            Text('Ảnh được lưu trên máy chủ, khách vào web không xem được.', style: AppTextStyle.small),
+              ],
+            ),
           ],
           if (_error != null) ...[const SizedBox(height: 16), AppNotice(_error!, error: true)],
         ]),
       ),
       actions: [
         AppOutlineButton(label: 'Hủy', onPressed: _saving ? null : () => Navigator.of(context).pop()),
+        if (widget.onNext != null)
+          AppOutlineButton(
+            key: const ValueKey('athlete-save-next'),
+            label: 'Lưu & thêm người tiếp',
+            icon: Icons.person_add_alt_1_outlined,
+            onPressed: _saving ? null : () => _save(next: true),
+          ),
         AppButton(label: editing ? 'Lưu thay đổi' : 'Lưu hồ sơ', icon: Icons.check_rounded, loading: _saving, onPressed: _save),
       ],
     );
@@ -486,9 +591,18 @@ class _AthleteFormDialogState extends State<AthleteFormDialog> {
 
 String? _required(String? v) => (v == null || v.trim().isEmpty) ? 'Không được để trống.' : null;
 
+/// The birth year typed, and the full date when it is one ("15/03/2012").
+(int?, DateTime?) _birthOf(String text) {
+  final year = int.tryParse(text.trim());
+  if (year != null) return (year, null);
+  final date = parseDate(text);
+  return (date?.year, date);
+}
+
 String? _validYear(String? v) {
-  final y = int.tryParse(v?.trim() ?? '');
-  if (y == null || y < 1900 || y > DateTime.now().year) return 'Năm sinh không hợp lệ.';
+  final (y, date) = _birthOf(v ?? '');
+  if (y == null) return 'Ghi năm (2012) hoặc ngày/tháng/năm (15/03/2012).';
+  if (y < 1900 || y > DateTime.now().year || (date?.isAfter(DateTime.now()) ?? false)) return 'Năm sinh không hợp lệ.';
   return null;
 }
 
@@ -547,7 +661,7 @@ class _AthleteDetailDialog extends StatelessWidget {
           alignment: phone ? WrapAlignment.center : WrapAlignment.start,
           children: [
             BeltBadge(a.beltRank, onDark: true),
-            _DarkChip('${a.birthYear} · ${ageFromBirthYear(a.birthYear)} tuổi'),
+            _DarkChip('${a.birthLabel} · ${ageFromBirthYear(a.birthYear)} tuổi'),
             if (a.gender != null) _DarkChip(a.gender!),
             if (certified) const _DarkChip('Có chứng nhận', icon: Icons.workspace_premium_rounded),
             for (final c in issuedBeltCertificates(state, a.id))
@@ -1019,13 +1133,21 @@ class _IssuedCertificate extends StatelessWidget {
               ),
             ]),
           ),
-          // the electronic copy: kế toán and above only, so clubs get no ready-made picture to alter
+          // the electronic copy: kế toán and above download it; the others (clubs) only view the copy
+          // with "BẢN XEM" across it that the federation made, so they get no ready-made picture to alter
           if (state.canDownloadECertificates)
             AppIconButton(
               key: ValueKey('ecert:${c.code}'),
               icon: Icons.download_rounded,
               tooltip: 'Tải giấy chứng nhận (bản điện tử)',
               onPressed: () => showECertificate(context, c),
+            )
+          else
+            AppIconButton(
+              key: ValueKey('ecert-view:${c.code}'),
+              icon: Icons.visibility_outlined,
+              tooltip: 'Xem giấy chứng nhận (bản điện tử)',
+              onPressed: () => showECertificateView(context, c),
             ),
           AppIconButton(
             icon: Icons.qr_code_2_rounded,

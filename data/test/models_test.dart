@@ -59,6 +59,7 @@ void main() {
       'category_kinds': <String, dynamic>{},
       'category_genders': <String, dynamic>{},
       'allow_age_up': true,
+      'draws_in_set': true,
       'fee_individual_1': null,
       'fee_individual_2': null,
       'fee_team_4': null,
@@ -1276,7 +1277,8 @@ void main() {
     test('the new server errors read as Vietnamese', () {
       String msg(String m) => AppException.from(PostgrestException(message: m, code: 'P0001')).message;
       String fn(String e) => AppException.from(FunctionException(status: 400, details: {'error': e})).message;
-      expect(msg('profile_not_approved'), contains('xác thực'));
+      expect(msg('profile_not_approved'), contains('gửi hồ sơ'));
+      expect(msg('head_profile_first'), contains('hồ sơ Trưởng CLB trước'));
       expect(msg('profile_incomplete'), contains('CCCD'));
       expect(msg('invite_used'), contains('đã được dùng'));
       expect(fn('club_code_retired'), contains('họ tên và số điện thoại'));
@@ -1462,5 +1464,27 @@ void main() {
       expect(db('violates check constraint "federation_info_home_clip_path_valid"').message, contains('clip'));
       expect(db('violates check constraint "athletes_federation_cert_valid"').message, contains('60 ký tự'));
     });
+  });
+
+  test('an exam entry whose result the server kept back reads pending and saves without it', () {
+    final row = {
+      'id': 'e1', 'exam_id': 'x1', 'club_id': 'c1', 'full_name': 'Lê Văn Mẫu', 'birth_year': 2014,
+      'current_belt': 'Trắng', 'target_belt': 'Vàng',
+    };
+    final hidden = BeltExamEntry.fromJson(row);
+    expect(hidden.resultKnown, isFalse);
+    expect(hidden.result, ExamResult.pending);
+    expect(hidden.toJson().containsKey('result'), isFalse, reason: 'a save must not overwrite the stored result');
+    final shown = BeltExamEntry.fromJson({...row, 'result': 'passed'});
+    expect(shown.resultKnown, isTrue);
+    expect(shown.toJson()['result'], 'passed');
+    // the office grading sets it
+    expect(hidden.copyWith(result: ExamResult.failed).toJson()['result'], 'failed');
+  });
+
+  test('a line of the audit log reads what the server keeps', () {
+    final e = AuditEntry.fromJson({'id': 7, 'at': '2026-12-29T02:00:00Z', 'actor_login': 'ketoan@karatelamdong.test', 'action': 'Xóa câu lạc bộ', 'target': 'CLB Mẫu', 'detail': null});
+    expect((e.id, e.actor, e.action, e.target, e.detail), (7, 'ketoan@karatelamdong.test', 'Xóa câu lạc bộ', 'CLB Mẫu', null));
+    expect(e.at.isAtSameMomentAs(DateTime.utc(2026, 12, 29, 2)), isTrue);
   });
 }

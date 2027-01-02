@@ -1,10 +1,9 @@
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/athletes/athlete_dialogs.dart';
+import 'package:presentation/screen/admin/exam_row.dart';
 import 'package:presentation/screen/admin/tournament_accounts.dart';
 import 'package:presentation/screen/admin/tournament_overview.dart';
-import 'package:presentation/screen/exams/exam_board.dart';
-import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
 import 'package:presentation/state/app_state.dart';
 import 'package:presentation/utils/format.dart';
@@ -140,7 +139,7 @@ class _RegistrationsAdminState extends State<RegistrationsAdmin> {
                 child: AppDropdown<String?>(
                   value: _clubId,
                   hint: 'Tất cả câu lạc bộ',
-                  items: [(null, 'Tất cả câu lạc bộ'), for (final c in state.clubs) (c.id, c.label)],
+                  items: [(null, 'Tất cả câu lạc bộ'), for (final c in state.pickableClubs(keep: _clubId, tournamentId: _tournamentId)) (c.id, c.label)],
                   onChanged: (v) => setState(() => _clubId = v),
                 ),
               ),
@@ -234,11 +233,18 @@ class _ExamsAdminState extends State<ExamsAdmin> {
     final exams = _filter == null ? all : all.where((e) => e.status == _filter).toList();
     return AppPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const AppSectionHeader(
+        AppSectionHeader(
           title: 'Xác nhận kỳ thi thăng đai',
-          note: 'Câu lạc bộ mở kỳ thi, lập danh sách và gửi đơn có chữ ký. Liên đoàn xác nhận kỳ thi và chọn ngày kết thúc gửi '
-              'file kết quả. Sau kỳ thi, câu lạc bộ gửi file kết quả; bấm "Chấm kết quả" để chọn kết quả từng võ sinh, lưu, '
-              'xuất quyết định công nhận kết quả, gửi bản đã ký cho đơn vị tổ chức và cập nhật thành tích vào hồ sơ.',
+          note: 'Nút đỏ trên mỗi kỳ thi là bước tiếp theo; các việc khác ở nút ba chấm. '
+              'Câu lạc bộ gửi tờ trình bản giấy thì bấm "Tạo kỳ thi" và chọn câu lạc bộ đó.',
+          trailing: state.canManageExams
+              ? AppButton(
+                  key: const ValueKey('exam-create'),
+                  label: 'Tạo kỳ thi',
+                  icon: Icons.add_rounded,
+                  onPressed: () => showExamFormDialog(context),
+                )
+              : null,
         ),
         const SizedBox(height: 14),
         SingleChildScrollView(
@@ -263,137 +269,8 @@ class _ExamsAdminState extends State<ExamsAdmin> {
         if (exams.isEmpty)
           Padding(padding: const EdgeInsets.only(top: 14), child: Text('Không có kỳ thi nào.', style: AppTextStyle.muted))
         else
-          for (final e in exams) _examRow(state, e),
+          for (final e in exams) ExamAdminRow(key: ValueKey('exam-row:${e.id}'), exam: e, onDelete: () => _delete(e)),
       ]),
-    );
-  }
-
-  Widget _examRow(AppState state, BeltExam e) {
-    final entries = state.examEntries.where((x) => x.examId == e.id).toList();
-    final passed = entries.where((x) => x.result.passes).length;
-    final pending = entries.where((x) => x.result == ExamResult.pending).length;
-    // Thủ khoa first, then Á khoa.
-    final honors = entries.where((x) => x.result.isHonor).toList()..sort((a, b) => a.result.index.compareTo(b.result.index));
-    final clubs = entries.map((x) => x.clubId).toSet().length;
-    final applications = state.documents.where((d) => d.examId == e.id && d.kind == DocumentKind.examApplication).length;
-    final resultFiles = state.documents.where((d) => d.examId == e.id && d.kind == DocumentKind.examResult).length;
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(border: Border.all(color: UIColor.line), borderRadius: BorderRadius.circular(9)),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 10,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text(e.name, style: AppTextStyle.bodyStrong),
-                ExamStatusPill(e),
-              ]),
-              Text(
-                [
-                  e.isClubExam ? state.clubName(e.clubId) : 'Kỳ thi của liên đoàn',
-                  'Ngày thi ${formatDate(e.examDate)}',
-                  ?e.location,
-                  if (e.decisionNo != null) 'QĐ ${e.decisionNo}',
-                ].join(' · '),
-                style: AppTextStyle.small,
-              ),
-              Text(
-                '${entries.length} thí sinh · $clubs CLB · $passed đạt · $pending chờ kết quả · '
-                '$applications đơn · $resultFiles file kết quả',
-                style: AppTextStyle.small,
-              ),
-              if (honors.isNotEmpty)
-                Text(
-                  honors.map((x) => '${x.result.label}: ${x.fullName} (${state.clubName(x.clubId)})').join(' · '),
-                  style: AppTextStyle.small.copyWith(color: UIColor.warning),
-                ),
-              if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed)
-                Builder(builder: (context) {
-                  final ids = {for (final x in entries) x.clubId};
-                  final paid = ids.where((c) => state.feeConfirmed(FeeKind.exam, e.id, c)).length;
-                  return Text(
-                    'Lệ phí thăng đai: $paid/${ids.length} CLB đã xác nhận',
-                    style: AppTextStyle.small.copyWith(color: paid < ids.length ? UIColor.redText : UIColor.success),
-                  );
-                }),
-              if (e.resultsDue != null && e.status == ExamStatus.confirmed)
-                Text(
-                  'Hạn gửi file kết quả: ${formatDateTime(e.resultsDue)}${e.resultsOpen ? '' : ' (đã hết hạn)'}',
-                  style: AppTextStyle.small.copyWith(color: e.resultsOpen ? UIColor.textBody : UIColor.redText),
-                ),
-              if (e.adminNote != null) Text('Ghi chú: ${e.adminNote}', style: AppTextStyle.small),
-            ]),
-          ),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            if (state.canManageExams && (e.status == ExamStatus.proposed || e.status == ExamStatus.rejected))
-              AppButton(label: 'Xác nhận kỳ thi', icon: Icons.verified_outlined, onPressed: () => showConfirmExamDialog(context, e)),
-            if (state.canManageExams && e.status == ExamStatus.proposed)
-              AppOutlineButton(label: 'Không duyệt', compact: true, danger: true, onPressed: () => rejectExam(context, e)),
-            if (e.status == ExamStatus.confirmed && state.canManageExams)
-              AppButton(
-                key: ValueKey('exam-grade:${e.id}'),
-                label: 'Chấm kết quả',
-                icon: Icons.fact_check_outlined,
-                onPressed: () => showExamGradingDialog(context, e),
-              )
-            else
-              AppOutlineButton(
-                label: 'Danh sách',
-                icon: Icons.fact_check_outlined,
-                compact: true,
-                onPressed: () => state.openExam(e.id!),
-              ),
-            if (e.status == ExamStatus.completed && state.canManageExams)
-              AppOutlineButton(
-                key: ValueKey('exam-grade:${e.id}'),
-                label: 'Kết quả & in giấy',
-                icon: Icons.print_outlined,
-                compact: true,
-                onPressed: () => showExamGradingDialog(context, e),
-              ),
-            // the decision forming the judging board, before or after the exam is confirmed
-            if (state.canManageExams && e.status != ExamStatus.rejected)
-              AppOutlineButton(
-                key: ValueKey('exam-board:${e.id}'),
-                label: e.judges.isEmpty ? 'QĐ Ban giám khảo' : 'Ban giám khảo (${e.judges.length})',
-                icon: Icons.groups_rounded,
-                compact: true,
-                onPressed: () => showExamBoardDialog(context, e),
-              ),
-            if (e.status == ExamStatus.confirmed || e.status == ExamStatus.completed)
-              AppOutlineButton(
-                label: 'Lệ phí thăng đai',
-                icon: Icons.payments_outlined,
-                compact: true,
-                onPressed: () => showDialog(context: context, builder: (_) => ExamFeesDialog(examId: e.id!)),
-              ),
-            if (state.canManageExams && e.status == ExamStatus.confirmed) ...[
-              AppOutlineButton(
-                label: 'Hạn gửi kết quả',
-                icon: Icons.event_outlined,
-                compact: true,
-                onPressed: () => showConfirmExamDialog(context, e),
-              ),
-            ],
-            if (e.status == ExamStatus.completed)
-              AppOutlineButton(
-                label: 'Giấy chứng nhận (QR)',
-                icon: Icons.qr_code_2_rounded,
-                compact: true,
-                onPressed: () => showExamCertificates(context, e),
-              ),
-            if (state.canManageExams && e.status != ExamStatus.completed)
-              AppOutlineButton(label: 'Sửa', compact: true, onPressed: () => showExamFormDialog(context, exam: e)),
-            if (state.canManageExams) AppOutlineButton(label: 'Xóa', compact: true, danger: true, onPressed: () => _delete(e)),
-          ]),
-        ],
-      ),
     );
   }
 }

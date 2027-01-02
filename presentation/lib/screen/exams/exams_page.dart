@@ -4,6 +4,7 @@ import 'package:data/data.dart';
 import 'package:flutter/material.dart';
 import 'package:presentation/screen/admin/admin_events.dart' show ExamFeesDialog;
 import 'package:presentation/screen/exams/exam_board.dart';
+import 'package:presentation/screen/exams/exam_entries_import.dart';
 import 'package:presentation/screen/exams/exam_grading.dart';
 import 'package:presentation/screen/exams/exam_mark_sheet.dart';
 import 'package:presentation/screen/exams/exam_widgets.dart';
@@ -82,7 +83,9 @@ class _ExamsPageState extends State<ExamsPage> with KeepOnBack {
             'Liên đoàn xác nhận kỳ thi và hạn gửi file kết quả, sau đó cập nhật cấp đai vào hồ sơ thành viên.',
         trailing: state.clubFullAccess
             ? AppButton(label: 'Mở kỳ thi thăng đai', icon: Icons.add_rounded, onPressed: () => showExamFormDialog(context))
-            : null,
+            : state.canManageExams
+                ? AppButton(label: 'Tạo kỳ thi thăng đai', icon: Icons.add_rounded, onPressed: () => showExamFormDialog(context))
+                : null,
       ),
       const SizedBox(height: 22),
       if (exams.isEmpty)
@@ -196,9 +199,11 @@ class _ExamCard extends StatelessWidget {
         if (e.resultsDue != null && e.status == ExamStatus.confirmed)
           line(Icons.upload_file_rounded, 'Hạn gửi file kết quả: ${formatDateTime(e.resultsDue)}'),
         if (e.adminNote != null && (own || state.isStaff)) line(Icons.chat_bubble_outline_rounded, 'Liên đoàn: ${e.adminNote}'),
+        if (e.proposedJudges.isNotEmpty && ((own && state.clubFullAccess) || state.isStaff))
+          line(Icons.how_to_reg_outlined, 'Đề xuất Ban giám khảo: ${[for (final j in e.proposedJudges) j.line].join('; ')}'),
         if (e.note != null) ...[
           const SizedBox(height: 8),
-          Text(e.note!, maxLines: 3, overflow: TextOverflow.ellipsis, style: AppTextStyle.muted),
+          Text('Ghi chú: ${e.note!}', maxLines: 3, overflow: TextOverflow.ellipsis, style: AppTextStyle.muted),
         ],
         if (state.hasDataAccess) ...[
           const SizedBox(height: 8),
@@ -206,7 +211,7 @@ class _ExamCard extends StatelessWidget {
         ],
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          state.canEditExamEntries && e.openFor(state.activeClubId)
+          state.canEditExamEntries && (e.openFor(state.activeClubId) || e.lateOpenFor(state.activeClubId))
               ? AppButton(label: 'Lập danh sách dự thi', icon: Icons.arrow_forward_rounded, onPressed: onOpen)
               : AppOutlineButton(label: 'Xem danh sách & kết quả', icon: Icons.list_alt_rounded, onPressed: onOpen),
           if (editable) ...[
@@ -269,11 +274,15 @@ class _EntriesPanel extends StatelessWidget {
     final invited = exam.invites(club);
     final own = !exam.isClubExam || organizer || invited;
     final open = state.canManageExams ? exam.isOpen : exam.openFor(club);
+    // On the exam day a confirmed club exam takes more candidates from its clubs, marked "Bổ sung".
+    final late = !state.canManageExams && !open && state.clubFullAccess && exam.lateOpenFor(club);
     // The organizer may also remove the candidates of the clubs it invited while the exam is open.
     bool canChange(BeltExamEntry e) =>
-        state.canManageExams || (state.clubFullAccess && own && open && (e.clubId == club || organizer));
+        state.canManageExams ||
+        (state.clubFullAccess && own && open && (e.clubId == club || organizer)) ||
+        (late && e.addedLate && e.clubId == club);
     final String? lockedReason = switch (exam) {
-      _ when state.canManageExams || open => null,
+      _ when state.canManageExams || open || late => null,
       BeltExam(isClubExam: true, status: ExamStatus.confirmed) => 'Liên đoàn đã xác nhận kỳ thi. Danh sách dự thi đã chốt.',
       BeltExam(status: ExamStatus.completed) => 'Kỳ thi đã có kết quả và được cập nhật vào hồ sơ thành viên.',
       BeltExam(status: ExamStatus.rejected) =>
@@ -317,7 +326,15 @@ class _EntriesPanel extends StatelessWidget {
           AppNotice(lockedReason, error: exam.status == ExamStatus.rejected)
         else if (state.activeClubId == null)
           const AppNotice('Chọn một câu lạc bộ ở thanh phía trên để thêm thí sinh vào danh sách.')
-        else
+        else ...[
+          if (late) ...[
+            const AppNotice(
+              key: ValueKey('exam-late-note'),
+              'Hôm nay là ngày thi: câu lạc bộ vẫn bổ sung được võ sinh của mình. Mỗi em bổ sung có nhãn "Bổ sung", '
+              'Văn phòng Liên đoàn được báo, và lệ phí tính thêm cho em đó. Hết ngày thi thì danh sách khóa lại.',
+            ),
+            const SizedBox(height: 10),
+          ],
           Wrap(spacing: 10, runSpacing: 10, children: [
             AppButton(
               label: 'Chọn nhanh từ hồ sơ',
@@ -329,7 +346,16 @@ class _EntriesPanel extends StatelessWidget {
               icon: Icons.person_add_alt_outlined,
               onPressed: () => showDialog(context: context, builder: (_) => _EntryFormDialog(exam: exam)),
             ),
+            // a club's list sent outside the web, typed in once by the office
+            if (state.canManageExams)
+              AppOutlineButton(
+                key: const ValueKey('exam-entries-import-open'),
+                label: 'Nhập danh sách từ Excel',
+                icon: Icons.table_view_rounded,
+                onPressed: () => showExamEntriesImport(context, exam, state.activeClubId!),
+              ),
           ]),
+        ],
         if (entries.isNotEmpty) ...[
           const SizedBox(height: 14),
           // The judges' grading sheet, by level from the lowest belt up.
@@ -413,7 +439,10 @@ class _EntryRow extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(e.fullName, style: AppTextStyle.bodyStrong),
+            Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(e.fullName, style: AppTextStyle.bodyStrong),
+              if (e.addedLate) AppPill('Bổ sung', key: ValueKey('exam-entry-late:${e.id}')),
+            ]),
             Text(
               [
                 '${e.birthYear}',
@@ -824,11 +853,19 @@ class _ApplicationPanel extends StatelessWidget {
         AppSectionHeader(
           key: const ValueKey('exam-application'),
           title: '1. Đơn đăng ký thi thăng đai',
-          note: state.isClub
+          note: state.isClub && exam.isClubExam && exam.clubId == clubId
+              ? 'Lập xong danh sách dự thi thì gửi tờ trình cho liên đoàn. Web soạn sẵn, bạn xem lại rồi bấm gửi.'
+              : state.isClub
               ? 'Xuất danh sách (xem trước, in), ký tên rồi gửi bản chụp hoặc bản quét cho liên đoàn.'
               : 'Đơn kèm danh sách có chữ ký các câu lạc bộ đã gửi.',
         ),
+        // the quick way first, made by the site; the paper way under it
+        if (exam.isClubExam) _ExamRequestBlock(exam: exam, canSend: canSend && exam.clubId == clubId),
         const SizedBox(height: 14),
+        if (canSend && exam.isClubExam) ...[
+          Text('Cách khác: in danh sách, ký tay rồi gửi bản chụp', style: AppTextStyle.small),
+          const SizedBox(height: 8),
+        ],
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           ExportButtons(
             table: () => examExport(state, exam, clubId: clubId),
@@ -837,6 +874,7 @@ class _ApplicationPanel extends StatelessWidget {
           if (canSend)
             UploadDocumentButton(
               label: 'Gửi đơn đã ký',
+              outlined: exam.isClubExam,
               meta: ClubDocument(
                 clubId: clubId,
                 toFederation: true,
@@ -846,8 +884,21 @@ class _ApplicationPanel extends StatelessWidget {
                 fileName: '',
               ),
             ),
+          // a club that sent its request on paper: the office keeps the scan with the exam
+          if (state.canManageExams && exam.isClubExam && exam.status != ExamStatus.rejected)
+            UploadDocumentButton(
+              key: const ValueKey('exam-paper-request'),
+              label: 'Tải tờ trình bản giấy của CLB',
+              meta: ClubDocument(
+                clubId: exam.clubId,
+                toFederation: true,
+                kind: DocumentKind.examApplication,
+                examId: exam.id,
+                title: 'Tờ trình bản giấy câu lạc bộ gửi (Văn phòng tải lên) – ${exam.name}',
+                fileName: '',
+              ),
+            ),
         ]),
-        if (exam.isClubExam) _ExamRequestBlock(exam: exam, canSend: canSend && exam.clubId == clubId),
         if (docs.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -947,12 +998,20 @@ class _ExamRequestBlock extends StatelessWidget {
         ],
         const SizedBox(height: 10),
         Wrap(spacing: 10, runSpacing: 10, children: [
-          AppOutlineButton(
-            key: const ValueKey('exam-request-open'),
-            label: canSend ? 'Xem & gửi tờ trình' : 'Xem tờ trình',
-            icon: Icons.description_outlined,
-            onPressed: () => _open(context),
-          ),
+          if (canSend)
+            AppButton(
+              key: const ValueKey('exam-request-open'),
+              label: 'Xem & gửi tờ trình',
+              icon: Icons.send_rounded,
+              onPressed: () => _open(context),
+            )
+          else
+            AppOutlineButton(
+              key: const ValueKey('exam-request-open'),
+              label: 'Xem tờ trình',
+              icon: Icons.description_outlined,
+              onPressed: () => _open(context),
+            ),
         ]),
       ]),
     );
@@ -994,6 +1053,15 @@ class _FederationDecisionPanel extends StatelessWidget {
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               'Ban giám khảo: ${[for (final j in exam.judges) '${j.role} ${j.name}'].join(' · ')}',
+              style: AppTextStyle.small,
+            ),
+          ),
+        if (plan && state.canManageExams && exam.judges.isEmpty && exam.proposedJudges.isNotEmpty)
+          Padding(
+            key: const ValueKey('exam-proposal-summary'),
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'Câu lạc bộ đề xuất: ${[for (final j in exam.proposedJudges) j.line].join('; ')}',
               style: AppTextStyle.small,
             ),
           ),
