@@ -19,16 +19,21 @@ import '../guide_kit/guide_kit.dart';
 
 const _out = String.fromEnvironment('EXAM_JUDGE_GUIDE_OUT');
 
+/// `--dart-define=EXAM_JUDGE_GUIDE_TABLET=true` shoots the site on an upright tablet instead of a phone.
+const _tablet = bool.fromEnvironment('EXAM_JUDGE_GUIDE_TABLET');
+const _device = _tablet ? 'máy tính bảng' : 'điện thoại';
+const _deviceCaps = _tablet ? 'MÁY TÍNH BẢNG' : 'ĐIỆN THOẠI';
+
 const _book = GuideBook(
   heading: 'HƯỚNG DẪN DÀNH CHO CÂU LẠC BỘ VÀ GIÁM KHẢO',
   coverTitle: 'HƯỚNG DẪN SỬ DỤNG WEBSITE',
-  coverAudience: 'CHẤM THI THĂNG ĐAI BẰNG ĐIỆN THOẠI',
-  fileName: 'Huong dan cham thi thang dai bang dien thoai',
-  pdfTitle: 'Hướng dẫn chấm thi thăng đai bằng điện thoại: chia nhóm, link giám khảo, chiếu kết quả',
+  coverAudience: 'CHẤM THI THĂNG ĐAI BẰNG $_deviceCaps',
+  fileName: _tablet ? 'Huong dan cham thi thang dai bang may tinh bang' : 'Huong dan cham thi thang dai bang dien thoai',
+  pdfTitle: 'Hướng dẫn chấm thi thăng đai bằng $_device: chia nhóm, link giám khảo, chiếu kết quả',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên câu lạc bộ, giám khảo và thí sinh đều là ví dụ.',
   parts: [
     ('CÂU LẠC BỘ CHUẨN BỊ', 'Mở bảng chấm thi, chia thí sinh thành các nhóm thi và tạo link, mã QR cho từng giám khảo.'),
-    ('GIÁM KHẢO CHẤM TRÊN ĐIỆN THOẠI', 'Quét mã QR, chấm 5 phần bằng cách chạm chọn điểm, chọn kết luận Đạt hoặc Không đạt, sang nhóm tiếp theo.'),
+    ('GIÁM KHẢO CHẤM TRÊN $_deviceCaps', 'Quét mã QR, chấm 5 phần bằng cách chạm chọn điểm, chọn kết luận Đạt hoặc Không đạt, sang nhóm tiếp theo.'),
     ('LẤY ĐIỂM VÀ CHIẾU KẾT QUẢ', 'Lấy điểm trung bình của các giám khảo, lưu bảng chấm, chiếu kết quả lên TV và gửi Liên đoàn.'),
   ],
 );
@@ -105,7 +110,7 @@ void main() {
   testWidgets('Hướng dẫn chấm thi thăng đai bằng điện thoại', (tester) async {
     final repo = _demo();
     final files = <String, Uint8List>{};
-    final g = Guide(tester, repo, _book, files: files, login: FakeRepository.coachEmail);
+    final g = Guide(tester, repo, _book, files: files, login: FakeRepository.coachEmail, tablet: _tablet);
     debugDisableShadows = false;
     try {
       await useLiveLook(tester, repo, files);
@@ -150,8 +155,8 @@ Future<void> _prepare(Guide<FakeRepository> g) async {
   await g.reveal(groups, alignment: 0.3);
   await g.shot(
     'Các nút của bảng chấm thi',
-    'Có hai cách chấm: **giám khảo chấm trên điện thoại** (hướng dẫn này) hoặc câu lạc bộ **tự nhập điểm cuối cùng** theo bảng giấy '
-        'như trước. Chấm bằng điện thoại thì làm theo thứ tự: **“Chia nhóm thi”**, rồi **“Link cho giám khảo”**.',
+    'Có hai cách chấm: **giám khảo chấm trên $_device** (hướng dẫn này) hoặc câu lạc bộ **tự nhập điểm cuối cùng** theo bảng giấy '
+        'như trước. Chấm bằng $_device thì làm theo thứ tự: **“Chia nhóm thi”**, rồi **“Link cho giám khảo”**.',
     boxes: [g.rect(groups), g.rect(links)],
   );
 
@@ -197,7 +202,7 @@ Future<void> _prepare(Guide<FakeRepository> g) async {
   await g.reveal(card, alignment: 0.2);
   await g.shot(
     'Mỗi giám khảo một mã QR',
-    'Mỗi giám khảo có **một mã QR** và **một link riêng**. Đưa đúng mã cho đúng người: giám khảo quét bằng camera điện thoại, '
+    'Mỗi giám khảo có **một mã QR** và **một link riêng**. Đưa đúng mã cho đúng người: giám khảo quét bằng camera $_device, '
         '**không cần tài khoản**. Bấm **“Sao chép link”** để gửi qua Zalo. Dòng **“Đã chấm …”** cho biết mỗi giám khảo đã chấm bao nhiêu thí sinh.',
     boxes: [g.rect(card)],
   );
