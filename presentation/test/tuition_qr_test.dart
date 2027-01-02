@@ -13,6 +13,33 @@ Finder _key(String k) => find.byKey(ValueKey(k));
 Finder _field(String k) => find.descendant(of: _key(k), matching: find.byType(EditableText));
 
 void main() {
+  testWidgets('a debt of a million or more stays on one line of the table', (tester) async {
+    tester.view.physicalSize = const Size(390, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = tuitionQrDemo();
+    final month = monthOf(DateTime.now());
+    repo.rateRows
+      ..clear()
+      ..add(TuitionRate(clubId: 'c1', fromMonth: addMonths(month, -2), mode: TuitionMode.month, amount: 400000));
+    repo.termRows.add(StudentTerm(athleteId: 'a1', clubId: 'c1', startMonth: addMonths(month, -2)));
+    final state = AppState(repo);
+    await tester.pumpWidget(LienDoanApp(state: state));
+    await state.init();
+    await state.signIn(tuitionHeadLogin, FakeRepository.password);
+    state.go(AppPage.athletes);
+    await tester.pumpAndSettle();
+    for (final f in [find.widgetWithText(AppOutlineButton, 'Quản lý'), find.text('Học phí')]) {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+    final debt = find.text('1.200.000');
+    expect(debt, findsOneWidget);
+    expect(tester.getSize(debt).height, lessThan(30));
+  });
+
   for (final width in const [390.0, 800.0, 1440.0]) {
     testWidgets('tuition QR codes: the account, one payment and the debt (${width.toInt()} px)', (tester) async {
       tester.view.physicalSize = Size(width, 1800);

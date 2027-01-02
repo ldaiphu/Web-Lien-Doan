@@ -1,12 +1,12 @@
 // Renders the guide to "Quản lý" of a VIP club: the training schedule, attendance, the monthly
-// export, tuition rates, the receiving account, recording a payment with its QR code and what a
-// student still owes. The pages are drawn by tool/guide_kit/guide_kit.dart.
+// export, tuition rates, the receiving account, recording a payment with its QR code, what a student
+// still owes, and the belt exam fees the club collects. The pages are drawn by tool/guide_kit/guide_kit.dart.
 //
 //   cd presentation
 //   flutter test tool/club_vip_guide/club_vip_guide_test.dart --dart-define=VIP_GUIDE_OUT=<absolute folder>
 //
-// With --dart-define=GUIDE_VIDEO=desktop (or phone) it writes two video lessons instead (attendance,
-// tuition; see tool/guide_video/build_lesson.ps1).
+// With --dart-define=GUIDE_VIDEO=desktop (or phone) it writes three video lessons instead
+// (attendance, tuition, belt exam fees; see tool/guide_video/build_lesson.ps1).
 //
 // Without VIP_GUIDE_OUT the test is skipped. All data is made up: the club, the students, the phone
 // and the bank account (no such account: never transfer to it).
@@ -31,14 +31,14 @@ const _book = GuideBook(
   coverTitle: 'HƯỚNG DẪN SỬ DỤNG WEBSITE',
   coverAudience: 'QUẢN LÝ CÂU LẠC BỘ (VIP)',
   fileName: 'Huong dan quan ly CLB VIP',
-  pdfTitle: 'Hướng dẫn quản lý câu lạc bộ (VIP): điểm danh, học phí',
+  pdfTitle: 'Hướng dẫn quản lý câu lạc bộ (VIP): điểm danh, học phí, lệ phí thi đai',
   coverNote: 'Ảnh chụp từ website với dữ liệu mẫu: tên người, câu lạc bộ và tài khoản ngân hàng đều là ví dụ.',
   parts: [
-    ('QUẢN LÝ CLB (VIP): ĐIỂM DANH, HỌC PHÍ',
-        'Lịch tập, điểm danh từng buổi, xuất bảng tháng; đặt học phí, ghi nhận đóng tiền, mã QR chuyển khoản và số còn nợ.'),
+    ('QUẢN LÝ CLB (VIP): ĐIỂM DANH, HỌC PHÍ, LỆ PHÍ THI ĐAI',
+        'Lịch tập, điểm danh từng buổi, xuất bảng tháng; học phí và lệ phí thi đai: đặt mức thu, mã QR chuyển khoản, ghi nhận đóng tiền và số còn thiếu.'),
   ],
   partFiles: [
-    ('Huong dan quan ly CLB VIP - diem danh, hoc phi', 'Hướng dẫn quản lý câu lạc bộ (VIP): điểm danh, học phí'),
+    ('Huong dan quan ly CLB VIP - diem danh, hoc phi', 'Hướng dẫn quản lý câu lạc bộ (VIP): điểm danh, học phí, lệ phí thi đai'),
   ],
 );
 
@@ -50,6 +50,12 @@ const _students = [
   ('s4', 'Phạm Bảo Mẫu', 2012, 'Nữ', 'Đai xanh lá'),
   ('s5', 'Võ Đức Mẫu', 2014, 'Nam', 'Đai vàng'),
 ];
+
+/// The club's training days (Monday, Wednesday, Friday) from [from] to [to], both included.
+List<DateTime> _trainingDays(DateTime from, DateTime to) => [
+      for (var d = from; !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1))
+        if (const {1, 3, 5}.contains(d.weekday)) d,
+    ];
 
 FakeRepository _demo() {
   final repo = FakeRepository();
@@ -73,11 +79,8 @@ FakeRepository _demo() {
   for (final (id, name, year, gender, belt) in _students) {
     repo.athleteList.add(Athlete(id: id, clubId: 'c1', fullName: name, birthYear: year, gender: gender, beltRank: belt));
   }
-  // marks of this month's training days before today: most present, a few away
-  final days = [
-    for (var d = DateTime(now.year, now.month, 1); d.isBefore(DateTime(now.year, now.month, now.day)); d = d.add(const Duration(days: 1)))
-      if (const {1, 3, 5}.contains(d.weekday)) d,
-  ];
+  // marks of the training days of last month and this one before today: most present, a few away
+  final days = _trainingDays(addMonths(month, -1), DateTime(now.year, now.month, now.day - 1));
   for (final (i, d) in days.indexed) {
     for (final (j, s) in _students.indexed) {
       final mark = (i + j) % 7 == 3 ? AttendanceMark.excused : AttendanceMark.present;
@@ -102,6 +105,31 @@ FakeRepository _demo() {
     ));
   }
   repo.clubAccounts['c1'] = const PaymentAccount(bankBin: '970436', accountNo: '0000000000', accountName: 'TAI KHOAN MAU');
+  // a belt exam to come with the five students: two have paid, one is reduced
+  repo.examList.add(BeltExam(
+    id: 'vip-exam',
+    name: 'Kỳ thi thăng đai $_club',
+    examDate: dayOf(now).add(const Duration(days: 20)),
+    clubId: 'c1',
+    status: ExamStatus.confirmed,
+  ));
+  for (final (id, name, year, gender, belt) in _students) {
+    repo.entryList.add(BeltExamEntry(
+      id: 'x-$id',
+      examId: 'vip-exam',
+      clubId: 'c1',
+      athleteId: id,
+      fullName: name,
+      birthYear: year,
+      gender: gender,
+      currentBelt: belt,
+      targetBelt: examTargetsAbove(belt).first,
+    ));
+  }
+  repo.clubExamFeeRows[('c1', 'vip-exam')] = 150000;
+  for (final (id, amount, paid) in [('x-s1', 150000, true), ('x-s3', 150000, true), ('x-s5', 75000, false)]) {
+    repo.clubExamPaymentRows[id] = ClubExamPayment(entryId: id, clubId: 'c1', amount: amount, paidOn: paid ? dayOf(now) : null);
+  }
   return repo;
 }
 
@@ -123,6 +151,7 @@ void main() {
       await g.signInAs(_login);
       await _attendance(g);
       await _tuition(g);
+      await _examFees(g);
       g.video ? await g.saveVideo(_out) : await g.save(_out);
     } finally {
       debugNetworkImageHttpClientProvider = null;
@@ -141,10 +170,20 @@ Future<void> _attendance(Guide<FakeRepository> g) async {
   await g.shot(
     'Mở “Quản lý” câu lạc bộ',
     'Vào **“Hồ sơ thành viên”** và bấm **“Quản lý”**. Mục này dành cho câu lạc bộ **VIP**: Trưởng CLB, HLV và trợ giảng '
-        'điểm danh; riêng **học phí** chỉ Trưởng CLB xem. Câu lạc bộ chưa VIP thấy nút **“Quản lý · VIP”** giải thích cách đăng ký.',
+        'điểm danh; riêng **học phí** và **lệ phí thi đai** chỉ Trưởng CLB xem. Câu lạc bộ chưa VIP thấy nút **“Quản lý · VIP”** giải thích cách đăng ký.',
     boxes: [g.rect(manage)],
   );
   await g.tap(manage);
+
+  // early in a month there is little to show: the pages are then taken on the month before
+  final today = dayOf(DateTime.now());
+  var days = _trainingDays(monthOf(today), today);
+  if (days.length < 6) {
+    days = _trainingDays(addMonths(monthOf(today), -1), monthOf(today).subtract(const Duration(days: 1)));
+    final before = find.byTooltip('Trước').first;
+    await g.reveal(before);
+    await g.tap(before);
+  }
 
   final schedule = find.byKey(const ValueKey('attendance-schedule'));
   await g.reveal(schedule, alignment: 0.2);
@@ -155,12 +194,7 @@ Future<void> _attendance(Guide<FakeRepository> g) async {
     boxes: [g.rect(schedule), g.rect(guideButton(find.text('Thêm buổi tập')))],
   );
 
-  // a training day without marks yet: today, or the last one this month
-  final now = DateTime.now();
-  final days = [
-    for (var d = DateTime(now.year, now.month, 1); !d.isAfter(DateTime(now.year, now.month, now.day)); d = d.add(const Duration(days: 1)))
-      if (const {1, 3, 5}.contains(d.weekday)) d,
-  ];
+  // the last training day so far
   final cell = find.byKey(ValueKey('attendance:s3:${toSqlDate(days.last)}'));
   if (cell.evaluate().isNotEmpty) {
     await g.reveal(cell, alignment: 0.5);
@@ -221,13 +255,20 @@ Future<void> _tuition(Guide<FakeRepository> g) async {
   await g.closeDialogs();
   await g.tap(find.byKey(const ValueKey('payment-account-edit')));
   await g.shot(
-    'Tài khoản nhận học phí',
+    'Tài khoản nhận tiền',
     'Nhập **ngân hàng**, **số tài khoản** và **tên chủ tài khoản** một lần. Trang dùng tài khoản này để tạo **mã QR chuyển khoản** '
-        'đúng số tiền và nội dung. Tài khoản không hiện công khai trên web.',
+        'học phí và lệ phí thi đai, đúng số tiền và nội dung. Tài khoản không hiện công khai trên web.',
     boxes: [g.rect(guideButton(find.text('Lưu tài khoản')))],
   );
   await g.closeDialogs();
 
+  // the first months of a year show only a few columns: the last ones of the year before are taken instead
+  if (DateTime.now().month < 4) {
+    final before = find.byTooltip('Trước').first;
+    await g.reveal(before);
+    await g.tap(before);
+    await g.reveal(find.text('T12'));
+  }
   final owing = find.byKey(const ValueKey('tuition-student:s5'));
   await g.reveal(owing, alignment: 0.4);
   await g.shot(
@@ -262,5 +303,48 @@ Future<void> _tuition(Guide<FakeRepository> g) async {
       boxes: [g.rect(guideButton(find.text('Tải ảnh QR'))), g.rect(guideButton(find.text('Sao chép tin nhắn')))],
     );
   }
+  await g.closeDialogs();
+}
+
+Future<void> _examFees(Guide<FakeRepository> g) async {
+  g.lesson(3, 'Lệ phí thi đai', 'Trưởng CLB đặt lệ phí thu mỗi em, gửi mã QR cho phụ huynh và ghi nhận các em đã đóng.');
+  final tab = find.text('Lệ phí thi đai').first;
+  await g.reveal(tab, alignment: 0.2);
+  await g.tap(tab);
+  final exam = find.byKey(const ValueKey('club-exam'));
+  final rate = find.byKey(const ValueKey('club-exam-fee-set'));
+  await g.reveal(exam, alignment: 0.15);
+  await g.shot(
+    'Tab “Lệ phí thi đai”',
+    'Bấm tab **“Lệ phí thi đai”** (chỉ Trưởng CLB thấy) và chọn **kỳ thi**. Danh sách bên dưới là các em câu lạc bộ đã thêm vào kỳ thi '
+        'ở trang **Thi thăng đai**. Mã QR dùng chung **tài khoản nhận tiền** với học phí.',
+    boxes: [g.rect(exam), g.rect(rate)],
+  );
+  await g.tap(rate);
+  await g.shot(
+    'Đặt lệ phí thi',
+    'Bấm **“Đặt lệ phí”**, nhập số tiền **câu lạc bộ thu mỗi em** rồi bấm **“Lưu lệ phí”**. Lệ phí câu lạc bộ nộp Liên đoàn tính riêng, '
+        'ở trang Thi thăng đai. Đổi lệ phí sau này, em **đã đóng** vẫn giữ số tiền đã ghi.',
+    boxes: [g.rect(find.byKey(const ValueKey('club-exam-fee-save')))],
+  );
+  await g.closeDialogs();
+
+  final owing = find.byKey(const ValueKey('club-exam-filter:owing'));
+  await g.reveal(owing, alignment: 0.35);
+  await g.shot(
+    'Ai đã đóng, ai chưa',
+    'Phía trên là ba số **Đã đóng · Đã thu · Còn thiếu**. Nút **đỏ** là em chưa đóng; bấm **“Chưa đóng”** để chỉ xem các em này. '
+        '**Excel**, **Word** hoặc **PDF** tải danh sách lệ phí của kỳ thi.',
+    boxes: [g.rect(owing), g.rect(guideButton(find.text('Excel')).first)],
+  );
+  final student = find.byKey(const ValueKey('club-exam-fee:x-s5'));
+  await g.reveal(student, alignment: 0.5);
+  await g.tap(student);
+  await g.shot(
+    'Mã QR và ghi nhận đã đóng',
+    'Bấm nút của từng em. Em được **giảm** thì sửa số tiền, được **miễn** thì ghi **0**, rồi bấm **“Lưu số tiền”**. Phụ huynh quét **mã QR** '
+        'hoặc nhận tin nhắn chép sẵn. Nhận được tiền thì bấm **“Đã đóng”**.',
+    boxes: [g.rect(find.byKey(const ValueKey('club-exam-pay-amount'))), g.rect(find.byKey(const ValueKey('club-exam-paid')))],
+  );
   await g.closeDialogs();
 }

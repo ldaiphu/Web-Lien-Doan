@@ -368,11 +368,18 @@ columns: phone ? 1 : 3, children: [
             width: debtW,
             height: rowH,
             alignment: Alignment.centerRight,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: const BoxDecoration(border: Border(left: line, bottom: line)),
             child: Builder(builder: (_) {
               final d = _book.debtOf(a.id!);
-              return Text(d == 0 ? '0' : groupThousands(d), style: AppTextStyle.bodyStrong.copyWith(color: d > 0 ? UIColor.redText : UIColor.textFaint));
+              // millions stay on one line, a little smaller when they need to
+              return FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  d == 0 ? '0' : groupThousands(d),
+                  style: AppTextStyle.bodyStrong.copyWith(color: d > 0 ? UIColor.redText : UIColor.textFaint),
+                ),
+              );
             }),
           ),
           Container(
