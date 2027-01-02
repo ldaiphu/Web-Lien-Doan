@@ -11,7 +11,11 @@ import 'package:presentation/state/app_state.dart';
 
 import 'fake_repository.dart';
 
-String _text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+String _text(WidgetTester tester, String key) => switch (tester.widget(find.byKey(ValueKey(key)))) {
+      SteadyTime t => t.text,
+      Text t => t.data!,
+      final w => throw StateError('no text in $w'),
+    };
 
 void main() {
   test('the scoreboard has its own addresses: the control window and the big screens', () {

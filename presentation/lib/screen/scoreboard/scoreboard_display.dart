@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:data/data.dart';
 import 'package:flutter/material.dart';
@@ -570,8 +571,8 @@ class _BottomStrip extends StatelessWidget {
               ? FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
                   FittedBox(
                     child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                      Text(time, key: const ValueKey('scoreboard-clock'), style: AppTextStyle.scoreDigits(112 * u, colour)),
-                      Text(hundredths, key: const ValueKey('scoreboard-clock-ms'), style: AppTextStyle.scoreDigits(58 * u, colour)),
+                      SteadyTime(time, key: const ValueKey('scoreboard-clock'), style: AppTextStyle.scoreDigits(112 * u, colour)),
+                      SteadyTime(hundredths, key: const ValueKey('scoreboard-clock-ms'), style: AppTextStyle.scoreDigits(58 * u, colour)),
                     ]),
                   ),
                   Text(
@@ -627,8 +628,8 @@ class _KataCall extends StatelessWidget {
       ),
       // only the time, with hundredths, as the bout clock (the user, 2027-01-02)
       child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-        Text(time, key: const ValueKey('scoreboard-countdown'), style: AppTextStyle.scoreDigits(150 * u, colour)),
-        Text(hundredths, style: AppTextStyle.scoreDigits(80 * u, colour)),
+        SteadyTime(time, key: const ValueKey('scoreboard-countdown'), style: AppTextStyle.scoreDigits(150 * u, colour)),
+        SteadyTime(hundredths, style: AppTextStyle.scoreDigits(80 * u, colour)),
       ]),
     );
   }
@@ -661,7 +662,7 @@ class _BreakCover extends StatelessWidget {
             if (frame.mat > 0) Text('THẢM ${frame.mat}', style: AppTextStyle.display(30 * u, UIColor.scoreWarn)),
             SizedBox(height: 18 * u),
             Text('NGHỈ GIẢI LAO', style: AppTextStyle.display(64 * u, UIColor.white)),
-            Text(formatBoutTime(left), key: const ValueKey('scoreboard-countdown'), style: AppTextStyle.scoreDigits(200 * u, colour)),
+            SteadyTime(formatBoutTime(left), key: const ValueKey('scoreboard-countdown'), style: AppTextStyle.scoreDigits(200 * u, colour)),
           ]),
         ),
       ),
@@ -726,5 +727,29 @@ class _TeamStrip extends StatelessWidget {
         side(left.other, false),
       ]),
     );
+  }
+}
+
+/// A time with every digit in a cell of the same width: the font's digits differ in width, so
+/// a running clock would otherwise shift and, inside a FittedBox, change size (the user,
+/// 2027-01-02: "giữ nguyên khung thời gian không để lắc qua lại").
+class SteadyTime extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+
+  const SteadyTime(this.text, {super.key, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double width(String s) => (TextPainter(text: TextSpan(text: s, style: style), textDirection: TextDirection.ltr, textScaler: scaler)..layout()).width;
+    final digit = [for (var d = 0; d < 10; d++) width('$d')].reduce(max);
+    return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+      for (final ch in text.split(''))
+        SizedBox(
+          width: '0123456789'.contains(ch) ? digit : width(ch),
+          child: Text(ch, textAlign: TextAlign.center, maxLines: 1, softWrap: false, style: style),
+        ),
+    ]);
   }
 }

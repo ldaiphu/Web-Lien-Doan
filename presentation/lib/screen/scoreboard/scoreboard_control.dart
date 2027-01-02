@@ -2450,8 +2450,8 @@ class _TimeFieldState extends State<_TimeField> {
     final (time, hundredths) = formatBoutTimeFine(widget.left);
     final digits = FittedBox(
       child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-        Text(time, key: const ValueKey('sb-time'), style: AppTextStyle.scoreDigits(58, widget.colour)),
-        Text(hundredths, key: const ValueKey('sb-time-ms'), style: AppTextStyle.scoreDigits(30, widget.colour)),
+        SteadyTime(time, key: const ValueKey('sb-time'), style: AppTextStyle.scoreDigits(58, widget.colour)),
+        SteadyTime(hundredths, key: const ValueKey('sb-time-ms'), style: AppTextStyle.scoreDigits(30, widget.colour)),
       ]),
     );
     if (!widget.editable) return digits;
