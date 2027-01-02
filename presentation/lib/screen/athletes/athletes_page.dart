@@ -100,7 +100,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
     if (state.restoring) return const Center(child: CircularProgressIndicator());
     if (!state.hasDataAccess) {
       return const PageBody(children: [
-        AppPageHeader(eyebrow: 'DojoVN', title: 'Hồ sơ thành viên'),
+        AppPageHeader(eyebrow: 'Võ Đường Số', title: 'Hồ sơ thành viên'),
         SizedBox(height: 24),
         AccessGate(
           message: 'Tài khoản câu lạc bộ đăng nhập để xem và cập nhật hồ sơ thành viên.',
@@ -142,7 +142,7 @@ class _AthletesPageState extends State<AthletesPage> with KeepOnBack {
 
     return PageBody(children: [
       AppPageHeader(
-        eyebrow: 'DojoVN',
+        eyebrow: 'Võ Đường Số',
         title: 'Hồ sơ thành viên',
         subtitle: guest
             ? 'Vận động viên và cán bộ của đơn vị: nhập trước để đăng ký thi đấu nhanh hơn.'

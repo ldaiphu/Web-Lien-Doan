@@ -72,7 +72,7 @@ class _UnitSection extends StatelessWidget {
           const SizedBox(width: 7),
           Expanded(
             child: Text(
-              u.checked ? 'DojoVN đã kiểm tra thông tin đơn vị này.' : 'DojoVN chưa kiểm tra thông tin đơn vị này.',
+              u.checked ? 'Võ Đường Số đã kiểm tra thông tin đơn vị này.' : 'Võ Đường Số chưa kiểm tra thông tin đơn vị này.',
               style: AppTextStyle.body.copyWith(color: u.checked ? UIColor.ink : UIColor.redText),
             ),
           ),

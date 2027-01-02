@@ -11,10 +11,10 @@ import '../club_photos_demo.dart';
 import '../fake_repository.dart';
 import 'tournaments_demo.dart';
 
-const kProductName = 'DojoVN';
+const kProductName = 'Võ Đường Số';
 const kOwnerLogin = 'chu.clb';
-const kSampleCertificate = 'DVN2026A';
-const kSampleRevoked = 'DVN2026B';
+const kSampleCertificate = 'VDS2026A';
+const kSampleRevoked = 'VDS2026B';
 
 /// Made-up codes to try the look-up with; the cards are of the tournaments in [demoRepository].
 const kSampleCodes = [
@@ -561,7 +561,7 @@ void _addDemoExams(FakeRepository repo, DateTime now) {
   repo.athleteList[first] = repo.athleteList[first].copyWith(beltRank: kBeltRanks[1]);
   // (code, student, belt before, revoked)
   for (final (i, (code, student, from, revoked)) in const [
-    (kSampleCertificate, 0, 0, false), (kSampleRevoked, 1, 1, true), ('DVN2026C', 7, 0, false), ('DVN2026D', 14, 1, false), ('DVN2026E', 21, 2, false), //
+    (kSampleCertificate, 0, 0, false), (kSampleRevoked, 1, 1, true), ('VDS2026C', 7, 0, false), ('VDS2026D', 14, 1, false), ('VDS2026E', 21, 2, false), //
   ].indexed) {
     final e = entry('x0-$i', past.id!, student, from: kBeltRanks[from], to: kBeltRanks[from + 1], result: revoked ? ExamResult.failed : ExamResult.passed);
     repo.entryList.add(e);
