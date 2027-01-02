@@ -10,10 +10,10 @@ import '../club_photos_demo.dart';
 import '../fake_repository.dart';
 import 'tournaments_demo.dart';
 
-const kProductName = 'Sổ Võ Đường';
+const kProductName = 'DojoVN';
 const kOwnerLogin = 'chu.clb';
-const kSampleCertificate = 'SVD2026A';
-const kSampleRevoked = 'SVD2026B';
+const kSampleCertificate = 'DVN2026A';
+const kSampleRevoked = 'DVN2026B';
 
 /// Made-up codes to try the look-up with; the cards are of the tournaments in [demoRepository].
 const kSampleCodes = [

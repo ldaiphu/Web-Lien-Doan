@@ -143,7 +143,7 @@ enum CertificateFormKind {
             unit: 'CLB Karate Mẫu',
             achievement: 'Huy chương Vàng',
             category: 'Kumite nam – lứa tuổi 12–14, hạng cân 45 kg',
-            qrLink: 'https://sovoduong.pages.dev/xac-nhan/MAU0000',
+            qrLink: 'https://dojovn.pages.dev/xac-nhan/MAU0000',
           ),
         belt || beltHonor => CertificatePrintRow({
             CertificateSlot.name: 'Nguyễn Văn Mẫu',
@@ -160,7 +160,7 @@ enum CertificateFormKind {
             CertificateSlot.decisionNo: '125',
             CertificateSlot.decisionDate: '18/11/2026',
             CertificateSlot.number: '125',
-          }, qrLink: 'https://sovoduong.pages.dev/xac-nhan/MAU0000'),
+          }, qrLink: 'https://dojovn.pages.dev/xac-nhan/MAU0000'),
       };
 }
 
@@ -400,7 +400,7 @@ class CertificatePrintLayout {
     double dy = 0,
     bool test = false,
   }) async {
-    final doc = pw.Document(title: test ? 'Trang thử in ${kind.label.toLowerCase()}' : kind.label, author: 'sovoduong.pages.dev');
+    final doc = pw.Document(title: test ? 'Trang thử in ${kind.label.toLowerCase()}' : kind.label, author: 'dojovn.pages.dev');
     final textFont = PdfTtfFont(doc.document, face == CertificateFace.serif ? fonts.serif : fonts.sans);
     final noteFont = PdfTtfFont(doc.document, fonts.sans);
     final format = landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4;

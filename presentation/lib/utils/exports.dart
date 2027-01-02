@@ -27,7 +27,7 @@ String exportFileName(List<String> parts) => parts
     .replaceAll(RegExp(r'^_|_$'), '');
 
 /// The federation's public address.
-const String kSiteOrigin = 'https://sovoduong.pages.dev';
+const String kSiteOrigin = 'https://dojovn.pages.dev';
 
 /// Site address for links and QR codes printed on paper: always the public domain, whichever
 /// address the page was opened from, so printed cards and certificates keep working.

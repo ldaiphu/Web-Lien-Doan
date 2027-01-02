@@ -529,7 +529,7 @@ class _TournamentsPageState extends State<TournamentsPage> with KeepOnBack {
     final tab = tabs.any((x) => x.$1 == _tab) ? _tab! : (canChange || tabs.isEmpty ? _tabForm : _tabList);
     return PageBody(children: [
       const AppPageHeader(
-        eyebrow: 'Sổ Võ Đường',
+        eyebrow: 'DojoVN',
         title: 'Giải đấu & đăng ký tham gia',
         subtitle: 'Câu lạc bộ đăng ký vận động viên và cán bộ đơn vị '
             '(trưởng đoàn, huấn luyện viên, săn sóc viên) trước hạn chót; hết hạn trang tự khóa.',

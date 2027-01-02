@@ -1,4 +1,4 @@
-// "Sổ Võ Đường": a try-out of the member, attendance, tuition and tournament pages rented by the month to clubs
+// "DojoVN": a try-out of the member, attendance, tuition and tournament pages rented by the month to clubs
 // outside the federation. Made-up data in memory only: no Supabase, nothing is saved or sent.
 //   cd presentation && flutter run -d chrome -t test/club_rental_demo.dart
 import 'dart:convert';

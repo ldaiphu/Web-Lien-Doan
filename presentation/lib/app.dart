@@ -74,7 +74,7 @@ class LienDoanApp extends StatelessWidget {
         child: _Home(
           home: home,
           child: MaterialApp(
-            title: 'Sổ Võ Đường',
+            title: 'DojoVN',
             debugShowCheckedModeBanner: false,
             locale: const Locale('vi'),
             supportedLocales: const [Locale('vi'), Locale('en')],

@@ -28,7 +28,7 @@ Future<void> showVipInfoDialog(BuildContext context) {
       body: Text(
         'Trang Quản lý giúp điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí '
         '(theo tháng hoặc theo buổi, gói 1, 3, 6 tháng, số tiền còn nợ). '
-        'Trang dành cho câu lạc bộ VIP: liên hệ Sổ Võ Đường để được kích hoạt, mỗi lần 1 tháng.'
+        'Trang dành cho câu lạc bộ VIP: liên hệ DojoVN để được kích hoạt, mỗi lần 1 tháng.'
         '${until == null ? '' : '\n\nVIP của câu lạc bộ đã hết hạn lúc ${formatDateTime(until.toLocal())}.'}',
         style: AppTextStyle.body,
       ),
@@ -109,7 +109,7 @@ class _ClubManagementViewState extends State<ClubManagementView> {
     }
     return PageBody(children: [
       AppPageHeader(
-        eyebrow: 'Sổ Võ Đường',
+        eyebrow: 'DojoVN',
         title: 'Điểm danh, học phí & kho ảnh',
         subtitle: state.canManageTuition
             ? 'Điểm danh võ sinh theo lịch tập, tải bảng tổng hợp hằng tháng và theo dõi học phí.'

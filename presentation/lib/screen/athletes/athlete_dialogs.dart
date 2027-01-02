@@ -693,7 +693,7 @@ class _AthleteDetailDialog extends StatelessWidget {
 
     return AppDialog(
       title: 'Hồ sơ thành viên',
-      subtitle: 'Sổ Võ Đường',
+      subtitle: 'DojoVN',
       maxWidth: 720,
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         header,
