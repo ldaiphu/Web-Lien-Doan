@@ -292,7 +292,8 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
               Text(
                 _confirmNow
                     ? 'Kỳ thi được xác nhận khi lưu. Văn phòng nhập danh sách dự thi (từng người hoặc từ file Excel '
-                        'câu lạc bộ gửi), rồi tải tờ trình bản giấy và quyết định đã ký lên trang kỳ thi.'
+                        'câu lạc bộ gửi), hoặc câu lạc bộ tự bổ sung trên web tới hết ngày thi. Văn phòng tải tờ trình '
+                        'bản giấy và quyết định đã ký lên trang kỳ thi.'
                     : 'Kỳ thi ở "Chờ xác nhận": câu lạc bộ vào web tự lập danh sách dự thi (Văn phòng thêm hộ cũng được), '
                         'rồi Văn phòng bấm "Xác nhận kỳ thi" như thường lệ. Báo câu lạc bộ qua Zalo hoặc điện thoại.',
                 style: AppTextStyle.small,
@@ -340,8 +341,8 @@ class _ExamFormDialogState extends State<_ExamFormDialog> {
       ],
       const SizedBox(height: 6),
       Text(
-        'Câu lạc bộ được mời tự thêm thí sinh của mình khi kỳ thi còn "Chờ xác nhận" và chưa hết hạn chốt danh sách. '
-        'Tờ trình gửi liên đoàn tính cả thí sinh của các câu lạc bộ này.',
+        'Câu lạc bộ được mời tự thêm thí sinh của mình khi kỳ thi còn "Chờ xác nhận" và chưa hết hạn chốt danh sách; '
+        'sau khi Liên đoàn xác nhận thì bổ sung được tới hết ngày thi. Tờ trình gửi liên đoàn tính cả thí sinh của các câu lạc bộ này.',
         style: AppTextStyle.small,
       ),
     ]);
@@ -553,7 +554,8 @@ class _ConfirmExamDialogState extends State<_ConfirmExamDialog> {
           AppTextField(label: 'Ghi chú gửi câu lạc bộ', controller: _note, maxLength: 1000),
           const SizedBox(height: 12),
           Text(
-            'Sau khi xác nhận, danh sách dự thi được chốt; câu lạc bộ gửi file kết quả thi tới hết ngày đã chọn.',
+            'Sau khi xác nhận, các em đã có trong danh sách được chốt; câu lạc bộ vẫn bổ sung được võ sinh tới hết ngày thi. '
+            'File kết quả thi gửi tới hết ngày đã chọn.',
             style: AppTextStyle.small,
           ),
           if (_error != null) ...[const SizedBox(height: 12), AppNotice(_error!, error: true)],

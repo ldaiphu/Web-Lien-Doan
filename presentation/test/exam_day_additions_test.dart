@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:presentation/app.dart';
 import 'package:presentation/state/app_state.dart';
+import 'package:presentation/utils/format.dart';
 
 import 'fake_repository.dart';
 
@@ -50,14 +51,15 @@ Future<AppState> _pump(WidgetTester tester, FakeRepository repo) async {
 }
 
 void main() {
-  test('a confirmed club exam takes candidates from its clubs on the exam day only', () {
+  test('a confirmed club exam takes candidates from its clubs until the end of the exam day', () {
     final day = DateTime(2099, 3, 15);
     final e = BeltExam(name: 'x', examDate: day, clubId: 'c1', guestClubIds: const ['c2'], status: ExamStatus.confirmed);
     expect(e.lateOpenAt('c1', DateTime(2099, 3, 15, 7)), isTrue);
     expect(e.lateOpenAt('c2', DateTime(2099, 3, 15, 23, 59)), isTrue, reason: 'an invited club adds its own too');
     expect(e.lateOpenAt('c9', DateTime(2099, 3, 15, 7)), isFalse);
     expect(e.lateOpenAt(null, DateTime(2099, 3, 15, 7)), isFalse);
-    expect(e.lateOpenAt('c1', DateTime(2099, 3, 14, 23)), isFalse, reason: 'the day before, the list stays closed');
+    expect(e.lateOpenAt('c1', DateTime(2099, 3, 14, 23)), isTrue, reason: 'the day before too');
+    expect(e.lateOpenAt('c2', DateTime(2098, 12, 31)), isTrue, reason: 'from the confirmation on');
     expect(e.lateOpenAt('c1', DateTime(2099, 3, 16, 0, 1)), isFalse);
     expect(e.copyWith(status: ExamStatus.proposed).lateOpenAt('c1', DateTime(2099, 3, 15)), isFalse);
     expect(e.copyWith(status: ExamStatus.completed).lateOpenAt('c1', DateTime(2099, 3, 15)), isFalse);
@@ -86,8 +88,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the day before, the confirmed list stays closed to the club', (tester) async {
-    final state = await _pump(tester, _repo(_today().add(const Duration(days: 1))));
+  testWidgets('weeks before the exam, a club adds candidates to a list confirmed empty', (tester) async {
+    final day = _today().add(const Duration(days: 20));
+    final repo = _repo(day);
+    repo.entryList.clear();
+    final state = await _pump(tester, repo);
+    state.openExam('own');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('exam-late-note')), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('tới hết ngày thi (${formatDate(day)})'), findsOneWidget);
+    await tester.ensureVisible(find.text('Chọn nhanh từ hồ sơ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn nhanh từ hồ sơ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('bulk-add-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thêm 1 thí sinh'));
+    await tester.pumpAndSettle();
+    expect([for (final e in repo.entryList) (e.athleteId, e.addedLate)], [('a1', true)]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the day after the exam, the confirmed list is closed to the club', (tester) async {
+    final state = await _pump(tester, _repo(_today().subtract(const Duration(days: 1))));
     state.openExam('own');
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.textContaining('Danh sách dự thi đã chốt'), 300, scrollable: find.byType(Scrollable).first);

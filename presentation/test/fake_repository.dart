@@ -2216,7 +2216,7 @@ class FakeRepository implements LienDoanRepository {
   Future<void> saveBeltExamEntry(BeltExamEntry entry) async {
     final before = entryList.where((e) => e.id != null && e.id == entry.id).firstOrNull;
     final exam = examList.where((x) => x.id == entry.examId).firstOrNull;
-    // As SQL mark_late_exam_entry: a club's entry on the exam day of a confirmed exam is marked.
+    // As SQL mark_late_exam_entry: a club's entry in a confirmed exam, until the end of its day, is marked.
     final late = before?.addedLate ??
         (!_staff && exam != null && !exam.openFor(_club) && exam.lateOpenFor(_club));
     entryList.removeWhere((e) => e.id != null && e.id == entry.id);

@@ -553,8 +553,8 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
     '**Bổ sung:** bấm “Chọn nhanh từ hồ sơ” hoặc “Nhập thí sinh khác”.\n'
         '**Hủy:** bấm **thùng rác** cạnh tên võ sinh, rồi xác nhận.\n'
         '**Trước khi Liên đoàn xác nhận:** tự thêm, tự hủy thoải mái. Đã gửi tờ trình thì gửi lại bản mới.\n'
-        '**Sau khi xác nhận:** cần đổi thì báo Văn phòng Liên đoàn.\n'
-        '**Trong ngày thi:** tự bổ sung em mới, hủy được em vừa bổ sung.\n'
+        '**Sau khi xác nhận, tới hết ngày thi:** tự bổ sung em mới, hủy được em vừa bổ sung.\n'
+        '**Đổi em đã có trong danh sách:** báo Văn phòng Liên đoàn.\n'
         '**Tiện lợi:** tên, năm sinh, cấp đai lấy sẵn từ hồ sơ. Tờ trình, bảng chấm, lệ phí tự tính lại, '
         'không phải viết lại.',
     boxes: [g.union([quick, another]), g.rect(bins.first), g.rect(bins.at(1))],
@@ -633,8 +633,8 @@ Future<void> _partExam(Guide<_DemoRepository> g) async {
     final pill = find.byKey(ValueKey('exam-entry-late:${added.id}'));
     await g.reveal(lateNote, alignment: 0.15);
     await g.shot(
-      'Bổ sung võ sinh trong ngày thi',
-      'Sau khi liên đoàn xác nhận, danh sách khóa lại. Riêng **trong ngày thi**, câu lạc bộ vẫn **bổ sung** được võ sinh của mình '
+      'Bổ sung võ sinh sau khi xác nhận',
+      'Liên đoàn đã xác nhận kỳ thi, câu lạc bộ vẫn **bổ sung** được võ sinh của mình **tới hết ngày thi** '
           '(“Chọn nhanh từ hồ sơ” hoặc “Nhập thí sinh khác”). Em bổ sung có nhãn **“Bổ sung”**, Văn phòng Liên đoàn được báo, '
           'lệ phí tính thêm cho em đó. Hết ngày thi, hoặc khi đã gửi bảng chấm, thì không bổ sung được nữa.',
       boxes: [g.rect(lateNote), if (pill.evaluate().isNotEmpty) g.rect(pill, pad: 6)],

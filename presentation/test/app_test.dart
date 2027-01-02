@@ -1019,7 +1019,7 @@ void main() {
     expect(find.text('Đã xác nhận'), findsOneWidget);
     expect(find.widgetWithText(AppButton, 'Gửi file kết quả'), findsOneWidget);
     expect(find.textContaining('Gửi file kết quả thi trước'), findsOneWidget);
-    expect(find.textContaining('Danh sách dự thi đã chốt'), findsOneWidget);
+    expect(find.textContaining('vẫn bổ sung được võ sinh của mình tới hết ngày thi'), findsOneWidget);
   });
 
   testWidgets('the federation names a Thủ khoa and an Á khoa; both count as passes', (tester) async {

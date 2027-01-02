@@ -277,7 +277,7 @@ class _EntriesPanel extends StatelessWidget {
     final invited = exam.invites(club);
     final own = !exam.isClubExam || organizer || invited;
     final open = state.canManageExams ? exam.isOpen : exam.openFor(club);
-    // On the exam day a confirmed club exam takes more candidates from its clubs, marked "Bổ sung".
+    // Until the end of the exam day a confirmed club exam takes more candidates from its clubs, marked "Bổ sung".
     final late = !state.canManageExams && !open && state.clubFullAccess && exam.lateOpenFor(club);
     // The organizer may also remove the candidates of the clubs it invited while the exam is open.
     bool canChange(BeltExamEntry e) =>
@@ -331,10 +331,11 @@ class _EntriesPanel extends StatelessWidget {
           const AppNotice('Chọn một câu lạc bộ ở thanh phía trên để thêm thí sinh vào danh sách.')
         else ...[
           if (late) ...[
-            const AppNotice(
-              key: ValueKey('exam-late-note'),
-              'Hôm nay là ngày thi: câu lạc bộ vẫn bổ sung được võ sinh của mình. Mỗi em bổ sung có nhãn "Bổ sung", '
-              'Văn phòng Liên đoàn được báo, và lệ phí tính thêm cho em đó. Hết ngày thi thì danh sách khóa lại.',
+            AppNotice(
+              key: const ValueKey('exam-late-note'),
+              'Liên đoàn đã xác nhận kỳ thi. Câu lạc bộ vẫn bổ sung được võ sinh của mình tới hết ngày thi '
+              '(${formatDate(exam.examDate)}). Mỗi em bổ sung có nhãn "Bổ sung", Văn phòng Liên đoàn được báo, và lệ phí '
+              'tính thêm cho em đó. Cần đổi em đã có trong danh sách thì báo Văn phòng Liên đoàn.',
             ),
             const SizedBox(height: 10),
           ],
@@ -405,7 +406,7 @@ class _EntriesPanel extends StatelessWidget {
               items: entries,
               perPage: _perPage,
               searchOf: entries.length > _perPage
-                  ? (e) => [e.fullName, '${e.birthYear}', state.clubName(e.clubId), ?e.currentBelt, e.targetBelt].join(' ')
+                  ? (e) => [e.fullName, '${e.birthYear}', state.clubName(e.clubId), ?e.currentBelt, e.targetBelt, if (e.addedLate) 'Bổ sung'].join(' ')
                   : null,
               // the next page starts at its top, not where the page numbers were
               onPage: (_) => Scrollable.ensureVisible(top),
@@ -835,7 +836,7 @@ class _ExamFeePanel extends StatelessWidget {
           if (club != null) ...[
             const SizedBox(height: 14),
             if (!accepted)
-              const AppNotice('Mã QR chuyển khoản hiện sau khi Liên đoàn xác nhận kỳ thi và danh sách đã chốt.')
+              const AppNotice('Mã QR chuyển khoản hiện sau khi Liên đoàn xác nhận kỳ thi.')
             else if (due == 0)
               AppNotice(paid ? 'Liên đoàn đã xác nhận câu lạc bộ nộp đủ lệ phí.' : 'Kỳ thi này không thu lệ phí.')
             else ...[

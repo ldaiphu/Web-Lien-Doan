@@ -621,16 +621,14 @@ class BeltExam {
           (club == clubId || (invites(club) && (registrationDeadline == null || !now.isAfter(registrationDeadline!))));
   bool openFor(String? club) => openForAt(club, DateTime.now());
 
-  /// On the exam day of a confirmed club exam, the organizing club and the clubs it invited may still add
-  /// their own candidates (marked "Bổ sung"); mirrors SQL belt_exam_late_open.
+  /// From the confirmation of a club exam to the end of the exam day, the organizing club and the clubs it
+  /// invited may still add their own candidates (marked "Bổ sung"); mirrors SQL belt_exam_late_open.
   bool lateOpenAt(String? club, DateTime now) =>
       isClubExam &&
       status == ExamStatus.confirmed &&
       club != null &&
       (club == clubId || invites(club)) &&
-      examDate.year == now.year &&
-      examDate.month == now.month &&
-      examDate.day == now.day;
+      !DateTime(examDate.year, examDate.month, examDate.day).isBefore(DateTime(now.year, now.month, now.day));
   bool lateOpenFor(String? club) => lateOpenAt(club, DateTime.now());
 
   /// The club's "Gửi file kết quả" button works inside this window.

@@ -147,6 +147,10 @@ void main() {
     expect(examReminder('Lê Văn Mẫu', e, results: true, now: _now), contains('hết ngày 28/12/2026'));
     expect(examReminder('Lê Văn Mẫu', e, results: true, now: DateTime(2026, 12, 30)), contains('gia hạn'));
     expect(examReminder('Lê Văn Mẫu', e, results: false, now: _now), contains('chưa có võ sinh nào'));
+    // until the exam day is over the club may add its members itself
+    final coming = BeltExam(name: 'Kỳ thi mẫu', examDate: _now, clubId: 'c1', status: ExamStatus.confirmed);
+    expect(examReminder('Lê Văn Mẫu', coming, results: false, now: _now), contains('thêm võ sinh từ hồ sơ'));
+    expect(examReminder('Lê Văn Mẫu', coming, results: false, now: _now.add(const Duration(days: 1))), isNot(contains('từ hồ sơ')));
   });
 
   testWidgets('on a phone the to-do lines and the exam rows fit', (tester) async {

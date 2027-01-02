@@ -960,7 +960,7 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
           'Nhập **số quyết định** tổ chức kỳ thi, hoặc bấm **"Cấp số từ sổ"**.',
           'Chọn **hạn gửi file kết quả**: CLB gửi file kết quả thi tới hết ngày này (mặc định 7 ngày sau ngày thi).',
           'Chưa đạt: bấm **"Không duyệt"** và ghi lý do gửi CLB.',
-          'Bấm **"Xác nhận kỳ thi"**: danh sách dự thi được chốt và CLB nhận thông báo.',
+          'Bấm **"Xác nhận kỳ thi"**: các em đã có trong danh sách được chốt, CLB nhận thông báo và vẫn bổ sung được võ sinh tới hết ngày thi.',
         ],
         note: 'Đổi hạn sau này: **nút ba chấm** trên dòng kỳ thi, chọn **"Hạn gửi kết quả"**. CLB đã hết hạn gửi thì nút đỏ là "Gia hạn gửi kết quả".',
       ),
@@ -1051,12 +1051,12 @@ List<_Spec> _pages(Map<String, _Shot> s) => [
       _Spec(
         file: 'vo-sinh-bo-sung',
         kicker: _partA,
-        title: 'Võ sinh CLB bổ sung trong ngày thi',
+        title: 'Võ sinh CLB bổ sung sau khi xác nhận',
         icon: Icons.person_add_alt_1_rounded,
         shot: s['late'],
         steps: const [
-          'Sau khi kỳ thi được xác nhận, danh sách khóa với CLB. Riêng **trong ngày thi**, CLB tổ chức và CLB được mời vẫn **bổ sung** được võ sinh của mình.',
-          'Mỗi lần bổ sung, chuông báo **"Võ sinh bổ sung trong ngày thi"** ghi CLB, tên, năm sinh.',
+          'Sau khi kỳ thi được xác nhận, CLB tổ chức và CLB được mời vẫn **bổ sung** được võ sinh của mình **tới hết ngày thi**. Các em đã có trong danh sách thì CLB không tự sửa được.',
+          'Chuông báo **"CLB bổ sung võ sinh vào kỳ thi"**, ghi CLB và tên kỳ thi. Các em thêm liền nhau trong 10 phút chỉ báo một lần.',
           'Em bổ sung có nhãn **"Bổ sung"** trong danh sách dự thi, được chấm và cấp giấy như các em khác.',
           '**Lệ phí** tính thêm cho em đó: xem lại số tiền trong **"Lệ phí"** của kỳ thi trước khi xác nhận.',
         ],
@@ -1610,7 +1610,7 @@ class _Contents extends StatelessWidget {
     'Tài khoản, mã QR và xác nhận lệ phí thi',
     'Chấm kết quả, quyết định công nhận, cập nhật hồ sơ',
     'In giấy chứng nhận, giấy khen thủ khoa, bản điện tử',
-    'Ban giám khảo CLB đề xuất, võ sinh bổ sung trong ngày thi',
+    'Ban giám khảo CLB đề xuất, võ sinh CLB bổ sung sau khi xác nhận',
     'CLB gửi tờ trình bản giấy: tạo kỳ thi, đọc quyết định, nhập Excel',
   ];
   static const _b = [

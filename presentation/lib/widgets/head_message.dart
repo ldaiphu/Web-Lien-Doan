@@ -79,6 +79,12 @@ Future<void> showExamReminder(BuildContext context, BeltExam exam, {required boo
 String examReminder(String name, BeltExam exam, {required bool results, required DateTime now}) {
   final hello = 'Chào $name, Liên đoàn Karate tỉnh Lâm Đồng xin nhắc:\n${exam.name}, ngày thi ${formatDate(exam.examDate)}';
   if (!results) {
+    // the club may still add its members itself
+    if (exam.lateOpenAt(exam.clubId, now)) {
+      return '$hello chưa có võ sinh nào trong danh sách dự thi. Anh/chị đăng nhập karatelamdong.com, mở "Thi thăng đai" '
+          'và thêm võ sinh từ hồ sơ (thêm được tới hết ngày thi), hoặc gửi danh sách (họ tên, năm sinh, đai hiện tại, '
+          'cấp đai thi) cho Văn phòng Liên đoàn.';
+    }
     return '$hello chưa có võ sinh nào trong danh sách dự thi. Anh/chị gửi danh sách (họ tên, năm sinh, đai hiện tại, '
         'cấp đai thi) cho Văn phòng Liên đoàn để kịp lập hồ sơ kỳ thi.';
   }
