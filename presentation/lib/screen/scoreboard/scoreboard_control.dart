@@ -486,11 +486,12 @@ class _ScoreboardControlState extends State<ScoreboardControl> {
     _apply(c.running ? _f.copyWith(clock: c.stop(now)) : _f.copyWith(clock: c.start(now), countdown: null), undoable: false);
   }
 
-  /// The 35 seconds of a kata call (WKF), or a break of [_breakMinutes]; both start at once.
-  void _startCountdown({required bool pause}) {
+  /// The 35 seconds of a kata call, or [kataMs] (a team's kata and Bunkai), or a break of
+  /// [_breakMinutes]; each starts at once.
+  void _startCountdown({required bool pause, int kataMs = BoardCountdown.kataCallMs}) {
     final minutes = (int.tryParse(_breakMinutes.text.trim()) ?? 5).clamp(1, 60);
     _breakMinutes.text = '$minutes';
-    final ms = pause ? minutes * 60000 : BoardCountdown.kataCallMs;
+    final ms = pause ? minutes * 60000 : kataMs;
     _apply(_f.copyWith(countdown: BoardCountdown(pause: pause, clock: BoutClock(durationMs: ms).start(_now()))), undoable: false);
   }
 
@@ -943,9 +944,16 @@ class _CountdownPanel extends StatelessWidget {
         const SizedBox(height: 12),
         if (c != null) ...[
           Row(children: [
-            Expanded(child: Text(c.pause ? 'Nghỉ giải lao' : 'Chuẩn bị kata (35 giây)', style: AppTextStyle.bodyStrong)),
+            Expanded(
+              child: Text(
+                c.pause
+                    ? 'Nghỉ giải lao'
+                    : (c.clock.durationMs == BoardCountdown.teamMedalMs ? 'Kata và Bunkai đồng đội (5 phút)' : 'Chuẩn bị kata (35 giây)'),
+                style: AppTextStyle.bodyStrong,
+              ),
+            ),
             Text(
-              c.pause ? formatBoutTime(left) : '${(left / 1000).ceil()} giây',
+              c.clock.durationMs > 60000 ? formatBoutTime(left) : '${(left / 1000).ceil()} giây',
               key: const ValueKey('sb-countdown-left'),
               style: AppTextStyle.h2.copyWith(color: left <= 0 ? UIColor.red : (c.clock.running ? UIColor.warning : UIColor.ink)),
             ),
@@ -973,6 +981,14 @@ class _CountdownPanel extends StatelessWidget {
             label: 'Gọi VĐV: đếm 35 giây',
             icon: Icons.campaign_rounded,
             onPressed: () => control._startCountdown(pause: false),
+          ),
+          const SizedBox(height: 8),
+          // WKF: in team medal bouts the kata and its Bunkai have 5 minutes in all
+          AppOutlineButton(
+            key: const ValueKey('sb-kata-team'),
+            label: 'Đồng đội tranh huy chương: 5 phút',
+            icon: Icons.groups_rounded,
+            onPressed: () => control._startCountdown(pause: false, kataMs: BoardCountdown.teamMedalMs),
           ),
           const SizedBox(height: 10),
         ],

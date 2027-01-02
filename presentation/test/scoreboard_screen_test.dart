@@ -223,6 +223,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('sb-countdown-pause')));
       await tester.pump();
       expect(find.text('Chạy tiếp'), findsOneWidget);
+      // the team medal bout: kata and Bunkai, 5 minutes in all
+      await tester.tap(find.byKey(const ValueKey('sb-kata-team')));
+      await tester.pump();
+      expect(_text(tester, 'sb-countdown-left'), '5:00');
+      expect(find.text('Kata và Bunkai đồng đội (5 phút)'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('sb-countdown-off')));
       await tester.pump();
       expect(find.byKey(const ValueKey('sb-countdown-left')), findsNothing);

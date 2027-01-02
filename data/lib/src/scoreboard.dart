@@ -586,6 +586,9 @@ class BoardCountdown {
   /// WKF: 35 seconds from the call to the start of the kata.
   static const kataCallMs = 35000;
 
+  /// WKF: a team's kata and Bunkai in a medal bout, 5 minutes in all.
+  static const teamMedalMs = 5 * 60000;
+
   BoardCountdown withClock(BoutClock c) => BoardCountdown(pause: pause, clock: c);
 
   Map<String, dynamic> toJson(DateTime now) => {'pause': pause, 'clock': clock.toJson(now)};
